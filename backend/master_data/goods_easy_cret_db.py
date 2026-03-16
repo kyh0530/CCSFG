@@ -1,0 +1,456 @@
+"""
+상품 PLU 관리 - DB 함수
+소분류(goods_minor + goods_transform_minor) 조회/저장
+상품 PLU(goods) 조회/저장/순서변경
+변환상품 PLU(goods_transform) 조회/저장/삭제
+상품 마스터(goods) 목록 조회
+"""
+import pyodbc
+from decimal import Decimal
+from datetime import datetime
+
+
+def _convert_value(val):
+    if val is None:
+        return val
+    if hasattr(val, 'isoformat'):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == int(val) else float(val)
+    return val
+
+
+def _rows_to_dicts(cur):
+    columns = [desc[0] for desc in cur.description]
+    return [
+        {col: _convert_value(val) for col, val in zip(columns, row)}
+        for row in cur.fetchall()
+    ]
+
+
+# ──────────────────────────────────────────────
+# 소분류 목록 (goods_minor UNION goods_transform_minor)
+# ──────────────────────────────────────────────
+
+def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """소분류 목록 조회 (d_goods_minor_mst 기반)"""
+    cur = conn.cursor()
+    sql = """
+    SELECT 'gdmr' AS flag,
+           h_id, s_id, shop_id,
+           gdmr_id, gdmr_nm, sort_no,
+           ISNULL(gdmr_dp_color, -1) AS gdmr_dp_color,
+           ISNULL(gdmr_dp_color_text, 0) AS gdmr_dp_color_text,
+           ISNULL(gdmr_dp_color_fcs, -1) AS gdmr_dp_color_fcs,
+           ABS(ISNULL(gdmr_text_size, 10)) AS gdmr_text_size,
+           ISNULL(gdmr_hgt_row, 0) AS gdmr_hgt_row,
+           ISNULL(gdmr_wdt_row, 5) AS gdmr_wdt_row,
+           live_yn,
+           ISNULL(GDMR_FOOTER_YN, 'N') AS gdmr_footer_yn,
+           ISNULL(GDMR_DP_ST, '') AS gdmr_dp_st
+    FROM goods_minor WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+      AND live_yn = 'Y'
+      AND ISNULL(gdmr_bsn_yn, 'Y') = 'Y'
+      AND ISNULL(gdmr_dp_yn, 'Y') IN ('N','Y','I','')
+
+    UNION ALL
+
+    SELECT 'gdtmr' AS flag,
+           h_id, s_id, shop_id,
+           gdtmr_id AS gdmr_id, gdtmr_nm AS gdmr_nm,
+           ISNULL(sort_no, 9999) AS sort_no,
+           gdtmr_dp_color AS gdmr_dp_color,
+           gdtmr_dp_color_text AS gdmr_dp_color_text,
+           gdtmr_dp_color_fcs AS gdmr_dp_color_fcs,
+           ABS(ISNULL(gdtmr_text_size, 10)) AS gdmr_text_size,
+           ISNULL(gdtmr_hgt_row, 0) AS gdmr_hgt_row,
+           ISNULL(gdtmr_wdt_row, 5) AS gdmr_wdt_row,
+           live_yn,
+           ISNULL(gdtmr_footer_yn, 'N') AS gdmr_footer_yn,
+           '' AS gdmr_dp_st
+    FROM goods_transform_minor WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+      AND live_yn = 'Y'
+      AND ISNULL(gdtmr_bsn_yn, 'Y') = 'Y'
+
+    ORDER BY sort_no, flag, gdmr_id
+    """
+    cur.execute(sql, h_id, s_id, shop_id, h_id, s_id, shop_id)
+    return _rows_to_dicts(cur)
+
+
+# ──────────────────────────────────────────────
+# 소분류 설정 저장 (가로/세로/색상 등)
+# ──────────────────────────────────────────────
+
+def save_minor_settings(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                        flag: str, gdmr_id: str, settings: dict, username: str):
+    """소분류 설정 저장 (wdt_row, hgt_row, 색상 등)"""
+    cur = conn.cursor()
+    now = datetime.now()
+
+    if flag == 'gdmr':
+        sql = """
+        UPDATE goods_minor
+        SET gdmr_nm = ?,
+            gdmr_wdt_row = ?, gdmr_hgt_row = ?,
+            gdmr_dp_color = ?, gdmr_dp_color_text = ?, gdmr_dp_color_fcs = ?,
+            gdmr_text_size = ?, gdmr_footer_yn = ?, gdmr_dp_st = ?,
+            mod_usrid = ?, mod_dt = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?
+        """
+        cur.execute(sql,
+            settings.get('gdmr_nm', ''),
+            settings.get('gdmr_wdt_row', 5),
+            settings.get('gdmr_hgt_row', 0),
+            settings.get('gdmr_dp_color', -1),
+            settings.get('gdmr_dp_color_text', 0),
+            settings.get('gdmr_dp_color_fcs', -1),
+            settings.get('gdmr_text_size', 10),
+            settings.get('gdmr_footer_yn', 'N'),
+            settings.get('gdmr_dp_st', ''),
+            username, now,
+            h_id, s_id, shop_id, gdmr_id,
+        )
+    else:
+        sql = """
+        UPDATE goods_transform_minor
+        SET gdtmr_nm = ?,
+            gdtmr_wdt_row = ?, gdtmr_hgt_row = ?,
+            gdtmr_dp_color = ?, gdtmr_dp_color_text = ?, gdtmr_dp_color_fcs = ?,
+            gdtmr_text_size = ?, gdtmr_footer_yn = ?,
+            mod_usrid = ?, mod_dt = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdtmr_id = ?
+        """
+        cur.execute(sql,
+            settings.get('gdmr_nm', ''),
+            settings.get('gdmr_wdt_row', 5),
+            settings.get('gdmr_hgt_row', 0),
+            settings.get('gdmr_dp_color', -1),
+            settings.get('gdmr_dp_color_text', 0),
+            settings.get('gdmr_dp_color_fcs', -1),
+            settings.get('gdmr_text_size', 10),
+            settings.get('gdmr_footer_yn', 'N'),
+            username, now,
+            h_id, s_id, shop_id, gdmr_id,
+        )
+
+    conn.commit()
+    return {"result": "ok"}
+
+
+# ──────────────────────────────────────────────
+# 소분류 순서(sort_no) 일괄 저장
+# ──────────────────────────────────────────────
+
+def save_minor_sort(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                    items: list, username: str):
+    """소분류 sort_no 일괄 업데이트. items: [{flag, gdmr_id, sort_no}, ...]"""
+    cur = conn.cursor()
+    now = datetime.now()
+    for item in items:
+        flag    = item.get('flag')
+        gdmr_id = item.get('gdmr_id')
+        sort_no = item.get('sort_no', 9999)
+        if flag == 'gdmr':
+            cur.execute("""
+                UPDATE goods_minor
+                SET sort_no = ?, mod_usrid = ?, mod_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?
+            """, sort_no, username, now, h_id, s_id, shop_id, gdmr_id)
+        elif flag == 'gdtmr':
+            cur.execute("""
+                UPDATE goods_transform_minor
+                SET sort_no = ?, mod_usrid = ?, mod_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdtmr_id = ?
+            """, sort_no, username, now, h_id, s_id, shop_id, gdmr_id)
+    conn.commit()
+    return {"result": "ok"}
+
+
+# ──────────────────────────────────────────────
+# 상품 PLU 목록 (일반 소분류용 - dw_1)
+# ──────────────────────────────────────────────
+
+def fetch_goods_plu_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdmr_id: str):
+    """소분류(gdmr)에 속한 상품 PLU 목록"""
+    cur = conn.cursor()
+    sql = """
+    SELECT gd_id, gd_nm, gdmr_id, gd_uc, sort_no,
+           ISNULL(gd_dp_color, 0) AS gd_dp_color,
+           ISNULL(gd_dp_color_text, 0) AS gd_dp_color_text,
+           ISNULL(gd_dp_spc_yn, 'N') AS gd_dp_spc_yn,
+           ISNULL(gd_dp_yn, 'Y') AS gd_dp_yn,
+           ISNULL(gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
+           ISNULL(gd_text_size, 0) AS gd_text_size,
+           live_yn AS goods_live_yn
+    FROM goods WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+      AND gdmr_id = ?
+      AND live_yn = 'Y'
+    ORDER BY sort_no, gd_id
+    """
+    cur.execute(sql, h_id, s_id, shop_id, gdmr_id)
+    return _rows_to_dicts(cur)
+
+
+# ──────────────────────────────────────────────
+# 상품 PLU 순서/속성 저장 (일반 소분류용)
+# ──────────────────────────────────────────────
+
+def save_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                   items: list, username: str):
+    """상품 PLU 순서 및 속성 일괄 저장"""
+    cur = conn.cursor()
+    now = datetime.now()
+
+    for item in items:
+        gd_id = item.get('gd_id', '')
+        if not gd_id:
+            continue
+
+        # 신규 상품 (구분선 등)
+        if item.get('_isNew'):
+            # 자동 PK 채번
+            cur.execute("""
+                SELECT ISNULL(MAX(gd_id), 'SCC000')
+                FROM goods WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                  AND LEFT(gd_id, 3) = 'SCC'
+                  AND SUBSTRING(gd_id, 4, 3) > '0'
+                  AND SUBSTRING(gd_id, 4, 3) < '999'
+            """, h_id, s_id, shop_id)
+            row = cur.fetchone()
+            max_id = row[0] if row else 'SCC000'
+            next_num = int(max_id[3:]) + 1
+            gd_id = f'SCC{next_num:03d}'
+
+            cur.execute("""
+                INSERT INTO goods (h_id, s_id, shop_id, gd_id, gd_nm, gdmr_id,
+                    gd_uc, gd_dp_spc_yn, gd_dp_yn, gd_dp_color, gd_text_bold_yn,
+                    sort_no, live_yn, cret_usrid, cret_dt, mod_usrid, mod_dt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Y', ?, ?, ?, ?)
+            """,
+                h_id, s_id, shop_id, gd_id,
+                item.get('gd_nm', '[공백]'),
+                item.get('gdmr_id', ''),
+                item.get('gd_uc', 0),
+                item.get('gd_dp_spc_yn', 'Y'),
+                item.get('gd_dp_yn', 'Y'),
+                item.get('gd_dp_color', 0),
+                item.get('gd_text_bold_yn', 'Y'),
+                item.get('sort_no', 0),
+                username, now, username, now,
+            )
+        else:
+            # 기존 상품 업데이트 (순서, 색상, 볼드, 폰트 등)
+            cur.execute("""
+                UPDATE goods
+                SET sort_no = ?, gd_dp_color = ?, gd_dp_spc_yn = ?,
+                    gd_text_bold_yn = ?, gd_text_size = ?,
+                    mod_usrid = ?, mod_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+            """,
+                item.get('sort_no', 0),
+                item.get('gd_dp_color', 0),
+                item.get('gd_dp_spc_yn', 'N'),
+                item.get('gd_text_bold_yn', 'Y'),
+                item.get('gd_text_size', 0),
+                username, now,
+                h_id, s_id, shop_id, item['gd_id'],
+            )
+
+    conn.commit()
+    return {"result": "ok", "count": len(items)}
+
+
+# ──────────────────────────────────────────────
+# 상품 PLU 비활성 (삭제 대신 live_yn='N')
+# ──────────────────────────────────────────────
+
+def deactivate_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                         gd_id: str, username: str):
+    """상품 PLU 비활성화 (live_yn='N')"""
+    cur = conn.cursor()
+    now = datetime.now()
+    cur.execute("""
+        UPDATE goods
+        SET live_yn = 'N', mod_usrid = ?, mod_dt = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+    """, username, now, h_id, s_id, shop_id, gd_id)
+    conn.commit()
+    return {"result": "ok"}
+
+
+# ──────────────────────────────────────────────
+# 변환상품 PLU (가상소분류용 - dw_transform)
+# ──────────────────────────────────────────────
+
+def fetch_transform_plu_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                              gdmr_id: str):
+    """PLU(가상)분류(gdtmr)에 속한 PLU 목록"""
+    cur = conn.cursor()
+    sql = """
+    SELECT gt.gdt_no, gt.gd_id,
+           CASE WHEN ISNULL(gt.gdt_nm, '') = '' THEN ISNULL(g.gd_nm, '') ELSE gt.gdt_nm END AS gd_nm,
+           gt.gdmr_id,
+           CASE WHEN ISNULL(gt.gdt_trs_yn, 'N') = 'Y' THEN ISNULL(gt.gdt_uc, 0) ELSE ISNULL(g.gd_uc, 0) END AS gd_dp_uc,
+           CASE WHEN ISNULL(gt.gdt_trs_yn, 'N') = 'Y' THEN ISNULL(gt.gdt_uc, 0) ELSE ISNULL(g.gd_uc, 0) END AS gd_uc,
+           gt.sort_no,
+           ISNULL(gt.gd_dp_color, 0) AS gd_dp_color,
+           ISNULL(g.gd_dp_spc_yn, 'N') AS gd_dp_spc_yn,
+           ISNULL(g.gd_dp_yn, 'Y') AS gd_dp_yn,
+           ISNULL(gt.gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
+           ISNULL(gt.gd_text_size, 0) AS gd_text_size,
+           gt.live_yn AS goods_transform_live_yn
+    FROM goods_transform gt WITH(NOLOCK)
+    LEFT JOIN goods g WITH(NOLOCK)
+           ON g.h_id = gt.h_id AND g.s_id = gt.s_id AND g.shop_id = gt.shop_id AND g.gd_id = gt.gd_id
+    WHERE gt.h_id = ? AND gt.s_id = ? AND gt.shop_id = ?
+      AND gt.gdmr_id = ?
+      AND (gt.gd_id = '' OR gt.gd_id IS NULL OR (g.gd_id IS NOT NULL AND ISNULL(g.live_yn, 'Y') = 'Y'))
+    ORDER BY gt.sort_no, gt.gdt_no
+    """
+    cur.execute(sql, h_id, s_id, shop_id, gdmr_id)
+    return _rows_to_dicts(cur)
+
+
+def save_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                       gdmr_id: str, items: list, username: str):
+    """변환상품 PLU 저장 (신규 추가 + 순서/속성 업데이트)"""
+    cur = conn.cursor()
+    now = datetime.now()
+
+    # gdt_no 최대값 조회
+    cur.execute("""
+        SELECT ISNULL(MAX(gdt_no), 0)
+        FROM goods_transform WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?
+    """, h_id, s_id, shop_id, gdmr_id)
+    max_gdt_no = cur.fetchone()[0]
+    next_no = max_gdt_no + 1
+
+    for item in items:
+        if item.get('_isNew'):
+            # 신규 변환상품 추가
+            cur.execute("""
+                INSERT INTO goods_transform
+                    (h_id, s_id, shop_id, gdmr_id, gdt_no,
+                     gd_id, gdt_nm, gdt_uc,
+                     gd_dp_color, gd_text_bold_yn, sort_no,
+                     live_yn,
+                     cret_usrid, cret_dt,
+                     mod_usrid, mod_dt)
+                VALUES (?, ?, ?, ?, ?,
+                        ?, ?, ?,
+                        ?, ?, ?,
+                        'Y',
+                        ?, ?,
+                        ?, ?)
+            """,
+                h_id, s_id, shop_id, gdmr_id, next_no,
+                item.get('gd_id', ''), item.get('gd_nm', '') or None,
+                item.get('gd_uc', 0) or None,
+                item.get('gd_dp_color', 0), item.get('gd_text_bold_yn', 'Y'),
+                item.get('sort_no', next_no * 10),
+                username, now, username, now,
+            )
+            next_no += 1
+        else:
+            # 기존 업데이트
+            cur.execute("""
+                UPDATE goods_transform
+                SET sort_no = ?, gd_dp_color = ?,
+                    gd_text_bold_yn = ?, gd_text_size = ?,
+                    mod_usrid = ?, mod_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                  AND gdmr_id = ? AND gdt_no = ?
+            """,
+                item.get('sort_no', 0),
+                item.get('gd_dp_color', 0),
+                item.get('gd_text_bold_yn', 'Y'),
+                item.get('gd_text_size', 0),
+                username, now,
+                h_id, s_id, shop_id, gdmr_id, item['gdt_no'],
+            )
+
+    conn.commit()
+    return {"result": "ok", "count": len(items)}
+
+
+def delete_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                         gdmr_id: str, gdt_no: int):
+    """변환상품 PLU 삭제 (실제 DELETE)"""
+    cur = conn.cursor()
+    cur.execute("""
+        DELETE FROM goods_transform
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND gdmr_id = ? AND gdt_no = ?
+    """, h_id, s_id, shop_id, gdmr_id, gdt_no)
+    conn.commit()
+    return {"result": "ok"}
+
+
+# ──────────────────────────────────────────────
+# 상품 마스터 목록 (dw_gd - PLU(가상)분류에서 드래그 소스)
+# ──────────────────────────────────────────────
+
+def fetch_goods_master_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """상품 마스터 목록 (d_goods_rtv 기반 - 변환PLU 드래그용)"""
+    cur = conn.cursor()
+    sql = """
+    SELECT gd_id, gd_nm, gdmr_id, gd_uc,
+           ISNULL(gd_dp_color, 0) AS goods_gd_dp_color,
+           live_yn
+    FROM goods WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+      AND live_yn = 'Y'
+    ORDER BY gdmr_id, sort_no, gd_id
+    """
+    cur.execute(sql, h_id, s_id, shop_id)
+    return _rows_to_dicts(cur)
+
+
+# ──────────────────────────────────────────────
+# PLU(가상)분류 신규 추가 (ue_new)
+# ──────────────────────────────────────────────
+
+def add_transform_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                        gdtmr_nm: str, username: str):
+    """PLU(가상)분류 신규 추가"""
+    cur = conn.cursor()
+    now = datetime.now()
+
+    # PK 자동 채번 (CF + 4자리)
+    cur.execute("""
+        SELECT ISNULL(MAX(gdtmr_id), 'CF0000')
+        FROM goods_transform_minor WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND LEFT(gdtmr_id, 2) = 'CF'
+          AND SUBSTRING(gdtmr_id, 3, 4) > '0'
+          AND SUBSTRING(gdtmr_id, 3, 4) < '9999'
+    """, h_id, s_id, shop_id)
+    row = cur.fetchone()
+    max_id = row[0] if row else 'CF0000'
+    next_num = int(max_id[2:]) + 1
+    gdtmr_id = f'CF{next_num:04d}'
+
+    cur.execute("""
+        INSERT INTO goods_transform_minor
+            (h_id, s_id, shop_id, gdtmr_id, if_id, gdtmr_nm,
+             gdtmr_dp_color, gdtmr_dp_color_text, gdtmr_dp_color_fcs,
+             gdtmr_wdt_row, gdtmr_hgt_row, gdtmr_text_size,
+             live_yn, sort_no,
+             cret_usrid, cret_dt, mod_usrid, mod_dt)
+        VALUES (?, ?, ?, ?, ?, ?,
+                0, 0, 0,
+                5, 0, -10,
+                'Y', 9999,
+                ?, ?, ?, ?)
+    """,
+        h_id, s_id, shop_id, gdtmr_id, gdtmr_id, gdtmr_nm,
+        username, now, username, now,
+    )
+    conn.commit()
+    return {"result": "ok", "gdtmr_id": gdtmr_id}

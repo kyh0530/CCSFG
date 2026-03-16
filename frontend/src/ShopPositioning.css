@@ -1,0 +1,107 @@
+/* ============================================================
+   매장 매출 포지셔닝 (ShopPositioning) 스타일
+   ============================================================ */
+
+/* 업종 선택 행 */
+.spos-biz-row{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.spos-biz-label{font-size:12px;font-weight:600;color:#6b7280}
+.spos-biz-select{font-family:inherit;font-size:13px;font-weight:600;padding:6px 12px;border:2px solid #2563eb;border-radius:6px;background:#dbeafe;color:#2563eb;cursor:pointer}
+.spos-src-badge{font-size:10px;padding:3px 8px;border-radius:10px;font-weight:600}
+.spos-src-badge.std{background:#dbeafe;color:#2563eb}
+.spos-src-badge.hq{background:#ecfdf5;color:#059669}
+
+/* KPI 행 */
+.spos-kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.spos-kpi{background:#fff;border-radius:10px;padding:18px 20px;border:1px solid #f1f5f9;box-shadow:0 1px 2px rgba(0,0,0,.04);position:relative;overflow:hidden}
+.spos-kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.spos-kpi.blue::before{background:#2563eb}.spos-kpi.amber::before{background:#d97706}
+.spos-kpi.green::before{background:#059669}.spos-kpi.purple::before{background:#7c3aed}
+.spos-kpi-label{font-size:11px;font-weight:500;color:#6b7280;margin-bottom:5px;display:flex;align-items:center;gap:4px}
+.spos-kpi-value{font-size:24px;font-weight:800;letter-spacing:-.5px;margin-bottom:3px}
+.spos-kpi.blue .spos-kpi-value{color:#2563eb}
+.spos-kpi.amber .spos-kpi-value{color:#d97706}
+.spos-kpi.purple .spos-kpi-value{color:#7c3aed}
+.spos-kpi-sub{font-size:11px;color:#9ca3af}
+.spos-kpi-sub .up{color:#059669;font-weight:600}
+.spos-kpi-sub .down{color:#dc2626;font-weight:600}
+
+/* 카드 */
+.spos-card{background:#fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.06);border:1px solid #f1f5f9;margin-bottom:16px;overflow:hidden}
+.spos-main-grid{display:grid;grid-template-columns:1fr 1fr}
+.spos-section{padding:20px}
+.spos-section-title{font-size:13px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:6px}
+.spos-badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600}
+.spos-badge.my{background:#dbeafe;color:#2563eb}
+.spos-badge.avg{background:#fffbeb;color:#d97706}
+
+/* 게이지 */
+.spos-gauge-container{margin-bottom:20px}
+.spos-gauge-title{font-size:11px;font-weight:600;color:#6b7280;margin-bottom:8px}
+.spos-gauge-track{position:relative;height:32px;background:linear-gradient(90deg,#fef2f2 0%,#fffbeb 30%,#ecfdf5 60%,#dbeafe 100%);border-radius:16px;overflow:visible;margin-bottom:6px}
+.spos-gauge-marker{position:absolute;top:-4px;width:3px;height:40px;border-radius:2px;transition:left .5s}
+.spos-gauge-marker.my{background:#2563eb;z-index:3}
+.spos-gauge-marker.avg{background:#d97706;z-index:2}
+.spos-gauge-mlabel{position:absolute;top:-22px;transform:translateX(-50%);font-size:9px;font-weight:700;white-space:nowrap;padding:2px 6px;border-radius:6px}
+.spos-gauge-mlabel.my{background:#2563eb;color:#fff}
+.spos-gauge-mlabel.avg{background:#d97706;color:#fff}
+.spos-gauge-zones{display:flex;justify-content:space-between;font-size:9px;color:#9ca3af}
+.spos-zone{text-align:center}
+.spos-zone-bar{height:3px;border-radius:1px;margin-bottom:2px}
+
+/* 백분위 */
+.spos-pctile-wrap{margin-top:16px}
+.spos-pctile-title{font-size:11px;font-weight:600;color:#6b7280;margin-bottom:6px}
+.spos-pctile-bar{height:24px;background:#f8fafc;border-radius:12px;overflow:hidden;margin-bottom:4px}
+.spos-pctile-fill{height:100%;border-radius:12px;transition:width .5s;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;font-size:11px;font-weight:800;color:#fff}
+.spos-pctile-fill.top{background:linear-gradient(90deg,#2563eb,#1d4ed8)}
+.spos-pctile-fill.mid{background:linear-gradient(90deg,#f59e0b,#d97706)}
+.spos-pctile-fill.low{background:linear-gradient(90deg,#ef4444,#dc2626)}
+.spos-pctile-labels{display:flex;justify-content:space-between;font-size:9px;color:#9ca3af}
+
+/* 비교 테이블 */
+.spos-cmp-table{width:100%;border-collapse:collapse;margin-top:16px}
+.spos-cmp-table th{font-size:10px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.3px;padding:8px 14px;text-align:left;background:#f8fafc;border-bottom:1px solid #e2e8f0}
+.spos-cmp-table th.r{text-align:right}
+.spos-cmp-table td{padding:11px 14px;font-size:12px;border-bottom:1px solid #f1f5f9;vertical-align:middle}
+.spos-cmp-table td.r{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.spos-cmp-table tr:last-child td{border-bottom:none}
+.spos-cmp-table tr.highlight td{background:#f0f9ff}
+.spos-diff{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600}
+.spos-diff.up{background:#ecfdf5;color:#059669}
+.spos-diff.down{background:#fef2f2;color:#dc2626}
+.spos-diff.even{background:#f8fafc;color:#9ca3af}
+
+/* 추이 차트 */
+.spos-trend-row{display:flex;gap:12px}
+.spos-trend-item{flex:1;text-align:center}
+.spos-trend-bars{height:120px;display:flex;align-items:flex-end;justify-content:center;gap:3px;margin-bottom:4px}
+.spos-trend-bar{width:22px;border-radius:4px 4px 0 0;transition:height .3s;cursor:default}
+.spos-trend-bar.my{background:#2563eb}
+.spos-trend-bar.avg{background:#fbbf24}
+.spos-trend-bar:hover{filter:brightness(1.15)}
+.spos-trend-month{font-size:10px;color:#9ca3af}
+.spos-trend-legend{display:flex;justify-content:center;gap:16px;margin-top:8px;font-size:10px;color:#6b7280}
+.spos-trend-legend span{display:flex;align-items:center;gap:4px}
+.spos-li{width:10px;height:10px;border-radius:2px;display:inline-block}
+.spos-li.my{background:#2563eb}.spos-li.avg{background:#fbbf24}
+
+/* 세부 업종 바 */
+.spos-biz-bars{margin-top:8px}
+.spos-biz-bar-row{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.spos-biz-bar-label{width:85px;font-size:11px;text-align:right;color:#6b7280}
+.spos-biz-bar-label.mine{font-weight:700;color:#2563eb}
+.spos-biz-bar-track{flex:1;position:relative;height:18px}
+.spos-biz-bar-fill{height:100%;border-radius:4px;background:#cbd5e1;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;font-size:9px;font-weight:700;color:#64748b;transition:width .5s}
+.spos-biz-bar-fill.mine{background:#2563eb;color:#fff}
+.spos-biz-my-line{position:absolute;top:0;height:100%;width:2px;background:#2563eb;z-index:2;border-radius:1px}
+.spos-biz-my-tip{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:8px;color:#2563eb;font-weight:700;white-space:nowrap}
+
+/* 출처 */
+.spos-source{padding:10px 16px;background:#f8fafc;border-radius:6px;border:1px solid #f1f5f9;font-size:10px;color:#9ca3af;line-height:1.6}
+.spos-source strong{color:#6b7280}
+
+/* 반응형 */
+@media(max-width:960px){
+  .spos-kpi-row{grid-template-columns:repeat(2,1fr)}
+  .spos-main-grid{grid-template-columns:1fr}
+}

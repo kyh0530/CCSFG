@@ -1,0 +1,257 @@
+/* ── DateRangePicker 커스텀 스타일 (react-datepicker 오버라이드) ── */
+
+/* 커스텀 input 박스 내 날짜 텍스트 (레거시, 혹시 참조용) */
+.toolbar-date-value {
+  padding: 4px 6px;
+  font-size: 12px;
+  color: #1f2937;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* 직접 편집 가능한 날짜 input */
+.toolbar-date-input {
+  width: 84px;
+  padding: 3px 4px;
+  font-size: 12px;
+  color: #1f2937;
+  border: none;
+  background: transparent;
+  outline: none;
+  text-align: center;
+  cursor: text;
+  font-family: inherit;
+  border-radius: 4px;
+  transition: background 0.15s, color 0.15s;
+}
+.toolbar-date-input:focus {
+  background: #f0fdf4;
+  color: #059669;
+}
+.toolbar-date-input[readonly] {
+  cursor: default;
+  color: #9ca3af;
+}
+
+/* 달력 아이콘 버튼 */
+.toolbar-date-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 5px;
+  margin-left: 1px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #9ca3af;
+  border-radius: 4px;
+  transition: background 0.15s, color 0.15s;
+  flex-shrink: 0;
+}
+.toolbar-date-icon-btn:hover {
+  background: #f0fdf4;
+  color: #00c896;
+}
+
+/* 팝업 컨테이너 */
+.react-datepicker {
+  font-family: inherit;
+  font-size: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.react-datepicker-popper {
+  z-index: 9999 !important;
+}
+
+/* 헤더 */
+.react-datepicker__header {
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  padding-top: 8px;
+}
+
+.react-datepicker__current-month {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.react-datepicker__day-name {
+  color: #6b7280;
+  font-size: 11px;
+  width: 32px;
+  line-height: 32px;
+  margin: 1px;
+}
+
+/* 날짜 셀 */
+.react-datepicker__day {
+  width: 32px;
+  line-height: 32px;
+  margin: 1px;
+  border-radius: 6px;
+  color: #374151;
+  font-size: 12px;
+}
+
+.react-datepicker__day:hover {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+/* 선택된 날짜 (시작/끝) */
+.react-datepicker__day--selected,
+.react-datepicker__day--range-start,
+.react-datepicker__day--range-end {
+  background: #00c896 !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+
+/* 범위 중간 날짜 */
+.react-datepicker__day--in-range,
+.react-datepicker__day--in-selecting-range {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+  border-radius: 0;
+}
+
+/* 범위 시작/끝은 둥글게 유지 */
+.react-datepicker__day--range-start {
+  border-radius: 6px 0 0 6px !important;
+}
+.react-datepicker__day--range-end {
+  border-radius: 0 6px 6px 0 !important;
+}
+.react-datepicker__day--range-start.react-datepicker__day--range-end {
+  border-radius: 6px !important;
+}
+
+/* 오늘 */
+.react-datepicker__day--today {
+  font-weight: 700;
+  color: #00c896;
+}
+.react-datepicker__day--today.react-datepicker__day--selected,
+.react-datepicker__day--today.react-datepicker__day--range-start,
+.react-datepicker__day--today.react-datepicker__day--range-end {
+  color: #fff !important;
+}
+
+/* 이전/다음 월 날짜 */
+.react-datepicker__day--outside-month {
+  color: #d1d5db;
+}
+
+/* 네비게이션 화살표 */
+.react-datepicker__navigation {
+  top: 8px;
+}
+
+/* 2개월 표시 시 구분선 */
+.react-datepicker__month-container + .react-datepicker__month-container {
+  border-left: 1px solid #e5e7eb;
+}
+
+/* 삼각형 화살표 제거 (깔끔한 UI) */
+.react-datepicker__triangle {
+  display: none;
+}
+
+/* ── MonthYearPicker (월 선택 모드) ── */
+
+/* 연도 헤더 */
+.react-datepicker__header--has-time-select,
+.react-datepicker--month-year-picker .react-datepicker__header {
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 12px 8px 8px;
+}
+
+/* 연도 텍스트 */
+.react-datepicker--month-year-picker .react-datepicker__current-month {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2937;
+  margin-bottom: 4px;
+}
+
+/* 월 목록 컨테이너 */
+.react-datepicker__monthPicker {
+  padding: 8px 12px 12px;
+}
+
+/* 월 셀 */
+.react-datepicker__month-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 36px;
+  margin: 4px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.react-datepicker__month-text:hover {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+/* 선택된 월 */
+.react-datepicker__month-text--selected,
+.react-datepicker__month-text--keyboard-selected {
+  background: #00c896 !important;
+  color: #fff !important;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0, 200, 150, 0.3);
+}
+
+/* 현재 월 (오늘 포함) */
+.react-datepicker__month-text--today {
+  font-weight: 700;
+  color: #00c896;
+  position: relative;
+}
+.react-datepicker__month-text--today::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #00c896;
+}
+.react-datepicker__month-text--selected.react-datepicker__month-text--today,
+.react-datepicker__month-text--keyboard-selected.react-datepicker__month-text--today {
+  color: #fff !important;
+}
+.react-datepicker__month-text--selected.react-datepicker__month-text--today::after,
+.react-datepicker__month-text--keyboard-selected.react-datepicker__month-text--today::after {
+  background: #fff;
+}
+
+/* 월 선택 팝업 네비게이션 화살표 - 연도와 같은 높이 */
+.react-datepicker--month-year-picker .react-datepicker__navigation {
+  top: 10px;
+}
+.react-datepicker--month-year-picker .react-datepicker__navigation--previous {
+  left: 12px;
+}
+.react-datepicker--month-year-picker .react-datepicker__navigation--next {
+  right: 12px;
+}
+
+/* 일 선택 달력도 월 텍스트와 같은 높이 */
+.react-datepicker__navigation {
+  top: 6px;
+}

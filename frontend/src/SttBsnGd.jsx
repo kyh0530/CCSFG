@@ -1,0 +1,765 @@
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import PageToolbar from './PageToolbar';
+import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DataGrid from './DataGrid';
+import LoadingOverlay from './LoadingOverlay';
+import AlertDialog from './AlertDialog';
+import { useAbort } from './fetchUtils';
+
+const MENU_ID = 'stt_bsn_gd';
+
+/* ─── 탭 목록 ─── */
+const TABS = [
+  { key: 'tab1', label: '상품 분석' },
+  { key: 'tab2', label: '상품 분류 분석' },
+  { key: 'tab3', label: '상품 시간대 분석' },
+  { key: 'tab4', label: '매장별 전체 상품' },
+  { key: 'tab5', label: '세트상품 분석' },
+];
+
+
+/* ═══════════════════════════════════════════════ */
+/*  그루핑 유틸: 그룹별 소계행 삽입                     */
+/* ═══════════════════════════════════════════════ */
+const NUM_COLS_TAB1 = [
+  'sbg_odr_num','sbg_ccl_num','sbg_real_qty','cal_sbg_real_amt',
+  'sbg_apl_vos_amt','sbg_apl_tax_amt','cal_dst_amt','sbg_amt','sbg_ccl_amt',
+  'sbg_gd_dst_amt','sbg_shop_amt','sbg_pkg_amt','sbg_shop_qty','sbg_pkg_qty',
+  'sbg_crt_amt','sbg_cash_amt','sbg_rtn_qty','sbg_rtn_amt','sbg_bgg_qty','sbg_bgg_amt',
+];
+
+const NUM_COLS_TAB2 = [
+  'sbg_odr_num','sbg_ccl_num','sbg_real_qty','cal_real_amt',
+  'sbg_apl_vos_amt','sbg_apl_tax_amt','sbg_amt','sbg_ccl_amt',
+];
+
+/**
+ * 데이터를 groupKey 기준으로 그루핑하고, 각 그룹 끝에 소계행 삽입
+ * @param {Array} data - 원본 데이터 (이미 그룹키 순 정렬됨)
+ * @param {string} groupKey - 그루핑 기준 필드명
+ * @param {string} labelKey - 소계행에 표시할 필드명 (예: gd_nm)
+ * @param {Array} numericKeys - 합산할 숫자 컬럼 목록
+ */
+function insertGroupSubtotals(data, groupKey, labelKey, numericKeys) {
+  if (!data || data.length === 0) return data;
+
+  const result = [];
+  let prevGroup = null;
+  let groupRows = [];
+
+  const flushGroup = () => {
+    if (groupRows.length === 0) return;
+    // 데이터 행 추가
+    result.push(...groupRows);
+    // 소계행 생성
+    const sub = { _isSubtotal: true };
+    sub[labelKey] = `[ ${prevGroup || '미분류'} ] 소계`;
+    numericKeys.forEach((k) => {
+      sub[k] = groupRows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+    });
+    // % 컬럼은 소계행에서 빈값
+    sub.real_amt_per = '';
+    sub.real_qty_per = '';
+    result.push(sub);
+    groupRows = [];
+  };
+
+  data.forEach((row) => {
+    const gv = row[groupKey] || '';
+    if (prevGroup !== null && gv !== prevGroup) {
+      flushGroup();
+    }
+    prevGroup = gv;
+    groupRows.push(row);
+  });
+  flushGroup();
+
+  return result;
+}
+
+
+/* ═══════════════════════════════════════════════ */
+/*  컬럼 정의                                        */
+/* ═══════════════════════════════════════════════ */
+
+/* ─── 탭1: 상품 분석 ─── */
+const COLS_TAB1 = [
+  { key: 'gdmr_nm',         label: '분류명',       width: 120 },
+  { key: 'gd_id',           label: 'ID',          width: 80,  align: 'center' },
+  { key: 'gd_nm',           label: '상품명',       width: 180 },
+  { key: 'sbg_odr_num',     label: '주문 건수',    width: 90,  type: 'num' },
+  { key: 'sbg_ccl_num',     label: '취소 건수',    width: 90,  type: 'num' },
+  { key: 'cal_real_uc',     label: '실 단가',      width: 100, type: 'num' },
+  { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
+  { key: 'real_qty_per',    label: '수량%',        width: 70,  type: 'num' },
+  { key: 'cal_sbg_real_amt',label: '매출 금액',    width: 120, type: 'num' },
+  { key: 'real_amt_per',    label: '매출%',        width: 70,  type: 'num' },
+  { key: 'sbg_apl_vos_amt', label: '공급가액',     width: 110, type: 'num' },
+  { key: 'sbg_apl_tax_amt', label: '부가세액',     width: 110, type: 'num' },
+  { key: 'cal_dst_amt',     label: '할인금액',     width: 110, type: 'num' },
+  { key: 'sbg_amt',         label: '총 금액',      width: 110, type: 'num' },
+  { key: 'sbg_ccl_amt',     label: '취소 금액',    width: 100, type: 'num' },
+  { key: 'sbg_gd_dst_amt',  label: '단품 할인',    width: 100, type: 'num' },
+  { key: 'sbg_shop_amt',    label: '매장 매출',    width: 110, type: 'num' },
+  { key: 'sbg_pkg_amt',     label: '포장 매출',    width: 100, type: 'num' },
+  { key: 'sbg_shop_qty',    label: '매장 수량',    width: 90,  type: 'num' },
+  { key: 'sbg_pkg_qty',     label: '포장 수량',    width: 90,  type: 'num' },
+  { key: 'sbg_crt_amt',     label: '카드금액',     width: 110, type: 'num' },
+  { key: 'sbg_cash_amt',    label: '현금금액',     width: 110, type: 'num' },
+  { key: 'sbg_rtn_qty',     label: '반품수량',     width: 90,  type: 'num' },
+  { key: 'sbg_rtn_amt',     label: '반품금액',     width: 100, type: 'num' },
+  { key: 'sbg_bgg_qty',     label: '세트수량',     width: 90,  type: 'num' },
+  { key: 'sbg_bgg_amt',     label: '세트추가금액', width: 110, type: 'num' },
+  { key: 'gd_barcode',      label: '바코드',       width: 130 },
+];
+
+/* ─── 탭2: 분류 공통 컬럼 (소분류/중분류/대분류) ─── */
+const makeCols_tab2 = (nameKey, nameLabel) => [
+  { key: nameKey,            label: nameLabel,    width: 180 },
+  { key: 'sbg_odr_num',     label: '주문건',      width: 80,  type: 'num' },
+  { key: 'sbg_ccl_num',     label: '취소건',      width: 80,  type: 'num' },
+  { key: 'cal_real_uc',     label: '실 단가',     width: 100, type: 'num' },
+  { key: 'sbg_real_qty',    label: '판매 수량',   width: 90,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'cal_real_amt',    label: '매출 금액',   width: 120, type: 'num' },
+  { key: 'real_amt_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'sbg_apl_vos_amt', label: '공급가액',    width: 110, type: 'num' },
+  { key: 'sbg_apl_tax_amt', label: '부가세액',    width: 110, type: 'num' },
+  { key: 'sbg_amt',         label: '총 금액',     width: 110, type: 'num' },
+  { key: 'sbg_ccl_amt',     label: '취소 금액',   width: 100, type: 'num' },
+];
+
+/* 탭2: 소분류 (중분류 그루핑용 — gdmj_nm 컬럼 추가) */
+const COLS_TAB2_GDMR = [
+  { key: 'gdmj_nm',         label: '중분류',      width: 120 },
+  { key: 'gdmr_nm',         label: '소분류',      width: 160 },
+  { key: 'sbg_odr_num',     label: '주문건',      width: 80,  type: 'num' },
+  { key: 'sbg_ccl_num',     label: '취소건',      width: 80,  type: 'num' },
+  { key: 'cal_real_uc',     label: '실 단가',     width: 100, type: 'num' },
+  { key: 'sbg_real_qty',    label: '판매 수량',   width: 90,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'cal_real_amt',    label: '매출 금액',   width: 120, type: 'num' },
+  { key: 'real_amt_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'sbg_apl_vos_amt', label: '공급가액',    width: 110, type: 'num' },
+  { key: 'sbg_apl_tax_amt', label: '부가세액',    width: 110, type: 'num' },
+  { key: 'sbg_amt',         label: '총 금액',     width: 110, type: 'num' },
+  { key: 'sbg_ccl_amt',     label: '취소 금액',   width: 100, type: 'num' },
+];
+
+/* 탭2: 매장별 분석 컬럼 */
+const COLS_TAB2_SHOP = [
+  { key: 'shop_shop_nm',    label: '매장명',       width: 140 },
+  { key: 'gdh_nm',          label: '대분류',       width: 120 },
+  { key: 'gdmj_nm',         label: '중분류',       width: 120 },
+  { key: 'sbg_odr_num',     label: '주문 건수',    width: 90,  type: 'num' },
+  { key: 'sbg_ccl_num',     label: '취소 건수',    width: 90,  type: 'num' },
+  { key: 'cal_real_uc',     label: '실 단가',      width: 100, type: 'num' },
+  { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'cal_real_amt',    label: '매출 금액',    width: 120, type: 'num' },
+  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'sbg_apl_vos_amt', label: '공급가액',     width: 110, type: 'num' },
+  { key: 'sbg_apl_tax_amt', label: '부가세액',     width: 110, type: 'num' },
+  { key: 'sbg_amt',         label: '총 금액',      width: 110, type: 'num' },
+  { key: 'sbg_ccl_amt',     label: '취소 금액',    width: 100, type: 'num' },
+];
+
+/* ─── 탭3: 시간대 분석 컬럼 ─── */
+const COLS_TAB3 = [
+  { key: 'tm',              label: '시간대',       width: 60,  align: 'center' },
+  { key: 'gd_nm',           label: '상품명',       width: 180 },
+  { key: 'bg_uc',           label: '단가',         width: 90,  type: 'num' },
+  { key: 'bg_qty',          label: '수량',         width: 80,  type: 'num' },
+  { key: 'bg_amt',          label: '합계',         width: 100, type: 'num' },
+  { key: 'cal_real_amt',    label: '매출 금액',    width: 110, type: 'num' },
+  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'bg_gd_dst_amt',   label: '상품 할인',    width: 90,  type: 'num' },
+  { key: 'bg_dst_amt',      label: '주문 할인',    width: 90,  type: 'num' },
+  { key: 'gd_id',           label: '상품 ID',      width: 90,  align: 'center' },
+  { key: 'gd_ref_id',       label: '참조 ID',      width: 100, align: 'center' },
+];
+
+/* ─── 탭4: 매장별 상품 컬럼 ─── */
+const COLS_TAB4_SHOP = [
+  { key: 'shop_shop_nm',    label: '매장명',       width: 140 },
+  { key: 'gd_nm',           label: '상품명',       width: 180 },
+  { key: 'sbg_odr_num',     label: '주문 건수',    width: 90,  type: 'num' },
+  { key: 'sbg_ccl_num',     label: '취소 건수',    width: 90,  type: 'num' },
+  { key: 'cal_real_uc',     label: '실 단가',      width: 100, type: 'num' },
+  { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'cal_real_amt',    label: '매출 금액',    width: 120, type: 'num' },
+  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'sbg_apl_vos_amt', label: '공급가액',     width: 110, type: 'num' },
+  { key: 'sbg_apl_tax_amt', label: '부가세액',     width: 110, type: 'num' },
+  { key: 'sbg_amt',         label: '총 금액',      width: 110, type: 'num' },
+  { key: 'sbg_ccl_amt',     label: '취소 금액',    width: 100, type: 'num' },
+  { key: 'sbg_gd_dst_amt',  label: '단품 할인',    width: 100, type: 'num' },
+  { key: 'sbg_dst_amt',     label: '주문 할인',    width: 100, type: 'num' },
+  { key: 'sbg_shop_qty',    label: '매장 수량',    width: 90,  type: 'num' },
+  { key: 'sbg_shop_amt',    label: '매장 매출',    width: 110, type: 'num' },
+  { key: 'sbg_pkg_qty',     label: '포장 수량',    width: 90,  type: 'num' },
+  { key: 'sbg_pkg_amt',     label: '포장 매출',    width: 100, type: 'num' },
+  { key: 'sbg_dlr_qty',     label: '배달 수량',    width: 90,  type: 'num' },
+  { key: 'sbg_dlr_amt',     label: '배달 금액',    width: 110, type: 'num' },
+  { key: 'sbg_rtn_qty',     label: '반품수량',     width: 90,  type: 'num' },
+  { key: 'sbg_rtn_amt',     label: '반품금액',     width: 100, type: 'num' },
+  { key: 'gdmr_nm',         label: '분류명',       width: 120 },
+  { key: 'gd_id',           label: '상품ID',       width: 80,  align: 'center' },
+];
+
+/* 탭4 일자별 (bsn_dt 추가) */
+const COLS_TAB4_DAY = [
+  { key: 'bsn_dt',          label: '일자',         width: 100, align: 'center',
+    format: (v) => v ? String(v).substring(0, 10) : '' },
+  ...COLS_TAB4_SHOP,
+];
+
+/* ─── 탭5: 세트상품 분석 (★ 분류명/ID 추가) ─── */
+const COLS_TAB5 = [
+  { key: 'gdmr_nm',         label: '분류명',       width: 120 },
+  { key: 'gd_id',           label: 'ID',           width: 80,  align: 'center' },
+  { key: 'gd_nm',           label: '상품명',       width: 180 },
+  { key: 'gd_uc',           label: '실 단가',      width: 90,  type: 'num' },
+  { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
+  { key: 'cal_sbg_real_amt',label: '매출 금액',    width: 120, type: 'num' },
+  { key: 'gds_id',          label: '하위ID',       width: 80,  align: 'center' },
+  { key: 'bgg_qty',         label: '수량',         width: 80,  type: 'num' },
+  { key: 'bgg_uc',          label: '금액',         width: 90,  type: 'num' },
+  { key: 'gds_nm',          label: '하위상품',     width: 150 },
+];
+
+
+/* ═══════════════════════════════════════════════ */
+/*  계산 필드 유틸                                     */
+/* ═══════════════════════════════════════════════ */
+function addComputedFields(data, realAmtKey = 'cal_sbg_real_amt', realQtyKey = 'sbg_real_qty') {
+  const totalAmt = data.reduce((s, r) => s + (Number(r[realAmtKey]) || 0), 0);
+  const totalQty = data.reduce((s, r) => s + (Number(r[realQtyKey]) || 0), 0);
+  return data.map((r) => {
+    const amt = Number(r[realAmtKey]) || 0;
+    const qty = Number(r[realQtyKey]) || 0;
+    return {
+      ...r,
+      cal_real_uc: qty !== 0 ? Math.round(amt / qty) : 0,
+      real_amt_per: totalAmt !== 0 ? ((amt / totalAmt) * 100).toFixed(2) : '0.00',
+      real_qty_per: totalQty !== 0 ? ((qty / totalQty) * 100).toFixed(2) : '0.00',
+      cal_dst_amt: (Number(r.sbg_gd_dst_amt) || 0) + (Number(r.sbg_dst_amt) || 0),
+    };
+  });
+}
+
+function addComputedClass(data) {
+  const totalAmt = data.reduce((s, r) => s + (Number(r.cal_real_amt) || 0), 0);
+  const totalQty = data.reduce((s, r) => s + (Number(r.sbg_real_qty) || 0), 0);
+  return data.map((r) => {
+    const amt = Number(r.cal_real_amt) || 0;
+    const qty = Number(r.sbg_real_qty) || 0;
+    return {
+      ...r,
+      cal_real_uc: qty !== 0 ? Math.round(amt / qty) : 0,
+      real_amt_per: totalAmt !== 0 ? ((amt / totalAmt) * 100).toFixed(2) : '0.00',
+      real_qty_per: totalQty !== 0 ? ((qty / totalQty) * 100).toFixed(2) : '0.00',
+    };
+  });
+}
+
+function addComputedTm(data) {
+  const totalAmt = data.reduce((s, r) =>
+    s + ((Number(r.bg_real_amt) || 0) - (Number(r.bg_dst_amt) || 0)), 0);
+  return data.map((r) => {
+    const amt = (Number(r.bg_real_amt) || 0) - (Number(r.bg_dst_amt) || 0);
+    return {
+      ...r,
+      cal_real_amt: amt,
+      real_amt_per: totalAmt !== 0 ? ((amt / totalAmt) * 100).toFixed(2) : '0.00',
+    };
+  });
+}
+
+
+/* ═══════════════════════════════════════════════ */
+/*  메인 컴포넌트                                      */
+/* ═══════════════════════════════════════════════ */
+const SttBsnGd = ({ user, onClose }) => {
+  const { apiFetch } = useAbort();
+
+  /* ── 공통 state ── */
+  const [filters, setFilters] = useState({
+    h_id:    user?.h_id    || '',
+    s_id:    user?.s_id    || '',
+    b_id:    user?.b_id    || '',
+    shop_id: user?.shop_id || 'ALL',
+  });
+  const [dates, setDates] = useState(getDefaultDates());
+  const [activeTab, setActiveTab] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [alertMsg, setAlertMsg] = useState('');
+  const showMsg = (msg) => setAlertMsg(msg);
+
+  /* ── 분류 드롭다운 state (★ 이슈1 수정) ── */
+  const [gdClass, setGdClass] = useState({ gdh_id: '', gdmj_id: '', gdmr_id: '' });
+  const [higherList, setHigherList] = useState([]);
+  const [majorList, setMajorList]   = useState([]);
+  const [minorList, setMinorList]   = useState([]);
+
+  /* ── 탭1 state ── */
+  const [tab1Data, setTab1Data] = useState([]);
+  const [tab1ZeroExcl, setTab1ZeroExcl] = useState(true);
+  const [tab1ClassExcl, setTab1ClassExcl] = useState(false);
+
+  /* ── 탭2 state ── */
+  const [tab2Data, setTab2Data] = useState([]);
+  const [tab2View, setTab2View] = useState('gdmr');
+
+  /* ── 탭3 state ── */
+  const [tab3Data, setTab3Data] = useState([]);
+  const [tab3GdNm, setTab3GdNm] = useState('');
+  const [tab3Tm, setTab3Tm]     = useState('');
+
+  /* ── 탭4 state ── */
+  const [tab4Data, setTab4Data] = useState([]);
+  const [tab4View, setTab4View] = useState('shop');
+  const [tab4GdNm, setTab4GdNm] = useState('');
+  const [tab4GdId, setTab4GdId] = useState('');
+
+  /* ── 탭5 state ── */
+  const [tab5Data, setTab5Data] = useState([]);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  분류 드롭다운 캐스케이드 (★ 이슈1)               */
+  /* ═══════════════════════════════════════════════ */
+  const shopIdForClass = filters.shop_id === 'ALL' ? 'ALL' : filters.shop_id;
+
+  /* 대분류 로드: 브랜드 변경 시 */
+  useEffect(() => {
+    if (!filters.h_id || !filters.s_id) return;
+    apiFetch('/api/stt_bsn_gd/goods-higher', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass })
+      .then((data) => setHigherList(data || []))
+      .catch(() => setHigherList([]));
+    setGdClass({ gdh_id: '', gdmj_id: '', gdmr_id: '' });
+    setMajorList([]);
+    setMinorList([]);
+  }, [filters.h_id, filters.s_id, shopIdForClass]);
+
+  /* 중분류 로드: 대분류 변경 시 */
+  useEffect(() => {
+    if (!filters.h_id || !filters.s_id) return;
+    apiFetch('/api/stt_bsn_gd/goods-major', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass, gdh_id: gdClass.gdh_id })
+      .then((data) => setMajorList(data || []))
+      .catch(() => setMajorList([]));
+    setGdClass((p) => ({ ...p, gdmj_id: '', gdmr_id: '' }));
+    setMinorList([]);
+  }, [filters.h_id, filters.s_id, shopIdForClass, gdClass.gdh_id]);
+
+  /* 소분류 로드: 중분류 변경 시 */
+  useEffect(() => {
+    if (!filters.h_id || !filters.s_id) return;
+    apiFetch('/api/stt_bsn_gd/goods-minor', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass, gdmj_id: gdClass.gdmj_id })
+      .then((data) => setMinorList(data || []))
+      .catch(() => setMinorList([]));
+    setGdClass((p) => ({ ...p, gdmr_id: '' }));
+  }, [filters.h_id, filters.s_id, shopIdForClass, gdClass.gdmj_id]);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  컬럼 선택                                        */
+  /* ═══════════════════════════════════════════════ */
+  const tab2Columns = useMemo(() => {
+    if (tab2View === 'gdmr')      return COLS_TAB2_GDMR;   // ★ 소분류: 중분류 컬럼 포함
+    if (tab2View === 'gdmj')      return makeCols_tab2('gdmj_nm', '중분류 명칭');
+    if (tab2View === 'gdh')       return makeCols_tab2('gdh_nm', '대분류 명칭');
+    if (tab2View === 'gdmr_shop') return COLS_TAB2_SHOP;
+    return COLS_TAB2_GDMR;
+  }, [tab2View]);
+
+  const tab4Columns = useMemo(() => {
+    return tab4View === 'shop_day' ? COLS_TAB4_DAY : COLS_TAB4_SHOP;
+  }, [tab4View]);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  탭1 프론트 필터 + 그루핑 (★ 이슈2)              */
+  /* ═══════════════════════════════════════════════ */
+  const tab1Filtered = useMemo(() => {
+    let d = tab1Data;
+    if (tab1ZeroExcl) {
+      d = d.filter((r) => Number(r.cal_sbg_real_amt) !== 0);
+    }
+    // ★ gdmr_nm 기준 그루핑 + 소계행 삽입
+    return insertGroupSubtotals(d, 'gdmr_nm', 'gd_nm', NUM_COLS_TAB1);
+  }, [tab1Data, tab1ZeroExcl]);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  탭2 소분류뷰 그루핑 (★ 이슈3)                    */
+  /* ═══════════════════════════════════════════════ */
+  const tab2Processed = useMemo(() => {
+    if (tab2View === 'gdmr') {
+      // 소분류 뷰: 중분류(gdmj_nm) 그루핑 + 소계
+      return insertGroupSubtotals(tab2Data, 'gdmj_nm', 'gdmr_nm', NUM_COLS_TAB2);
+    }
+    return tab2Data;
+  }, [tab2Data, tab2View]);
+
+
+  /* ─── 탭3 프론트 필터 ─── */
+  const tab3Filtered = useMemo(() => {
+    let d = tab3Data;
+    if (tab3GdNm.trim()) {
+      const kw = tab3GdNm.trim().toUpperCase();
+      d = d.filter((r) => (r.gd_nm || '').toUpperCase().includes(kw));
+    }
+    if (tab3Tm.trim()) {
+      d = d.filter((r) => r.tm === tab3Tm.trim());
+    }
+    return d;
+  }, [tab3Data, tab3GdNm, tab3Tm]);
+
+  /* ─── 탭4 프론트 필터 (콤마 복수 검색) ─── */
+  const tab4Filtered = useMemo(() => {
+    let d = tab4Data;
+    if (tab4GdId.trim()) {
+      d = d.filter((r) => (r.gd_id || '').toUpperCase().trim() === tab4GdId.trim().toUpperCase());
+    }
+    if (tab4GdNm.trim()) {
+      const keywords = tab4GdNm.split(',').map((k) => k.trim().toUpperCase()).filter(Boolean);
+      if (keywords.length > 0) {
+        d = d.filter((r) => {
+          const nm = (r.gd_nm || '').toUpperCase().trim();
+          return keywords.some((kw) => nm.includes(kw));
+        });
+      }
+    }
+    return d;
+  }, [tab4Data, tab4GdNm, tab4GdId]);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  조회 함수                                        */
+  /* ═══════════════════════════════════════════════ */
+  const doSearch = useCallback(async () => {
+    const base = {
+      h_id: filters.h_id,
+      s_id: filters.s_id,
+      shop_id: filters.shop_id,
+      fm_dt: dates.fromDate,
+      to_dt: dates.toDate,
+    };
+    const classParams = {
+      gdh_id: gdClass.gdh_id,
+      gdmj_id: gdClass.gdmj_id,
+      gdmr_id: gdClass.gdmr_id,
+    };
+
+    setLoading(true);
+    setSearched(true);
+    try {
+      if (activeTab === 0) {
+        const json = await apiFetch('/api/stt_bsn_gd/tab1-gd', { ...base, ...classParams });
+        if (!json) return;
+        setTab1Data(addComputedFields(json));
+
+      } else if (activeTab === 1) {
+        const json = await apiFetch('/api/stt_bsn_gd/tab2-class', { ...base, ...classParams, view_type: tab2View });
+        if (!json) return;
+        setTab2Data(addComputedClass(json));
+
+      } else if (activeTab === 2) {
+        if (!filters.shop_id || filters.shop_id === 'ALL') {
+          showMsg('매장을 선택하세요.'); return;
+        }
+        const json = await apiFetch('/api/stt_bsn_gd/tab3-tm', base);
+        if (!json) return;
+        setTab3Data(addComputedTm(json));
+
+      } else if (activeTab === 3) {
+        const json = await apiFetch('/api/stt_bsn_gd/tab4-shop', { ...base, ...classParams, view_type: tab4View });
+        if (!json) return;
+        setTab4Data(addComputedClass(json));
+
+      } else if (activeTab === 4) {
+        const json = await apiFetch('/api/stt_bsn_gd/tab5-gds', { ...base, ...classParams });
+        if (!json) return;
+        setTab5Data(addComputedFields(json));
+      }
+    } catch (err) {
+      showMsg(`조회 오류: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab, filters, dates, gdClass, tab2View, tab4View, apiFetch]);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  버튼 핸들러                                      */
+  /* ═══════════════════════════════════════════════ */
+  const onButton = useCallback((action) => {
+    if (action === 'search') {
+      if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
+      if (activeTab === 2 && (!filters.shop_id || filters.shop_id === 'ALL')) {
+        showMsg('매장을 선택하세요.'); return;
+      }
+      doSearch();
+    }
+    if (action === 'close') onClose?.();
+  }, [filters, activeTab, doSearch, onClose]);
+
+  const onTab2ViewChange = useCallback((v) => { setTab2View(v); setTab2Data([]); }, []);
+  const onTab4ViewChange = useCallback((v) => { setTab4View(v); setTab4Data([]); }, []);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  소계행 스타일 (DataGrid rowStyle 콜백)           */
+  /* ═══════════════════════════════════════════════ */
+  const subtotalRowClass = useCallback((row) => {
+    return row._isSubtotal ? 'subtotal-row' : '';
+  }, []);
+
+
+  /* ═══════════════════════════════════════════════ */
+  /*  렌더링                                           */
+  /* ═══════════════════════════════════════════════ */
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+
+      {/* ── 툴바 (1행: 브랜드·매장 + 버튼) ── */}
+      <PageToolbar
+        user={user}
+        filters={filters}
+        onFilterChange={setFilters}
+        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+        onButton={onButton}
+      />
+
+      {/* ── 2행: 날짜 + 대/중/소 분류 ── */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '0 0 10px',
+        borderBottom: '1px solid #e5e7eb', flexWrap: 'wrap' }}>
+        <DateRangePicker
+          fromDate={dates.fromDate}
+          toDate={dates.toDate}
+          onChange={setDates}
+          label="기간"
+        />
+
+        <div className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>대분류</label>
+          <select
+            className="filter-select"
+            value={gdClass.gdh_id}
+            onChange={(e) => setGdClass((p) => ({ ...p, gdh_id: e.target.value, gdmj_id: '', gdmr_id: '' }))}
+          >
+            <option value="">전체</option>
+            {higherList.map((h) => (
+              <option key={h.gdh_id} value={h.gdh_id}>{h.gdh_nm}</option>
+            ))}
+          </select>
+
+          <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>중분류</label>
+          <select
+            className="filter-select"
+            value={gdClass.gdmj_id}
+            onChange={(e) => setGdClass((p) => ({ ...p, gdmj_id: e.target.value, gdmr_id: '' }))}
+          >
+            <option value="">전체</option>
+            {majorList.map((m) => (
+              <option key={m.gdmj_id} value={m.gdmj_id}>{m.gdmj_nm}</option>
+            ))}
+          </select>
+
+          <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>소분류</label>
+          <select
+            className="filter-select"
+            value={gdClass.gdmr_id}
+            onChange={(e) => setGdClass((p) => ({ ...p, gdmr_id: e.target.value }))}
+          >
+            <option value="">전체</option>
+            {minorList.map((mr) => (
+              <option key={mr.gdmr_id} value={mr.gdmr_id}>{mr.gdmr_nm}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* ── 탭 바 ── */}
+      <div style={{
+        display: 'flex', borderBottom: '2px solid #2196F3',
+        background: '#f5f5f5', padding: '0 8px', flexShrink: 0,
+      }}>
+        {TABS.map((t, i) => (
+          <div
+            key={t.key}
+            onClick={() => setActiveTab(i)}
+            style={{
+              padding: '8px 18px', cursor: 'pointer', fontWeight: activeTab === i ? 700 : 400,
+              borderBottom: activeTab === i ? '3px solid #2196F3' : '3px solid transparent',
+              color: activeTab === i ? '#2196F3' : '#555', fontSize: 13, whiteSpace: 'nowrap',
+              transition: 'all 0.15s',
+            }}
+          >
+            {t.label}
+          </div>
+        ))}
+      </div>
+
+      {/* ═══ 탭1: 상품 분석 (★ 이슈2: gdmr_nm 그루핑) ═══ */}
+      {activeTab === 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '6px 12px',
+            background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={tab1ZeroExcl}
+                onChange={(e) => setTab1ZeroExcl(e.target.checked)} />
+              0원 상품 제외
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={tab1ClassExcl}
+                onChange={(e) => setTab1ClassExcl(e.target.checked)} />
+              선택 분류 제외
+            </label>
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <DataGrid
+              menuId={MENU_ID} gridId="dw_1"
+              columns={COLS_TAB1}
+              data={tab1Filtered}
+              showFooter
+              emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+              excelName="상품분석"
+              rowClassName={subtotalRowClass}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ═══ 탭2: 상품 분류 분석 (★ 이슈3: 소분류 뷰 중분류 그루핑) ═══ */}
+      {activeTab === 1 && (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '6px 12px',
+            background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
+            {[
+              { value: 'gdmr', label: '소분류' },
+              { value: 'gdmj', label: '중분류' },
+              { value: 'gdh',  label: '대분류' },
+              { value: 'gdmr_shop', label: '매장별 분석' },
+            ].map((opt) => (
+              <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 4,
+                fontSize: 13, fontWeight: tab2View === opt.value ? 700 : 400, cursor: 'pointer' }}>
+                <input type="radio" name="tab2view"
+                  checked={tab2View === opt.value}
+                  onChange={() => onTab2ViewChange(opt.value)} />
+                {opt.label}
+              </label>
+            ))}
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <DataGrid
+              menuId={MENU_ID} gridId={`dw_2_${tab2View}`}
+              columns={tab2Columns}
+              data={tab2Processed}
+              showFooter
+              emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+              excelName={`상품분류분석_${tab2View}`}
+              rowClassName={subtotalRowClass}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ═══ 탭3: 상품 시간대 분석 ═══ */}
+      {activeTab === 2 && (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 12px',
+            background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
+            <input
+              type="text" placeholder="상품명 검색" value={tab3GdNm}
+              onChange={(e) => setTab3GdNm(e.target.value)}
+              style={{ width: 150, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
+            />
+            <input
+              type="text" placeholder="시간대 검색" value={tab3Tm}
+              onChange={(e) => setTab3Tm(e.target.value)}
+              style={{ width: 100, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
+            />
+            <span style={{ color: 'red', fontSize: 12, fontWeight: 700 }}>※결제 시간 기준입니다.</span>
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <DataGrid
+              menuId={MENU_ID} gridId="dw_4"
+              columns={COLS_TAB3}
+              data={tab3Filtered}
+              showFooter
+              emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+              excelName="시간대분석"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ═══ 탭4: 매장별 전체 상품 ═══ */}
+      {activeTab === 3 && (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 12px',
+            background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0, flexWrap: 'wrap' }}>
+            <input
+              type="text" placeholder="상품명 검색" value={tab4GdNm}
+              onChange={(e) => setTab4GdNm(e.target.value)}
+              style={{ width: 200, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
+            />
+            <input
+              type="text" placeholder="상품ID 검색" value={tab4GdId}
+              onChange={(e) => setTab4GdId(e.target.value)}
+              style={{ width: 120, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
+            />
+            <span style={{ color: 'red', fontSize: 11 }}>※콤마(,)를 이용해서 복수 상품 검색이 가능합니다. ex)음료수,볼펜</span>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 12 }}>
+              {[
+                { value: 'shop',     label: '상품별' },
+                { value: 'shop_day', label: '일자별' },
+              ].map((opt) => (
+                <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 4,
+                  fontSize: 13, fontWeight: tab4View === opt.value ? 700 : 400, cursor: 'pointer' }}>
+                  <input type="radio" name="tab4view"
+                    checked={tab4View === opt.value}
+                    onChange={() => onTab4ViewChange(opt.value)} />
+                  {opt.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <DataGrid
+              menuId={MENU_ID} gridId={`dw_5_${tab4View}`}
+              columns={tab4Columns}
+              data={tab4Filtered}
+              showFooter
+              emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+              excelName={`매장별상품_${tab4View}`}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ═══ 탭5: 세트상품 분석 (★ 이슈4,5: 정렬 + 분류명/ID 추가) ═══ */}
+      {activeTab === 4 && (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <DataGrid
+            menuId={MENU_ID} gridId="dw_7"
+            columns={COLS_TAB5}
+            data={tab5Data}
+            showFooter
+            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+            excelName="세트상품분석"
+          />
+        </div>
+      )}
+
+      <LoadingOverlay show={loading} />
+      <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />
+    </div>
+  );
+};
+
+export default SttBsnGd;

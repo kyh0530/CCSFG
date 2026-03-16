@@ -1,0 +1,88 @@
+/**
+ * vite.config.js - 서버 배포용 설정
+ *
+ * 배포 절차:
+ *   1. 이 파일 내용을 vite.config.js에 복사 (또는 현재 vite.config.js에서 proxy만 변경)
+ *   2. npm run build
+ *   3. dist/ 폴더를 서버 D:\webCC\mobile-frontend\dist\ 로 복사
+ *
+ * 현재 vite.config.js (로컬 개발용)과의 차이점:
+ *   - proxy: 원격 서버 → localhost:8000 (서버에서는 FastAPI가 같은 머신)
+ *   - devOptions 없음 (PWA 정상 동작)
+ *
+ * 참고: proxy는 dev 서버 전용이라 빌드 결과물에 포함되지 않음.
+ *       따라서 빌드만 할 경우 proxy 변경 없이 그냥 npm run build 해도 됨.
+ */
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  base: '/webcc-mobile/',
+
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+
+      manifest: {
+        name: 'webCC 모바일',
+        short_name: 'webCC',
+        description: 'webCC 매장 관리 모바일',
+        theme_color: '#00c896',
+        background_color: '#ffffff',
+        display: 'standalone',
+        orientation: 'portrait',
+        scope: '/webcc-mobile/',
+        start_url: '/webcc-mobile/',
+        icons: [
+          {
+            src: '/webcc-mobile/icons/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: '/webcc-mobile/icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+        ],
+      },
+
+      workbox: {
+        navigateFallback: '/webcc-mobile/index.html',
+        runtimeCaching: [
+          {
+            urlPattern: /^\/api\//,
+            handler: 'NetworkOnly',
+          },
+        ],
+      },
+    }),
+  ],
+
+  server: {
+    port: 5174,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',   // 서버에서는 FastAPI가 같은 머신
+        changeOrigin: true,
+      },
+    },
+  },
+
+  build: {
+    outDir: 'dist',
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-recharts': ['recharts'],
+        },
+      },
+    },
+  },
+});

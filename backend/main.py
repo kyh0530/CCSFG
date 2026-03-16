@@ -1,0 +1,478 @@
+import os
+import secrets
+
+from menu_router import router as menu_router # 메뉴 관련 API 라우터 등록
+from common_router import router as common_router  # 공통 API 라우터 (그리드 설정 등)
+from common_db import get_center_conn_str, get_conn  # 센터 DB 연결 문자열
+from common_db import shutdown_pool
+
+from auth_db import DbAuthConfig, authenticate_db, change_password_db
+
+from common_shop_db import fetch_cc_user_info  # 드롭다운
+from common_shop_router import router as common_shop_router # 드롭다운
+
+from dashboard_router import router as dashboard_router_inst #대쉬보드
+from business import routers as business_routers # 판매조회
+from analysis import routers as analysis_routers # 비즈니스 인사이트
+from bsnManagement import routers as bsnManagement_routers # 본사경영분석
+from etcRtv import routers as etcRtv_routers # 기타조회
+from master_data import routers as master_data_routers # 기준정보
+
+from datetime import date
+from typing import Any, Dict, Optional
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from weather_router import router as weather_router #날씨
+
+app = FastAPI(title="WebCC API", version="1.0.0")
+app.include_router(weather_router) #날씨
+app.include_router(menu_router) # 메뉴 관련 API 라우터 등록
+app.include_router(common_router)  # 공통 API 라우터
+app.include_router(common_shop_router)
+app.include_router(dashboard_router_inst)  # 대시보드 API 라우터
+@app.on_event("shutdown")
+def on_shutdown():
+    shutdown_pool()
+    
+for r in business_routers:
+    app.include_router(r)
+for r in analysis_routers:
+    app.include_router(r)
+for router in bsnManagement_routers:
+    app.include_router(router)
+for r in etcRtv_routers:
+    app.include_router(r)
+for r in master_data_routers:
+    app.include_router(r)
+
+# CORS: 개발 서버 + 실서버(nginx :81)에서 API 호출 허용
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "http://127.0.0.1:5173",
+        "http://cube-tech.iptime.org:81",
+        "http://127.0.0.1:81",
+        "https://www.cube-tech.co.kr",   # ← HTTPS 추가
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+SESSION_COOKIE_NAME = "webcc_session"
+
+# NOTE: 최소 동작용(개발/전환 초기) 임시 세션 저장소입니다.
+# 서버 재시작 시 세션이 사라집니다. 추후 DB/Redis/SSO 등으로 교체하세요.
+_sessions: Dict[str, Dict[str, Any]] = {}
+
+def _env(name: str, default: str = "") -> str:
+    # 공백이 섞인 환경변수 실수를 줄이기 위해 strip
+    return (os.getenv(name, default) or "").strip()
+
+
+# NOTE: 전환 초기용 관리자 계정(환경변수로 변경)
+_admin_user = _env("WEBCC_ADMIN_USER", "admin")
+_admin_password = _env("WEBCC_ADMIN_PASSWORD", "admin")
+
+# NOTE: 파워빌더 로그인 로직 중 일부(규칙 기반)를 우선 반영합니다.
+# - 일반 사용자(DB 조회/권한/통계 업데이트)는 다음 단계에서 연결합니다.
+_master_password = _env("WEBCC_MASTER_PASSWORD", "")
+_master_ids = {s.strip().upper() for s in _env("WEBCC_MASTER_IDS", "CC,CC2,CCAK").split(",") if s.strip()}
+_enable_date_pw = _env("WEBCC_ENABLE_DATE_PW", "1") in {"1", "true", "TRUE", "y", "Y"}
+_date_pw_ids = {"CC", "CC2", "CCAK", "CCHM", "CCJD", "CCJDT", "CCG"}
+_bixdev_pw_prefix = (_env("WEBCC_BIXDEV_PW_PREFIX", "B1234") or "B1234").upper()
+
+_enable_db_auth = _env("WEBCC_ENABLE_DB_AUTH", "1") in {"1", "true", "TRUE", "y", "Y"}
+_auth_db_conn_str = _env("WEBCC_AUTH_DB_CONN_STR", "")
+_center_ids = [s.strip().upper() for s in _env("WEBCC_CENTER_IDS", "").split(",") if s.strip()]
+
+
+def _db_auth_config() -> DbAuthConfig:
+    center_conn_strs: Dict[str, str] = {}
+    for cc_id in _center_ids:
+        safe_cc_id = "".join([c if c.isalnum() else "_" for c in cc_id])
+        key = f"WEBCC_CENTER_DB_CONN_STR_{safe_cc_id}"
+        val = _env(key, "")
+        if val:
+            center_conn_strs[cc_id] = val
+    return DbAuthConfig(auth_db_conn_str=_auth_db_conn_str, center_conn_strs=center_conn_strs)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class ChangePasswordRequest(BaseModel):
+    username: str
+    current_password: str
+    new_password: str
+
+def _resolve_cc_id_for_rule_account(username: str) -> str:
+    """
+    규칙 기반 계정(master/date_pw)의 cc_id를 결정한다.
+    auth_db.py의 _map_special_cc_id 로직과 동일하게 맞춤.
+    매핑 안 되면 .env의 첫 번째 WEBCC_CENTER_IDS 사용.
+    """
+    u = username.upper()
+    if u == "CC":
+        return "CC1"
+    if u in {"CC2", "CCJD", "CCJDT", "CCSMK", "BIXDEV"}:
+        return u
+    if u == "CCAK":
+        return "CC-AK"
+    if u == "CCHM":
+        return "CCHM"
+    if u == "CCG":
+        return "CCG"
+    ids = [s.strip().upper() for s in _env("WEBCC_CENTER_IDS", "").split(",") if s.strip()]
+    return ids[0] if ids else ""
+
+
+def _auth_rule_based(username: str, password: str) -> Optional[Dict[str, Any]]:
+    """
+    파워빌더 `w_login.ue_login()` 기반의 '규칙 기반' 인증 일부를 우선 구현.
+    - 관리자 계정 (WEBCC_ADMIN_USER/WEBCC_ADMIN_PASSWORD)
+    - 특정 ID: 마스터 비밀번호 (WEBCC_MASTER_IDS / WEBCC_MASTER_PASSWORD)
+    - 특정 ID: 날짜 비밀번호 (CC + MMDD)
+    - BIXDEV: 비밀번호 prefix 검사 (기본 B1234)
+    ★ 수정: 반환값에 cc_id 포함 → 로그인 후 cc_user 조회 시 올바른 DB 선택
+    """
+    u = (username or "").strip()
+    p = password or ""
+    u_upper = u.upper()
+
+    if u == _admin_user and p == _admin_password:
+        return {"username": u, "auth_type": "admin"}
+
+    if u_upper == "BIXDEV":
+        if (p or "").upper().startswith(_bixdev_pw_prefix):
+            return {"username": u, "auth_type": "bixdev",
+                    "cc_id": _resolve_cc_id_for_rule_account(u)}
+        raise HTTPException(status_code=401, detail="비밀번호가 정확하지 않습니다.")
+
+    if u_upper in _master_ids and _master_password:
+        if (p or "").upper() != _master_password.upper():
+            raise HTTPException(status_code=401, detail="비밀번호가 정확하지 않습니다.")
+        return {"username": u, "auth_type": "master",
+                "cc_id": _resolve_cc_id_for_rule_account(u)}
+
+    if _enable_date_pw and u_upper in _date_pw_ids:
+        expected = "CC" + date.today().strftime("%m%d")
+        if (p or "").upper() != expected:
+            raise HTTPException(status_code=401, detail="비밀번호가 정확하지 않습니다.")
+        return {"username": u, "auth_type": "date_pw",
+                "cc_id": _resolve_cc_id_for_rule_account(u)}
+
+    return None
+
+def _get_current_user(request: Request) -> Optional[str]:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return None
+    session = _sessions.get(token)
+    if not session:
+        return None
+    return session.get("username")
+
+def _get_current_session(request: Request) -> Optional[Dict[str, Any]]:
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
+        return None
+    return _sessions.get(token)
+
+@app.get("/")
+def root():
+    return {"message": "WebCC API", "status": "ok"}
+
+@app.get("/api/health")
+def health():
+    return {"status": "healthy"}
+
+@app.post("/api/auth/login")
+def login(payload: LoginRequest, response: Response, request: Request):
+    username = (payload.username or "").strip()
+    password = payload.password or ""
+
+    if not username:
+        raise HTTPException(status_code=400, detail="ID를 입력하세요.")
+    if not password.strip():
+        raise HTTPException(status_code=400, detail="비밀번호를 입력하세요.")
+
+    # 1) 규칙 기반 로그인(파워빌더의 특수 계정 일부)
+    session_user = _auth_rule_based(username, password)
+
+    # 2) 일반 사용자(DB 인증): 옵션
+    if not session_user and _enable_db_auth:
+        try:
+            session_user = authenticate_db(
+                config=_db_auth_config(),
+                username=username,
+                password=password,
+                client_name=(request.client.host if request.client else ""),
+                app_version="",
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=401, detail=str(e)) from e
+        except RuntimeError as e:
+            raise HTTPException(status_code=500, detail=str(e)) from e
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"로그인 처리 중 오류: {type(e).__name__}: {e}") from e
+
+    if not session_user:
+        raise HTTPException(
+            status_code=501,
+            detail="일반 사용자 로그인(DB 인증)은 아직 연결 중입니다. (현재는 관리자/센터 계정만 가능)",
+        )
+
+    token = secrets.token_urlsafe(32)
+
+    # cc_user(센터DB)에서 sct 구조체 정보 조회 → 세션에 병합
+    # ★ session_user의 cc_id 기준으로 해당 센터 DB 연결 문자열 선택
+    #   - DB 인증 사용자: authenticate_db()가 반환한 cc_id로 정확한 DB 선택
+    #   - 규칙 기반 사용자(master/date_pw 등): _resolve_cc_id_for_rule_account()로 cc_id 결정
+    try:
+        cc_id = session_user.get("cc_id", "")
+        center_conn = ""
+
+        if cc_id and cc_id not in ("PARTNER", ""):
+            safe_cc_id = "".join([c if c.isalnum() else "_" for c in cc_id])
+            center_conn = _env(f"WEBCC_CENTER_DB_CONN_STR_{safe_cc_id}", "")
+            if not center_conn:
+                print(f"[WARN] WEBCC_CENTER_DB_CONN_STR_{safe_cc_id} 없음 → 첫 번째 DB fallback")
+                center_conn = get_center_conn_str()
+        else:
+            center_conn = get_center_conn_str()
+
+        print(f"[DEBUG] username={username}, cc_id={cc_id}, center_conn={'있음('+center_conn[:25]+')' if center_conn else 'EMPTY'}")
+
+        if center_conn:
+            cc_info = fetch_cc_user_info(center_conn, username)
+            print(f"[DEBUG] cc_info={cc_info}")
+            if cc_info:
+                for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
+                            "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
+                            "p_id", "sct_rtv_st", "shop_admin_yn"):
+                    if key in cc_info and cc_info[key]:
+                        session_user[key] = cc_info[key]
+                print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}")
+            else:
+                print(f"[WARN] cc_user에 '{username}' 없음 — cc_id={cc_id}, DB={center_conn[:25]}")
+
+            # ★ 파트너: cc_user에 없으므로 headquarters에서 p_id로 h_id 보충
+            if session_user.get("ccu_st") == "P" and session_user.get("p_id") and not session_user.get("h_id"):
+                try:
+                    p_conn = get_conn(center_conn)
+                    try:
+                        p_cur = p_conn.cursor()
+                        p_cur.execute(
+                            "SELECT TOP 1 h_id FROM headquarters WITH(NOLOCK) "
+                            "WHERE p_id = ? AND ISNULL(live_yn, 'Y') = 'Y' ORDER BY h_id",
+                            session_user["p_id"],
+                        )
+                        hrow = p_cur.fetchone()
+                        if hrow and hrow[0]:
+                            session_user["h_id"] = str(hrow[0]).strip()
+                            print(f"[DEBUG] 파트너 h_id 보충: {session_user['h_id']}")
+                    finally:
+                        p_conn.close()
+                except Exception as pe:
+                    print(f"[WARN] 파트너 h_id 조회 실패: {pe}")
+        else:
+            print(f"[ERROR] center_conn 없음 — .env WEBCC_CENTER_DB_CONN_STR_{cc_id} 확인 필요")
+    except Exception as e:
+        print(f"[WARN] cc_user 정보 조회 실패: {type(e).__name__}: {e}")
+
+    _sessions[token] = session_user
+
+    # HTTP only 쿠키로 세션 전달 (현재 HTTP 환경이라 secure=False)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=False,
+        path="/",
+    )
+    return {"ok": True, "user": session_user}
+
+
+@app.post("/api/auth/verify-password")
+def verify_password(payload: LoginRequest):
+    """비밀번호 검증만 수행 (세션 생성 없음)"""
+    username = (payload.username or "").strip()
+    password = payload.password or ""
+
+    if not username:
+        raise HTTPException(status_code=400, detail="ID를 입력하세요.")
+    if not password.strip():
+        raise HTTPException(status_code=400, detail="비밀번호를 입력하세요.")
+
+    try:
+        result = _auth_rule_based(username, password)
+        if result:
+            return {"ok": True}
+    except HTTPException:
+        raise
+
+    if _enable_db_auth:
+        try:
+            authenticate_db(
+                config=_db_auth_config(),
+                username=username,
+                password=password,
+                client_name="",
+                app_version="",
+            )
+            return {"ok": True}
+        except ValueError as e:
+            raise HTTPException(status_code=401, detail=str(e)) from e
+        except RuntimeError as e:
+            raise HTTPException(status_code=500, detail=str(e)) from e
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"인증 오류: {type(e).__name__}: {e}") from e
+
+    raise HTTPException(status_code=401, detail="인증에 실패했습니다.")
+
+@app.post("/api/auth/change-password")
+def change_password(payload: ChangePasswordRequest):
+    username = (payload.username or "").strip()
+    current_password = payload.current_password or ""
+    new_password = payload.new_password or ""
+
+    if not username:
+        raise HTTPException(status_code=400, detail="ID를 입력하세요.")
+    if not current_password:
+        raise HTTPException(status_code=400, detail="현재 비밀번호를 입력하세요.")
+    if not new_password.strip():
+        raise HTTPException(status_code=400, detail="새 비밀번호를 입력하세요.")
+    if len(new_password.strip()) < 2:
+        raise HTTPException(status_code=400, detail="새 비밀번호는 2자 이상이어야 합니다.")
+    if current_password == new_password:
+        raise HTTPException(status_code=400, detail="현재 비밀번호와 새 비밀번호가 동일합니다.")
+    u_upper = username.upper()
+    if username == _admin_user:
+        raise HTTPException(status_code=400, detail="관리자 계정은 비밀번호를 변경할 수 없습니다.")
+    if u_upper in _master_ids or u_upper in _date_pw_ids or u_upper == "BIXDEV":
+        raise HTTPException(status_code=400, detail="이 계정은 비밀번호를 변경할 수 없습니다.")
+
+    if not _enable_db_auth:
+        raise HTTPException(status_code=400, detail="DB 인증이 비활성화되어 있습니다.")
+
+    try:
+        change_password_db(
+            config=_db_auth_config(),
+            username=username,
+            current_password=current_password,
+            new_password=new_password,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=401, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"비밀번호 변경 중 오류: {type(e).__name__}: {e}") from e
+
+    return {"ok": True, "message": "비밀번호가 변경되었습니다."}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response):
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token and token in _sessions:
+        _sessions.pop(token, None)
+
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    return {"ok": True}
+
+
+@app.post("/api/auth/select-server")
+def select_server(payload: dict, request: Request):
+    """파트너 로그인 후 서버(센터) 선택 — 세션의 cc_id를 확정하고 h_id 등 보충"""
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    if session.get("cc_id") != "PARTNER":
+        raise HTTPException(status_code=400, detail="서버 선택이 필요하지 않은 계정입니다.")
+
+    cc_id = (payload.get("cc_id") or "").strip().upper()
+    if cc_id not in _center_ids:
+        raise HTTPException(status_code=400, detail=f"유효하지 않은 서버입니다: {cc_id}")
+
+    safe_cc_id = "".join([c if c.isalnum() else "_" for c in cc_id])
+    center_conn = _env(f"WEBCC_CENTER_DB_CONN_STR_{safe_cc_id}", "")
+    if not center_conn:
+        raise HTTPException(status_code=500, detail=f"서버 연결 설정이 없습니다: {cc_id}")
+
+    # 세션에 cc_id 확정
+    session["cc_id"] = cc_id
+
+    # cc_user 정보 병합 시도
+    try:
+        cc_info = fetch_cc_user_info(center_conn, session["username"])
+        if cc_info:
+            for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
+                        "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
+                        "p_id", "sct_rtv_st", "shop_admin_yn"):
+                if key in cc_info and cc_info[key]:
+                    session[key] = cc_info[key]
+    except Exception as e:
+        print(f"[WARN] select-server cc_user 조회 실패: {e}")
+
+    # 파트너: h_id 보충 (headquarters에서 p_id로 조회)
+    if session.get("ccu_st") == "P" and session.get("p_id") and not session.get("h_id"):
+        try:
+            p_conn = get_conn(center_conn)
+            try:
+                p_cur = p_conn.cursor()
+                p_cur.execute(
+                    "SELECT TOP 1 h_id FROM headquarters WITH(NOLOCK) "
+                    "WHERE p_id = ? AND ISNULL(live_yn, 'Y') = 'Y' ORDER BY h_id",
+                    session["p_id"],
+                )
+                hrow = p_cur.fetchone()
+                if hrow and hrow[0]:
+                    session["h_id"] = str(hrow[0]).strip()
+            finally:
+                p_conn.close()
+        except Exception as pe:
+            print(f"[WARN] 파트너 h_id 조회 실패: {pe}")
+
+    print(f"[DEBUG] select-server 완료: cc_id={cc_id}, h_id={session.get('h_id')}, p_id={session.get('p_id')}")
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(request: Request):
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    resp = {
+        "username": session.get("username"),
+        "auth_type": session.get("auth_type"),
+        "ccu_nm": session.get("ccu_nm", ""),
+        "ccu_st": session.get("ccu_st", ""),
+        "h_id": session.get("h_id", ""),
+        "s_id": session.get("s_id", ""),
+        "b_id": session.get("b_id", ""),
+        "shop_id": session.get("shop_id", ""),
+        "shop_nm": session.get("shop_nm", ""),
+        "s_nm": session.get("s_nm", ""),
+        "b_nm": session.get("b_nm", ""),
+        "branch_yn": session.get("branch_yn", "N"),
+        "p_id": session.get("p_id", ""),
+        "sct_rtv_st": session.get("sct_rtv_st", ""),
+        "shop_admin_yn": session.get("shop_admin_yn", "N"),
+        "cc_id": session.get("cc_id", ""),
+    }
+    # 파트너: 서버 선택 전이면 선택 가능한 서버 목록 포함
+    if session.get("cc_id") == "PARTNER":
+        resp["center_ids"] = _center_ids
+    return resp

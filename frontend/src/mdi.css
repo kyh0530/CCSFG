@@ -1,0 +1,539 @@
+/* ============================================
+   webCC MDI  –  Modern Sidebar Layout
+   ============================================ */
+
+   @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap');
+
+   /* ── 전체 레이아웃 ── */
+   .webcc-mdi-layout {
+     display: flex;
+     height: 100vh;
+     width: 100vw;
+     overflow: hidden;
+     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+     font-size: 13px;
+     color: #1a1d23;
+   }
+   
+   /* ============================================
+      좌측 사이드바
+      ============================================ */
+   .webcc-sidebar {
+     width: 230px;
+     min-width: 230px;
+     background: #0f1219;
+     color: #c8cdd5;
+     display: flex;
+     flex-direction: column;
+     border-right: 1px solid rgba(255,255,255,0.06);
+     user-select: none;
+   }
+   
+   /* ── 로고 ── */
+   .sidebar-logo {
+     padding: 16px 18px;
+     font-weight: 700;
+     font-size: 15px;
+     color: #fff;
+     display: flex;
+     align-items: center;
+     gap: 9px;
+     letter-spacing: -0.3px;
+     border-bottom: 1px solid rgba(255,255,255,0.06);
+   }
+   .logo-text-wrap {
+     display: flex;
+     flex-direction: column;
+     line-height: 1;
+   }
+   .logo-server {
+     font-size: 10px;
+     font-weight: 400;
+     color: #5a6170;
+     margin-top: 3px;
+   }
+   .logo-icon {
+     display: flex;
+     align-items: center;
+     justify-content: center;
+     width: 30px;
+     height: 30px;
+     background: linear-gradient(135deg, #00c896, #00a67d);
+     border-radius: 8px;
+     color: #fff;
+     flex-shrink: 0;
+   }
+   
+   /* ── 사용자 프로필 ── */
+   .user-profile {
+     padding: 12px 18px;
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     border-bottom: 1px solid rgba(255,255,255,0.06);
+   }
+   .user-info {
+     display: flex;
+     align-items: center;
+     gap: 8px;
+   }
+   .user-avatar {
+     width: 26px;
+     height: 26px;
+     border-radius: 6px;
+     background: linear-gradient(135deg, #3b82f6, #6366f1);
+     color: #fff;
+     display: flex;
+     align-items: center;
+     justify-content: center;
+     font-size: 11px;
+     font-weight: 600;
+     flex-shrink: 0;
+   }
+   .user-name {
+     font-size: 12px;
+     font-weight: 500;
+     color: #e0e4ea;
+   }
+   .user-name-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .user-id {
+    font-size: 10px;
+    color: #5a6170;
+    font-weight: 400;
+  }
+  .user-role {
+    font-size: 9px;
+    color: #60a5fa;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+  }
+   .mini-logout-btn {
+     background: rgba(255,255,255,0.06);
+     border: none;
+     color: #8b929e;
+     cursor: pointer;
+     padding: 4px 8px;
+     border-radius: 5px;
+     font-size: 11px;
+     transition: all 0.15s;
+   }
+   .mini-logout-btn:hover {
+     background: rgba(255,255,255,0.12);
+     color: #c8cdd5;
+   }
+   
+   /* ── 섹션 라벨 ── */
+   .sidebar-section-label {
+     padding: 14px 18px 6px;
+     font-size: 10px;
+     font-weight: 600;
+     text-transform: uppercase;
+     color: #4a5060;
+     letter-spacing: 0.8px;
+   }
+   
+   /* ── 메뉴 네비게이션 ── */
+   .mdi-menu {
+     flex: 1;
+     overflow-y: auto;
+     overflow-x: hidden;
+     padding: 2px 8px 16px;
+   }
+   
+   /* 스크롤바 커스텀 */
+   .mdi-menu::-webkit-scrollbar {
+     width: 4px;
+   }
+   .mdi-menu::-webkit-scrollbar-track {
+     background: transparent;
+   }
+   .mdi-menu::-webkit-scrollbar-thumb {
+     background: rgba(255,255,255,0.1);
+     border-radius: 4px;
+   }
+   
+   /* ── 대분류 (메뉴 그룹) ── */
+   .menu-group {
+     margin-bottom: 1px;
+   }
+   
+   .menu-parent {
+     padding: 8px 10px;
+     cursor: pointer;
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     border-radius: 6px;
+     transition: all 0.15s;
+     color: #9ba3b0;
+   }
+   .menu-parent:hover {
+     background: rgba(255,255,255,0.05);
+     color: #e0e4ea;
+   }
+   .menu-parent.expanded {
+     color: #fff;
+     background: rgba(255,255,255,0.05);
+   }
+   
+   .menu-parent-left {
+     display: flex;
+     align-items: center;
+     gap: 9px;
+     min-width: 0;
+   }
+   
+   .menu-icon {
+     display: flex;
+     align-items: center;
+     justify-content: center;
+     width: 30px;
+     height: 30px;
+     border-radius: 6px;
+     background: rgba(255,255,255,0.04);
+     flex-shrink: 0;
+     transition: all 0.15s;
+   }
+   .menu-parent:hover .menu-icon,
+   .menu-parent.expanded .menu-icon {
+     background: rgba(0,200,150,0.12);
+     color: #00c896;
+   }
+   
+   .menu-label {
+     font-size: 12.5px;
+     font-weight: 500;
+     white-space: nowrap;
+     overflow: hidden;
+     text-overflow: ellipsis;
+   }
+   
+   /* ── 화살표(chevron) ── */
+   .menu-chevron {
+     flex-shrink: 0;
+     color: #4a5060;
+     transition: transform 0.2s ease;
+   }
+   .menu-chevron.open {
+     transform: rotate(90deg);
+   }
+   .menu-parent:hover .menu-chevron {
+     color: #6b7280;
+   }
+   
+   /* ── 소분류 (하위 메뉴) ── */
+   .menu-children {
+     max-height: 0;
+     overflow: hidden;
+     transition: max-height 0.25s ease;
+   }
+   .menu-children.open {
+     max-height: 600px;
+   }
+   
+   .menu-item {
+     padding: 7px 10px 7px 49px;
+     cursor: pointer;
+     font-size: 12px;
+     color: #7a8290;
+     border-radius: 5px;
+     display: flex;
+     align-items: center;
+     gap: 8px;
+     transition: all 0.12s;
+     position: relative;
+   }
+   .menu-item:hover {
+     color: #d0d5de;
+     background: rgba(255,255,255,0.04);
+   }
+   .menu-item.active {
+     color: #00c896;
+     background: rgba(0,200,150,0.08);
+     font-weight: 500;
+   }
+   
+   .menu-item-dot {
+     width: 4px;
+     height: 4px;
+     border-radius: 50%;
+     background: #3a4050;
+     flex-shrink: 0;
+     transition: all 0.15s;
+   }
+   .menu-item:hover .menu-item-dot {
+     background: #6b7280;
+   }
+   .menu-item.active .menu-item-dot {
+     background: #00c896;
+     box-shadow: 0 0 6px rgba(0,200,150,0.5);
+   }
+
+   /* ── 준비중 메뉴 ── */
+   .menu-item.not-ready {
+     opacity: 0.4;
+   }
+   .menu-item.not-ready:hover {
+     opacity: 0.55;
+   }
+   .menu-item.not-ready .menu-item-dot {
+     background: #555 !important;
+     box-shadow: none !important;
+   }
+   .menu-not-ready-icon {
+     font-size: 10px;
+     margin-left: auto;
+   }
+
+   /* ── 메뉴 구분선 (MENU_GROUP 변경 시) ── */
+   .menu-children .menu-divider {
+     height: 1px;
+     background: rgba(255, 255, 255, 0.06);
+     margin: 6px 16px 6px 49px;
+   }
+   
+   
+   /* ============================================
+      메인 영역
+      ============================================ */
+   .webcc-main {
+     flex: 1;
+     display: flex;
+     flex-direction: column;
+     background: #f4f5f8;
+     min-width: 0;
+   }
+   
+   /* ── 상단 탭 바 ── */
+   .webcc-tab-bar {
+     display: flex;
+     background: #e8eaef;
+     padding: 6px 8px 0;
+     gap: 2px;
+     min-height: 38px;
+     border-bottom: 1px solid #dcdfe5;
+     overflow-x: auto;
+   }
+   .webcc-tab-bar::-webkit-scrollbar {
+     height: 0;
+   }
+   
+   .tab-item {
+     padding: 6px 12px;
+     background: #dcdfe5;
+     cursor: pointer;
+     border-radius: 6px 6px 0 0;
+     font-size: 12px;
+     font-weight: 400;
+     color: #6b7280;
+     display: flex;
+     align-items: center;
+     gap: 8px;
+     white-space: nowrap;
+     transition: all 0.12s;
+     border: 1px solid transparent;
+     border-bottom: none;
+     position: relative;
+   }
+   .tab-item:hover {
+     background: #eff0f4;
+     color: #374151;
+   }
+   .tab-item.active {
+     background: #fff;
+     color: #1a1d23;
+     font-weight: 500;
+     border-color: #dcdfe5;
+     z-index: 1;
+   }
+   .tab-item.active::after {
+     content: '';
+     position: absolute;
+     bottom: -1px;
+     left: 0;
+     right: 0;
+     height: 2px;
+     background: #00c896;
+   }
+   
+   .tab-label {
+     max-width: 120px;
+     overflow: hidden;
+     text-overflow: ellipsis;
+   }
+   
+   .tab-close-x {
+     font-size: 14px;
+     line-height: 1;
+     color: #9ca3af;
+     width: 16px;
+     height: 16px;
+     display: flex;
+     align-items: center;
+     justify-content: center;
+     border-radius: 3px;
+     transition: all 0.1s;
+   }
+   .tab-close-x:hover {
+     color: #ef4444;
+     background: rgba(239,68,68,0.1);
+   }
+   
+   /* ── 컨텐츠 ── */
+   .webcc-container {
+     flex: 1;
+     padding: 20px 24px;
+     overflow: auto;
+     background: #fff;
+   }
+   
+   .mdi-welcome {
+     display: flex;
+     flex-direction: column;
+     align-items: center;
+     justify-content: center;
+     height: 100%;
+     gap: 12px;
+     color: #adb3be;
+     font-size: 13px;
+   }
+   
+   .page-header {
+     border-bottom: 2px solid #00c896;
+     margin-bottom: 20px;
+     padding-bottom: 10px;
+   }
+   .page-header h2 {
+     font-size: 16px;
+     font-weight: 600;
+     color: #1a1d23;
+     margin: 0;
+   }
+   
+   .page-content {
+     font-size: 13px;
+     color: #4b5563;
+     line-height: 1.7;
+   }
+
+   /* ============================================================
+   사이드바 접기/펼치기 CSS — mdi.css 하단에 추가
+   ============================================================ */
+
+/* ── 사이드바 트랜지션 ── */
+.webcc-sidebar {
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+/* ── 접힌 상태 ── */
+.webcc-sidebar.collapsed {
+  width: 56px;        /* 아이콘 + 좌우 패딩 정도 */
+  min-width: 56px;
+}
+
+/* 접힌 상태: 로고 영역 */
+.webcc-sidebar.collapsed .sidebar-logo {
+  justify-content: center;
+  padding: 12px 0;
+}
+
+/* ── 토글 버튼 ── */
+.sidebar-toggle-btn {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  padding: 4px;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: color 0.2s, background 0.2s;
+  flex-shrink: 0;
+}
+
+.sidebar-toggle-btn:hover {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.webcc-sidebar.collapsed .sidebar-toggle-btn {
+  margin: 0 auto;
+}
+
+/* ── 접힌 상태: 날씨 위젯 ── */
+.webcc-sidebar.collapsed .sidebar-weather {
+  justify-content: center;
+  padding: 8px 0;
+  gap: 0;
+}
+
+/* ── 접힌 상태: 사용자 프로필 ── */
+.collapsed-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 !important;
+}
+
+.collapsed-profile .user-avatar {
+  margin: 0;
+}
+
+.collapsed-logout {
+  background: none !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  cursor: pointer;
+  padding: 4px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: color 0.2s;
+  font-size: 0 !important;     /* 텍스트 숨김 */
+  min-width: auto !important;
+  width: auto !important;
+}
+
+.collapsed-logout:hover {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+/* ── 접힌 상태: 메뉴 대분류 아이콘 ── */
+.collapsed-parent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0;
+  cursor: pointer;
+  border-radius: 6px;
+  margin: 2px 8px;
+  transition: background 0.2s;
+}
+
+.collapsed-parent:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.collapsed-parent .menu-icon {
+  margin: 0;
+}
+
+/* ── 접힌 상태: 섹션 라벨 숨기기 ── */
+.webcc-sidebar.collapsed .sidebar-section-label {
+  display: none;
+}
+
+/* ── 메인 영역 트랜지션 ── */
+.webcc-main {
+  transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}

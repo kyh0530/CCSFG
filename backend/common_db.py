@@ -1,0 +1,343 @@
+"""
+common_db.py  –  DB 공통 유틸리티
+
+[변경] cc_id별 연결 풀 분리
+  - 기존: 서버 시작 시 CC1 단일 풀만 생성 → CC2/CCG/CCHM 계정도 CC1 DB로 쿼리됨
+  - 변경: cc_id별로 독립 풀 관리 → 세션의 cc_id에 맞는 DB로 쿼리
+
+외부 인터페이스:
+  - get_db(request)      : FastAPI Depends에서 사용 (Request 추가됨)
+  - get_conn(conn_str)   : 직접 연결 생성 (auth_db 등에서 사용, 기존과 동일)
+  - get_center_conn_str(): 연결 문자열 반환 (CC1 기본값, 기존과 동일)
+  - get_pool_conn(cc_id) : ThreadPool 워커 등에서 풀 연결을 빌릴 때 사용
+  - shutdown_pool()      : 서버 종료 시 모든 풀 정리
+"""
+
+import os
+import queue
+import threading
+import logging
+import pyodbc
+from typing import Generator, Optional
+from contextlib import contextmanager
+from fastapi import Request
+
+logger = logging.getLogger(__name__)
+
+
+# ──────────────────────────────────────────────
+# DB 연결 (기존 유지)
+# ──────────────────────────────────────────────
+
+def get_conn(conn_str: str, timeout: int = 10):
+    """
+    pyodbc 연결 생성 (공통)
+    - 문자열 파라미터를 nvarchar로 전송하여 ntext/varchar 호환 문제 해결
+    - auth_db.py / fetch_cc_user_info 등 conn_str을 직접 다루는 곳에서 사용
+    """
+    conn = pyodbc.connect(conn_str, timeout=timeout)
+    conn.setdecoding(pyodbc.SQL_CHAR, encoding='utf-8')
+    conn.setdecoding(pyodbc.SQL_WCHAR, encoding='utf-8')
+    conn.setencoding(encoding='utf-8')
+    return conn
+
+
+def get_center_conn_str(cc_id: str = "") -> str:
+    """
+    센터 DB 연결 문자열 반환
+    - cc_id 지정 시 해당 센터 연결 문자열 반환
+    - cc_id 미지정 시 WEBCC_CENTER_IDS 첫 번째 ID 기준 (기존 동작 유지)
+    """
+    if cc_id:
+        safe_id = "".join([c if c.isalnum() else "_" for c in cc_id.upper()])
+        conn_str = os.getenv(f"WEBCC_CENTER_DB_CONN_STR_{safe_id}", "")
+        if conn_str:
+            return conn_str
+
+    # fallback: 첫 번째 센터
+    center_ids = [
+        s.strip().upper()
+        for s in os.getenv("WEBCC_CENTER_IDS", "").split(",")
+        if s.strip()
+    ]
+    if center_ids:
+        first_id = center_ids[0]
+        safe_id = "".join([c if c.isalnum() else "_" for c in first_id])
+        return os.getenv(f"WEBCC_CENTER_DB_CONN_STR_{safe_id}", "")
+    return ""
+
+
+# ──────────────────────────────────────────────
+# 연결 풀 (Queue 기반)
+# ──────────────────────────────────────────────
+
+class ConnectionPool:
+    """
+    간단한 pyodbc 연결 풀
+    - max_size개까지 연결을 미리/필요시 생성하여 재사용
+    - 사용 후 반납하면 다음 요청이 재사용
+    - 연결이 끊어진 경우 자동으로 새 연결 생성
+    """
+
+    def __init__(self, conn_str: str, cc_id: str = "", max_size: int = 5, timeout: int = 10):
+        self._conn_str = conn_str
+        self._cc_id = cc_id
+        self._max_size = max_size
+        self._timeout = timeout
+        self._pool = queue.Queue(maxsize=max_size)
+        self._size = 0
+        self._lock = threading.Lock()
+
+    def _create_conn(self) -> pyodbc.Connection:
+        return get_conn(self._conn_str, self._timeout)
+
+    def _is_alive(self, conn: pyodbc.Connection) -> bool:
+        try:
+            conn.execute("SELECT 1")
+            return True
+        except Exception:
+            return False
+
+    def acquire(self) -> pyodbc.Connection:
+        try:
+            conn = self._pool.get_nowait()
+            if self._is_alive(conn):
+                return conn
+            try:
+                conn.close()
+            except Exception:
+                pass
+            with self._lock:
+                self._size -= 1
+        except queue.Empty:
+            pass
+
+        with self._lock:
+            if self._size < self._max_size:
+                self._size += 1
+                try:
+                    return self._create_conn()
+                except Exception:
+                    self._size -= 1
+                    raise
+
+        try:
+            conn = self._pool.get(timeout=30)
+            if self._is_alive(conn):
+                return conn
+            try:
+                conn.close()
+            except Exception:
+                pass
+            with self._lock:
+                self._size -= 1
+            return self._create_conn()
+        except queue.Empty:
+            raise RuntimeError("DB 연결 풀 타임아웃 – 연결을 확보할 수 없습니다.")
+
+    def release(self, conn: pyodbc.Connection):
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        try:
+            self._pool.put_nowait(conn)
+        except queue.Full:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            with self._lock:
+                self._size -= 1
+
+    def close_all(self):
+        while not self._pool.empty():
+            try:
+                conn = self._pool.get_nowait()
+                conn.close()
+            except Exception:
+                pass
+        with self._lock:
+            self._size = 0
+
+    @property
+    def status(self) -> dict:
+        return {
+            "cc_id": self._cc_id,
+            "max_size": self._max_size,
+            "created": self._size,
+            "available": self._pool.qsize(),
+            "in_use": self._size - self._pool.qsize(),
+        }
+
+
+# ──────────────────────────────────────────────
+# ★ cc_id별 풀 딕셔너리 (핵심 변경)
+# ──────────────────────────────────────────────
+
+_pools: dict[str, ConnectionPool] = {}   # { cc_id: ConnectionPool }
+_pools_lock = threading.Lock()
+
+POOL_MAX_SIZE = int(os.getenv("WEBCC_DB_POOL_SIZE", "8"))
+QUERY_TIMEOUT = int(os.getenv("WEBCC_DB_QUERY_TIMEOUT", "120"))  # 쿼리 실행 최대 초 (기본 2분)
+
+
+def _get_pool(cc_id: str = "") -> ConnectionPool:
+    """
+    cc_id에 해당하는 연결 풀 반환 (없으면 lazy 생성)
+    cc_id가 비어있으면 첫 번째 센터 풀 사용
+    """
+    # 정규화: 빈값이면 첫 번째 센터 ID로
+    if not cc_id:
+        center_ids = [
+            s.strip().upper()
+            for s in os.getenv("WEBCC_CENTER_IDS", "").split(",")
+            if s.strip()
+        ]
+        cc_id = center_ids[0] if center_ids else "DEFAULT"
+
+    cc_id = cc_id.upper()
+
+    if cc_id in _pools:
+        return _pools[cc_id]
+
+    with _pools_lock:
+        if cc_id in _pools:
+            return _pools[cc_id]
+
+        conn_str = get_center_conn_str(cc_id)
+        if not conn_str:
+            raise RuntimeError(
+                f"cc_id='{cc_id}'에 해당하는 DB 연결 문자열이 없습니다. "
+                f".env의 WEBCC_CENTER_DB_CONN_STR_{cc_id} 를 확인하세요."
+            )
+
+        pool = ConnectionPool(conn_str, cc_id=cc_id, max_size=POOL_MAX_SIZE)
+        _pools[cc_id] = pool
+        logger.info(f"DB 연결 풀 생성: cc_id={cc_id}, max_size={POOL_MAX_SIZE}")
+        return pool
+
+
+def _extract_cc_id_from_request(request: Request) -> str:
+    """Request 세션에서 cc_id 추출"""
+    try:
+        from main import _get_current_session
+        session = _get_current_session(request)
+        if session:
+            return session.get("cc_id", "")
+    except Exception:
+        pass
+    return ""
+
+
+def shutdown_pool():
+    """
+    서버 종료 시 호출 – main.py의 shutdown 이벤트에 등록
+    예) @app.on_event("shutdown")
+        def on_shutdown(): shutdown_pool()
+    """
+    global _pools
+    with _pools_lock:
+        for cc_id, pool in _pools.items():
+            pool.close_all()
+            logger.info(f"DB 연결 풀 종료: cc_id={cc_id}")
+        _pools = {}
+
+
+# ──────────────────────────────────────────────
+# FastAPI Depends 제너레이터
+# ──────────────────────────────────────────────
+
+def get_db(request: Request) -> Generator:
+    """
+    FastAPI의 Depends에서 호출.
+    세션의 cc_id에 맞는 풀에서 연결을 빌려주고, 응답 종료 시 반납.
+
+    ★ 라우터 코드 변경 불필요 – FastAPI가 Request를 자동 주입
+    예) conn: pyodbc.Connection = Depends(get_db)
+    """
+    cc_id = _extract_cc_id_from_request(request)
+    pool = _get_pool(cc_id)
+    conn = pool.acquire()
+    try:
+        conn.timeout = QUERY_TIMEOUT  # 쿼리 실행 타임아웃 (초과 시 자동 취소)
+        yield conn
+    finally:
+        try:
+            conn.timeout = 0  # 반납 전 타임아웃 리셋 (0=무제한, 풀 헬스체크용)
+        except Exception:
+            pass
+        pool.release(conn)
+
+
+# ──────────────────────────────────────────────
+# ThreadPool 워커용 컨텍스트 매니저
+# ──────────────────────────────────────────────
+
+@contextmanager
+def get_pool_conn(cc_id: str = ""):
+    """
+    ThreadPoolExecutor 내부에서 풀 연결을 빌릴 때 사용
+    with get_pool_conn(cc_id) as conn:
+        result = some_db_func(conn, ...)
+    """
+    pool = _get_pool(cc_id)
+    conn = pool.acquire()
+    try:
+        conn.timeout = QUERY_TIMEOUT
+        yield conn
+    finally:
+        try:
+            conn.timeout = 0
+        except Exception:
+            pass
+        pool.release(conn)
+
+
+# ──────────────────────────────────────────────
+# SYS_USER_GRID: 사용자별 그리드 레이아웃
+# ──────────────────────────────────────────────
+
+def fetch_grid_config(conn: pyodbc.Connection, ccu_id: str, menu_id: str, grid_id: str) -> str:
+    """그리드 설정 JSON 조회 (없으면 빈 문자열)"""
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT GRID_CONFIG FROM SYS_USER_GRID WITH(NOLOCK) "
+        "WHERE CCU_ID = ? AND MENU_ID = ? AND GRID_ID = ?",
+        ccu_id, menu_id, grid_id,
+    )
+    row = cur.fetchone()
+    return row[0] if row else ""
+
+
+def save_grid_config(conn: pyodbc.Connection, ccu_id: str, menu_id: str, grid_id: str, config_json: str):
+    """그리드 설정 저장 (UPSERT)"""
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT 1 FROM SYS_USER_GRID WITH(NOLOCK) "
+        "WHERE CCU_ID = ? AND MENU_ID = ? AND GRID_ID = ?",
+        ccu_id, menu_id, grid_id,
+    )
+    if cur.fetchone():
+        cur.execute(
+            "UPDATE SYS_USER_GRID SET GRID_CONFIG = ?, MOD_DT = GETDATE() "
+            "WHERE CCU_ID = ? AND MENU_ID = ? AND GRID_ID = ?",
+            config_json, ccu_id, menu_id, grid_id,
+        )
+    else:
+        cur.execute(
+            "INSERT INTO SYS_USER_GRID (CCU_ID, MENU_ID, GRID_ID, GRID_CONFIG) "
+            "VALUES (?, ?, ?, ?)",
+            ccu_id, menu_id, grid_id, config_json,
+        )
+    conn.commit()
+
+
+def delete_grid_config(conn: pyodbc.Connection, ccu_id: str, menu_id: str, grid_id: str):
+    """그리드 설정 삭제 (초기화)"""
+    cur = conn.cursor()
+    cur.execute(
+        "DELETE FROM SYS_USER_GRID WHERE CCU_ID = ? AND MENU_ID = ? AND GRID_ID = ?",
+        ccu_id, menu_id, grid_id,
+    )
+    conn.commit()

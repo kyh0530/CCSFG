@@ -1,0 +1,705 @@
+import React, { useState, useRef, useCallback, useMemo, useEffect, memo } from 'react';
+import * as XLSX from 'xlsx';
+import AlertDialog from './AlertDialog';
+import ConfirmDialog from './ConfirmDialog';
+import useGridConfig from './useGridConfig';
+import './page-common.css';
+
+/**
+ * DataGrid – PB의 user-object DataWindow에 해당하는 공통 그리드 컴포넌트
+ *
+ * ★ 가상 스크롤 적용 – 화면에 보이는 행만 DOM에 렌더링
+ *   → 500건, 5000건도 동일한 성능
+ *
+ * 내장 기능 (화면별 코딩 불필요):
+ *   - 헤더 드래그&드롭 컬럼 순서 변경
+ *   - 헤더 우클릭 → 컬럼 숨김/표시 + 가로 고정
+ *   - 본문 우클릭 → 엑셀 전환 / 리포트 저장 / 리포트 초기화
+ *   - 컬럼 리사이즈 (RAF 스로틀)
+ *   - 컬럼 정렬 (클릭 토글)
+ *   - 합계 행 하단 고정
+ *   - 취소 행 스타일 (live_yn='N')
+ *   - 사용자별 레이아웃 DB 저장/로드
+ *
+ * ★ 스크롤/푸터가 보이려면 부모가 반드시 height를 가져야 합니다.
+ *   예) <div style={{ flex: 1, overflow: 'hidden' }}><DataGrid .../></div>
+ */
+
+/* ── 숫자 포맷 ── */
+const numFmt = (v) => {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  return isNaN(n) ? v : Math.round(n).toLocaleString();
+};
+
+/** highlight 컬럼 공통 스타일 (매출금액 등 강조 표시) */
+const HIGHLIGHT_STYLE = { color: '#1976d2', fontWeight: 700 };
+
+/** 컬럼 정렬 CSS 클래스 (type:'num'→우측, type:'date'→중앙, align 직접 지정도 동작)
+ *  키가 _dt/_tm/_date/_time으로 끝나는 컬럼은 자동 중앙 정렬 */
+const colAlignCls = (col) => {
+  if (col.type === 'num' || col.align === 'right') return 'num';
+  if (col.align === 'center' || col.type === 'date') return 'center';
+  if (/(_dt|_tm|_date|_time)$/i.test(col.key)) return 'center';
+  return '';
+};
+
+/* ── 인라인 편집 셀 ── */
+const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellClick, onAutoEdit }) => {
+  const [editing, setEditing] = useState(false);
+  const [tempVal, setTempVal] = useState('');
+  const inputRef = useRef(null);
+
+  // ★ 훅은 조건부 return보다 반드시 위에 위치
+  useEffect(() => {
+    if (editing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [editing]);
+
+  // 체크박스: 클릭으로 토글
+  if (col.type === 'checkbox') {
+    return (
+      <input type="checkbox" checked={value === 'Y' || value === true}
+        onChange={(e) => {
+          e.stopPropagation();
+          onCellClick?.(realIdx, colIdx);
+          onCellChange(realIdx, col.key, e.target.checked ? 'Y' : 'N');
+        }}
+        style={{ cursor: 'pointer', margin: 0 }} />
+    );
+  }
+
+  // 드롭다운 (type:'select' + options)
+  if (col.type === 'select' && col.options) {
+    return (
+      <select value={value ?? ''}
+        onClick={() => onCellClick?.(realIdx, colIdx)}
+        onChange={(e) => { e.stopPropagation(); onCellChange(realIdx, col.key, e.target.value); }}
+        style={{
+          width: '100%', height: '100%', border: 'none', fontSize: 12,
+          background: 'transparent', outline: 'none', cursor: 'pointer',
+        }}>
+        <option value="">--</option>
+        {col.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    );
+  }
+
+  // 텍스트/숫자: 클릭으로 편집
+  if (editing) {
+    return (
+      <input ref={inputRef} type="text"
+        inputMode={col.type === 'num' ? 'numeric' : 'text'}
+        value={tempVal}
+        onChange={(e) => {
+          if (col.type === 'num') {
+            const v = e.target.value;
+            if (v === '' || v === '-' || /^-?(0|[1-9]\d*)\.?\d*$/.test(v)) setTempVal(v);
+          } else {
+            setTempVal(e.target.value);
+          }
+        }}
+        onBlur={() => {
+          const finalVal = col.type === 'num' ? (tempVal === '' ? '' : Number(tempVal)) : tempVal;
+          onCellChange(realIdx, col.key, finalVal);
+          setEditing(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault();
+            onAutoEdit?.();
+            e.target.blur();
+            onCellClick?.(realIdx, colIdx + (e.shiftKey ? -1 : 1));
+          }
+          if (e.key === 'Escape') setEditing(false);
+        }}
+        style={{
+          width: '100%', height: '100%', border: '1px solid #2196f3', borderRadius: 2,
+          padding: '0 4px', fontSize: 12, boxSizing: 'border-box', outline: 'none',
+          textAlign: col.type === 'num' ? 'right' : 'left',
+        }} />
+    );
+  }
+
+  const display = col.format ? col.format(value)
+    : col.type === 'num'
+      ? (value === null || value === undefined || value === '' ? ''
+        : isNaN(Number(value)) ? value : Math.round(Number(value)).toLocaleString())
+      : (value ?? '');
+
+  return (
+    <span onClick={(e) => {
+      e.stopPropagation();
+      onCellClick?.(realIdx, colIdx);
+      setTempVal(value === null || value === undefined ? '' : String(col.type === 'num' ? (Number(value) || 0) : value));
+      setEditing(true);
+    }} style={{ display: 'block', width: '100%', cursor: 'text' }}>
+      {display === '' || display === null || display === undefined ? '\u00A0' : display}
+    </span>
+  );
+});
+
+/* ── 가상 스크롤 tbody (memo) ── */
+const VirtualBody = memo(({
+  sortedData, cols, selectedRow, selectedCell, cancelField, onCellChange,
+  handleRowClick, handleRowDblClick, onCellClick, onCellDblClick, onCellSingleClick, cellClassName, rowClassName, getFreezeStyle,
+  startIdx, endIdx, topPad, bottomPad, onAutoEdit,
+}) => (
+  <tbody>
+    {topPad > 0 && (
+      <tr style={{ height: topPad }} aria-hidden="true">
+        <td colSpan={cols.length} style={{ padding: 0, border: 'none' }} />
+      </tr>
+    )}
+    {Array.from({ length: endIdx - startIdx }, (_, i) => {
+      const realIdx = startIdx + i;
+      const row = sortedData[realIdx];
+      return (
+        <tr key={realIdx}
+          className={`${selectedRow === realIdx ? 'selected' : ''} ${row[cancelField] === 'N' ? 'cancelled' : ''} ${rowClassName ? rowClassName(row, realIdx) : ''}`}
+          onDoubleClick={() => handleRowDblClick(row, realIdx)}>
+          {cols.map((col, colIdx) => {
+            const freezeS = getFreezeStyle ? getFreezeStyle(colIdx) : undefined;
+            const cellS = col.highlight ? HIGHLIGHT_STYLE : col.cellStyle ? col.cellStyle(row) : undefined;
+            const merged = freezeS ? { ...freezeS, ...(cellS || {}) } : cellS;
+            const isEditable = (col.editable || col.type === 'checkbox') && onCellChange;
+            return (
+              <td key={col.key}
+                className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''}`}
+                style={merged}
+                onClick={(e) => { e.stopPropagation(); handleRowClick(row, realIdx); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx); }}
+                onDoubleClick={(e) => { if (onCellDblClick) { e.stopPropagation(); onCellDblClick(row, realIdx, col, colIdx); } }}>
+                {isEditable
+                  ? <EditableCell col={col} value={row[col.key]} realIdx={realIdx} colIdx={colIdx} onCellChange={onCellChange} onCellClick={onCellClick} onAutoEdit={onAutoEdit} />
+                  : (col.format ? col.format(row[col.key], row, realIdx)
+                    : col.type === 'num'
+                      ? (row[col.key] === null || row[col.key] === undefined || row[col.key] === '' ? ''
+                        : isNaN(Number(row[col.key])) ? row[col.key] : Math.round(Number(row[col.key])).toLocaleString())
+                      : col.type === 'checkbox'
+                        ? <input type="checkbox" checked={row[col.key] === 'Y' || row[col.key] === true} disabled style={{ margin: 0 }} />
+                        : col.type === 'select' && col.options
+                          ? (col.options.find(o => o.value === row[col.key])?.label ?? (row[col.key] ?? ''))
+                          : (row[col.key] ?? ''))}
+              </td>
+            );
+          })}
+        </tr>
+      );
+    })}
+    {bottomPad > 0 && (
+      <tr style={{ height: bottomPad }} aria-hidden="true">
+        <td colSpan={cols.length} style={{ padding: 0, border: 'none' }} />
+      </tr>
+    )}
+  </tbody>
+));
+
+const DataGrid = ({
+  menuId,
+  gridId = 'dw_1',
+  columns,
+  data = [],
+  loading = false,
+  emptyMessage = '조회 버튼을 눌러 데이터를 조회하세요.',
+  excelName = 'export',
+  sheetName = 'Sheet1',
+  cancelField = 'live_yn',
+  showFooter = true,
+  rowHeight = 29,
+  overscan = 10,
+  onRowClick,
+  onRowDblClick,
+  onCellChange,
+  onCellDblClick,
+  onCellSingleClick,
+  extraContextMenus = [],
+  cellClassName,
+  rowClassName,
+  fitWidth = true,
+  onAlert,
+}) => {
+  const [internalAlertMsg, setInternalAlertMsg] = useState('');
+  const [internalConfirm, setInternalConfirm] = useState({ show: false, message: '', onOk: null });
+  const showAlert = useCallback((msg) => {
+    if (onAlert) onAlert(msg);
+    else setInternalAlertMsg(msg);
+  }, [onAlert]);
+  const showConfirm = useCallback((msg, onOk) => {
+    setInternalConfirm({ show: true, message: msg, onOk });
+  }, []);
+  const grid = useGridConfig(menuId, gridId, columns, { onAlert: showAlert, onConfirm: showConfirm });
+
+  const [selectedRow, setSelectedRow] = useState(null);
+  const [selectedCell, setSelectedCell] = useState(null); // { row, col }
+  const [sortConfig, setSortConfig]   = useState({ key: null, dir: null });
+  const [contextMenu, setContextMenu] = useState(null);
+  const [scrollTop, setScrollTop]     = useState(0);
+  const [viewHeight, setViewHeight]   = useState(600);
+
+  const scrollRef = useRef(null);
+  const footerRef = useRef(null);
+  const viewRef   = useRef(null);
+  const rafRef    = useRef(null);
+
+  const cols = grid.visibleColumns;
+
+  /* ── 가로 고정(freeze) 스타일 계산 ── */
+  const freezeIndex = grid.freezeColKey
+    ? cols.findIndex(c => c.key === grid.freezeColKey)
+    : -1;
+
+  const getFreezeStyle = useCallback((colIdx) => {
+    if (freezeIndex < 0 || colIdx > freezeIndex) return undefined;
+    let left = 0;
+    for (let i = 0; i < colIdx; i++) {
+      left += grid.colWidths[cols[i].key] || cols[i].width || 80;
+    }
+    return { position: 'sticky', left, zIndex: 3 };
+  }, [freezeIndex, cols, grid.colWidths]);
+
+  const getFreezeHeadStyle = useCallback((colIdx) => {
+    if (freezeIndex < 0 || colIdx > freezeIndex) return undefined;
+    let left = 0;
+    for (let i = 0; i < colIdx; i++) {
+      left += grid.colWidths[cols[i].key] || cols[i].width || 80;
+    }
+    return { position: 'sticky', left, zIndex: 4 };
+  }, [freezeIndex, cols, grid.colWidths]);
+
+  /* ── 정렬 (useMemo) ── */
+  const toggleSort = (key) => {
+    setSortConfig(prev => {
+      if (prev.key === key) {
+        if (prev.dir === 'asc')  return { key, dir: 'desc' };
+        if (prev.dir === 'desc') return { key: null, dir: null };
+      }
+      return { key, dir: 'asc' };
+    });
+  };
+
+  const sortedData = useMemo(() => {
+    if (!sortConfig.key) return data;
+    // 소계행이 포함된 데이터는 그룹 구조를 유지하기 위해 정렬 건너뜀
+    if (data.some(r => r._isSubtotal)) return data;
+    const sorted = [...data];
+    sorted.sort((a, b) => {
+      let va = a[sortConfig.key], vb = b[sortConfig.key];
+      const col = columns.find(c => c.key === sortConfig.key);
+      if (col?.type === 'num') { va = Number(va) || 0; vb = Number(vb) || 0; }
+      else { va = String(va || ''); vb = String(vb || ''); }
+      if (va < vb) return sortConfig.dir === 'asc' ? -1 : 1;
+      if (va > vb) return sortConfig.dir === 'asc' ? 1 : -1;
+      return 0;
+    });
+    return sorted;
+  }, [data, sortConfig, columns]);
+
+  /* ── 합계 (useMemo) ── */
+  const { totals, liveCount } = useMemo(() => {
+    const sum = {};
+    let live = 0;
+    if (showFooter) {
+      const numKeys = cols.filter(c => c.type === 'num' && !c.noSum).map(c => c.key);
+      for (const row of data) {
+        if (row[cancelField] !== 'N' && !row._isSubtotal) {
+          live++;
+          for (const k of numKeys) sum[k] = (sum[k] || 0) + (Number(row[k]) || 0);
+        }
+      }
+    } else {
+      live = data.filter(r => r[cancelField] !== 'N' && !r._isSubtotal).length;
+    }
+    return { totals: sum, liveCount: live };
+  }, [data, cols, cancelField, showFooter]);
+
+  /* ── 가상 스크롤 계산 ── */
+  const totalHeight = sortedData.length * rowHeight;
+  const startIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
+  const visibleCount = Math.ceil(viewHeight / rowHeight) + overscan * 2;
+  const endIdx = Math.min(sortedData.length, startIdx + visibleCount);
+  const topPad = startIdx * rowHeight;
+  const bottomPad = Math.max(0, totalHeight - endIdx * rowHeight);
+
+  /* ── 스크롤/리사이즈 이벤트 (RAF 스로틀) ── */
+  const onScroll = useCallback((e) => {
+    const target = e.target;
+    if (footerRef.current) footerRef.current.scrollLeft = target.scrollLeft;
+    if (rafRef.current) return;                   // 이미 예약된 RAF가 있으면 skip
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      setScrollTop(target.scrollTop);
+    });
+  }, []);
+
+  // RAF cleanup
+  useEffect(() => {
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, []);
+
+  // viewHeight 측정 (ResizeObserver)
+  const roRef = useRef(null);
+  const measuredRef = useCallback((node) => {
+    if (roRef.current) { roRef.current.disconnect(); roRef.current = null; }
+    if (!node) return;
+    viewRef.current = node;
+    scrollRef.current = node;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const h = entry.contentRect.height;
+        if (h > 0) setViewHeight(h);
+      }
+    });
+    ro.observe(node);
+    roRef.current = ro;
+  }, []);
+
+  /* ── 키보드 셀 이동 ── */
+  const autoEditRef = useRef(false);
+  const triggerAutoEdit = useCallback(() => { autoEditRef.current = true; }, []);
+  const handleGridKeyDown = useCallback((e) => {
+    const tag = e.target.tagName;
+    // 드롭다운(SELECT)은 모든 방향키를 드롭다운 자체에서 처리하도록 차단
+    if (tag === 'SELECT' || tag === 'TEXTAREA') return;
+    // INPUT 편집 중: 좌우는 텍스트 커서 이동이므로 차단, 상하만 셀 이동 허용
+    if (tag === 'INPUT') {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      autoEditRef.current = true;  // 이동 후 자동 편집 진입
+      e.target.blur();
+    }
+    if (!selectedCell) return;
+    const { row, col: c } = selectedCell;
+    const maxRow = sortedData.length - 1;
+    const maxCol = cols.length - 1;
+    let nextRow = row, nextCol = c;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (e.shiftKey) { nextCol = c > 0 ? c - 1 : maxCol; if (nextCol === maxCol && c === 0) nextRow = Math.max(0, row - 1); }
+      else { nextCol = c < maxCol ? c + 1 : 0; if (nextCol === 0 && c === maxCol) nextRow = Math.min(maxRow, row + 1); }
+    } else if (e.key === 'ArrowRight') { nextCol = Math.min(maxCol, c + 1); }
+    else if (e.key === 'ArrowLeft') { nextCol = Math.max(0, c - 1); }
+    else if (e.key === 'ArrowDown') { nextRow = Math.min(maxRow, row + 1); }
+    else if (e.key === 'ArrowUp') { nextRow = Math.max(0, row - 1); }
+    else return;
+    if (nextRow !== row || nextCol !== c) {
+      e.preventDefault();
+      setSelectedCell({ row: nextRow, col: nextCol });
+      setSelectedRow(nextRow);
+    }
+  }, [selectedCell, sortedData.length, cols.length]);
+
+  // 상하 이동 후 자동 편집 진입
+  useEffect(() => {
+    if (!autoEditRef.current || !selectedCell) return;
+    autoEditRef.current = false;
+    requestAnimationFrame(() => {
+      const td = scrollRef.current?.querySelector('td.selected-cell');
+      if (!td) return;
+      const span = td.querySelector('span');
+      if (span) { span.click(); return; }
+      const input = td.querySelector('input[type="checkbox"]');
+      if (input) input.focus();
+    });
+  }, [selectedCell]);
+
+  /* ── 우클릭 ── */
+  const onBodyContext = (e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY }); };
+  const closeContextMenu = () => setContextMenu(null);
+
+  /* ── 엑셀 ── */
+  const exportExcel = () => {
+    closeContextMenu();
+    if (sortedData.length === 0) { showAlert('데이터가 없습니다.'); return; }
+    const header = cols.map(c => c.label);
+    const rows   = sortedData.map(row =>
+      cols.map(c => {
+        const v = row[c.key];
+        if (c.format) return c.format(v);
+        if (c.type === 'num') return Number(v) || 0;
+        return v ?? '';
+      })
+    );
+    if (showFooter) {
+      rows.push(cols.map((col, i) => {
+        if (i === 0) return `합계 (${liveCount}건)`;
+        if (col.type === 'num') return totals[col.key] || 0;
+        return '';
+      }));
+    }
+    const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+    ws['!cols'] = cols.map(c => ({ wpx: grid.colWidths[c.key] || c.width }));
+
+    /* ── type:'num' 컬럼에 천단위 콤마 서식 적용 ── */
+    const numColIndexes = cols.reduce((arr, c, i) => {
+      if (c.type === 'num' && !c.format) arr.push(i);
+      return arr;
+    }, []);
+    if (numColIndexes.length > 0) {
+      const totalRows = rows.length;       // 데이터 + 합계
+      for (const ci of numColIndexes) {
+        for (let ri = 0; ri < totalRows; ri++) {
+          const cellRef = XLSX.utils.encode_cell({ r: ri + 1, c: ci }); // +1: 헤더 행 건너뜀
+          if (ws[cellRef] && ws[cellRef].t === 'n') {
+            ws[cellRef].z = '#,##0';
+          }
+        }
+      }
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    XLSX.writeFile(wb, `${excelName}.xlsx`);
+  };
+
+  /* ── 행 클릭 ── */
+  const handleRowClick = useCallback((row, idx) => {
+    setSelectedRow(idx);
+    onRowClick?.(row, idx);
+  }, [onRowClick]);
+
+  const handleRowDblClick = useCallback((row, idx) => {
+    onRowDblClick?.(row, idx);
+  }, [onRowDblClick]);
+
+  const handleCellClick = useCallback((rowIdx, colIdx) => {
+    setSelectedCell({ row: rowIdx, col: colIdx });
+  }, []);
+
+  /* ── 렌더링: 로딩 / 빈 데이터 ── */
+  if (loading) {
+    return (
+      <div className="data-grid-wrap" style={{ height: '100%' }}>
+        <div className="grid-loading"><div className="spinner" /><span>조회 중...</span></div>
+      </div>
+    );
+  }
+
+  if (sortedData.length === 0) {
+    return (
+      <div className="data-grid-wrap" style={{ height: '100%' }}>
+        <div className="grid-empty">{emptyMessage}</div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div
+        className="data-grid-container"
+        onContextMenu={onBodyContext}
+        style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+      >
+        {/* ── 스크롤 영역 (thead + 가상 tbody) ── */}
+        <div
+          className="data-grid-scroll"
+          ref={measuredRef}
+          style={{ flex: 1, overflowX: 'auto', overflowY: 'auto', outline: 'none' }}
+          tabIndex={0}
+          onKeyDown={handleGridKeyDown}
+          onScroll={onScroll}
+        >
+          <table className="data-grid" style={fitWidth ? undefined : { width: 'auto' }}>
+            <thead>
+              <tr>
+                {cols.map((col, colIdx) => {
+                  const hp = grid.getHeaderProps(col);
+                  const freezeS = getFreezeHeadStyle(colIdx);
+                  return (
+                    <th key={col.key}
+                      {...hp}
+                      style={{
+                        width: grid.colWidths[col.key], minWidth: grid.colWidths[col.key],
+                        ...(freezeS || {}),
+                        ...(col.headerStyle || {}),
+                      }}
+                      className={`sortable ${colAlignCls(col)} ${freezeS ? 'frozen-col' : ''}${col.headerClassName ? ' ' + col.headerClassName : ''}`}
+                      onClick={() => toggleSort(col.key)}>
+                      {col.label}
+                      {sortConfig.key === col.key && (
+                        <span className="sort-indicator active">{sortConfig.dir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                      <div className="col-resize-handle"
+                        onMouseDown={(e) => grid.onResizeStart(e, col.key)}
+                        onClick={(e) => e.stopPropagation()} />
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <VirtualBody
+              sortedData={sortedData}
+              cols={cols}
+              selectedRow={selectedRow}
+              selectedCell={selectedCell}
+              cancelField={cancelField}
+              onCellChange={onCellChange}
+              handleRowClick={handleRowClick}
+              handleRowDblClick={handleRowDblClick}
+              onCellClick={handleCellClick}
+              onCellDblClick={onCellDblClick}
+              onCellSingleClick={onCellSingleClick}
+              cellClassName={cellClassName}
+              rowClassName={rowClassName}
+              getFreezeStyle={getFreezeStyle}
+              startIdx={startIdx}
+              endIdx={endIdx}
+              topPad={topPad}
+              bottomPad={bottomPad}
+              onAutoEdit={triggerAutoEdit}
+            />
+          </table>
+        </div>
+
+        {/* ── 하단 고정 합계 ── */}
+        {showFooter && (
+          <div
+            className="data-grid-footer"
+            ref={footerRef}
+            style={{ flexShrink: 0, overflowX: 'hidden' }}
+          >
+            <table className="data-grid" style={fitWidth ? undefined : { width: 'auto' }}>
+              <tfoot>
+                <tr>
+                  {cols.map((col, i) => {
+                    const freezeS = getFreezeStyle(i);
+                    if (i === 0) {
+                      const col1 = cols[1];
+                      const w0 = grid.colWidths[cols[0].key] || cols[0].width;
+                      const w1 = col1 ? (grid.colWidths[col1.key] || col1.width) : 0;
+                      return (
+                        <td key={col.key} colSpan={col1 ? 2 : 1}
+                          className={`center ${freezeS ? 'frozen-col' : ''}`}
+                          style={{
+                            width: w0 + w1,
+                            minWidth: w0 + w1,
+                            ...(freezeS || {}),
+                            ...(col.headerStyle || {}),
+                          }}>
+                          합계 ({liveCount}건)
+                        </td>
+                      );
+                    }
+                    if (i === 1) return null;
+                    return (
+                      <td key={col.key}
+                        className={`${colAlignCls(col)} ${freezeS ? 'frozen-col' : ''}`}
+                        style={{
+                          width: grid.colWidths[col.key], minWidth: grid.colWidths[col.key],
+                          ...(freezeS || {}),
+                          ...(col.headerStyle || {}),
+                        }}>
+                        {(col.type === 'num' && !col.noSum) ? numFmt(totals[col.key]) : ''}
+                      </td>
+                    );
+                  })}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* ── 본문 우클릭 메뉴 ── */}
+      {contextMenu && (
+        <>
+          <div className="context-menu-overlay" onClick={closeContextMenu} />
+          <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <div className="context-menu-item" onClick={exportExcel}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+              엑셀 전환
+            </div>
+            {extraContextMenus.length > 0 && <div className="context-menu-divider" />}
+            {extraContextMenus.map((item, i) => (
+              <div key={i} className="context-menu-item" onClick={() => { closeContextMenu(); item.onClick?.(); }}>
+                {item.icon || null}{item.label}
+              </div>
+            ))}
+            <div className="context-menu-divider" />
+            <div className="context-menu-item" onClick={() => { closeContextMenu(); grid.saveConfig(); }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+              </svg>
+              리포트 저장
+            </div>
+            <div className="context-menu-item" onClick={() => { closeContextMenu(); grid.resetConfig(); }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 105.16-10.49L1 10"/>
+              </svg>
+              리포트 초기화
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ── 헤더 우클릭 메뉴 ── */}
+      {grid.headerMenu && (
+        <>
+          <div className="context-menu-overlay" onClick={grid.closeHeaderMenu} />
+          <div className="context-menu header-col-menu" style={{ left: grid.headerMenu.x, top: grid.headerMenu.y }}>
+            {grid.freezeColKey === grid.headerMenu.colKey ? (
+              <div className="context-menu-item" onClick={() => grid.unfreezeColumn()}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="1" y1="1" x2="23" y2="23"/><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+                </svg>
+                고정 해제
+              </div>
+            ) : (
+              <div className="context-menu-item" onClick={() => grid.freezeColumn(grid.headerMenu.colKey)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+                </svg>
+                여기까지 고정
+              </div>
+            )}
+            <div className="context-menu-divider" />
+            <div className="context-menu-item danger" onClick={() => grid.hideColumn(grid.headerMenu.colKey)}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="1" y1="1" x2="23" y2="23"/>
+                <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/>
+                <path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/>
+              </svg>
+              이 컬럼 숨기기
+            </div>
+            {grid.hiddenCols.size > 0 && (
+              <>
+                <div className="context-menu-divider" />
+                <div className="context-menu-sub-title">숨겨진 컬럼</div>
+                {[...grid.hiddenCols].map(key => {
+                  const c = columns.find(d => d.key === key);
+                  return c ? (
+                    <div key={key} className="context-menu-item" onClick={() => grid.showColumn(key)}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                      </svg>
+                      {c.label} 표시
+                    </div>
+                  ) : null;
+                })}
+                <div className="context-menu-divider" />
+                <div className="context-menu-item" onClick={grid.showAllColumns}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  전체 컬럼 표시
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      {!onAlert && <AlertDialog show={!!internalAlertMsg} message={internalAlertMsg} onClose={() => setInternalAlertMsg('')} />}
+      <ConfirmDialog
+        show={internalConfirm.show}
+        message={internalConfirm.message}
+        onConfirm={() => { setInternalConfirm(prev => ({ ...prev, show: false })); internalConfirm.onOk?.(); }}
+        onCancel={() => setInternalConfirm(prev => ({ ...prev, show: false }))}
+      />
+    </>
+  );
+};
+
+export default DataGrid;

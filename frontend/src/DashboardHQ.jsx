@@ -1,0 +1,354 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  BarChart, Bar, LineChart, Line, PieChart, Pie,
+  XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, Cell,
+} from 'recharts';
+import { numFmt, shortAmt } from './formatUtils';
+import { apiFetchRaw } from './fetchUtils';
+import './page-common.css';
+
+/**
+ * DashboardHQ – 본사/브랜드/지사 권한 대시보드
+ *
+ * [최적화] 2단계 프로그레시브 로딩
+ *   Phase 1: /hq/summary → 요약 카드 4개 즉시 렌더링 (~0.2초)
+ *   Phase 2: /hq/charts  → 차트 4개 로딩 완료 시 렌더링 (~1초)
+ *   두 API를 동시에 호출하되, summary가 먼저 도착하면 즉시 화면에 표시
+ */
+
+const COLORS = ['#00c896','#2563eb','#f59e0b','#ef4444','#8b5cf6','#ec4899',
+                '#06b6d4','#84cc16','#f97316','#6366f1'];
+
+
+
+const DeltaBadge = ({ curr, prev, suffix = '' }) => {
+  const c = Number(curr) || 0;
+  const p = Number(prev) || 0;
+  if (p === 0) return <span className="dash-delta neutral">-</span>;
+  const pct = ((c - p) / p * 100).toFixed(1);
+  const up = c >= p;
+  return (
+    <span className={`dash-delta ${up ? 'up' : 'down'}`}>
+      {up ? '▲' : '▼'} {Math.abs(pct)}%{suffix}
+    </span>
+  );
+};
+
+const CTooltip = ({ active, payload, label }) => {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="dash-tooltip">
+      <div className="dash-tooltip-label">{label}</div>
+      {payload.map((p, i) => (
+        <div key={i} style={{ color: p.color }}>
+          {p.name}: {numFmt(Math.round(p.value))}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** 차트 영역 로딩 스켈레톤 */
+const ChartSkeleton = ({ title, height = 300 }) => (
+  <div className="dash-chart-card wide">
+    <div className="dash-chart-title">{title}</div>
+    <div style={{
+      height, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      color: '#9ca3af', fontSize: 13, gap: 8,
+    }}>
+      <div className="spinner" />
+      <span>차트 로딩 중...</span>
+    </div>
+  </div>
+);
+
+
+const DashboardHQ = ({ user }) => {
+  const searchCtrlRef = useRef(null);
+
+  // ── Phase 1: 요약 데이터 (빠르게 도착) ──
+  const [summary, setSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+
+  // ── Phase 2: 차트 데이터 (병렬 쿼리 후 도착) ──
+  const [charts, setCharts] = useState(null);
+  const [chartsLoading, setChartsLoading] = useState(true);
+
+  // 어제 날짜가 기본값
+  const [bsnDt, setBsnDt] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
+
+  useEffect(() => {
+    return () => { searchCtrlRef.current?.abort(); };
+  }, []);
+
+  const fetchDashboard = useCallback(async () => {
+    searchCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    searchCtrlRef.current = ctrl;
+
+    setSummaryLoading(true);
+    setChartsLoading(true);
+    setSummary(null);
+    setCharts(null);
+
+    const opts = { signal: ctrl.signal };
+    const sumP = apiFetchRaw('/api/dashboard/hq/summary', { bsn_dt: bsnDt }, opts).catch(e => { if (e.name !== 'AbortError') throw e; return null; });
+    const chtP = apiFetchRaw('/api/dashboard/hq/charts', { bsn_dt: bsnDt }, opts).catch(e => { if (e.name !== 'AbortError') throw e; return null; });
+
+    // Phase 1: summary 먼저 처리
+    try {
+      const summaryData = await sumP;
+      if (summaryData) setSummary(summaryData);
+    } catch { /* 네트워크 오류 */ }
+    finally {
+      setSummaryLoading(false);
+    }
+
+    // Phase 2: charts 처리
+    try {
+      const chartsData = await chtP;
+      if (chartsData) setCharts(chartsData);
+    } catch { /* 네트워크 오류 */ }
+    finally {
+      setChartsLoading(false);
+    }
+  }, [bsnDt]);
+
+  useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
+
+  // ── 초기 로딩 (summary도 아직 없을 때) ──
+  if (summaryLoading && !summary) {
+    return (
+      <div className="dash-wrap">
+        <div className="grid-loading"><div className="spinner" /><span>대시보드 로딩 중...</span></div>
+      </div>
+    );
+  }
+
+  // ── summary 로딩 실패 ──
+  if (!summary || !summary.summary) {
+    return (
+      <div className="dash-wrap">
+        <div className="grid-empty">매출 데이터가 없습니다.</div>
+      </div>
+    );
+  }
+
+  const s = summary.summary;
+  const todayAmt   = Number(s.today_amt) || 0;
+  const yestAmt    = Number(s.yest_amt) || 0;
+  const monthAmt   = Number(s.month_amt) || 0;
+  const prevYrAmt  = Number(s.prev_yr_amt) || 0;
+  const activeShops = Number(s.active_shops) || 0;
+  const prevMonAmt = Number(s.prev_mon_amt) || 0;
+
+  /* 차트 데이터 가공 (charts가 도착한 경우에만) */
+  const shopRank = (charts?.shop_rank || []).map(r => ({
+    name: r.shop_nm || r.shop_id,
+    amt: Number(r.amt) || 0,
+    cnt: Number(r.cnt) || 0,
+  }));
+
+  const monthly = (charts?.monthly || []).map(r => ({
+    ym: r.ym || '',
+    amt: Number(r.amt) || 0,
+  }));
+
+  const branch = (charts?.branch || []).map(r => ({
+    name: r.b_nm || r.b_id || '미지정',
+    amt: Number(r.amt) || 0,
+    shop_cnt: Number(r.shop_cnt) || 0,
+  }));
+
+  const topUp = (charts?.delta?.top_up || []).filter(r =>
+    (Number(r.today_amt) || 0) > 0 && (Number(r.yest_amt) || 0) > 0
+  );
+  const topDown = (charts?.delta?.top_down || []).filter(r =>
+    (Number(r.yest_amt) || 0) > 0
+  );
+
+  return (
+    <div className="dash-wrap">
+      {/* 헤더 */}
+      <div className="dash-header">
+        <div className="dash-header-left">
+          <h2 className="dash-title">{user?.s_nm || user?.ccu_nm || '본사'} 대시보드</h2>
+          <span className="dash-subtitle">{bsnDt}</span>
+        </div>
+        <div className="dash-header-right">
+          <input type="date" value={bsnDt} onChange={e => setBsnDt(e.target.value)}
+            className="dash-date-input" />
+          <button className="dash-refresh-btn" onClick={fetchDashboard}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="1 4 1 10 7 10" />
+              <path d="M3.51 15a9 9 0 105.16-10.49L1 10" />
+            </svg>
+            새로고침
+          </button>
+        </div>
+      </div>
+
+      {/* ── 요약 카드 4개 (Phase 1: 즉시 표시) ── */}
+      <div className="dash-cards">
+        <div className="dash-card">
+          <div className="dash-card-label">금일 전체 매출</div>
+          <div className="dash-card-value">{shortAmt(todayAmt)}</div>
+          <DeltaBadge curr={todayAmt} prev={yestAmt} suffix=" 전일대비" />
+        </div>
+        <div className="dash-card">
+          <div className="dash-card-label">금월 누적 매출</div>
+          <div className="dash-card-value">{shortAmt(monthAmt)}</div>
+          <DeltaBadge curr={monthAmt} prev={prevMonAmt} suffix=" 전월대비" />
+        </div>
+        <div className="dash-card">
+          <div className="dash-card-label">전년 동월 매출</div>
+          <div className="dash-card-value">{shortAmt(prevYrAmt)}</div>
+          <DeltaBadge curr={monthAmt} prev={prevYrAmt} suffix=" 전년대비" />
+        </div>
+        <div className="dash-card">
+          <div className="dash-card-label">운영 매장</div>
+          <div className="dash-card-value">{numFmt(activeShops)}<small>개</small></div>
+          <span className="dash-delta neutral">금일 매출 발생 기준</span>
+        </div>
+      </div>
+
+      {/* ── 차트 영역 (Phase 2: 차트 로딩 완료 시 표시) ── */}
+      <div className="dash-grid">
+
+        {/* 매장별 매출 순위 */}
+        {chartsLoading ? (
+          <ChartSkeleton title="매장별 매출 순위 TOP 10" />
+        ) : (
+          <div className="dash-chart-card wide">
+            <div className="dash-chart-title">매장별 매출 순위 TOP 10</div>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={shopRank} layout="vertical"
+                margin={{ top: 5, right: 20, left: 5, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={shortAmt} />
+                <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
+                <Tooltip content={<CTooltip />} />
+                <Bar dataKey="amt" name="매출" radius={[0, 4, 4, 0]}>
+                  {shopRank.map((_, i) => (
+                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+
+        {/* 최근 6개월 추이 */}
+        {chartsLoading ? (
+          <ChartSkeleton title="최근 6개월 매출 추이" />
+        ) : (
+          <div className="dash-chart-card wide">
+            <div className="dash-chart-title">최근 6개월 매출 추이</div>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={monthly} margin={{ top: 5, right: 15, left: 5, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis dataKey="ym" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={shortAmt} />
+                <Tooltip content={<CTooltip />} />
+                <Line type="monotone" dataKey="amt" name="매출" stroke="#00c896"
+                  strokeWidth={2.5} dot={{ r: 5, fill: '#00c896' }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+
+        {/* 지사별 비교 */}
+        {chartsLoading ? (
+          <ChartSkeleton title={user?.s_id ? '지사별 매출 비교' : '브랜드별 매출 비교'} height={260} />
+        ) : (
+          <div className="dash-chart-card">
+            <div className="dash-chart-title">{user?.s_id ? '지사별 매출 비교' : '브랜드별 매출 비교'}</div>
+            {branch.length > 0 ? (
+              <ResponsiveContainer width="100%" height={260}>
+                <PieChart>
+                  <Pie data={branch} dataKey="amt" nameKey="name"
+                    cx="50%" cy="50%" outerRadius={90}
+                    label={({ name, percent }) =>
+                      percent > 0.03 ? `${name} ${(percent * 100).toFixed(0)}%` : ''}
+                    labelLine={{ stroke: '#999', strokeWidth: 0.5 }}
+                    style={{ fontSize: 11 }}>
+                    {branch.map((_, i) => (
+                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(v) => numFmt(v)} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="grid-empty" style={{ height: 260 }}>데이터 없음</div>
+            )}
+          </div>
+        )}
+
+        {/* 전일대비 상승/하락 */}
+        {chartsLoading ? (
+          <ChartSkeleton title="전일대비 매출 변동" height={260} />
+        ) : (
+          <div className="dash-chart-card">
+            <div className="dash-chart-title">전일대비 매출 변동</div>
+            <div className="dash-delta-tables">
+              {/* 상승 */}
+              <div className="dash-delta-section">
+                <div className="dash-delta-section-title up">▲ 상승 매장</div>
+                <table className="dash-delta-table">
+                  <tbody>
+                    {topUp.slice(0, 5).map((r, i) => {
+                      const pct = Number(r.delta_pct) || 0;
+                      return (
+                        <tr key={i}>
+                          <td className="dash-dt-name">{r.shop_nm}</td>
+                          <td className="dash-dt-amt">{numFmt(r.today_amt)}<small>원</small></td>
+                          <td className="dash-dt-pct up">+{pct.toFixed(1)}%</td>
+                        </tr>
+                      );
+                    })}
+                    {topUp.length === 0 && (
+                      <tr><td colSpan="3" className="dash-dt-empty">데이터 없음</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {/* 하락 */}
+              <div className="dash-delta-section">
+                <div className="dash-delta-section-title down">▼ 하락 매장</div>
+                <table className="dash-delta-table">
+                  <tbody>
+                    {topDown.slice(0, 5).map((r, i) => {
+                      const pct = Number(r.delta_pct) || 0;
+                      return (
+                        <tr key={i}>
+                          <td className="dash-dt-name">{r.shop_nm}</td>
+                          <td className="dash-dt-amt">{numFmt(r.today_amt)}<small>원</small></td>
+                          <td className="dash-dt-pct down">{pct.toFixed(1)}%</td>
+                        </tr>
+                      );
+                    })}
+                    {topDown.length === 0 && (
+                      <tr><td colSpan="3" className="dash-dt-empty">데이터 없음</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default DashboardHQ;

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFM 고객 세분화 분석 – 기획안</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;800;900&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700&display=swap');
+
+  :root {
+    --bg:#f3f4f6;--card:#fff;--border:#e5e7eb;
+    --t1:#111827;--t2:#4b5563;--t3:#9ca3af;
+    --champ:#7c3aed;--loyal:#2563eb;--potential:#0891b2;
+    --atrisk:#f59e0b;--sleep:#ef4444;--lost:#991b1b;
+    --new:#10b981;
+    --radius:12px;--shadow:0 1px 3px rgba(0,0,0,.05);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Noto Sans KR','DM Sans',sans-serif;background:var(--bg);color:var(--t1);-webkit-font-smoothing:antialiased}
+  .report{max-width:1240px;margin:0 auto;padding:20px 24px 24px;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+  .hdr{display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:14px;flex-shrink:0}
+  .hdr h1{font-size:20px;font-weight:800;letter-spacing:-.5px}
+  .hdr .sub{font-size:12px;color:var(--t3);margin-top:2px}
+  .chips{display:flex;gap:8px}
+  .chip{font-size:11px;font-weight:500;color:var(--t2);background:#eef0f4;padding:4px 10px;border-radius:16px}
+  .chip b{color:var(--t1)}
+
+  /* KPI */
+  .kpi-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px;flex-shrink:0}
+  .kpi{background:var(--card);border:1px solid rgba(0,0,0,.04);border-radius:var(--radius);padding:13px 12px 11px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+  .kpi:nth-child(1)::before{background:var(--champ)}
+  .kpi:nth-child(2)::before{background:var(--loyal)}
+  .kpi:nth-child(3)::before{background:var(--new)}
+  .kpi:nth-child(4)::before{background:var(--atrisk)}
+  .kpi:nth-child(5)::before{background:var(--sleep)}
+  .kpi:nth-child(6)::before{background:var(--t3)}
+  .kpi-lb{font-size:10px;color:var(--t3);font-weight:500;margin-bottom:3px}
+  .kpi-val{font-family:'DM Sans';font-size:19px;font-weight:700;letter-spacing:-.5px;line-height:1}
+  .kpi-unit{font-size:11px;font-weight:500;color:var(--t3)}
+  .kpi-sub{font-size:10px;margin-top:3px;font-weight:500;color:var(--t2)}
+
+  .card{background:var(--card);border:1px solid rgba(0,0,0,.04);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:0}
+  .card-t{font-size:13px;font-weight:700;display:flex;align-items:center;gap:5px}
+  .card-d{font-size:10.5px;color:var(--t3);margin-top:1px}
+  .card-h{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;flex-shrink:0}
+
+  .leg{display:flex;gap:10px;flex-wrap:wrap}
+  .leg span{font-size:10px;color:var(--t3);display:flex;align-items:center;gap:3px}
+  .ldot{width:7px;height:7px;border-radius:2px;flex-shrink:0}
+
+  /* 세그먼트 카드 그리드 */
+  .seg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:1;min-height:0;overflow:auto}
+  .seg-card{border-radius:10px;padding:12px;border:1px solid #f0f2f5;display:flex;flex-direction:column;gap:6px}
+  .seg-top{display:flex;align-items:center;justify-content:space-between}
+  .seg-badge{font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:12px;display:inline-flex;align-items:center;gap:4px}
+  .seg-count{font-family:'DM Sans';font-size:11px;font-weight:600;color:var(--t2)}
+  .seg-metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-size:10px}
+  .seg-m{text-align:center;background:#f9fafb;border-radius:6px;padding:5px 4px}
+  .seg-m .v{font-family:'DM Sans';font-size:13px;font-weight:700;color:var(--t1)}
+  .seg-m .l{color:var(--t3);font-size:9px;margin-top:1px}
+  .seg-bar-bg{height:5px;background:#f0f2f5;border-radius:3px;overflow:hidden}
+  .seg-bar{height:100%;border-radius:3px;transition:width .8s ease}
+
+  /* 레이아웃 */
+  .mid-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;flex-shrink:0}
+  .mid-row .card{height:230px}
+  .bot-row{flex:1;min-height:0;display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+
+  .scroll-box{flex:1;min-height:0;overflow:auto}
+
+  /* 테이블 */
+  .seg-tbl{width:100%;border-collapse:collapse;font-size:11px}
+  .seg-tbl th{font-size:9.5px;font-weight:600;color:var(--t3);padding:5px 6px;text-align:left;border-bottom:1.5px solid var(--border);position:sticky;top:0;background:var(--card);z-index:1}
+  .seg-tbl td{padding:6px;border-bottom:1px solid #f5f6f8}
+  .seg-tbl tr:hover td{background:#f9fafb}
+  .seg-tbl .num{text-align:right;font-family:'DM Sans';font-weight:600}
+
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  .kpi,.card{animation:fadeUp .4s ease-out backwards}
+</style>
+</head>
+<body>
+<div class="report">
+
+  <!-- 헤더 -->
+  <div class="hdr">
+    <div>
+      <h1>👥 RFM 고객 세분화 분석</h1>
+      <div class="sub">RFM Customer Segmentation Analysis</div>
+    </div>
+    <div class="chips">
+      <span class="chip"><b>본사 전체</b></span>
+      <span class="chip">분석 기준일: 2025.06.30</span>
+      <span class="chip">대상: 멤버십 고객 8,420명</span>
+    </div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-row">
+    <div class="kpi">
+      <div class="kpi-lb">챔피언 고객</div>
+      <div class="kpi-val" style="color:var(--champ)">842<span class="kpi-unit">명 (10.0%)</span></div>
+      <div class="kpi-sub">매출 기여 38.2%</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lb">충성 고객</div>
+      <div class="kpi-val" style="color:var(--loyal)">1,264<span class="kpi-unit">명 (15.0%)</span></div>
+      <div class="kpi-sub">매출 기여 28.5%</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lb">신규 고객 (최근 30일)</div>
+      <div class="kpi-val" style="color:var(--new)">356<span class="kpi-unit">명</span></div>
+      <div class="kpi-sub">2회차 전환율 32.4%</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lb">이탈 위험 고객</div>
+      <div class="kpi-val" style="color:var(--atrisk)">1,010<span class="kpi-unit">명 (12.0%)</span></div>
+      <div class="kpi-sub">평균 마지막 방문 62일 전</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lb">휴면/이탈 고객</div>
+      <div class="kpi-val" style="color:var(--sleep)">2,106<span class="kpi-unit">명 (25.0%)</span></div>
+      <div class="kpi-sub">90일 이상 미방문</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lb">고객 평균 CLV</div>
+      <div class="kpi-val">284<span class="kpi-unit">천원</span></div>
+      <div class="kpi-sub">챔피언 CLV: 1,240천원</div>
+    </div>
+  </div>
+
+  <!-- 중간 2컬럼: 세그먼트 분포 도넛 + RFM 3D 산점도(대용) -->
+  <div class="mid-row">
+    <!-- 세그먼트별 분포 도넛 + 매출 기여도 -->
+    <div class="card">
+      <div class="card-h">
+        <div>
+          <div class="card-t">🍩 세그먼트별 고객 분포 vs 매출 기여</div>
+          <div class="card-d">안쪽=고객 비율 / 바깥=매출 비율</div>
+        </div>
+      </div>
+      <div style="flex:1;min-height:0"><canvas id="chartDonut"></canvas></div>
+    </div>
+
+    <!-- RFM 점수 분포 (히트맵 대용: R×F 매트릭스) -->
+    <div class="card">
+      <div class="card-h">
+        <div>
+          <div class="card-t">🎯 R × F 매트릭스 (고객 밀도)</div>
+          <div class="card-d">X=빈도(F) Y=최근성(R) · 진할수록 고객 많음</div>
+        </div>
+      </div>
+      <div style="flex:1;min-height:0"><canvas id="chartRF"></canvas></div>
+    </div>
+  </div>
+
+  <!-- 하단: 세그먼트 상세 카드 + 세그먼트 상세 테이블 -->
+  <div class="bot-row">
+
+    <!-- 세그먼트 6개 카드 -->
+    <div class="card">
+      <div class="card-h">
+        <div>
+          <div class="card-t">📊 세그먼트 상세 지표</div>
+          <div class="card-d">R/F/M 평균 점수 · 객단가 · 방문주기 · 매출비중</div>
+        </div>
+      </div>
+      <div class="seg-grid" id="segCards"></div>
+    </div>
+
+    <!-- 세그먼트별 비교 바차트 -->
+    <div class="card">
+      <div class="card-h">
+        <div>
+          <div class="card-t">📈 세그먼트별 핵심 지표 비교</div>
+          <div class="card-d">평균 객단가 · 방문 빈도 · 재방문율</div>
+        </div>
+      </div>
+      <div style="flex:1;min-height:0"><canvas id="chartCompare"></canvas></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+Chart.defaults.font.family="'DM Sans','Noto Sans KR',sans-serif";
+Chart.defaults.font.size=10;
+Chart.defaults.color='#4b5563';
+
+/* ── 세그먼트 데이터 ── */
+const SEGS = [
+  { id:'champion', name:'챔피언',    icon:'👑', color:'#7c3aed', bg:'#f5f3ff', border:'#ddd6fe',
+    count:842,  pct:10.0, revPct:38.2, avgR:4.8, avgF:4.9, avgM:4.7, atv:32400, visitCycle:5,  revisit:94, clv:1240 },
+  { id:'loyal',    name:'충성',      icon:'💎', color:'#2563eb', bg:'#eff6ff', border:'#bfdbfe',
+    count:1264, pct:15.0, revPct:28.5, avgR:4.2, avgF:4.1, avgM:3.8, atv:27800, visitCycle:8,  revisit:87, clv:860 },
+  { id:'potential',name:'잠재 충성', icon:'🌱', color:'#0891b2', bg:'#ecfeff', border:'#a5f3fc',
+    count:1684, pct:20.0, revPct:16.3, avgR:3.5, avgF:2.8, avgM:2.5, atv:21500, visitCycle:14, revisit:68, clv:420 },
+  { id:'new',      name:'신규',      icon:'✨', color:'#10b981', bg:'#ecfdf5', border:'#a7f3d0',
+    count:1264, pct:15.0, revPct:6.8,  avgR:4.9, avgF:1.2, avgM:1.8, atv:18200, visitCycle:0,  revisit:32, clv:180 },
+  { id:'atrisk',   name:'이탈 위험', icon:'⚠️', color:'#f59e0b', bg:'#fffbeb', border:'#fde68a',
+    count:1010, pct:12.0, revPct:7.2,  avgR:2.0, avgF:3.2, avgM:3.0, atv:24100, visitCycle:62, revisit:22, clv:310 },
+  { id:'sleeping', name:'휴면/이탈', icon:'💤', color:'#ef4444', bg:'#fef2f2', border:'#fecaca',
+    count:2356, pct:28.0, revPct:3.0,  avgR:1.2, avgF:1.5, avgM:1.8, atv:16800, visitCycle:120,revisit:5,  clv:85 },
+];
+
+/* ── 1. 이중 도넛 (고객비율 / 매출비율) ── */
+const segNames = SEGS.map(s=>s.name);
+const segColors = SEGS.map(s=>s.color);
+new Chart(document.getElementById('chartDonut'),{
+  type:'doughnut',
+  data:{
+    labels:segNames,
+    datasets:[
+      { data:SEGS.map(s=>s.revPct), backgroundColor:segColors, borderWidth:2, borderColor:'#fff', label:'매출비율' },
+      { data:SEGS.map(s=>s.pct), backgroundColor:segColors.map(c=>c+'88'), borderWidth:2, borderColor:'#fff', label:'고객비율' },
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, cutout:'35%',
+    plugins:{
+      legend:{ position:'bottom', labels:{ padding:8, usePointStyle:true, pointStyleWidth:8, font:{size:10} } },
+      tooltip:{ callbacks:{ label:ctx=>`${ctx.dataset.label}: ${ctx.parsed}%` } }
+    }
+  }
+});
+
+/* ── 2. R×F 매트릭스 (버블차트) ── */
+const rfData = [];
+for(let r=1;r<=5;r++){
+  for(let f=1;f<=5;f++){
+    const density = Math.max(3, Math.round(
+      (r===5&&f>=4?80:r>=4&&f>=3?50:r<=2&&f<=2?60:25) + (Math.random()-0.5)*20
+    ));
+    let color = '#9ca3af';
+    if(r>=4&&f>=4) color='#7c3aed';       // 챔피언
+    else if(r>=4&&f>=2) color='#2563eb';   // 충성
+    else if(r>=3&&f<=2) color='#10b981';   // 신규
+    else if(r<=2&&f>=3) color='#f59e0b';   // 이탈위험
+    else if(r<=2&&f<=2) color='#ef4444';   // 휴면
+    else color='#0891b2';                   // 잠재
+    rfData.push({x:f,y:r,r:Math.sqrt(density)*1.8,bg:color,density});
+  }
+}
+new Chart(document.getElementById('chartRF'),{
+  type:'bubble',
+  data:{
+    datasets:[{
+      data:rfData.map(d=>({x:d.x,y:d.y,r:d.r})),
+      backgroundColor:rfData.map(d=>d.bg+'99'),
+      borderColor:rfData.map(d=>d.bg),
+      borderWidth:1.5,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false}, tooltip:{ callbacks:{label:ctx=>`R=${ctx.raw.y} F=${ctx.raw.x} (${rfData[ctx.dataIndex].density}명)`}} },
+    scales:{
+      x:{ min:0.5, max:5.5, title:{display:true,text:'빈도 (Frequency)',font:{size:9}}, grid:{color:'#f0f1f3'}, ticks:{stepSize:1,font:{size:9}} },
+      y:{ min:0.5, max:5.5, title:{display:true,text:'최근성 (Recency)',font:{size:9}}, grid:{color:'#f0f1f3'}, ticks:{stepSize:1,font:{size:9}} }
+    }
+  },
+  plugins:[{
+    id:'quadLabel',
+    afterDraw(chart){
+      const ctx=chart.ctx;
+      ctx.save(); ctx.font="600 9px 'Noto Sans KR'"; ctx.globalAlpha=0.4;
+      const s=chart.scales;
+      ctx.fillStyle='#7c3aed'; ctx.fillText('👑 챔피언',s.x.getPixelForValue(4.2),s.y.getPixelForValue(5.3));
+      ctx.fillStyle='#ef4444'; ctx.fillText('💤 휴면',s.x.getPixelForValue(0.8),s.y.getPixelForValue(1.3));
+      ctx.fillStyle='#f59e0b'; ctx.fillText('⚠️ 이탈위험',s.x.getPixelForValue(3.5),s.y.getPixelForValue(1.3));
+      ctx.fillStyle='#10b981'; ctx.fillText('✨ 신규',s.x.getPixelForValue(0.8),s.y.getPixelForValue(5.3));
+      ctx.restore();
+    }
+  }]
+});
+
+/* ── 3. 세그먼트 카드 생성 ── */
+const segContainer = document.getElementById('segCards');
+SEGS.forEach(s=>{
+  const card = document.createElement('div');
+  card.className = 'seg-card';
+  card.style.background = s.bg;
+  card.style.borderColor = s.border;
+  card.innerHTML = `
+    <div class="seg-top">
+      <span class="seg-badge" style="background:${s.color}22;color:${s.color}">${s.icon} ${s.name}</span>
+      <span class="seg-count">${s.count.toLocaleString()}명 (${s.pct}%)</span>
+    </div>
+    <div class="seg-bar-bg"><div class="seg-bar" style="width:${s.revPct}%;background:${s.color}"></div></div>
+    <div style="font-size:9px;color:${s.color};font-weight:600">매출 기여 ${s.revPct}%</div>
+    <div class="seg-metrics">
+      <div class="seg-m"><div class="v">${s.atv.toLocaleString()}</div><div class="l">객단가(원)</div></div>
+      <div class="seg-m"><div class="v">${s.visitCycle||'—'}</div><div class="l">방문주기(일)</div></div>
+      <div class="seg-m"><div class="v">${s.revisit}%</div><div class="l">재방문율</div></div>
+    </div>
+  `;
+  segContainer.appendChild(card);
+});
+
+/* ── 4. 세그먼트별 비교 바차트 ── */
+new Chart(document.getElementById('chartCompare'),{
+  type:'bar',
+  data:{
+    labels:segNames,
+    datasets:[
+      { label:'객단가(천원)', data:SEGS.map(s=>Math.round(s.atv/1000)), backgroundColor:segColors.map(c=>c+'88'), borderColor:segColors, borderWidth:1.5, borderRadius:4, barPercentage:.25, yAxisID:'y' },
+      { type:'line', label:'재방문율(%)', data:SEGS.map(s=>s.revisit), borderColor:'#ec4899', borderWidth:2.5, pointRadius:4, pointBackgroundColor:'#fff', pointBorderWidth:2, tension:.3, yAxisID:'y1' },
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ position:'bottom', labels:{padding:10,usePointStyle:true,pointStyleWidth:8,font:{size:10}} } },
+    scales:{
+      y:{ beginAtZero:true, grid:{color:'#f0f1f3'}, ticks:{font:{size:9}}, title:{display:true,text:'객단가(천원)',font:{size:9}} },
+      y1:{ position:'right', min:0, max:100, grid:{display:false}, ticks:{callback:v=>v+'%',font:{size:9}}, title:{display:true,text:'재방문율(%)',font:{size:9}} },
+      x:{ grid:{display:false}, ticks:{font:{size:9}} }
+    }
+  }
+});
+</script>
+</body>
+</html>

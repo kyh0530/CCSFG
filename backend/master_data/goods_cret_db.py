@@ -1,0 +1,296 @@
+"""
+상품 등록 - DB 함수
+goods 테이블 CRUD + 매장 선택 + 분류(대/중/소) 캐스케이딩 드롭다운
+"""
+import pyodbc
+from decimal import Decimal
+
+
+def _convert_value(val):
+    if val is None:
+        return val
+    if hasattr(val, 'isoformat'):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == int(val) else float(val)
+    return val
+
+
+def _rows_to_dicts(cur):
+    columns = [desc[0] for desc in cur.description]
+    return [
+        {col: _convert_value(val) for col, val in zip(columns, row)}
+        for row in cur.fetchall()
+    ]
+
+
+def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """상품 목록 조회 (d_goods_cret.srd 기반)"""
+    sql = """
+    SELECT
+        'N' AS flag,
+        goods.h_id, goods.s_id, goods.shop_id, goods.gd_id, goods.gd_nm,
+        goods.gdmr_id, goods.gd_uc, goods.gd_barcode, goods.gd_prt_nm,
+        goods.gd_uc_st, goods.gd_unit_wgt, goods.gd_pkg_uc, goods.gd_dlr_uc,
+        goods.gd_cs_uc, goods.gd_tax_st, goods.gd_tax_per, goods.gdspt_id,
+        goods.unit_id, goods.stk_st,
+        goods.gd_dp_yn, goods.gd_dp_spc_yn, goods.gd_cut_yn, goods.gd_ea_cut_yn,
+        goods.gd_nm_mod_yn, goods.gd_qty_mod_yn, goods.gd_uc_mod_yn,
+        goods.gd_uc_input_yn, goods.gd_dst_yn, goods.gd_dst_chk_yn,
+        goods.gd_st, goods.gd_spl_st, goods.gd_spl_prt_yn,
+        goods.gd_cook_yn, goods.gd_cook_pop_yn,
+        goods.gd_upp_st, goods.gd_upp_gd_id,
+        goods.gd_opt_st, goods.gd_opt_yn, goods.gd_pgr_yn,
+        goods.gd_vst_1st_cnt, goods.gd_vst_2nd_cnt,
+        goods.gd_mon_yn, goods.gd_tue_yn, goods.gd_wed_yn,
+        goods.gd_thu_yn, goods.gd_fri_yn, goods.gd_sat_yn,
+        goods.gd_sun_yn, goods.gd_hday_yn,
+        goods.gd_bsn_fm_tm, goods.gd_bsn_to_tm,
+        goods.gd_bsn_fm_dt, goods.gd_bsn_to_dt,
+        goods.gd_pnt_yn, goods.gd_pnt, goods.gd_cms_yn, goods.gdc_id,
+        goods.gd_dp_color, goods.gd_dp_color_text,
+        goods.gd_text_size,
+        ISNULL(goods.gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
+        goods.gd_kr_nm, goods.gd_barcode2, goods.gd_ref_id,
+        goods.gd_eng_nm, goods.gd_dn_yn, goods.gd_dn_tm,
+        goods.gd_sorder_yn, goods.live_yn, goods.if_id,
+        goods.memo, goods.info, goods.sort_no,
+        goods.cret_usrid, goods.cret_dt, goods.mod_usrid, goods.mod_dt,
+        goods.gd_bill_sort_no, goods.gd_kds_yn,
+        goods.gd_svc_crg_st, goods.gd_svc_crg_dval,
+        goods.gd_env_crg_st, goods.gd_env_crg_dval,
+        goods.gd_stk_gd_id, goods.gd_stk_gd_per,
+        goods.gd_pcost, goods.gd_bsn_yn,
+        goods.stk_qty, goods.stk_dt,
+        goods.gd_scale_yn, goods.gd_uc_add,
+        goods.trd_id,
+        ISNULL(goods.gd_evt_prt_yn, 'N') AS gd_evt_prt_yn,
+        ISNULL(goods.gd_pdt_yn, 'N') AS gd_pdt_yn,
+        goods_minor.gdmj_id,
+        goods_major.gdh_id,
+        goods.gd_prs_yn, goods.gd_prs_uc,
+        ISNULL(goods.gd_pnt_crg_yn, 'Y') AS gd_pnt_crg_yn,
+        ISNULL(goods.gd_origin_nm, '') AS gd_origin_nm,
+        ISNULL(goods.tablet_use_yn, 'N') AS tablet_use_yn,
+        ISNULL(goods.gd_bsn_min_qty, 0) AS gd_bsn_min_qty,
+        ISNULL(goods.gd_bsn_first_qty, 0) AS gd_bsn_first_qty,
+        goods.gd_img_path, goods.gd_img_file_no,
+        goods.gd_chn_nm, goods.gd_jpn_nm, goods.gd_if_nm
+    FROM goods WITH(NOLOCK)
+    LEFT OUTER JOIN goods_minor WITH(NOLOCK)
+        ON goods.h_id = goods_minor.h_id
+        AND goods.s_id = goods_minor.s_id
+        AND goods.shop_id = goods_minor.shop_id
+        AND goods.gdmr_id = goods_minor.gdmr_id
+    LEFT OUTER JOIN goods_major WITH(NOLOCK)
+        ON goods_minor.h_id = goods_major.h_id
+        AND goods_minor.s_id = goods_major.s_id
+        AND goods_minor.shop_id = goods_major.shop_id
+        AND goods_minor.gdmj_id = goods_major.gdmj_id
+    WHERE goods.h_id = ?
+        AND goods.s_id = ?
+        AND goods.shop_id = ?
+        AND ISNULL(goods.gd_bsn_yn, 'Y') <> 'N'
+    ORDER BY goods.live_yn DESC, goods.gdmr_id, goods.sort_no, goods.gd_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+def fetch_shop_sel_list(conn: pyodbc.Connection, h_id: str, s_id: str):
+    """매장 선택 패널용 매장 목록"""
+    sql = """
+    SELECT shop.h_id, shop.s_id, shop.b_id, shop.shop_id, shop.shop_nm,
+        ISNULL(shop.sort_no, 888) AS sort_no, 'N' AS use_yn
+    FROM shop WITH(NOLOCK)
+    WHERE shop.h_id = ? AND shop.s_id = ?
+    ORDER BY shop.s_id, ISNULL(shop.sort_no, 888), shop.shop_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id))
+    return _rows_to_dicts(cur)
+
+
+# ── 분류 드롭다운 3종 (대/중/소 캐스케이딩) ──
+
+def fetch_gdh_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """대분류 (goods_higher)"""
+    sql = """
+    SELECT gdh_id, gdh_nm, sort_no
+    FROM goods_higher WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ?
+        AND shop_id = ISNULL(?, 'ALL')
+        AND ISNULL(live_yn, 'Y') = 'Y'
+    ORDER BY sort_no, gdh_nm, gdh_id
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+def fetch_gdmj_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdh_id: str):
+    """중분류 (goods_major) — gdh_id 선택시 필터"""
+    sql = """
+    SELECT gdmj_id, gdmj_nm, sort_no
+    FROM goods_major WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ?
+        AND shop_id = ISNULL(?, 'ALL')
+        AND gdh_id = CASE ISNULL(?, '') WHEN '' THEN gdh_id ELSE ? END
+        AND ISNULL(live_yn, 'Y') = 'Y'
+    ORDER BY sort_no, gdmj_id
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, gdh_id, gdh_id))
+    return _rows_to_dicts(cur)
+
+
+def fetch_gdmr_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdmj_id: str):
+    """소분류 (goods_minor) — gdmj_id 선택시 필터"""
+    sql = """
+    SELECT gdmr_id, gdmr_nm, sort_no
+    FROM goods_minor WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+        AND gdmj_id = CASE ISNULL(?, '') WHEN '' THEN gdmj_id ELSE ? END
+        AND ISNULL(live_yn, 'Y') = 'Y'
+        AND ISNULL(gdmr_bsn_yn, 'Y') = 'Y'
+    ORDER BY sort_no, gdmr_id
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id))
+    return _rows_to_dicts(cur)
+
+
+def fetch_gdspt_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """상품 유형 (goods_pattern)"""
+    sql = """
+    SELECT gdspt_id, gdspt_nm
+    FROM goods_pattern WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+    ORDER BY gdspt_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
+                        target_shop_ids: list, goods_rows: list, username: str):
+    """선택한 매장들에 상품 일괄 등록/수정 (PB wf_goods_insert)"""
+    cur = conn.cursor()
+
+    insert_cols = [
+        'h_id', 's_id', 'shop_id', 'gd_id', 'gd_nm', 'gd_prt_nm', 'gdmr_id',
+        'gd_uc_st', 'gd_unit_wgt', 'gd_uc', 'gd_pkg_uc', 'gd_dlr_uc', 'gd_cs_uc',
+        'gd_tax_st', 'gd_tax_per', 'gdspt_id', 'unit_id', 'stk_st',
+        'gd_dp_yn', 'gd_dp_spc_yn', 'gd_cut_yn', 'gd_ea_cut_yn',
+        'gd_nm_mod_yn', 'gd_qty_mod_yn', 'gd_uc_mod_yn', 'gd_uc_input_yn',
+        'gd_dst_yn', 'gd_dst_chk_yn', 'gd_st', 'gd_spl_st', 'gd_spl_prt_yn',
+        'gd_cook_yn', 'gd_cook_pop_yn', 'gd_upp_st', 'gd_upp_gd_id',
+        'gd_opt_st', 'gd_opt_yn', 'gd_pgr_yn',
+        'gd_vst_1st_cnt', 'gd_vst_2nd_cnt',
+        'gd_mon_yn', 'gd_tue_yn', 'gd_wed_yn', 'gd_thu_yn', 'gd_fri_yn',
+        'gd_sat_yn', 'gd_sun_yn', 'gd_hday_yn',
+        'gd_bsn_fm_tm', 'gd_bsn_to_tm',
+        'gd_pnt_yn', 'gd_pnt', 'gd_cms_yn', 'gdc_id',
+        'gd_dp_color', 'gd_dp_color_text', 'gd_text_size',
+        'gd_text_bold_yn', 'gd_kr_nm', 'gd_barcode', 'gd_barcode2',
+        'gd_ref_id', 'gd_eng_nm', 'gd_dn_yn',
+        'gd_sorder_yn', 'live_yn', 'if_id', 'memo', 'info', 'sort_no',
+        'cret_usrid', 'cret_dt', 'mod_usrid', 'mod_dt',
+        'gd_bill_sort_no', 'gd_kds_yn',
+        'gd_svc_crg_st', 'gd_svc_crg_dval',
+        'gd_env_crg_st', 'gd_env_crg_dval',
+        'gd_stk_gd_id', 'gd_pcost', 'stk_qty',
+        'gd_bsn_yn', 'gd_pdt_yn', 'gd_evt_prt_yn', 'gd_pnt_crg_yn',
+        'gd_origin_nm', 'trd_id', 'gd_img_path', 'gd_img_file_no',
+    ]
+
+    saved_count = 0
+
+    # 신규 상품 gd_id 자동 채번 (PB: C00001~C99999, 본사+브랜드 단위)
+    def _next_gd_id():
+        cur.execute("""
+            SELECT ISNULL(MAX(gd_id), 'C00000')
+            FROM goods WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ?
+              AND LEFT(gd_id, 1) = 'C'
+              AND LEN(gd_id) = 6
+              AND SUBSTRING(gd_id, 2, 5) > '0'
+              AND SUBSTRING(gd_id, 2, 5) <= '99999'
+        """, (h_id, s_id))
+        row = cur.fetchone()
+        max_id = row[0] if row and row[0] else 'C00000'
+        next_num = int(max_id[1:]) + 1
+        if next_num > 99999:
+            raise ValueError("신규 상품 ID가 상한(C99999)을 초과합니다.")
+        return f'C{next_num:05d}'
+
+    for shop_id in target_shop_ids:
+        for gd in goods_rows:
+            gd_id = gd.get('gd_id', '').strip() if gd.get('gd_id') else ''
+            if not gd_id:
+                gd_id = _next_gd_id()
+
+            # PB ue_dw_validation: gd_st가 'M'이 아니고 gd_prt_nm 비어있으면 gd_nm 복사
+            gd_st = (gd.get('gd_st') or '').strip()
+            if gd_st != 'M' and not (gd.get('gd_prt_nm') or '').strip():
+                gd['gd_prt_nm'] = gd.get('gd_nm', '')
+
+            # PB ue_dw_validation: if_id 비어있으면 gd_id로 설정
+            if not (gd.get('if_id') or '').strip():
+                gd['if_id'] = gd_id
+
+            cur.execute("""
+                SELECT shop_id FROM goods WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+            """, (h_id, s_id, shop_id, gd_id))
+            existing = cur.fetchone()
+
+            if existing is None:
+                bind_vals = []
+                parts = []
+                for c in insert_cols:
+                    if c in ('cret_dt', 'mod_dt'):
+                        parts.append('GETDATE()')
+                    else:
+                        parts.append('?')
+                        if c == 'shop_id':      bind_vals.append(shop_id)
+                        elif c == 'h_id':       bind_vals.append(h_id)
+                        elif c == 's_id':       bind_vals.append(s_id)
+                        elif c == 'gd_id':      bind_vals.append(gd_id)
+                        elif c in ('cret_usrid', 'mod_usrid'): bind_vals.append(username)
+                        elif c == 'stk_qty':    bind_vals.append(0)
+                        else:                   bind_vals.append(gd.get(c))
+
+                sql_insert = f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})"
+                cur.execute(sql_insert, bind_vals)
+            else:
+                update_cols = [c for c in insert_cols
+                               if c not in ('h_id', 's_id', 'shop_id', 'gd_id',
+                                            'cret_usrid', 'cret_dt', 'stk_qty')]
+                set_parts = []
+                bind_vals = []
+                for c in update_cols:
+                    if c == 'mod_dt':
+                        set_parts.append('mod_dt = GETDATE()')
+                    elif c == 'mod_usrid':
+                        set_parts.append('mod_usrid = ?')
+                        bind_vals.append(username)
+                    elif c == 'sort_no':
+                        set_parts.append('sort_no = CASE ISNULL(?, 0) WHEN 0 THEN sort_no ELSE ? END')
+                        v = gd.get('sort_no')
+                        bind_vals.extend([v, v])
+                    else:
+                        set_parts.append(f'{c} = ?')
+                        bind_vals.append(gd.get(c))
+
+                bind_vals.extend([h_id, s_id, shop_id, gd_id])
+                sql_update = f"""UPDATE goods SET {', '.join(set_parts)}
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?"""
+                cur.execute(sql_update, bind_vals)
+
+            saved_count += 1
+
+    conn.commit()
+    return {"saved": saved_count, "shops": len(target_shop_ids), "goods": len(goods_rows)}

@@ -1,0 +1,128 @@
+"""
+stt_bsn_crg_router.py  –  결제분석 API 라우터
+- 조회 전용 화면 (5개 탭)
+- DB 쿼리는 stt_bsn_crg_db.py에 분리
+- Depends(get_db) 패턴으로 DB 연결 관리
+"""
+
+import pyodbc
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from common_db import get_db
+from business.stt_bsn_crg_db import (
+    fetch_crg_term,
+    fetch_crg_day,
+    fetch_crg_online,
+    fetch_crg_vat,
+    fetch_crg_odr_st,
+)
+
+router = APIRouter(prefix="/api/stt_bsn_crg", tags=["stt_bsn_crg"])
+
+
+def _get_username(request: Request) -> str:
+    """세션에서 사용자 ID 가져오기"""
+    from main import _get_current_session
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return session.get("username", "")
+
+
+# ── 탭1: 결제별 합산 분석 ──
+@router.get("/tab1-term")
+def get_crg_term(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query("",    description="브랜드 ID"),
+    b_id:    str = Query("",    description="지사 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """결제별 합산 분석 조회"""
+    _get_username(request)
+    try:
+        return fetch_crg_term(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"결제별 합산 분석 조회 오류: {e}") from e
+
+
+# ── 탭2: 결제별 일자 분석 ──
+@router.get("/tab2-day")
+def get_crg_day(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query(...,   description="브랜드 ID (필수)"),
+    b_id:    str = Query("",    description="지사 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """결제별 일자 분석 조회"""
+    _get_username(request)
+    try:
+        return fetch_crg_day(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"결제별 일자 분석 조회 오류: {e}") from e
+
+
+# ── 탭3: 온라인 결제 분석 ──
+@router.get("/tab3-online")
+def get_crg_online(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query(...,   description="브랜드 ID (필수)"),
+    b_id:    str = Query("",    description="지사 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """온라인 결제 분석 조회"""
+    _get_username(request)
+    try:
+        return fetch_crg_online(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"온라인 결제 분석 조회 오류: {e}") from e
+
+
+# ── 탭4: 결제별 면과세 분석 ──
+@router.get("/tab4-vat")
+def get_crg_vat(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query("",    description="브랜드 ID"),
+    b_id:    str = Query("",    description="지사 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """결제별 면과세 분석 조회"""
+    _get_username(request)
+    try:
+        return fetch_crg_vat(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"결제별 면과세 분석 조회 오류: {e}") from e
+
+
+# ── 탭5: 판매유형별 결제내역 ──
+@router.get("/tab5-odr-st")
+def get_crg_odr_st(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query(...,   description="브랜드 ID (필수)"),
+    b_id:    str = Query("",    description="지사 ID"),
+    shop_id: str = Query(...,   description="매장 ID (필수, ALL 불허)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """판매유형별 결제내역 조회"""
+    _get_username(request)
+    try:
+        return fetch_crg_odr_st(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"판매유형별 결제내역 조회 오류: {e}") from e

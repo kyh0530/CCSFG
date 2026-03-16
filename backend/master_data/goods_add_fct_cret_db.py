@@ -1,0 +1,453 @@
+"""
+세트상품 등록 - DB 함수
+Tab1(세트/코스) 구성 + 즐겨찾기 + 특상 소분류 관리
+"""
+import pyodbc
+from decimal import Decimal
+
+
+def _convert_value(val):
+    if val is None:
+        return val
+    if hasattr(val, 'isoformat'):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == int(val) else float(val)
+    return val
+
+
+def _rows_to_dicts(cur):
+    columns = [desc[0] for desc in cur.description]
+    return [
+        {col: _convert_value(val) for col, val in zip(columns, row)}
+        for row in cur.fetchall()
+    ]
+
+
+# ═══════════════════════════════════════════
+# 좌측 상품 목록 (d_goods_rtv 기반)
+# ═══════════════════════════════════════════
+def fetch_goods_all(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """좌측 상품 전체 목록 조회"""
+    sql = """
+    SELECT
+        goods.gd_id, goods.gd_nm, goods.gd_barcode,
+        goods.gdmr_id, goods.gd_uc, goods.gd_prt_nm,
+        goods.gd_spl_st,
+        goods.live_yn, goods.sort_no,
+        goods.h_id, goods.s_id, goods.shop_id
+    FROM goods WITH(NOLOCK)
+    WHERE goods.h_id = ?
+        AND goods.s_id = ?
+        AND goods.shop_id = ?
+        AND goods.live_yn = 'Y'
+    ORDER BY goods.gdmr_id, goods.sort_no, goods.gd_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+# ═══════════════════════════════════════════
+# 세트상품 마스터 (gd_spl_st IN ('S','C'))
+# ═══════════════════════════════════════════
+def fetch_spl_master(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """세트/코스 상품 마스터 목록 (d_goods_spl_mst_rtv)"""
+    sql = """
+    SELECT
+        goods.gd_id, goods.gd_nm, goods.gd_spl_st,
+        goods.gd_prt_nm, goods.gdmr_id,
+        goods.gd_uc, goods.live_yn,
+        goods.h_id, goods.s_id, goods.shop_id
+    FROM goods WITH(NOLOCK)
+    WHERE goods.h_id = ?
+        AND goods.s_id = ?
+        AND goods.shop_id = ?
+        AND goods.gd_spl_st IN ('S', 'C')
+        AND goods.live_yn = 'Y'
+    ORDER BY goods.gdmr_id, goods.sort_no, goods.gd_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+# ═══════════════════════════════════════════
+# 세트 구성 상세 (goods_special)
+# ═══════════════════════════════════════════
+def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
+                     shop_id: str, live_yn: str = 'Y'):
+    """세트 구성 상세 조회 (d_goods_special_cret)"""
+    sql = """
+    SELECT
+        gs.h_id, gs.s_id, gs.shop_id, gs.gd_id,
+        gs.gds_id, gs.gds_nm, gs.gdsmr_id,
+        gs.gds_st, gs.gds_prt_nm,
+        ISNULL(gs.gds_bs_yn, 'N') AS gds_bs_yn,
+        gs.gds_uc_reapl_yn, gs.gds_kd_qty, gs.gds_uc,
+        gs.gds_ovp_yn, gs.gds_bs_sub_yn, gs.gds_bs_sub_qty,
+        gs.live_yn, gs.if_id, gs.memo, gs.info, gs.sort_no,
+        gs.cret_usrid, gs.cret_dt, gs.mod_usrid, gs.mod_dt,
+        gsm.sort_no AS gsm_sort_no, gsm.gdsmr_nm
+    FROM goods_special gs WITH(NOLOCK)
+    LEFT OUTER JOIN goods_special_minor gsm WITH(NOLOCK)
+        ON gs.h_id = gsm.h_id AND gs.s_id = gsm.s_id
+        AND gs.shop_id = gsm.shop_id AND gs.gdsmr_id = gsm.gdsmr_id
+    WHERE gs.h_id = ? AND gs.s_id = ? AND gs.shop_id = ?
+        AND gs.live_yn = CASE ? WHEN 'Y' THEN gs.live_yn ELSE 'Y' END
+    ORDER BY gsm.sort_no, gsm.gdsmr_nm, gs.sort_no, gs.gds_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, live_yn))
+    return _rows_to_dicts(cur)
+
+
+def fetch_spl_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """세트 분류(goods_special_minor) 드롭다운용 목록"""
+    sql = """
+    SELECT gdsmr_id, gdsmr_nm, sort_no, live_yn
+    FROM goods_special_minor WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+    ORDER BY sort_no, gdsmr_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+def save_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
+                    shop_id: str, gd_id: str, rows: list, username: str):
+    """세트 구성 저장 (goods_special MERGE)"""
+    cur = conn.cursor()
+    saved = 0
+    for r in rows:
+        gds_id = r.get('gds_id', '')
+        if not gds_id:
+            continue
+        cur.execute("""
+            MERGE goods_special AS t
+            USING (SELECT ? AS h_id, ? AS s_id, ? AS shop_id,
+                          ? AS gd_id, ? AS gds_id) AS s
+            ON t.h_id = s.h_id AND t.s_id = s.s_id AND t.shop_id = s.shop_id
+               AND t.gd_id = s.gd_id AND t.gds_id = s.gds_id
+            WHEN MATCHED THEN UPDATE SET
+                gds_nm = ?, gdsmr_id = ?, gds_st = ?,
+                gds_prt_nm = ?, gds_bs_yn = ?,
+                gds_uc_reapl_yn = ?, gds_kd_qty = ?, gds_uc = ?,
+                gds_ovp_yn = ?, gds_bs_sub_yn = ?, gds_bs_sub_qty = ?,
+                live_yn = ?, sort_no = ?,
+                mod_usrid = ?, mod_dt = GETDATE()
+            WHEN NOT MATCHED THEN INSERT
+                (h_id, s_id, shop_id, gd_id, gds_id,
+                 gds_nm, gdsmr_id, gds_st, gds_prt_nm, gds_bs_yn,
+                 gds_uc_reapl_yn, gds_kd_qty, gds_uc, gds_ovp_yn,
+                 gds_bs_sub_yn, gds_bs_sub_qty, live_yn, sort_no,
+                 cret_usrid, cret_dt)
+            VALUES (?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, GETDATE());
+        """, (
+            # MERGE keys
+            h_id, s_id, shop_id, gd_id, gds_id,
+            # UPDATE values
+            r.get('gds_nm', ''), r.get('gdsmr_id', ''), r.get('gds_st', 'S'),
+            r.get('gds_prt_nm', ''), r.get('gds_bs_yn', 'N'),
+            r.get('gds_uc_reapl_yn', 'N'), r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
+            r.get('gds_ovp_yn', 'Y'), r.get('gds_bs_sub_yn', 'N'), r.get('gds_bs_sub_qty', 0),
+            r.get('live_yn', 'Y'), r.get('sort_no', 0),
+            username,
+            # INSERT values
+            h_id, s_id, shop_id, gd_id, gds_id,
+            r.get('gds_nm', ''), r.get('gdsmr_id', ''), r.get('gds_st', 'S'),
+            r.get('gds_prt_nm', ''), r.get('gds_bs_yn', 'N'),
+            r.get('gds_uc_reapl_yn', 'N'), r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
+            r.get('gds_ovp_yn', 'Y'),
+            r.get('gds_bs_sub_yn', 'N'), r.get('gds_bs_sub_qty', 0),
+            r.get('live_yn', 'Y'), r.get('sort_no', 0),
+            username,
+        ))
+        saved += 1
+
+    # 세트 구성 존재 여부에 따라 goods.gd_spl_st 업데이트
+    cur.execute("""
+        UPDATE goods SET gd_spl_st =
+            CASE WHEN EXISTS(
+                SELECT 1 FROM goods_special WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                    AND gd_id = ? AND live_yn = 'Y'
+            ) THEN (
+                SELECT TOP 1 gds_st FROM goods_special WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                    AND gd_id = ? AND live_yn = 'Y'
+            ) ELSE 'N' END
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+    """, (h_id, s_id, shop_id, gd_id,
+          h_id, s_id, shop_id, gd_id,
+          h_id, s_id, shop_id, gd_id))
+    conn.commit()
+    return {"saved": saved}
+
+
+def delete_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
+                      shop_id: str, gd_id: str, gds_ids: list):
+    """세트 구성 삭제"""
+    cur = conn.cursor()
+    for gds_id in gds_ids:
+        cur.execute("""
+            DELETE FROM goods_special
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                AND gd_id = ? AND gds_id = ?
+        """, (h_id, s_id, shop_id, gd_id, gds_id))
+
+    # goods.gd_spl_st 업데이트
+    cur.execute("""
+        UPDATE goods SET gd_spl_st =
+            CASE WHEN EXISTS(
+                SELECT 1 FROM goods_special WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                    AND gd_id = ? AND live_yn = 'Y'
+            ) THEN (
+                SELECT TOP 1 gds_st FROM goods_special WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                    AND gd_id = ? AND live_yn = 'Y'
+            ) ELSE 'N' END
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+    """, (h_id, s_id, shop_id, gd_id,
+          h_id, s_id, shop_id, gd_id,
+          h_id, s_id, shop_id, gd_id))
+    conn.commit()
+    return {"deleted": len(gds_ids)}
+
+
+# ═══════════════════════════════════════════
+# 특상 소분류 (goods_special_minor) - rb_2 모드
+# ═══════════════════════════════════════════
+def fetch_spl_minor_cret(conn: pyodbc.Connection, h_id: str, s_id: str,
+                         shop_id: str, live_yn: str = 'Y'):
+    """특상 소분류 목록 조회 (d_goods_special_minor_cret)"""
+    sql = """
+    SELECT h_id, s_id, shop_id, gdsmr_id, gdsmr_nm,
+           sort_no, live_yn, if_id, memo, info,
+           cret_usrid, cret_dt, mod_usrid, mod_dt
+    FROM goods_special_minor WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+        AND live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END
+    ORDER BY sort_no, gdsmr_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, live_yn))
+    return _rows_to_dicts(cur)
+
+
+def save_spl_minor(conn: pyodbc.Connection, h_id: str, s_id: str,
+                   shop_id: str, rows: list, username: str):
+    """특상 소분류 저장 (goods_special_minor) - PK 자동채번 C00001~"""
+    cur = conn.cursor()
+    saved = 0
+    for r in rows:
+        gdsmr_id = r.get('gdsmr_id', '')
+        if not gdsmr_id:
+            # 신규 PK 채번 (C00001~)
+            cur.execute("""
+                SELECT TOP 1 gdsmr_id FROM goods_special_minor WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                ORDER BY gdsmr_id DESC
+            """, (h_id, s_id, shop_id))
+            row = cur.fetchone()
+            if row and row[0]:
+                num = int(row[0][1:]) + 1 if row[0][1:].isdigit() else 1
+            else:
+                num = 1
+            gdsmr_id = f"C{num:05d}"
+            r['gdsmr_id'] = gdsmr_id
+
+        cur.execute("""
+            MERGE goods_special_minor AS t
+            USING (SELECT ? AS h_id, ? AS s_id, ? AS shop_id, ? AS gdsmr_id) AS s
+            ON t.h_id = s.h_id AND t.s_id = s.s_id AND t.shop_id = s.shop_id
+               AND t.gdsmr_id = s.gdsmr_id
+            WHEN MATCHED THEN UPDATE SET
+                gdsmr_nm = ?, sort_no = ?, live_yn = ?,
+                mod_usrid = ?, mod_dt = GETDATE()
+            WHEN NOT MATCHED THEN INSERT
+                (h_id, s_id, shop_id, gdsmr_id, gdsmr_nm, sort_no, live_yn,
+                 cret_usrid, cret_dt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, GETDATE());
+        """, (
+            h_id, s_id, shop_id, gdsmr_id,
+            r.get('gdsmr_nm', ''), r.get('sort_no', 0), r.get('live_yn', 'Y'),
+            username,
+            h_id, s_id, shop_id, gdsmr_id,
+            r.get('gdsmr_nm', ''), r.get('sort_no', 0), r.get('live_yn', 'Y'),
+            username,
+        ))
+        saved += 1
+    conn.commit()
+    return {"saved": saved}
+
+
+def delete_spl_minor(conn: pyodbc.Connection, h_id: str, s_id: str,
+                     shop_id: str, gdsmr_ids: list):
+    """특상 소분류 삭제"""
+    cur = conn.cursor()
+    for gdsmr_id in gdsmr_ids:
+        cur.execute("""
+            DELETE FROM goods_special_minor
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdsmr_id = ?
+        """, (h_id, s_id, shop_id, gdsmr_id))
+    conn.commit()
+    return {"deleted": len(gdsmr_ids)}
+
+
+# ═══════════════════════════════════════════
+# 즐겨찾기 (goods_special_bookmark)
+# ═══════════════════════════════════════════
+def fetch_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
+                       shop_id: str, gdsb_no: int = 1):
+    """즐겨찾기 조회 (d_goods_special_bookmark_cret)"""
+    sql = """
+    SELECT gsb.h_id, gsb.s_id, gsb.shop_id, gsb.gdsb_no,
+           gsb.gds_id, gsb.gds_nm, gsb.gdsmr_id, gsb.gds_st,
+           gsb.gds_prt_nm,
+           ISNULL(gsb.gds_bs_yn, 'N') AS gds_bs_yn,
+           gsb.gds_uc_reapl_yn, gsb.gds_kd_qty, gsb.gds_uc,
+           gsb.gds_ovp_yn, gsb.gds_bs_sub_yn, gsb.gds_bs_sub_qty,
+           gsb.live_yn, gsb.sort_no,
+           gsb.cret_usrid, gsb.cret_dt, gsb.mod_usrid, gsb.mod_dt,
+           gsm.sort_no AS gsm_sort_no
+    FROM goods_special_bookmark gsb WITH(NOLOCK)
+    LEFT OUTER JOIN goods_special_minor gsm WITH(NOLOCK)
+        ON gsb.h_id = gsm.h_id AND gsb.s_id = gsm.s_id
+        AND gsb.shop_id = gsm.shop_id AND gsb.gdsmr_id = gsm.gdsmr_id
+    WHERE gsb.h_id = ? AND gsb.s_id = ? AND gsb.shop_id = ?
+        AND gsb.gdsb_no = ?
+    ORDER BY gsm.sort_no, gsb.sort_no, gsb.gds_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, gdsb_no))
+    return _rows_to_dicts(cur)
+
+
+def save_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
+                      shop_id: str, gdsb_no: int, rows: list, username: str):
+    """즐겨찾기 저장 (전체 삭제 후 재입력)"""
+    cur = conn.cursor()
+    cur.execute("""
+        DELETE FROM goods_special_bookmark
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdsb_no = ?
+    """, (h_id, s_id, shop_id, gdsb_no))
+    saved = 0
+    for r in rows:
+        gds_id = r.get('gds_id', '')
+        if not gds_id:
+            continue
+        cur.execute("""
+            INSERT INTO goods_special_bookmark
+                (h_id, s_id, shop_id, gdsb_no, gds_id, gds_nm, gdsmr_id,
+                 gds_st, gds_prt_nm, gds_bs_yn, gds_uc_reapl_yn,
+                 gds_kd_qty, gds_uc, gds_ovp_yn, gds_bs_sub_yn,
+                 gds_bs_sub_qty, live_yn, sort_no,
+                 cret_usrid, cret_dt)
+            VALUES (?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?,
+                    ?, GETDATE())
+        """, (
+            h_id, s_id, shop_id, gdsb_no,
+            gds_id, r.get('gds_nm', ''), r.get('gdsmr_id', ''),
+            r.get('gds_st', 'S'), r.get('gds_prt_nm', ''),
+            r.get('gds_bs_yn', 'N'), r.get('gds_uc_reapl_yn', 'N'),
+            r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
+            r.get('gds_ovp_yn', 'Y'), r.get('gds_bs_sub_yn', 'N'),
+            r.get('gds_bs_sub_qty', 0), r.get('live_yn', 'Y'),
+            r.get('sort_no', 0), username,
+        ))
+        saved += 1
+    conn.commit()
+    return {"saved": saved}
+
+
+def apply_bookmark_to_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
+                             shop_id: str, gd_id: str, gdsb_no: int,
+                             username: str):
+    """즐겨찾기 → 세트 구성에 적용 (PB cb_1 버튼)"""
+    cur = conn.cursor()
+    # 즐겨찾기 데이터 조회
+    cur.execute("""
+        SELECT gds_id, gds_nm, gdsmr_id, gds_st, gds_prt_nm,
+               gds_bs_yn, gds_uc_reapl_yn, gds_kd_qty, gds_uc,
+               gds_ovp_yn, gds_bs_sub_yn, gds_bs_sub_qty, sort_no
+        FROM goods_special_bookmark WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdsb_no = ?
+        ORDER BY sort_no
+    """, (h_id, s_id, shop_id, gdsb_no))
+    columns = [desc[0] for desc in cur.description]
+    bm_rows = [dict(zip(columns, row)) for row in cur.fetchall()]
+
+    applied = 0
+    for r in bm_rows:
+        gds_id = r['gds_id']
+        if not gds_id:
+            continue
+        cur.execute("""
+            MERGE goods_special AS t
+            USING (SELECT ? AS h_id, ? AS s_id, ? AS shop_id,
+                          ? AS gd_id, ? AS gds_id) AS s
+            ON t.h_id = s.h_id AND t.s_id = s.s_id AND t.shop_id = s.shop_id
+               AND t.gd_id = s.gd_id AND t.gds_id = s.gds_id
+            WHEN MATCHED THEN UPDATE SET
+                gds_nm = ?, gdsmr_id = ?, gds_st = ?,
+                gds_prt_nm = ?, gds_bs_yn = ?,
+                gds_uc_reapl_yn = ?, gds_kd_qty = ?, gds_uc = ?,
+                gds_ovp_yn = ?, gds_bs_sub_yn = ?, gds_bs_sub_qty = ?,
+                live_yn = 'Y', sort_no = ?,
+                mod_usrid = ?, mod_dt = GETDATE()
+            WHEN NOT MATCHED THEN INSERT
+                (h_id, s_id, shop_id, gd_id, gds_id,
+                 gds_nm, gdsmr_id, gds_st, gds_prt_nm, gds_bs_yn,
+                 gds_uc_reapl_yn, gds_kd_qty, gds_uc, gds_ovp_yn,
+                 gds_bs_sub_yn, gds_bs_sub_qty, live_yn, sort_no,
+                 cret_usrid, cret_dt)
+            VALUES (?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, 'Y', ?,
+                    ?, GETDATE());
+        """, (
+            h_id, s_id, shop_id, gd_id, gds_id,
+            r['gds_nm'], r['gdsmr_id'], r['gds_st'],
+            r['gds_prt_nm'], r['gds_bs_yn'],
+            r['gds_uc_reapl_yn'], r['gds_kd_qty'], r['gds_uc'],
+            r['gds_ovp_yn'], r['gds_bs_sub_yn'], r['gds_bs_sub_qty'],
+            r['sort_no'], username,
+            h_id, s_id, shop_id, gd_id, gds_id,
+            r['gds_nm'], r['gdsmr_id'], r['gds_st'],
+            r['gds_prt_nm'], r['gds_bs_yn'],
+            r['gds_uc_reapl_yn'], r['gds_kd_qty'], r['gds_uc'],
+            r['gds_ovp_yn'],
+            r['gds_bs_sub_yn'], r['gds_bs_sub_qty'],
+            r['sort_no'], username,
+        ))
+        applied += 1
+
+    # goods.gd_spl_st 업데이트
+    cur.execute("""
+        UPDATE goods SET gd_spl_st =
+            CASE WHEN EXISTS(
+                SELECT 1 FROM goods_special WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                    AND gd_id = ? AND live_yn = 'Y'
+            ) THEN (
+                SELECT TOP 1 gds_st FROM goods_special WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                    AND gd_id = ? AND live_yn = 'Y'
+            ) ELSE 'N' END
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+    """, (h_id, s_id, shop_id, gd_id,
+          h_id, s_id, shop_id, gd_id,
+          h_id, s_id, shop_id, gd_id))
+    conn.commit()
+    return {"applied": applied}

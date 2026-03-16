@@ -1,0 +1,1055 @@
+/* ============================================
+   webCC 업무 화면 공통 스타일
+   ============================================ */
+
+/* ── 페이지 툴바 ── */
+.page-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.toolbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #4b5563;
+  font-weight: 500;
+}
+
+.filter-select {
+  padding: 4px 24px 4px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  font-size: 12px;
+  color: #1f2937;
+  background: #fff;
+  outline: none;
+  cursor: pointer;
+  min-width: 90px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236B7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.filter-select:focus {
+  border-color: #00c896;
+  box-shadow: 0 0 0 2px rgba(0,200,150,0.15);
+}
+
+/* ── 추가 조건 영역 (날짜, 라디오 등) ── */
+.toolbar-extra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 12px;
+  border-left: 1px solid #e5e7eb;
+}
+
+/* 날짜를 브랜드 아래로, 버튼은 브랜드 우측 끝 (기간대비 등) */
+.toolbar-dates-below .page-toolbar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 8px 12px;
+  align-items: center;
+}
+.toolbar-dates-below .toolbar-left {
+  display: contents;
+}
+.toolbar-dates-below .toolbar-filters {
+  grid-column: 1;
+  grid-row: 1;
+}
+.toolbar-dates-below .toolbar-extra {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  border-left: none;
+  padding-left: 0;
+}
+.toolbar-dates-below .toolbar-right {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.toolbar-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #4b5563;
+  font-weight: 500;
+}
+
+.toolbar-date-label {
+  color: #374151;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.toolbar-date-box {
+  display: flex;
+  align-items: center;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  background: #fff;
+  padding: 0 2px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.toolbar-date-box:hover {
+  border-color: #00c896;
+}
+
+.toolbar-date-sep {
+  color: #9ca3af;
+  font-size: 12px;
+  padding: 0 2px;
+}
+
+.toolbar-radio-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  background: #f3f4f6;
+  border-radius: 5px;
+  padding: 2px;
+}
+
+.toolbar-radio-group label {
+  padding: 3px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #6b7280;
+  font-weight: 500;
+  transition: all 0.12s;
+  white-space: nowrap;
+}
+.toolbar-radio-group label:hover {
+  color: #374151;
+}
+.toolbar-radio-group input[type="radio"] {
+  display: none;
+}
+.toolbar-radio-group input[type="radio"]:checked + span {
+  background: #fff;
+  color: #00836a;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  border-radius: 4px;
+  padding: 3px 10px;
+  display: inline-block;
+}
+
+/* ── 우측 버튼 영역 ── */
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  background: linear-gradient(to bottom, #fff 0%, #f3f4f6 100%);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.12s;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.07);
+}
+.toolbar-btn:hover:not(.disabled) {
+  background: linear-gradient(to bottom, #f9fafb 0%, #e5e7eb 100%);
+  border-color: #9ca3af;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.10);
+}
+.toolbar-btn:active:not(.disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.12);
+  background: #e5e7eb;
+}
+.toolbar-btn.search {
+  background: linear-gradient(to bottom, #00d4a0 0%, #00b383 100%);
+  border-color: #00a87d;
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0,168,125,0.3);
+}
+.toolbar-btn.search:hover:not(.disabled) {
+  background: linear-gradient(to bottom, #00c896 0%, #009e75 100%);
+  box-shadow: 0 2px 5px rgba(0,168,125,0.35);
+}
+.toolbar-btn.search:active:not(.disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+  background: #009e75;
+}
+.toolbar-btn.delete {
+  color: #dc2626;
+  border-color: #fca5a5;
+}
+.toolbar-btn.delete:hover:not(.disabled) {
+  background: linear-gradient(to bottom, #fff 0%, #fef2f2 100%);
+  box-shadow: 0 2px 4px rgba(220,38,38,0.12);
+}
+.toolbar-btn.delete:active:not(.disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(220,38,38,0.15);
+  background: #fee2e2;
+}
+.toolbar-btn.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ============================================
+   데이터 그리드 공통
+   ============================================ */
+
+/* 그리드 전체 컨테이너 */
+.data-grid-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* 스크롤 영역 (thead + tbody) */
+.data-grid-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  will-change: scroll-position;  /* ★ GPU 가속 → 스크롤 성능 향상 */
+}
+
+/* 합계 고정 영역 */
+.data-grid-footer {
+  overflow: hidden;
+  border-top: 2px solid #d1d5db;
+  flex-shrink: 0;
+}
+
+/* 데이터 없음/로딩용 */
+.data-grid-wrap {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  position: relative;
+}
+
+.data-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  table-layout: fixed;
+}
+
+.data-grid thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.data-grid thead th {
+  background: #f0f1f4;
+  color: #374151;
+  font-weight: 600;
+  font-size: 11.5px;
+  padding: 7px 8px;
+  border-bottom: 2px solid #d1d5db;
+  border-right: 1px solid #e5e7eb;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+  user-select: none;
+  cursor: grab;
+  transition: background 0.1s, box-shadow 0.1s;
+}
+
+/* 드래그 중인 컬럼 */
+.data-grid thead th.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+/* 드롭 대상 컬럼 */
+.data-grid thead th.drag-over {
+  background: #d1fae5;
+  box-shadow: inset 0 0 0 2px #00c896;
+}
+
+/* 컬럼 리사이즈 핸들 */
+.data-grid thead th .col-resize-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+  background: transparent;
+}
+.data-grid thead th .col-resize-handle:hover,
+.data-grid thead th .col-resize-handle.active {
+  background: #00c896;
+}
+
+/* 정렬 표시 */
+.data-grid thead th.sortable {
+  cursor: pointer;
+}
+.data-grid thead th.sortable:hover {
+  background: #e5e7eb;
+}
+.sort-indicator {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 10px;
+  color: #9ca3af;
+}
+.sort-indicator.active {
+  color: #00c896;
+}
+
+.data-grid tbody tr {
+  height: 29px;           /* ★ 가상 스크롤용 고정 높이 (DataGrid rowHeight={29}와 일치) */
+  /* transition 제거 → 스크롤/리사이즈 시 GPU 부담 감소 */
+}
+.data-grid tbody tr:hover {
+  background: #f0fdf9;
+}
+.data-grid tbody tr.selected {
+  background: #ecfdf5;
+}
+.data-grid tbody td.selected-cell {
+  background: #dbeafe;
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+}
+.data-grid tbody tr.cancelled {
+  color: #dc2626;
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.data-grid tbody td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #f0f1f4;
+  border-right: 1px solid #f5f5f5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 16px;      /* ★ 행 높이 일정하게 유지 */
+  box-sizing: border-box;
+}
+
+/* 숫자 우측 정렬 */
+.data-grid tbody td.num,
+.data-grid thead th.num,
+.data-grid tfoot td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.data-grid tbody td.center,
+.data-grid thead th.center,
+.data-grid tfoot td.center {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 푸터 합계 행 – 고정 영역 안 */
+.data-grid-footer .data-grid tfoot td {
+  background: #f8f9fb;
+  font-weight: 600;
+  padding: 7px 8px;
+  font-size: 12px;
+  border: none;
+}
+
+/* ── 가로 고정 컬럼 (frozen-col) ── */
+.data-grid tbody td.frozen-col {
+  background: #fff;
+}
+.data-grid tbody tr:hover td.frozen-col {
+  background: #f5f5f5;
+}
+.data-grid tbody tr.selected td.frozen-col {
+  background: #e8f0fe;
+}
+.data-grid thead th.frozen-col {
+  background: #f1f3f5;
+}
+.data-grid-footer .data-grid tfoot td.frozen-col {
+  background: #f8f9fb;
+}
+
+/* 데이터 없음 */
+.grid-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 0;
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+/* ============================================
+   우클릭 컨텍스트 메뉴
+   ============================================ */
+.context-menu-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 999;
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  padding: 4px;
+  min-width: 160px;
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 12px;
+  color: #374151;
+  cursor: pointer;
+  border-radius: 5px;
+  transition: background 0.1s;
+}
+.context-menu-item:hover {
+  background: #f0fdf9;
+  color: #00836a;
+}
+.context-menu-item.danger {
+  color: #dc2626;
+}
+.context-menu-item.danger:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.context-menu-item svg {
+  flex-shrink: 0;
+}
+.context-menu-sub-title {
+  padding: 4px 12px;
+  font-size: 10px;
+  color: #9ca3af;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.context-menu-divider {
+  height: 1px;
+  background: #f0f1f4;
+  margin: 4px 0;
+}
+
+/* ============================================
+   로딩 스피너
+   ============================================ */
+.grid-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 13px;
+}
+.grid-loading .spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #e5e7eb;
+  border-top-color: #00c896;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============================================
+   탭 페이지 공통
+   ============================================ */
+.tab-header {
+  display: flex;
+  gap: 0;
+  border-bottom: 2px solid #e5e7eb;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+.tab-btn {
+  padding: 8px 20px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #6b7280;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tab-btn:hover {
+  color: #111827;
+  background: #f9fafb;
+}
+.tab-btn.active {
+  color: #00836a;
+  font-weight: 600;
+  border-bottom-color: #00c896;
+}
+.tab-body {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+  min-height: 0;
+}
+.tab-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  color: #9ca3af;
+  font-size: 14px;
+}
+
+/* ============================================
+   분석 탭 콘텐츠
+   ============================================ */
+.analysis-tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── 크로스탭 테이블 ── */
+.cross-tab-wrap {
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+.cross-tab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+  table-layout: fixed;
+}
+.cross-tab th,
+.cross-tab td {
+  padding: 6px 10px;
+  border: 1px solid #e5e7eb;
+  text-align: center;
+}
+.cross-tab thead th {
+  background: #f0f1f4;
+  font-weight: 600;
+  color: #374151;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.cross-tab td.row-label,
+.cross-tab th.row-label {
+  background: #f8f9fb;
+  font-weight: 600;
+  text-align: center;
+  width: 80px;
+  min-width: 80px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.cross-tab td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cross-tab td.summary-col,
+.cross-tab th.summary-col {
+  background: #fefce8;
+  font-weight: 600;
+}
+.cross-tab tbody tr:hover {
+  background: #f0fdf9;
+}
+
+/* ── 차트 영역 ── */
+.chart-row {
+  display: flex;
+  gap: 16px;
+}
+.chart-box {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 12px;
+  background: #fff;
+}
+.chart-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+/* 작은 화면에서 차트 세로 배치 */
+@media (max-width: 900px) {
+  .chart-row {
+    flex-direction: column;
+  }
+}
+
+/* ============================================
+   대시보드 공통
+   ============================================ */
+.dash-wrap {
+  padding: 20px 24px;
+  overflow: auto;
+  height: 100%;
+}
+
+/* 헤더 */
+.dash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.dash-header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.dash-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+  margin: 0;
+}
+.dash-subtitle {
+  font-size: 13px;
+  color: #6b7280;
+}
+.dash-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dash-date-input {
+  font-size: 12px;
+  padding: 5px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  color: #374151;
+}
+.dash-refresh-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #374151;
+  background: #f9fafb;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.dash-refresh-btn:hover {
+  background: #f3f4f6;
+}
+
+/* 요약 카드 */
+.dash-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.dash-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dash-card-label {
+  font-size: 11.5px;
+  color: #6b7280;
+  font-weight: 500;
+}
+.dash-card-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+.dash-card-value small {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  margin-left: 3px;
+}
+.dash-delta {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.dash-delta.up {
+  color: #dc2626;
+}
+.dash-delta.down {
+  color: #2563eb;
+}
+.dash-delta.neutral {
+  color: #9ca3af;
+}
+
+/* 차트 그리드 */
+.dash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.dash-chart-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 16px;
+}
+.dash-chart-card.wide {
+  /* 기본은 1칸, 필요시 확장 */
+  background: #fff;
+}
+.dash-chart-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 10px;
+}
+
+/* 차트 툴팁 */
+.dash-tooltip {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.dash-tooltip-label {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* 결제수단 범례 */
+.dash-pay-legend {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dash-pay-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.dash-pay-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dash-pay-name {
+  color: #374151;
+  min-width: 40px;
+}
+.dash-pay-amt {
+  color: #111827;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 70px;
+  text-align: right;
+}
+.dash-pay-pct {
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 반응형 */
+@media (max-width: 1024px) {
+  .dash-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .dash-cards {
+    grid-template-columns: 1fr;
+  }
+  .dash-wrap {
+    padding: 12px;
+  }
+}
+
+/* ============================================
+   본사 대시보드 – 상승/하락 테이블
+   ============================================ */
+.dash-delta-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+.dash-delta-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.dash-delta-section-title.up { color: #dc2626; }
+.dash-delta-section-title.down { color: #2563eb; }
+
+.dash-delta-table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.dash-delta-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #f3f4f6;
+}
+.dash-dt-name {
+  color: #374151;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-dt-amt {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #111827;
+  font-weight: 500;
+}
+.dash-dt-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  width: 70px;
+}
+.dash-dt-pct.up { color: #dc2626; }
+.dash-dt-pct.down { color: #2563eb; }
+.dash-dt-empty {
+  text-align: center;
+  color: #9ca3af;
+  padding: 12px !important;
+}
+
+/* ── 그룹 소계 행 (PB group trailer band) ── */
+.data-grid tbody tr.cancelled:has(td.subtotal-row) {
+  text-decoration: none;
+  color: #111827;
+  opacity: 1;
+}
+.data-grid tbody tr.cancelled:has(td.subtotal-row) td {
+  text-decoration: none;
+  background-color: #f0f7ff !important;
+  font-weight: 700;
+}
+/* ── 소계행 배경 + 굵은 글씨 ── */
+.data-grid tbody tr.subtotal-row {
+  background: #FFF8E1;
+  font-weight: 600;
+}
+.data-grid tbody tr.subtotal-row td {
+  border-top: 1px solid #E0D5A0;
+  border-bottom: 1px solid #E0D5A0;
+  color: #5D4037;
+  font-size: 12px;
+}
+
+/* 소계행 hover 시 톤 유지 */
+.data-grid tbody tr.subtotal-row:hover {
+  background: #FFF3C4;
+}
+
+/* 소계행 선택 시 */
+.data-grid tbody tr.subtotal-row.selected {
+  background: #FFE082;
+}
+
+/* ── 매장 전체 선택/해제 버튼 ── */
+.shop-toggle-btn {
+  flex: 1;
+  height: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #90a4ae;
+  border-radius: 4px;
+  background: linear-gradient(to bottom, #fafafa, #e0e0e0);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  color: #37474f;
+  transition: all 0.1s;
+}
+.shop-toggle-btn:hover {
+  background: linear-gradient(to bottom, #fff, #cfd8dc);
+  border-color: #607d8b;
+}
+.shop-toggle-btn:active {
+  background: linear-gradient(to bottom, #cfd8dc, #b0bec5);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+  transform: translateY(1px);
+}
+.shop-toggle-btn.distribute {
+  background: linear-gradient(to bottom, #e3f2fd, #bbdefb);
+  border-color: #64b5f6;
+  color: #1565c0;
+}
+.shop-toggle-btn.distribute:hover {
+  background: linear-gradient(to bottom, #bbdefb, #90caf9);
+  border-color: #42a5f5;
+}
+.shop-toggle-btn.distribute:active {
+  background: linear-gradient(to bottom, #90caf9, #64b5f6);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+  transform: translateY(1px);
+}
+
+/* ── iOS 스타일 토글 스위치 (Y/N 셀용) ── */
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  cursor: pointer;
+}
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+.toggle-track {
+  position: relative;
+  width: 52px;
+  height: 24px;
+  border-radius: 12px;
+  background: #d1d5db;
+  transition: background 0.25s ease;
+  user-select: none;
+}
+.toggle-switch input:checked + .toggle-track {
+  background: #f59e0b;
+}
+/* 원형 핸들 */
+.toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  transition: transform 0.25s ease;
+  z-index: 2;
+}
+.toggle-switch input:checked + .toggle-track::after {
+  transform: translateX(28px);
+}
+/* 트랙 내부 ON/OFF 텍스트 */
+.toggle-text {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  z-index: 1;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+.toggle-text.on {
+  left: 7px;
+  color: #fff;
+  opacity: 0;
+}
+.toggle-text.off {
+  right: 6px;
+  color: #9ca3af;
+  opacity: 1;
+}
+.toggle-switch input:checked + .toggle-track .toggle-text.on {
+  opacity: 1;
+}
+.toggle-switch input:checked + .toggle-track .toggle-text.off {
+  opacity: 0;
+}
+
+/* ── 모바일 그리드 폰트 확대 ── */
+@media (max-width: 768px) {
+  .data-grid {
+    font-size: 14px;
+  }
+  .data-grid thead th {
+    font-size: 13px;
+    padding: 8px 8px;
+  }
+  .data-grid tbody td {
+    font-size: 14px;
+    padding: 7px 8px;
+    line-height: 18px;
+  }
+  .data-grid tfoot td {
+    font-size: 14px;
+  }
+}

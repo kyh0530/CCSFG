@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>webCC 모바일 접속 안내</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --brand: #00c896;
+    --brand-dark: #007a5e;
+    --brand-light: #e6faf5;
+    --ink: #111827;
+    --ink-sub: #6b7280;
+    --surface: #f9fafb;
+    --white: #ffffff;
+    --shadow: 0 20px 60px rgba(0,200,150,0.12), 0 4px 16px rgba(0,0,0,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--surface);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* 배경 장식 */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -200px; right: -200px;
+    width: 600px; height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,200,150,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    bottom: -150px; left: -150px;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,200,150,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .card {
+    background: var(--white);
+    border-radius: 28px;
+    box-shadow: var(--shadow);
+    padding: 48px 40px 40px;
+    max-width: 480px;
+    width: 100%;
+    position: relative;
+    animation: cardIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(24px) scale(0.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* 상단 배지 */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--brand-light);
+    color: var(--brand-dark);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 5px 12px;
+    border-radius: 99px;
+    margin-bottom: 20px;
+  }
+  .badge-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--brand);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--ink);
+    line-height: 1.2;
+    margin-bottom: 8px;
+    letter-spacing: -0.02em;
+  }
+  h1 span {
+    background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    font-size: 14px;
+    color: var(--ink-sub);
+    margin-bottom: 32px;
+    line-height: 1.6;
+  }
+
+  /* URL 입력 */
+  .input-group {
+    margin-bottom: 28px;
+  }
+  .input-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-sub);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: block;
+  }
+  .input-row {
+    display: flex;
+    gap: 8px;
+  }
+  .url-input {
+    width: 100%;
+    padding: 12px 16px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 12px;
+    font-size: 14px;
+    font-family: 'Space Mono', monospace;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s;
+    background: var(--surface);
+  }
+  .url-input:focus {
+    border-color: var(--brand);
+    background: var(--white);
+  }
+  .btn-gen {
+    padding: 12px 20px;
+    background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.2s, transform 0.1s;
+    font-family: 'Noto Sans KR', sans-serif;
+  }
+  .btn-gen:hover { opacity: 0.9; }
+  .btn-gen:active { transform: scale(0.97); }
+
+  /* QR + 주소 출력 영역 */
+  .output {
+    display: none;
+    animation: fadeUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .output.visible { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .divider {
+    height: 1px;
+    background: linear-gradient(to right, transparent, #e5e7eb, transparent);
+    margin-bottom: 28px;
+  }
+
+  /* QR 영역 */
+  .qr-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  .qr-wrap {
+    position: relative;
+    padding: 20px;
+    background: var(--white);
+    border: 2px solid #f0fdf8;
+    border-radius: 20px;
+    box-shadow: 0 8px 32px rgba(0,200,150,0.1);
+    margin-bottom: 16px;
+  }
+  /* QR 모서리 장식 */
+  .qr-wrap::before, .qr-wrap::after {
+    content: '';
+    position: absolute;
+    width: 20px; height: 20px;
+    border-color: var(--brand);
+    border-style: solid;
+  }
+  .qr-wrap::before {
+    top: 8px; left: 8px;
+    border-width: 2px 0 0 2px;
+    border-radius: 4px 0 0 0;
+  }
+  .qr-wrap::after {
+    bottom: 8px; right: 8px;
+    border-width: 0 2px 2px 0;
+    border-radius: 0 0 4px 0;
+  }
+
+  #qrcode canvas, #qrcode img {
+    display: block;
+    border-radius: 8px;
+  }
+
+  .qr-hint {
+    font-size: 12px;
+    color: var(--ink-sub);
+    text-align: center;
+  }
+
+  /* 주소 표시 */
+  .url-display {
+    background: var(--surface);
+    border: 1.5px solid #e5e7eb;
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    position: relative;
+  }
+  .url-display-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--brand-dark);
+    margin-bottom: 6px;
+  }
+  .url-display-text {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    color: var(--ink);
+    word-break: break-all;
+    line-height: 1.5;
+  }
+
+  /* 버튼 그룹 */
+  .btn-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .btn {
+    padding: 13px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+    font-family: 'Noto Sans KR', sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
+    color: white;
+    grid-column: 1 / -1;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1.5px solid #e5e7eb;
+  }
+  .btn-secondary:hover { border-color: var(--brand); color: var(--brand-dark); }
+  .btn:active { transform: scale(0.97); }
+
+  /* 인쇄용 */
+  .print-area {
+    display: none;
+  }
+
+  @media print {
+    body {
+      background: white;
+      padding: 0;
+      display: block;
+    }
+    body::before, body::after { display: none; }
+
+    .card {
+      box-shadow: none;
+      border-radius: 0;
+      max-width: 100%;
+      padding: 0;
+      animation: none;
+    }
+
+    .input-group, .btn-group, .badge, .subtitle { display: none; }
+
+    .print-area {
+      display: block;
+      text-align: center;
+      padding: 40px 20px;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+    .print-logo {
+      font-size: 32px;
+      font-weight: 900;
+      color: #007a5e;
+      margin-bottom: 4px;
+      letter-spacing: -0.02em;
+    }
+    .print-logo span { color: #111827; }
+    .print-tagline {
+      font-size: 13px;
+      color: #6b7280;
+      margin-bottom: 36px;
+    }
+    .print-qr-box {
+      display: inline-block;
+      border: 3px solid #00c896;
+      border-radius: 20px;
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+    .print-url-box {
+      background: #f9fafb;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 16px 24px;
+      display: inline-block;
+      margin-bottom: 24px;
+      min-width: 340px;
+    }
+    .print-url-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #007a5e;
+      margin-bottom: 6px;
+    }
+    .print-url-text {
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      color: #111827;
+      word-break: break-all;
+    }
+    .print-desc {
+      font-size: 13px;
+      color: #6b7280;
+      line-height: 1.8;
+      margin-bottom: 20px;
+    }
+    .print-steps {
+      text-align: left;
+      display: inline-block;
+      border-left: 3px solid #00c896;
+      padding-left: 16px;
+    }
+    .print-steps p {
+      font-size: 13px;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+    .print-steps strong { color: #007a5e; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="badge"><span class="badge-dot"></span> webCC Mobile</div>
+  <h1>모바일 접속<br><span>안내 공유</span></h1>
+  <p class="subtitle">접속 URL을 입력하면 QR코드와 주소를 함께 생성합니다.<br>카카오톡·이메일 공유 또는 인쇄해서 배포하세요.</p>
+
+  <input id="urlInput" type="hidden" value="https://www.cube-tech.co.kr/webcc-mobile/" />
+
+  <div class="output" id="output">
+    <div class="divider"></div>
+
+    <div class="qr-section">
+      <div class="qr-wrap">
+        <div id="qrcode"></div>
+      </div>
+      <p class="qr-hint">📱 카메라로 스캔하면 바로 접속됩니다</p>
+    </div>
+
+    <div class="url-display">
+      <div class="url-display-label">🔗 접속 주소</div>
+      <div class="url-display-text" id="urlText"></div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="openUrl()">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        접속 주소 연결
+      </button>
+      <button class="btn btn-secondary" onclick="saveQR()">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        QR 저장
+      </button>
+      <button class="btn btn-secondary" onclick="window.print()">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="6,9 6,2 18,2 18,9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        인쇄하기
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 인쇄 전용 영역 -->
+<div class="print-area" id="printArea">
+  <div class="print-logo">web<span>CC</span></div>
+  <div class="print-tagline">모바일 업무 시스템 접속 안내</div>
+  <div>
+    <div class="print-qr-box" id="printQR"></div>
+  </div>
+  <div>
+    <div class="print-url-box">
+      <div class="print-url-label">접속 주소</div>
+      <div class="print-url-text" id="printUrlText"></div>
+    </div>
+  </div>
+  <div class="print-desc">
+    스마트폰 카메라로 QR코드를 스캔하거나,<br>
+    브라우저 주소창에 위 주소를 직접 입력하세요.
+  </div>
+  <div class="print-steps">
+    <p><strong>① 크롬/사파리</strong> 앱을 열어주세요</p>
+    <p><strong>② 주소창</strong>에 위 URL을 입력하세요</p>
+    <p><strong>③ 로그인</strong> 후 업무를 시작하세요</p>
+    <p><strong>④ 홈화면 추가</strong>로 앱처럼 사용하세요 (HTTPS)</p>
+  </div>
+</div>
+
+<script>
+let currentUrl = '';
+let qrInstance = null;
+
+function generate() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) { alert('접속 주소를 입력해주세요.'); return; }
+  currentUrl = url;
+
+  // QR 초기화
+  const container = document.getElementById('qrcode');
+  container.innerHTML = '';
+  if (qrInstance) { qrInstance = null; }
+
+  qrInstance = new QRCode(container, {
+    text: url,
+    width: 220,
+    height: 220,
+    colorDark: '#111827',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.H,
+  });
+
+  // 주소 표시
+  document.getElementById('urlText').textContent = url;
+
+  // 출력 영역 표시
+  const output = document.getElementById('output');
+  output.classList.remove('visible');
+  requestAnimationFrame(() => {
+    output.style.display = 'block';
+    requestAnimationFrame(() => output.classList.add('visible'));
+  });
+
+  // 인쇄 영역 준비
+  document.getElementById('printUrlText').textContent = url;
+}
+
+function openUrl() {
+  if (!currentUrl) return;
+  window.open(currentUrl, '_blank');
+}
+
+function saveQR() {
+  const canvas = document.querySelector('#qrcode canvas');
+  if (!canvas) { alert('먼저 QR코드를 생성해주세요.'); return; }
+
+  // 여백/로고 추가된 최종 캔버스 생성
+  const final = document.createElement('canvas');
+  const pad = 32;
+  final.width = canvas.width + pad * 2;
+  final.height = canvas.height + pad * 2 + 40;
+  const ctx = final.getContext('2d');
+
+  // 배경
+  ctx.fillStyle = '#ffffff';
+  ctx.roundRect(0, 0, final.width, final.height, 16);
+  ctx.fill();
+
+  // 테두리
+  ctx.strokeStyle = '#00c896';
+  ctx.lineWidth = 3;
+  ctx.roundRect(2, 2, final.width - 4, final.height - 4, 14);
+  ctx.stroke();
+
+  // QR
+  ctx.drawImage(canvas, pad, pad);
+
+  // 하단 텍스트
+  ctx.fillStyle = '#007a5e';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('webCC Mobile', final.width / 2, canvas.height + pad + 22);
+
+  // 다운로드
+  const a = document.createElement('a');
+  a.download = 'webcc-mobile-qr.png';
+  a.href = final.toDataURL('image/png');
+  a.click();
+}
+
+// 인쇄 전 QR 복사
+window.addEventListener('beforeprint', () => {
+  const canvas = document.querySelector('#qrcode canvas');
+  const printQR = document.getElementById('printQR');
+  if (canvas) {
+    printQR.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = canvas.toDataURL('image/png');
+    img.style.width = '200px';
+    img.style.height = '200px';
+    printQR.appendChild(img);
+  }
+});
+
+// 기본 URL로 자동 생성
+window.addEventListener('load', () => generate());
+</script>
+</body>
+</html>

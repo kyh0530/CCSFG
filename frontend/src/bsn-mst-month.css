@@ -1,0 +1,382 @@
+/* ============================================
+   BsnMstMonth – 월별/주간 달력 매출 스타일
+   ============================================ */
+
+/* ── 탭 헤더 (기존 tab-header 오버라이드) ── */
+.cal-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 2px solid #e5e7eb;
+  flex-shrink: 0;
+  padding: 0 16px;
+  background: #fff;
+}
+.cal-tab {
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  background: none;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s;
+}
+.cal-tab:hover {
+  color: #111827;
+}
+.cal-tab.active {
+  color: #00c896;
+  font-weight: 600;
+}
+.cal-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #00c896;
+  border-radius: 1px 1px 0 0;
+}
+
+/* ── 달력 공통 래퍼 ── */
+.cal-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  background: #f8f9fb;
+}
+
+/* ── 월별 달력 그리드 ── */
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr) 110px 110px;
+  gap: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+
+/* 헤더 셀 (요일) */
+.cal-hdr {
+  padding: 10px 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+.cal-hdr.sun { color: #ef4444; }
+.cal-hdr.sat { color: #3b82f6; }
+.cal-hdr.total {
+  color: #b45309;
+  background: #fffbeb;
+}
+.cal-hdr.avg {
+  color: #059669;
+  background: #ecfdf5;
+}
+
+/* ── 주 블록 (7일 + Total + Avg) ── */
+.cal-week {
+  display: contents;
+}
+
+/* 일자 셀 */
+.cal-cell {
+  border-top: 1px solid #e5e7eb;
+  border-right: 1px solid #f0f0f0;
+  padding: 8px 10px;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background 0.12s;
+}
+.cal-cell:hover {
+  background: #f0fdf4;
+}
+.cal-cell.empty {
+  background: #fafafa;
+  min-height: 90px;
+}
+.cal-cell.sun { background: #fef2f2; }
+.cal-cell.sun:hover { background: #fee2e2; }
+.cal-cell.sat { background: #eff6ff; }
+.cal-cell.sat:hover { background: #dbeafe; }
+
+/* 일자 헤더 (날짜 + 건수) */
+.cal-day-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2px;
+}
+.cal-day-num {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f2937;
+  line-height: 1;
+}
+.cal-cell.sun .cal-day-num { color: #ef4444; }
+.cal-cell.sat .cal-day-num { color: #3b82f6; }
+
+.cal-ord-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  background: #6b7280;
+  border-radius: 10px;
+  padding: 1px 6px;
+  line-height: 1.4;
+}
+.cal-cell.sun .cal-ord-badge { background: #ef4444; }
+.cal-cell.sat .cal-ord-badge { background: #3b82f6; }
+
+/* 금액 행 */
+.cal-amt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.cal-amt-label {
+  font-size: 10px;
+  color: #9ca3af;
+  font-weight: 500;
+  min-width: 24px;
+}
+.cal-amt-val {
+  font-weight: 600;
+  color: #374151;
+  font-variant-numeric: tabular-nums;
+}
+.cal-amt-row.cash .cal-amt-label { color: #059669; }
+.cal-amt-row.cash .cal-amt-val  { color: #059669; font-weight: 500; font-size: 10.5px; }
+.cal-amt-row.card .cal-amt-label { color: #3b82f6; }
+.cal-amt-row.card .cal-amt-val  { color: #3b82f6; font-weight: 500; font-size: 10.5px; }
+
+/* Total / Avg 셀 */
+.cal-summary-cell {
+  border-top: 1px solid #e5e7eb;
+  padding: 8px 10px;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+.cal-summary-cell.total-col {
+  background: #fffbeb;
+  border-right: 1px solid #f0f0f0;
+}
+.cal-summary-cell.avg-col {
+  background: #ecfdf5;
+}
+.cal-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+}
+.cal-summary-row .cal-amt-label {
+  font-size: 10px;
+}
+.cal-summary-row .cal-amt-val {
+  font-weight: 600;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.cal-summary-row.main .cal-amt-val {
+  font-weight: 700;
+  font-size: 12px;
+  color: #111827;
+}
+.cal-summary-row.ord {
+  margin-bottom: 2px;
+  padding-bottom: 3px;
+  border-bottom: 1px dashed #e5e7eb;
+}
+.cal-summary-row.ord .cal-amt-val {
+  font-weight: 700;
+  color: #b45309;
+}
+
+/* ── 월 합계 푸터 ── */
+.cal-footer {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.cal-footer-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cal-footer-label {
+  font-size: 11px;
+  color: #9ca3af;
+  font-weight: 500;
+}
+.cal-footer-values {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.cal-footer-total {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+.cal-footer-avg {
+  font-size: 12px;
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+}
+.cal-footer-card.cash .cal-footer-total { color: #059669; }
+.cal-footer-card.card .cal-footer-total { color: #3b82f6; }
+.cal-footer-card.ord  .cal-footer-total { color: #b45309; }
+.cal-footer-card.ord  .cal-footer-label { font-weight: 600; }
+
+/* ── 주간(탭2) 달력 ── */
+.week-grid {
+  display: grid;
+  grid-template-columns: 72px repeat(7, 1fr) 120px;
+  gap: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.week-hdr {
+  padding: 10px 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+.week-hdr.sun { color: #ef4444; }
+.week-hdr.sat { color: #3b82f6; }
+.week-hdr.label-col {
+  background: #374151;
+  color: #fff;
+  font-weight: 700;
+}
+.week-hdr.total-col {
+  background: #374151;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* 주차 라벨 셀 */
+.week-label {
+  grid-row: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #374151;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+  border-right: 1px solid #e5e7eb;
+}
+
+/* 날짜 행 셀 */
+.week-date-cell {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px 6px 2px;
+  border-top: 1px solid #e5e7eb;
+  border-right: 1px solid #f0f0f0;
+}
+.week-date-cell.sun { color: #ef4444; }
+.week-date-cell.sat { color: #3b82f6; }
+.week-date-cell.empty { background: #fafafa; }
+
+/* 금액 행 셀 */
+.week-amt-cell {
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2937;
+  padding: 2px 10px 8px;
+  border-right: 1px solid #f0f0f0;
+  font-variant-numeric: tabular-nums;
+}
+.week-amt-cell.empty { background: #fafafa; }
+
+/* 주간 Total 셀 */
+.week-total-cell {
+  grid-row: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f2937;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 주간 합계 푸터 */
+.week-footer-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #374151;
+  background: #f0f1f4;
+  border-top: 2px solid #374151;
+  padding: 10px 0;
+}
+.week-footer-amt {
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1f2937;
+  background: #f0f1f4;
+  border-top: 2px solid #374151;
+  padding: 10px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.week-footer-grand {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #00c896;
+  background: #f0f1f4;
+  border-top: 2px solid #374151;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 빈 상태 ── */
+.cal-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #9ca3af;
+  font-size: 13px;
+}

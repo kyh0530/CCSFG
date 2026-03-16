@@ -1,0 +1,12 @@
+﻿<service>
+  <id>webcc_api</id>
+  <name>webCC FastAPI Service</name>
+  <description>webCC 파이썬 백엔드 서비스</description>
+  
+  <executable>D:\webCC\backend\venv\Scripts\python.exe</executable>
+  
+  <arguments>-m uvicorn main:app --host 127.0.0.1 --port 8000</arguments>
+  
+  <log mode="roll"></log>
+  <onfailure action="restart" delay="30 sec"/>
+</service>

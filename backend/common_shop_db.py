@@ -1,0 +1,177 @@
+"""
+business/common_db.py  –  공통 드롭다운 DB 함수
+- fetch_headquarters  : 본사 목록
+- fetch_subsidiaries  : 브랜드 목록
+- fetch_branches      : 지사 목록
+- fetch_shops         : 매장 목록
+- fetch_cc_user_info  : 로그인 사용자 세션 정보 (main.py 로그인에서 사용)
+
+PageToolbar.jsx 캐스케이드 드롭다운 + 로그인 세션 구성에서 호출.
+"""
+
+import pyodbc
+from common_db import get_conn
+
+
+# ── 본사 목록 ──
+def fetch_headquarters(conn: pyodbc.Connection, p_id: str = "") -> list:
+    """
+    본사 목록 조회 (h_id 드롭다운)
+    - ccu_st='A' : 전체 본사
+    - ccu_st='P' : p_id로 필터
+    """
+    cur = conn.cursor()
+    if p_id:
+        cur.execute(
+            """
+            SELECT h_id, ISNULL(h_nm, h_id) AS h_nm
+              FROM headquarters WITH(NOLOCK)
+             WHERE ISNULL(live_yn, 'Y') = 'Y'
+               AND p_id = ?
+             ORDER BY h_id, sort_no
+            """,
+            p_id,
+        )
+    else:
+        cur.execute(
+            """
+            SELECT h_id, ISNULL(h_nm, h_id) AS h_nm
+              FROM headquarters WITH(NOLOCK)
+             WHERE ISNULL(live_yn, 'Y') = 'Y'
+             ORDER BY h_id, sort_no
+            """
+        )
+    rows = cur.fetchall()
+    return [{"value": r[0].strip(), "label": r[1].strip()} for r in rows]
+
+
+# ── 브랜드 목록 ──
+def fetch_subsidiaries(conn: pyodbc.Connection, h_id: str = "", p_id: str = "") -> list:
+    """브랜드 목록 조회 (s_id 드롭다운)"""
+    cur = conn.cursor()
+    conditions = ["ISNULL(live_yn, 'Y') = 'Y'"]
+    params = []
+    if h_id:
+        conditions.append("h_id = ?")
+        params.append(h_id)
+    if p_id:
+        conditions.append("h_id IN (SELECT h_id FROM headquarters WITH(NOLOCK) WHERE p_id = ?)")
+        params.append(p_id)
+    where = " AND ".join(conditions)
+    cur.execute(
+        f"""
+        SELECT h_id, s_id, ISNULL(s_nm, s_id) AS s_nm
+          FROM subsidiary WITH(NOLOCK)
+         WHERE {where}
+         ORDER BY h_id, s_id, sort_no
+        """,
+        *params,
+    )
+    rows = cur.fetchall()
+    return [{"value": r[1].strip(), "label": r[2].strip(), "h_id": r[0].strip()} for r in rows]
+
+
+# ── 지사 목록 ──
+def fetch_branches(conn: pyodbc.Connection, h_id: str, s_id: str) -> list:
+    """지사 목록 조회 (b_id 드롭다운)"""
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT b_id, ISNULL(b_nm, b_id) AS b_nm
+          FROM branch WITH(NOLOCK)
+         WHERE h_id = ?
+           AND s_id = ?
+           AND ISNULL(live_yn, 'Y') = 'Y'
+         ORDER BY b_id, sort_no
+        """,
+        h_id, s_id,
+    )
+    rows = cur.fetchall()
+    return [{"value": r[0].strip(), "label": r[1].strip()} for r in rows]
+
+
+# ── 매장 목록 ──
+def fetch_shops(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str = "") -> list:
+    """매장 목록 조회 (shop_id 드롭다운)"""
+    cur = conn.cursor()
+    if b_id and b_id not in ("ALL", ""):
+        cur.execute(
+            """
+            SELECT shop_id, ISNULL(shop_nm, shop_id) AS shop_nm
+              FROM shop WITH(NOLOCK)
+             WHERE h_id = ?
+               AND s_id = ?
+               AND b_id = ?
+               AND ISNULL(live_yn, 'Y') = 'Y'
+             ORDER BY sort_no, shop_nm
+            """,
+            h_id, s_id, b_id,
+        )
+    else:
+        cur.execute(
+            """
+            SELECT shop_id, ISNULL(shop_nm, shop_id) AS shop_nm
+              FROM shop WITH(NOLOCK)
+             WHERE h_id = ?
+               AND s_id = ?
+               AND ISNULL(live_yn, 'Y') = 'Y'
+             ORDER BY sort_no, shop_nm
+            """,
+            h_id, s_id,
+        )
+    rows = cur.fetchall()
+    return [{"value": r[0].strip(), "label": r[1].strip()} for r in rows]
+
+
+# ── 로그인 사용자 세션 정보 ──
+def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
+    """
+    cc_user 기반 사용자 세션 정보 조회
+    - main.py 로그인 처리에서 직접 conn_str로 호출하므로 conn_str 방식 유지
+    """
+    conn = get_conn(conn_str)
+    try: 
+      cur = conn.cursor()      
+      cur.execute(
+          """
+        SELECT
+            cc_user.h_id,
+            cc_user.s_id,
+            ISNULL(cc_user.b_id, '') AS b_id,
+            cc_user.shop_id,
+            (SELECT shop_nm FROM shop WITH(NOLOCK)
+              WHERE cc_user.h_id = shop.h_id
+                AND cc_user.s_id = shop.s_id
+                AND cc_user.shop_id = shop.shop_id) AS shop_nm,
+            ISNULL(cc_user.ccu_st, 'S') AS ccu_st,
+            cc_user.ccu_nm,
+            (SELECT ISNULL(s_nm, '') FROM subsidiary WITH(NOLOCK)
+              WHERE cc_user.h_id = subsidiary.h_id
+                AND cc_user.s_id = subsidiary.s_id) AS s_nm,
+            (SELECT ISNULL(branch_yn, 'N') FROM headquarters WITH(NOLOCK)
+              WHERE cc_user.h_id = headquarters.h_id) AS branch_yn,
+            (SELECT ISNULL(b_nm, '') FROM branch WITH(NOLOCK)
+              WHERE cc_user.h_id = branch.h_id
+                AND cc_user.s_id = branch.s_id
+                AND cc_user.b_id = branch.b_id) AS b_nm,
+            (SELECT ISNULL(p_id, '') FROM headquarters WITH(NOLOCK)
+              WHERE cc_user.h_id = headquarters.h_id) AS p_id,
+            ISNULL(cc_user.ccu_rtv_st, 'F') AS sct_rtv_st,
+            ISNULL(cc_user.shop_admin_yn, 'N') AS shop_admin_yn
+        FROM cc_user WITH(NOLOCK)
+        WHERE ccu_id = ?
+        """,
+        ccu_id,
+      )
+      columns = [desc[0] for desc in cur.description]
+      row = cur.fetchone()
+      if not row:
+        return {}
+    finally:
+      conn.close()
+      
+    info = dict(zip(columns, row))
+    for k, v in info.items():
+        if isinstance(v, str):
+            info[k] = v.strip()
+    return info

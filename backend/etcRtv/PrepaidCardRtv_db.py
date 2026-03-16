@@ -1,0 +1,373 @@
+"""
+선불카드 현황 - DB 함수
+화면명: PrepaidCardRtv (기타관리 - 선불카드)
+"""
+import pyodbc
+from decimal import Decimal
+
+
+def _row_to_dict(columns, row):
+    """행을 딕셔너리로 변환 (datetime → isoformat, Decimal → int/float)"""
+    d = {}
+    for col, val in zip(columns, row):
+        if val is None:
+            d[col] = val
+        elif hasattr(val, 'isoformat'):
+            d[col] = val.isoformat()
+        elif isinstance(val, Decimal):
+            d[col] = int(val) if val == int(val) else float(val)
+        elif isinstance(val, str):
+            d[col] = val.strip()
+        else:
+            d[col] = val
+        # live_yn 등 Y/N 문자열 trim
+    return d
+
+
+def _rows_to_list(cur):
+    """커서 결과를 딕셔너리 리스트로 변환"""
+    columns = [desc[0] for desc in cur.description]
+    rows = cur.fetchall()
+    return [_row_to_dict(columns, row) for row in rows]
+
+
+# ─────────────────────────────────────────────
+# 탭1: 사용 세부 내역 (d_bsn_mst_etc_rtv)
+# ─────────────────────────────────────────────
+def fetch_prepaid_usage_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
+    """선불카드 사용 세부 내역 조회"""
+    cur = conn.cursor()
+    sql = """
+        SELECT bsn_crg.bc_amt       AS bsn_crg_bc_amt,
+               bsn_crg.bc_no        AS bsn_crg_bc_no,
+               bsn_crg.bc_card_nb   AS bsn_crg_bc_card_nb,
+               bsn_mst.bsn_dt,
+               bsn_mst.bsn_no,
+               bsn_mst.stb_id,
+               bsn_mst.b_crg_dt,
+               bsn_mst.b_st,
+               bsn_mst.b_amt,
+               bsn_mst.b_ccl_amt,
+               bsn_mst.b_gd_dst_amt,
+               bsn_mst.b_dst_amt,
+               bsn_mst.b_real_amt,
+               bsn_mst.b_env_amt,
+               bsn_mst.b_svc_crg_amt,
+               bsn_mst.b_rcb_amt,
+               bsn_mst.b_cash_amt,
+               bsn_mst.b_crt_amt,
+               bsn_mst.b_vcr_amt,
+               bsn_mst.b_tick_amt,
+               bsn_mst.b_pnt_amt,
+               bsn_mst.b_pnt_bsn_amt,
+               bsn_mst.b_oln_amt,
+               bsn_mst.b_rcv_amt,
+               bsn_mst.b_smh_amt,
+               bsn_mst.b_cash_rct_yn,
+               bsn_mst.b_cash_rct_amt,
+               bsn_mst.b_vst_cnt,
+               bsn_mst.b_etc_amt,
+               bsn_mst.live_yn,
+               ISNULL((SELECT pos_nm
+                       FROM pos WITH(NOLOCK)
+                       WHERE pos.h_id = shop.h_id
+                         AND pos.s_id = shop.s_id
+                         AND pos.shop_id = shop.shop_id
+                         AND pos.pos_id = b_crg_pos_id), b_crg_pos_id) AS pos_nm,
+               shop.shop_nm AS shop_shop_nm,
+               (SELECT memo FROM prepaid_card WITH(NOLOCK)
+                WHERE h_id = shop.h_id AND s_id = 'ALL' AND ppc_no = bsn_crg.bc_card_nb) AS pc_nemo,
+               (SELECT ppc_mst_tel FROM prepaid_card WITH(NOLOCK)
+                WHERE h_id = shop.h_id AND s_id = 'ALL' AND ppc_no = bsn_crg.bc_card_nb) AS ppc_mst_tel
+        FROM bsn_mst WITH(NOLOCK)
+        JOIN bsn_crg WITH(NOLOCK)
+            ON bsn_mst.h_id = bsn_crg.h_id
+           AND bsn_mst.s_id = bsn_crg.s_id
+           AND bsn_mst.shop_id = bsn_crg.shop_id
+           AND bsn_mst.bsn_dt = bsn_crg.bsn_dt
+           AND bsn_mst.bsn_no = bsn_crg.bsn_no
+        JOIN shop WITH(NOLOCK)
+            ON bsn_mst.h_id = shop.h_id
+           AND bsn_mst.s_id = shop.s_id
+           AND bsn_mst.shop_id = shop.shop_id
+        WHERE shop.h_id = ?
+          AND shop.s_id = CASE ISNULL(?, '') WHEN '' THEN shop.s_id ELSE ISNULL(?, '') END
+          AND shop.shop_id = CASE ? WHEN 'ALL' THEN shop.shop_id ELSE ? END
+          AND bsn_mst.bsn_dt BETWEEN ? AND ?
+          AND bsn_mst.live_yn = 'Y'
+          AND bsn_crg.live_yn = 'Y'
+          AND bsn_crg.BC_ST = 'S'
+          AND shop.live_yn = 'Y'
+        ORDER BY bsn_mst.bsn_dt, shop.sort_no, shop.shop_nm, bsn_mst.bsn_no
+    """
+    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    return _rows_to_list(cur)
+
+
+# ─────────────────────────────────────────────
+# 탭2: 충전 세부 내역 (d_prepaid_card_entry_save_rtv)
+# ─────────────────────────────────────────────
+def fetch_prepaid_entry_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
+    """선불카드 충전 세부 내역 조회"""
+    cur = conn.cursor()
+    sql = """
+        SELECT shop.shop_nm AS shop_shop_nm,
+               pce.bsn_dt AS pce_bsn_dt,
+               pce.ppc_no AS pce_ppc_no,
+               pce.ppce_dt AS pce_ppce_dt,
+               pce.ppce_no AS pce_ppce_no,
+               pce.ppce_amt AS pce_ppce_amt,
+               pce.bc_st AS pce_bc_st,
+               pce.ppce_crg_cash_amt AS pce_ppce_crg_cash_amt,
+               pce.ppce_crg_card_amt AS pce_ppce_crg_card_amt,
+               pce.ppce_crg_oln_amt AS pce_ppce_crg_oln_amt,
+               pce.ppce_add_amt AS pce_ppce_add_amt,
+               pce.ppce_use_amt AS pce_ppce_use_amt,
+               pce.ppce_avb_amt AS pce_ppce_avb_amt,
+               pce.live_yn,
+               pce.ppce_apv_nb AS pce_ppce_apv_nb,
+               pce.memo AS pce_memo,
+               (SELECT TOP 1 card_nm FROM card_info WITH(NOLOCK)
+                WHERE pce.van_id = card_info.van_id
+                  AND pce.acq_id = card_info.isu_id) AS card_nm,
+               CASE WHEN ISNULL(ba_no, 0) = 0 THEN 'N' ELSE 'Y' END AS apv,
+               CONVERT(VARCHAR(2), pce.ppce_dt, 108) AS apv_tm,
+               (SELECT memo FROM prepaid_card WITH(NOLOCK)
+                WHERE h_id = shop.h_id AND s_id = 'ALL' AND ppc_no = pce.ppc_no) AS pc_nemo,
+               (SELECT ppc_mst_tel FROM prepaid_card WITH(NOLOCK)
+                WHERE h_id = shop.h_id AND s_id = 'ALL' AND ppc_no = pce.ppc_no) AS ppc_mst_tel
+        FROM prepaid_card_entry AS pce WITH(NOLOCK)
+        JOIN shop WITH(NOLOCK)
+            ON pce.h_id = shop.h_id
+           AND pce.shop_id = shop.shop_id
+        WHERE pce.h_id = ?
+          AND pce.s_id = 'ALL'
+          AND shop.s_id = CASE ISNULL(?, '') WHEN '' THEN shop.s_id ELSE ISNULL(?, '') END
+          AND pce.shop_id = CASE ? WHEN 'ALL' THEN pce.shop_id ELSE ? END
+          AND pce.ppce_st = 'S'
+          AND pce.bsn_dt BETWEEN ? AND ?
+        ORDER BY pce.live_yn DESC, pce.bsn_dt, pce.ppc_no, pce.ppce_no, shop.shop_nm
+    """
+    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    return _rows_to_list(cur)
+
+
+# ─────────────────────────────────────────────
+# 탭3: 매장별 합계 (d_prepaid_card_entry_save_sum_rtv)
+# ─────────────────────────────────────────────
+def fetch_prepaid_entry_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
+    """매장별 선불카드 충전 합계 조회"""
+    cur = conn.cursor()
+    sql = """
+        SELECT PPC.shop_nm AS shop_shop_nm,
+               PPC.bsn_dt AS pce_bsn_dt,
+               COUNT(PPC.shop_nm) AS ppc_cnt,
+               SUM(PPC.ppce_use_amt) AS ppce_use_amt,
+               SUM(PPC.ppce_use_mile_amt) AS ppce_use_mile_amt,
+               SUM(PPC.ppce_amt) AS pce_ppce_amt,
+               SUM(PPC.ppce_crg_cash_amt) AS pce_ppce_crg_cash_amt,
+               SUM(PPC.ppce_crg_card_amt) AS pce_ppce_crg_card_amt,
+               SUM(PPC.ppce_crg_oln_amt) AS pce_ppce_crg_oln_amt
+        FROM (
+            SELECT shop.shop_nm,
+                   pce.bsn_dt,
+                   ISNULL(CASE WHEN pce.ppce_st = 'U' AND ISNULL(pce.if_id, 'P') = 'P'
+                               THEN pce.ppce_amt END, 0) AS ppce_use_amt,
+                   ISNULL(CASE WHEN pce.ppce_st = 'U' AND ISNULL(pce.if_id, 'P') = 'M'
+                               THEN pce.ppce_m_amt END, 0) AS ppce_use_mile_amt,
+                   CASE WHEN pce.ppce_st = 'S' THEN pce.ppce_amt END AS ppce_amt,
+                   pce.ppce_crg_cash_amt,
+                   pce.ppce_crg_card_amt,
+                   pce.ppce_crg_oln_amt
+            FROM prepaid_card_entry AS pce WITH(NOLOCK)
+            JOIN shop WITH(NOLOCK)
+                ON pce.h_id = shop.h_id
+               AND pce.shop_id = shop.shop_id
+            WHERE pce.h_id = ?
+              AND pce.s_id = ?
+              AND pce.shop_id = CASE ? WHEN 'ALL' THEN pce.shop_id ELSE ? END
+              AND pce.bsn_dt BETWEEN ? AND ?
+              AND ISNULL(pce.live_yn, 'Y') = 'Y'
+              AND ISNULL(pce.ppce_ccl_st, '') = ''
+        ) AS PPC
+        GROUP BY PPC.shop_nm, PPC.bsn_dt
+        ORDER BY PPC.shop_nm, PPC.bsn_dt
+    """
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    return _rows_to_list(cur)
+
+
+# ─────────────────────────────────────────────
+# 탭4: 카드 발행 현황 (d_prepaid_card_rtv)
+# ─────────────────────────────────────────────
+def fetch_prepaid_card_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
+    """선불카드 발행 현황 조회"""
+    cur = conn.cursor()
+    sql = """
+        SELECT shop.shop_nm AS shop_shop_nm,
+               PC.h_id,
+               PC.s_id,
+               PC.b_id,
+               PC.shop_id,
+               PC.ppc_no AS pc_ppc_no,
+               PC.ppc_st AS pc_ppc_st,
+               PC.ppc_cret_dt AS pc_ppc_cret_dt,
+               PC.ppc_add_amt AS pc_ppc_add_amt,
+               PC.ppc_use_amt AS pc_ppc_use_amt,
+               PC.ppc_avb_amt AS pc_ppc_avb_amt,
+               PC.ppc_avb_dt AS pc_ppc_avb_dt,
+               PC.ppc_cret_suser AS pc_ppc_cret_suser,
+               PC.ppc_bf_no AS pc_ppc_bf_no,
+               PC.live_yn,
+               PC.if_id,
+               PC.memo AS pc_memo,
+               PC.info AS pc_info,
+               PC.sort_no,
+               PC.cret_usrid,
+               PC.cret_dt,
+               PC.mod_usrid,
+               PC.mod_dt,
+               PC.ppc_mst_tel AS pc_ppc_mst_tel,
+               PC.ppc_sct_pw AS pc_ppc_sct_pw,
+               PC.ppc_m_add_pnt AS pc_ppc_m_add_pnt,
+               PC.ppc_m_use_pnt AS pc_ppc_m_use_pnt,
+               PC.ppc_m_avb_pnt AS pc_ppc_m_avb_pnt
+        FROM prepaid_card AS PC WITH(NOLOCK)
+        JOIN shop WITH(NOLOCK)
+            ON PC.h_id = shop.h_id
+           AND PC.shop_id = shop.shop_id
+        WHERE PC.h_id = ?
+          AND PC.s_id = ?
+          AND PC.shop_id = CASE ? WHEN 'ALL' THEN PC.shop_id ELSE ? END
+          AND PC.ppc_cret_dt BETWEEN ? AND ?
+        ORDER BY PC.ppc_no
+    """
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    return _rows_to_list(cur)
+
+
+def save_prepaid_card(conn: pyodbc.Connection, rows: list, username: str):
+    """선불카드 live_yn, memo, info 등 저장 (카드 발행 현황 탭)"""
+    cur = conn.cursor()
+    updated = 0
+    for row in rows:
+        sql = """
+            UPDATE prepaid_card
+            SET live_yn = ?,
+                memo = ?,
+                info = ?,
+                mod_usrid = ?,
+                mod_dt = GETDATE()
+            WHERE h_id = ?
+              AND s_id = ?
+              AND ppc_no = ?
+        """
+        cur.execute(sql, (
+            row.get('live_yn', 'Y'),
+            row.get('pc_memo', ''),
+            row.get('pc_info', ''),
+            username,
+            row['h_id'],
+            row['s_id'],
+            row['pc_ppc_no'],
+        ))
+        updated += cur.rowcount
+    conn.commit()
+    return {"updated": updated}
+
+
+# ─────────────────────────────────────────────
+# 탭5: 매장별 환경 설정 (d_prepaid_shop_cret)
+# ─────────────────────────────────────────────
+def fetch_prepaid_shop_config(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str, shop_id: str, live_yn: str):
+    """매장별 선불카드 환경 설정 조회"""
+    cur = conn.cursor()
+    sql = """
+        SELECT (SELECT s_nm FROM subsidiary WITH(NOLOCK)
+                WHERE subsidiary.h_id = shop.h_id AND subsidiary.s_id = shop.s_id) AS s_nm,
+               (SELECT sort_no FROM subsidiary WITH(NOLOCK)
+                WHERE subsidiary.h_id = shop.h_id AND subsidiary.s_id = shop.s_id) AS s_sort_no,
+               shop.h_id,
+               shop.s_id,
+               shop.b_id,
+               shop.shop_id,
+               shop.shop_nm,
+               ISNULL(shop.ppce_oln_use_yn, 'Y') AS ppce_oln_use_yn,
+               ISNULL(shop.tml_use_yn, 'Y') AS tml_use_yn,
+               ISNULL(shop.ppce_cash_use_yn, 'Y') AS ppce_cash_use_yn,
+               shop.mod_usrid,
+               shop.mod_dt
+        FROM shop WITH(NOLOCK)
+        WHERE h_id = CASE ? WHEN 'CC' THEN h_id ELSE ? END
+          AND s_id = CASE ISNULL(?, '') WHEN '' THEN s_id ELSE ISNULL(?, '') END
+          AND ISNULL(b_id, '') = CASE ISNULL(?, '') WHEN '' THEN ISNULL(b_id, '') ELSE ISNULL(?, '') END
+          AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ISNULL(?, 'ALL') END
+          AND live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END
+        ORDER BY s_nm, shop.sort_no, shop.shop_nm
+    """
+    cur.execute(sql, (h_id, h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, live_yn))
+    return _rows_to_list(cur)
+
+
+# ─────────────────────────────────────────────
+# 팝업: 선불카드 세부내역 (d_prepaid_card_entry_rtv_pop)
+# 탭4 더블클릭 → 해당 카드의 충전/사용 히스토리
+# ─────────────────────────────────────────────
+def fetch_prepaid_card_entry_pop(conn: pyodbc.Connection, h_id: str, ppc_no: str, fm_dt: str, to_dt: str):
+    """선불카드 세부내역 팝업 조회 (충전/사용 히스토리)"""
+    cur = conn.cursor()
+    sql = """
+        SELECT shop.shop_nm AS shop_shop_nm,
+               pce.bsn_dt AS pce_bsn_dt,
+               pce.ppc_no AS pce_ppc_no,
+               pce.ppce_dt AS pce_ppce_dt,
+               pce.ppce_no AS pce_ppce_no,
+               CASE WHEN pce.ppce_st = 'S' THEN pce.ppce_amt ELSE 0 END AS ppc_save_amt,
+               CASE WHEN pce.ppce_st = 'U' THEN pce.ppce_amt ELSE 0 END AS ppc_use_amt,
+               ISNULL(pce.bc_st, '') AS pce_bc_st,
+               ISNULL(pce.live_yn, 'Y') AS live_yn,
+               ISNULL(pce.ppce_m_add_pnt, 0) AS ppce_m_add_pnt,
+               ISNULL(pce.ppce_m_use_pnt, 0) AS ppce_m_use_pnt,
+               ISNULL(pce.ppce_m_avb_pnt, 0) AS ppce_m_avb_pnt
+        FROM prepaid_card_entry AS pce WITH(NOLOCK)
+        JOIN shop WITH(NOLOCK)
+            ON pce.h_id = shop.h_id
+           AND pce.shop_id = shop.shop_id
+        WHERE pce.h_id = ?
+          AND pce.s_id = 'ALL'
+          AND pce.ppc_no = ?
+          AND pce.bsn_dt BETWEEN ? AND ?
+        ORDER BY pce.bsn_dt, pce.ppc_no, pce.ppce_no, pce.ppce_dt, shop.shop_nm
+    """
+    cur.execute(sql, (h_id, ppc_no, fm_dt, to_dt))
+    return _rows_to_list(cur)
+
+
+def save_prepaid_shop_config(conn: pyodbc.Connection, rows: list, username: str):
+    """매장별 선불카드 환경 설정 저장"""
+    cur = conn.cursor()
+    updated = 0
+    for row in rows:
+        sql = """
+            UPDATE shop
+            SET ppce_oln_use_yn = ?,
+                tml_use_yn = ?,
+                ppce_cash_use_yn = ?,
+                mod_usrid = ?,
+                mod_dt = GETDATE()
+            WHERE h_id = ?
+              AND s_id = ?
+              AND shop_id = ?
+        """
+        cur.execute(sql, (
+            row.get('ppce_oln_use_yn', 'Y'),
+            row.get('tml_use_yn', 'Y'),
+            row.get('ppce_cash_use_yn', 'Y'),
+            username,
+            row['h_id'],
+            row['s_id'],
+            row['shop_id'],
+        ))
+        updated += cur.rowcount
+    conn.commit()
+    return {"updated": updated}

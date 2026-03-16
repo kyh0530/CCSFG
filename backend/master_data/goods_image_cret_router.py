@@ -1,0 +1,255 @@
+"""
+상품 이미지 등록 - FastAPI 라우터
+/api/goods-image-cret 경로
+이미지 파일 업로드 → FTP 전송 → DB 저장
+"""
+import os
+import ftplib
+import io
+import pyodbc
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
+from fastapi.responses import StreamingResponse
+
+from common_db import get_db
+from master_data.goods_image_cret_db import (
+    fetch_minor_list, fetch_goods_list, fetch_image_info,
+    insert_file_dtl, update_file_dtl, delete_file_dtl,
+)
+
+router = APIRouter(prefix="/api/goods-image-cret", tags=["상품이미지등록"])
+
+# ── FTP 접속 정보 ──
+FTP_HOST = 'ccg.cube-tech.co.kr'
+FTP_PORT = 119
+FTP_USER = 'ccgftp'
+FTP_PASS = 'ccGftp202#'
+
+MAX_FILE_SIZE = 300 * 1024  # 300KB
+
+
+def _get_username(request: Request) -> str:
+    """세션에서 사용자 ID 가져오기"""
+    from main import _get_current_session
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return session.get("username", "")
+
+
+def _ftp_connect():
+    """FTP 연결"""
+    ftp = ftplib.FTP()
+    ftp.connect(FTP_HOST, FTP_PORT, timeout=30)
+    ftp.login(FTP_USER, FTP_PASS)
+    ftp.encoding = 'utf-8'
+    return ftp
+
+
+def _ftp_ensure_dir(ftp, dirname):
+    """FTP 디렉토리 존재 확인, 없으면 생성"""
+    try:
+        ftp.cwd(dirname)
+    except ftplib.error_perm:
+        ftp.mkd(dirname)
+        ftp.cwd(dirname)
+
+
+def _ftp_upload(file_data: bytes, server_filename: str, folder: str):
+    """FTP 파일 업로드"""
+    ftp = _ftp_connect()
+    try:
+        _ftp_ensure_dir(ftp, folder)
+        ftp.storbinary(f'STOR {server_filename}', io.BytesIO(file_data))
+    finally:
+        ftp.quit()
+
+
+def _ftp_delete(server_filename: str, folder: str):
+    """FTP 파일 삭제"""
+    ftp = _ftp_connect()
+    try:
+        ftp.cwd(folder)
+        ftp.delete(server_filename)
+    except ftplib.error_perm:
+        pass  # 파일 없으면 무시
+    finally:
+        ftp.quit()
+
+
+def _ftp_download(server_filename: str, folder: str) -> bytes:
+    """FTP 파일 다운로드"""
+    ftp = _ftp_connect()
+    try:
+        ftp.cwd(folder)
+        buf = io.BytesIO()
+        ftp.retrbinary(f'RETR {server_filename}', buf.write)
+        return buf.getvalue()
+    finally:
+        ftp.quit()
+
+
+# ── 소분류 목록 조회 ──
+@router.get("/minor-list")
+def get_minor_list(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_minor_list(conn, h_id, s_id, shop_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"소분류 조회 오류: {e}") from e
+
+
+# ── 상품 목록 조회 ──
+@router.get("/goods-list")
+def get_goods_list(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_goods_list(conn, h_id, s_id, shop_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"상품 조회 오류: {e}") from e
+
+
+# ── 상품 이미지 정보 조회 ──
+@router.get("/image-info")
+def get_image_info(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    gd_id:   str = Query(..., description="상품 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_image_info(conn, h_id, s_id, shop_id, gd_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"이미지 정보 조회 오류: {e}") from e
+
+
+# ── 이미지 파일 다운로드 (FTP → 프론트 프록시) ──
+@router.get("/image-download")
+def download_image(
+    request: Request,
+    server_file_nm: str = Query(..., description="서버 파일명"),
+    shop_id:        str = Query(..., description="매장 ID (FTP 폴더)"),
+):
+    _get_username(request)
+    try:
+        data = _ftp_download(server_file_nm, shop_id)
+        # 확장자로 content-type 판별
+        ext = server_file_nm.rsplit('.', 1)[-1].lower() if '.' in server_file_nm else 'jpg'
+        ct_map = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+                  'gif': 'image/gif', 'bmp': 'image/bmp'}
+        content_type = ct_map.get(ext, 'image/jpeg')
+        return StreamingResponse(io.BytesIO(data), media_type=content_type)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"이미지 다운로드 오류: {e}") from e
+
+
+# ── 이미지 업로드 (파일 → FTP 전송 → DB 저장) ──
+@router.post("/upload")
+def upload_image(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    gd_id:   str = Query(..., description="상품 ID"),
+    file: UploadFile = File(...),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    username = _get_username(request)
+    try:
+        # 파일 읽기
+        file_data = file.file.read()
+        file_size = len(file_data)
+
+        # 파일 크기 검증
+        if file_size > MAX_FILE_SIZE:
+            raise HTTPException(status_code=400,
+                                detail=f"파일 크기가 300KB를 초과합니다. (현재: {file_size // 1024}KB)")
+
+        # 서버 파일명 생성: shop_id + 날짜시간 + 확장자
+        original_name = file.filename or 'image.jpg'
+        ext = ''
+        dot_pos = original_name.rfind('.')
+        if dot_pos >= 0:
+            ext = original_name[dot_pos:]
+        now_str = datetime.now().strftime('%y%m%d%H%M%S%f')[:17]
+        server_filename = f"{shop_id}{now_str}{ext}"
+
+        # 기존 이미지 정보 조회
+        existing = fetch_image_info(conn, h_id, s_id, shop_id, gd_id)
+
+        # FTP 업로드
+        _ftp_upload(file_data, server_filename, shop_id)
+
+        if existing and existing.get('file_dtl_no'):
+            # 기존 이미지가 있으면 → FTP에서 이전 파일 삭제 + DB UPDATE
+            old_server_file = existing.get('server_file_nm', '')
+            if old_server_file:
+                try:
+                    _ftp_delete(old_server_file, shop_id)
+                except Exception:
+                    pass
+            update_file_dtl(conn, existing['file_dtl_no'],
+                            original_name, server_filename, file_size, username,
+                            h_id, s_id, shop_id, gd_id)
+            file_dtl_no = existing['file_dtl_no']
+        else:
+            # 신규 INSERT
+            file_dtl_no = insert_file_dtl(conn, h_id, s_id, shop_id, gd_id,
+                                          original_name, server_filename,
+                                          file_size, username)
+
+        return {"success": True, "file_dtl_no": file_dtl_no,
+                "server_file_nm": server_filename, "file_size": file_size}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"이미지 업로드 오류: {e}") from e
+
+
+# ── 이미지 삭제 (FTP 삭제 + DB 삭제) ──
+@router.delete("/delete")
+def delete_image(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    gd_id:   str = Query(..., description="상품 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        existing = fetch_image_info(conn, h_id, s_id, shop_id, gd_id)
+        if not existing or not existing.get('file_dtl_no'):
+            raise HTTPException(status_code=400, detail="삭제할 이미지가 없습니다.")
+
+        # FTP 파일 삭제
+        server_file_nm = existing.get('server_file_nm', '')
+        if server_file_nm:
+            try:
+                _ftp_delete(server_file_nm, shop_id)
+            except Exception:
+                pass
+
+        # DB 삭제
+        delete_file_dtl(conn, existing['file_dtl_no'], h_id, s_id, shop_id, gd_id)
+
+        return {"success": True, "message": "이미지가 삭제되었습니다."}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"이미지 삭제 오류: {e}") from e

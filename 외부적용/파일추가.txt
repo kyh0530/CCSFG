@@ -1,0 +1,40 @@
+mobile-frondend app 등록해줘. 파일은 있음.
+StoreAuditMobile.jsx
+메뉴 - m_StoreAudit_cret (매장 체크리스트)
+parent_id - m_shop_mng(매장관리)
+
+frondend app 등록해줘. 파일은 있음.
+ShopPositioning.jsx
+메뉴 - m_shop_positioning (동종업계 매출비교 분석)
+parent_id - m_analysis(비즈니스 인사이트)
+backend router 등록해줘. 파일은 있음.
+shop_positioning_router.py
+폴더 analysis
+
+
+시간대 등록
+w_shop_tm_minor_cret.srw 파일 pc형으로 컨버전 개발해줘. 
+H:\webCC\pb.export 폴더에 파일 있어. 관련 dw파일도 넣었어.
+메뉴는 m_shop_tm_minor_cret
+backend 파일은 master_data 폴더에 넣어줘.
+
+푸트코드마감 조회
+w_foodcourt_stt_rtv.srw 파일 pc형으로 컨버전 개발해줘. 
+H:\webCC\pb.export 폴더에 파일 있어.
+관련 dw파일도 넣었어.
+메뉴는 m_kakao_pay_bsn_crg_rtv
+backend 파일은 etcRtv 폴더에 넣어줘.
+
+상품분류 등록
+w_goods_kind_cret.srw 파일 pc형으로 컨버전 개발해줘. 
+H:\webCC\pb.export 폴더에 파일 있어.
+관련 dw파일도 넣었어.
+메뉴는 m_goods_kind_cret
+backend 파일은 master_data 폴더에 넣어줘.
+
+상품PLU 관리
+w_goods_easy_cret.srw 파일 pc형으로 컨버전 개발해줘. 
+H:\webCC\pb.export 폴더에 파일 있어.
+관련 dw파일도 넣었어.
+메뉴는 m_goods_easy_cret
+backend 파일은 master_data 폴더에 넣어줘.

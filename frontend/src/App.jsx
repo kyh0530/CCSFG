@@ -1,0 +1,132 @@
+import { useState, useEffect } from 'react'
+import { useAbort } from './fetchUtils'
+import ConfirmDialog from './ConfirmDialog'
+import Login from './Login'
+import ServerSelect from './ServerSelect'
+import Mdi from './Mdi'
+const API_BASE = '/api'
+
+/* 모바일 기기 감지 */
+function isMobile() {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || window.innerWidth < 768;
+}
+
+/* 로그인 후 모바일이면 /webcc-mobile/ 로 이동 */
+function redirectIfMobile() {
+  if (isMobile()) {
+    window.location.href = '/webcc-mobile/';
+    return true;
+  }
+  return false;
+}
+
+function App() {
+  const { apiFetch } = useAbort();
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null })
+
+  useEffect(() => {
+    // 모바일 접속이면 로그인 전이라도 바로 mobile-frontend로 이동
+    if (redirectIfMobile()) return;
+
+    (async () => {
+      try {
+        const me = await apiFetch(`${API_BASE}/auth/me`);
+        if (!me) return; // aborted
+        setUser(me);
+      } catch {
+        setUser(null);
+      } finally {
+        setAuthLoading(false);
+      }
+    })();
+  }, [])
+
+  function handleLoginSuccess(userFromLogin) {
+    // 로그인 성공 후 모바일이면 이동
+    if (redirectIfMobile()) return;
+
+    // ★ 수정: 로그인 응답값을 직접 쓰지 않고 항상 /api/auth/me 재호출
+    // 이유: 로그인 응답의 user 객체가 cc_user 병합 전이거나
+    //       Login.jsx에서 {ok, user} 전체가 넘어올 수 있어 h_id 등 누락 가능
+    (async () => {
+      try {
+        const me = await apiFetch(`${API_BASE}/auth/me`);
+        if (!me) return; // aborted
+        setUser(me);
+      } catch {
+        // 세션 조회 실패 시 무시
+      }
+    })();
+  }
+
+  function handleLogout() {
+    setConfirmDlg({
+      show: true,
+      message: '로그아웃 하시겠습니까?',
+      onOk: () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        (async () => {
+          try {
+            await apiFetch(`${API_BASE}/auth/logout`, null, { method: 'POST' });
+          } catch {
+            // 로그아웃 실패해도 클라이언트에서는 세션 해제
+          } finally {
+            setUser(null);
+          }
+        })();
+      },
+    });
+  }
+
+  const confirmDialog = (
+    <ConfirmDialog
+      show={confirmDlg.show}
+      message={confirmDlg.message}
+      onConfirm={confirmDlg.onOk}
+      onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
+    />
+  );
+
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#131a2b', color: '#fff' }}>
+        <span>시스템 접속 중...</span>
+      </div>
+    )
+  }
+
+  // 파트너: 서버 선택 필요 (cc_id가 아직 PARTNER인 경우)
+  if (user && user.cc_id === 'PARTNER' && user.center_ids?.length) {
+    return (
+      <ServerSelect
+        centerIds={user.center_ids}
+        onSelect={async () => {
+          // 서버 선택 완료 → /me 재호출로 갱신된 세션 반영
+          try {
+            const me = await apiFetch(`${API_BASE}/auth/me`);
+            if (me) setUser(me);
+          } catch { /* ignore */ }
+        }}
+        onCancel={async () => {
+          // 취소 → 로그아웃
+          try {
+            await apiFetch(`${API_BASE}/auth/logout`, null, { method: 'POST' });
+          } catch { /* ignore */ }
+          setUser(null);
+        }}
+      />
+    );
+  }
+
+  // 로그인 성공 시 MDI 컴포넌트에 사용자 정보와 로그아웃 함수 전달
+  if (user) {
+    return <><Mdi user={user} onLogout={handleLogout} />{confirmDialog}</>
+  }
+
+  return <Login onSuccess={handleLoginSuccess} />
+}
+
+export default App

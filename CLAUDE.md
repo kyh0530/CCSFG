@@ -1,0 +1,576 @@
+# WebCC 프로젝트 - Claude Code 지침
+
+## 프로젝트 개요
+PowerBuilder(PB) 기반 POS 관리 시스템을 React + FastAPI로 전환하는 프로젝트.
+PB의 DataWindow 소스(SRD/SRW)를 던지면 React + FastAPI 코드로 변환한다.
+
+## 서버 환경
+- 윈도우 서버, Nginx(81번 포트), 기존 PHP 시스템과 겸용 운영
+- 백엔드: Python FastAPI (포트 8000), 가상환경(venv), pyodbc(동기 드라이버)
+- 프론트엔드: React + Vite, 하위 경로 `/webcc/`
+- DB: SQL Server
+
+## ⚠ 절대 금지 원칙 (최우선)
+1. **서버 과부하 절대 금지** – 풀스캔 금지, WHERE+인덱스 필수, SELECT * 금지, 프론트 중복 호출 방지(→§9)
+2. **DB Lock 절대 금지** – WITH(NOLOCK) 필수(→§3), `ISNULL(col,'') <> ''` 대신 `col IS NOT NULL AND col <> ''`, 임시 테이블(#temp) 사용 금지(→§10)
+3. **메모리 누수 절대 금지** – useAbort 필수(→§9), useEffect 정리 함수, cleanup 필수
+4. **DB 세션 점유 최소화** – get_db() Depends 패턴(→§2), conn.timeout=120s 이중 보호(→§10)
+
+## 핵심 원칙
+1. 모든 코드 설명은 한국어로
+2. PB DataWindow → React(DataGrid) + FastAPI 엔드포인트로 변환
+
+---
+
+## 1. 파일 구조 (3파일 분리 필수)
+
+화면 하나당 반드시 3개 파일:
+```
+{화면명}.jsx          → React 화면 컴포넌트
+{화면명}_router.py    → FastAPI 라우터 (인증, 파라미터 검증, 에러 처리)
+{화면명}_db.py        → DB 함수 (SQL 쿼리, 결과 변환)
+```
+
+---
+
+## 2. 라우터 (router.py) 규칙
+
+### 인증은 `_get_username` 헬퍼로 통일
+```python
+def _get_username(request: Request) -> str:
+    from main import _get_current_session   # 순환 참조 방지
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return session.get("username", "")
+```
+```python
+# ❌ 금지
+session = getattr(request, "session", {}) or {}           # 세션 직접 접근
+def get_list(h_id: str, ...):                              # request 파라미터 없이 인증 생략
+```
+
+### 파라미터는 Query()로 명시
+```python
+h_id:    str = Query(...,   description="본사 ID"),           # 필수
+shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"), # 선택
+```
+
+### try/except 에러 처리 필수 · def 사용 (async 금지)
+```python
+# ✅
+def get_list(..., conn: pyodbc.Connection = Depends(get_db)):
+    try:
+        return fetch_xxx(conn, ...)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
+```
+
+### main.py 라우터 등록
+새 라우터 생성 시 반드시 main.py에 등록.
+
+---
+
+## 3. DB 함수 (db.py) 규칙
+
+### conn은 pyodbc.Connection 객체
+```python
+# ❌ def fetch_xxx(conn_str: str, ...):
+# ✅ def fetch_xxx(conn: pyodbc.Connection, ...):
+#        cur = conn.cursor()
+```
+
+### SELECT 문 WITH(NOLOCK) 필수
+모든 SELECT에 붙인다. JOIN 시 모든 테이블에 각각. 예외: INSERT/UPDATE/DELETE 대상.
+```sql
+SELECT a.col, b.col
+FROM TABLE_A a WITH(NOLOCK)
+JOIN TABLE_B b WITH(NOLOCK) ON a.id = b.id
+```
+
+### 데이터 타입 변환
+```python
+# datetime → isoformat()
+if hasattr(val, 'isoformat'): val = val.isoformat()
+
+# Decimal → float/int
+if isinstance(val, Decimal): val = int(val) if val == int(val) else float(val)
+
+# ntext 비교 시 CAST 필수
+# WHERE CAST(cca_id AS NVARCHAR(100)) = ?
+```
+
+### cur.description 위치 주의
+fetchone() 전에 columns를 먼저 추출:
+```python
+columns = [desc[0] for desc in cur.description]
+row = cur.fetchone()
+```
+
+### shop_id 'ALL' 처리
+```sql
+AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
+```
+`?`에 shop_id를 **2번** 바인딩.
+
+---
+
+## 4. import 규칙
+
+### 순환 참조 기준으로 import 위치 결정
+
+| import 대상 | 순환 참조 | import 위치 |
+|---|---|---|
+| `{화면명}_db`, `common_db` | 없음 | **파일 상단** |
+| `main.py` (_get_current_session) | **있음** | **함수 내부** |
+
+### 파일명 정확히 사용 (임의 변경 금지)
+- DB: `common_db.py` (get_db, get_conn, get_center_conn_str)
+- 라우터: `common_router.py`, `common_shop_router.py`, `common_shop_db.py`
+- 프론트: `fetchUtils.js` (useAbort, apiFetch, apiFetchRaw), `formatUtils.js` (numFmt, fmtW, shortAmt, fmtMan, fmtPct)
+
+---
+
+## 5. React 컴포넌트 (jsx) 규칙
+
+### 화면 Props: `{ user, onClose }`
+### 브랜드·매장 유효성 검사
+```jsx
+if (!filters.s_id) { alert('브랜드를 선택하세요.'); return; }
+if (!filters.shop_id || filters.shop_id === 'ALL') { alert('매장을 선택하세요.'); return; }
+```
+예외: 전체 매장 합산 조회를 허용하는 화면은 `shop_id` 체크 생략 가능.
+
+### 최외곽 레이아웃 패턴
+```jsx
+<div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+  <PageToolbar ... />
+  <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>  {/* ★ 필수 */}
+    <DataGrid ... />
+  </div>
+  <LoadingOverlay show={loading} />
+</div>
+```
+
+### PageToolbar 사용 필수
+toolbar를 직접 HTML로 구현하지 않는다.
+- children은 `toolbar-extra` 안에 자동 배치
+- **허용 클래스**: `toolbar-date`, `toolbar-radio-group`, `filter-label`
+- **금지**: children 안에 `toolbar-extra` 중첩, `toolbar-left`/`toolbar-right`, 인라인 borderLeft/paddingLeft
+
+### PageToolbar 2줄 레이아웃 (toolbar-dates-below)
+화면별 조건(children)이 많을 경우 반드시 **2줄 레이아웃** 적용:
+- **1열**: 브랜드·지사·매장 선택 + 5개 고정 버튼(신규/조회/삭제/저장/닫기)이 오른쪽 끝
+- **2열**: 화면별 조건 (라디오, 드롭다운, 검색 입력 등)
+
+`toolbar-dates-below` 클래스를 PageToolbar 바깥에 wrapper div로 감싼다:
+```jsx
+<div className="toolbar-dates-below">
+  <PageToolbar ...>
+    {/* children은 2열로 자동 배치 */}
+  </PageToolbar>
+</div>
+```
+```jsx
+// ❌ PageToolbar에 직접 className 지정
+<PageToolbar className="toolbar-dates-below" ...>
+// ✅ wrapper div에 className 지정
+<div className="toolbar-dates-below"><PageToolbar ...> ... </PageToolbar></div>
+```
+
+### `<button>` 태그에 `type="button"` 필수
+미지정 시 `type="submit"` 기본값으로 Enter 키에 의도치 않은 클릭 발생.
+
+---
+
+## 6. LoadingOverlay 사용 패턴
+
+| 순서 | 변경 내용 |
+|---|---|
+| 1 | `import LoadingOverlay from './LoadingOverlay';` |
+| 2 | `const [loading, setLoading] = useState(false);` |
+| 3 | doSearch에 `setLoading(true)` / `finally { setLoading(false) }` |
+| 4 | 최외곽 div `position:'relative'` + `<LoadingOverlay show={loading} />` |
+
+```jsx
+// ❌ {loading ? <div>조회 중...</div> : <DataGrid />}  ← 그리드 사라짐
+// ❌ LoadingOverlay를 그리드 wrapper 안에 배치
+// ✅ 최외곽 div 마지막 자식으로 배치, DataGrid 항상 렌더링
+```
+
+### searched + emptyMessage 패턴
+```jsx
+const [searched, setSearched] = useState(false);
+<DataGrid emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
+```
+
+---
+
+## 7. DateRangePicker 사용 패턴
+
+날짜 범위 조회는 반드시 DateRangePicker 사용. `input[type=date]` 직접 작성 금지.
+```jsx
+import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+const [dates, setDates] = useState(getDefaultDates());
+<DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기간" />
+```
+
+---
+
+## 8. DataGrid 규칙
+
+### 컬럼 정의
+```jsx
+{ key: 'db_column', label: 'PB헤더텍스트', width: 숫자, type: 'num' }
+```
+- `type: 'num'` → 자동 천단위 콤마, 우측 정렬, 합계 대상
+- `noSum: true` → 합계에서 제외 (단가 등)
+- `editable: true` → 셀 편집 가능 (등록 화면)
+- `type: 'select'` + `options` → 드롭다운
+
+### prop 이름
+```jsx
+// ✅ 정확한 이름
+data={data}  onRowClick={fn}  onRowDblClick={fn}  onCellDblClick={fn}
+excelName="파일명"  showFooter  cancelField="live_yn"  menuId  gridId
+// ❌ rows={data}  onRowDoubleClick={fn}
+```
+
+### useGridConfig는 DataGrid 내부에서 자동 호출
+```jsx
+// ❌ const grid = useGridConfig(...); <DataGrid {...grid} />
+// ✅ <DataGrid menuId={MENU_ID} gridId="dw_1" columns={COLUMNS} data={data} />
+```
+
+### 그룹 소계행
+`_isSubtotal: true` + `rowClassName` → CSS `subtotal-row` 클래스.
+
+---
+
+## 9. API 호출은 fetchUtils.js 필수 사용
+
+### 기본 (단일 API 호출)
+```jsx
+import { useAbort } from './fetchUtils';
+const { apiFetch } = useAbort();
+const data = await apiFetch('/api/xxx/list', { h_id, s_id });
+if (!data) return;  // 취소된 경우
+```
+
+### 병렬 호출 (Promise.all) → apiFetchRaw 필수
+`apiFetch`는 호출마다 이전 요청을 abort하므로 Promise.all에서 마지막만 생존.
+```jsx
+import { apiFetchRaw } from './fetchUtils';
+const searchCtrlRef = useRef(null);
+useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
+
+const doSearch = async () => {
+  searchCtrlRef.current?.abort();
+  const ctrl = new AbortController();
+  searchCtrlRef.current = ctrl;
+  const opts = { signal: ctrl.signal };
+  const [a, b] = await Promise.all([
+    apiFetchRaw('/api/xxx/aaa', params, opts),
+    apiFetchRaw('/api/xxx/bbb', params, opts),
+  ]);
+};
+```
+```jsx
+// ❌ Promise.all + apiFetch, fetch() 직접 사용, credentials 직접 지정, AbortController 직접 관리
+```
+
+### 비-훅 컨텍스트 (Login 등)
+`apiFetchRaw`를 직접 사용.
+
+---
+
+## 10. DB 쿼리 타임아웃 (백엔드)
+
+- `get_db()`에서 `conn.timeout = 120s` 자동 설정, 반납 시 리셋
+- 프론트 AbortController + 백엔드 conn.timeout 이중 보호
+- SQL: `ISNULL(col, '') <> ''` 대신 `col IS NOT NULL AND col <> ''` (인덱스 활용)
+- 임시 테이블(`#temp`) 사용 금지 (DB lock 유발) → CTE 1회 실행 후 Python에서 집계
+
+---
+
+## 11. 금액·숫자 포맷은 formatUtils.js 필수 사용
+
+| 함수 | 용도 | 예시 |
+|---|---|---|
+| `numFmt(v)` | 천단위 콤마 (#,##0) | `62,425,049` |
+| `fmtW(v)` | numFmt + 원 | `62,425,049원` |
+| `shortAmt(v)` | 억/만 축약 | `1.9억` / `6,244만` |
+| `fmtMan(v)` | 만원 단위 (Y축) | `6,244만` |
+| `fmtPct(v)` | % 소수점 1자리 | `14.3%` |
+
+```jsx
+// ❌ 화면 안에 포맷 함수 직접 선언, toLocaleString() 직접 사용
+// ✅ import { numFmt, fmtW } from './formatUtils';
+```
+
+---
+
+## 12. InfoTip 툴팁 (KPI·차트 화면)
+
+KPI/차트 화면의 **모든 헤더에 InfoTip 필수**. `position: fixed` + `zIndex: 9999`.
+
+### 리치 텍스트 마크업
+| 마크업 | 결과 | 용도 |
+|---|---|---|
+| `[헤더]` | 골드색 볼드 | 섹션 구분 |
+| `**텍스트**` | 흰색 볼드 | 키워드 강조 |
+| `{#4ade80}텍스트{/}` | 지정 색상 | 수치 색상 강조 |
+
+자주 쓰는 색상: `{#4ade80}` 긍정, `{#f87171}` 부정, `{#60a5fa}` 정보, `{#fbbf24}` 경고
+
+### 리포트 타이틀
+**analysis 폴더**와 **bsnManagement 화면**에만 생성. 일반 조회 화면은 타이틀 불필요.
+스타일: `{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, color: '#111827' }`
+
+### analysis 리포트 통일 규칙 (bsn_all_graph 제외)
+
+#### 최외곽 div
+`background: '#fff'` (toolbar 영역이 흰색이어야 함)
+
+#### 본문 스크롤 영역
+```jsx
+<div style={{ flex:1, minHeight:0, overflow:'auto', padding:'6px 16px', background:'#f3f4f6' }}>
+```
+- **top padding `6px`** 통일 (타이틀이 toolbar 선에 가깝게)
+- **background `#f3f4f6`** 통일
+
+#### 타이틀 헤더 (조건 밖, 항상 표시)
+타이틀은 `searched`, `kpiData`, `summary` 등 조건 밖에 배치하여 **조회 전에도 항상 표시**.
+```jsx
+<div style={{ display:'flex', alignItems:'flex-end', justifyContent:'space-between',
+             paddingBottom:3, borderBottom:'1px solid #e5e7eb', marginBottom:6 }}>
+  <div style={{ fontSize:20, fontWeight:800, letterSpacing:-0.5, color:'#111827',
+               display:'flex', alignItems:'center', gap:6 }}>
+    📊 리포트 타이틀
+    <InfoTip text={...} />
+    <span style={{ fontSize:12, fontWeight:400, color:'#9ca3af', marginLeft:8, letterSpacing:0 }}>English Title</span>
+  </div>
+</div>
+```
+- **영어 이름**: 타이틀 우측(InfoTip 옆)에 인라인 span으로 배치. 별도 줄 금지.
+- **paddingBottom:3, marginBottom:6** 통일
+
+#### KPI 카드 스타일 (DaypartAnalysis 기준 통일)
+```jsx
+// 컨테이너
+<div style={{ display:'grid', gridTemplateColumns:'repeat(5, 1fr)', gap:10, marginBottom:8 }}>
+
+// 개별 카드
+<div style={{ background:'#fff', border:'1px solid rgba(0,0,0,.04)', borderRadius:12,
+             padding:'13px 12px 11px', boxShadow:'0 1px 3px rgba(0,0,0,.05)',
+             position:'relative', overflow:'visible' }}>
+  {/* 상단 색상 바 (borderTop 대신 absolute bar) */}
+  <div style={{ position:'absolute', top:0, left:0, right:0, height:3,
+               borderRadius:'12px 12px 0 0', background: color }} />
+  {/* 라벨 */}
+  <div style={{ fontSize:10, color:'#9ca3af', fontWeight:500, marginBottom:3,
+               display:'flex', alignItems:'center' }}>
+    {label} <InfoTip text={tooltip} />
+  </div>
+  {/* 값 */}
+  <div style={{ fontFamily:"'DM Sans','Noto Sans KR',sans-serif",
+               fontSize:20, fontWeight:700, letterSpacing:-0.5, lineHeight:1 }}>{value}</div>
+  {/* 보조 텍스트 */}
+  <div style={{ fontSize:10, marginTop:3, fontWeight:500, color:'#4b5563' }}>{sub}</div>
+</div>
+```
+- **borderTop 금지** → `position:absolute` accent bar 사용
+- fontSize: 라벨 `10`, 값 `20`, 보조 `10`
+- padding: `'13px 12px 11px'`, borderRadius: `12`
+
+#### KPI 금액 단위
+analysis 리포트의 KPI 금액은 **만원** 단위 (`fmtMan` 또는 `/10000 + '만'`)
+
+---
+
+## 13. PB DataWindow 변환 규칙
+
+- `column visible="1"` → COLUMNS 배열 포함 / `visible="0"` → 제외
+- `compute(band=detail)` → 프론트 계산 필드 / `compute(band=footer)` → showFooter
+- `sort` → SQL ORDER BY / `arguments` → API 쿼리 파라미터
+- `format` → dateFmt, timeFmt 등 / `datetime` → isoformat()
+- `ue_dw_validation` → 프론트 저장 전 검증으로 반영 (→§14)
+- `doubleclicked` → onCellDblClick으로 반영 (→§14)
+
+---
+
+## 14. 등록/수정 화면 (CRUD) 지침
+
+조회 전용 화면과 달리 INSERT/UPDATE하는 화면에 적용.
+
+### 행 고유 식별자 (`_uid`) 필수
+필터링 시 배열 인덱스와 원본 인덱스가 불일치 → `_uid`로 원본 행 매칭.
+```jsx
+const uidRef = useRef(0);
+// 로드 시
+setData((rows || []).map(r => ({ ...r, _uid: ++uidRef.current })));
+// 신규 행
+const newRow = { ...defaults, _uid: ++uidRef.current };
+// 셀 변경 – filteredRef로 원본 매칭
+const filteredRef = useRef(filteredData);
+filteredRef.current = filteredData;
+const handleCellChange = useCallback((rowIdx, key, value) => {
+  const target = filteredRef.current?.[rowIdx];
+  if (!target || target[key] === value) return;
+  setData(prev => prev.map(r => r._uid === target._uid ? { ...r, [key]: value, _dirty: true } : r));
+}, []);
+```
+```jsx
+// ❌ 배열 인덱스로 직접 수정 (필터 시 다른 행 수정됨)
+next[rowIdx] = { ...next[rowIdx], [key]: value };
+```
+
+### 수정 행 추적 (`_dirty`)
+값이 실제로 변경된 경우에만 `_dirty: true`. 저장 시 dirty 행만 대상.
+
+### 저장과 분배 로직 분리
+- **저장(doSave)**: `_dirty` 행 → 현재 매장에 저장
+- **분배(doDistribute)**: `flag='Y'` 행 → 좌측 선택 매장들에 분배 (별도 버튼)
+
+### PB 이벤트 반영
+- **ue_dw_validation**: 필수 입력 체크, 자동 채움 필드, PK 채번, 상한 에러
+- **doubleclicked**: checkbox/select 더블클릭 → 해당 행~끝까지 동일 값 일괄 적용
+```jsx
+<DataGrid onCellDblClick={handleCellDblClick} ... />
+```
+
+### ConfirmDialog 사용 (브라우저 confirm 금지)
+```jsx
+import ConfirmDialog from './ConfirmDialog';
+const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
+```
+
+### 셀 편집 키보드 동작
+- **INPUT 좌우**: 텍스트 커서 이동 / **INPUT 상하**: blur → 셀 이동 → 자동 편집 진입
+- **SELECT(드롭다운)**: 모든 방향키 차단 / **Tab/Enter**: 다음 셀 이동
+
+### 좌측 매장 선택 패널 (PB dw_shop_sel)
+등록 화면에서 여러 매장에 분배 시 좌측에 배치.
+
+#### 상단 매장 조건 분기
+
+| 상단 매장 | 좌측 패널 | 분배 컬럼(flag) | 저장 대상 |
+|---|---|---|---|
+| 특정 매장 | 해당 매장만 (편집 불가) | 숨김 | 해당 매장 |
+| ALL | 전체 목록 (체크 편집) | 표시 | 분배: 체크 매장 / 저장: ALL |
+
+```jsx
+const [shopPanelOpen, setShopPanelOpen] = useState(true);
+const shopPanelWidth = shopPanelOpen ? 280 : 40;
+const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
+
+// ALL 시 DB에 ALL 매장 없으면 맨 앞에 추가
+if (!list.some(s => s.shop_id === 'ALL')) {
+  list.unshift({ shop_id: 'ALL', shop_nm: '전체(ALL)', use_yn: 'Y' });
+}
+// 특정 매장 시 분배 컬럼 제거 + 매장 체크 편집 불가
+if (isShopSelected) cols = cols.filter(c => c.key !== 'flag');
+```
+
+#### 버튼: 전체 선택/해제 + 분배 (flex 반반)
+```jsx
+<button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
+<button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
+```
+
+#### 상단 브랜드/매장 변경 시 자동 조회 (PB itemchanged)
+`useEffect`로 `filters.s_id`, `filters.shop_id` 변경 감지 → `doSearch()` 호출.
+
+---
+
+## 15. 불필요 기능 판단
+
+변환 시 아래 항목은 사용자에게 확인 후 제거/유지:
+- ERP 전송 등 외부 시스템 연동
+- 인쇄/프리뷰 (dw_print)
+- 특정 사용자만 보이는 버튼 (sct.suserid 분기)
+
+---
+
+## 16. 메시지박스는 React 다이얼로그 필수
+
+모든 화면에서 브라우저 네이티브 `alert()`, `confirm()`을 사용하지 않는다. 반드시 React 다이얼로그를 사용한다.
+
+### 다이얼로그 헤더 타입 (이모지 + 제목)
+
+| 컴포넌트 | type | 헤더 | 용도 |
+|---|---|---|---|
+| AlertDialog | `info` (기본) | ℹ️ 알림 | 일반 안내 |
+| AlertDialog | `warning` | ⚠️ 경고 | 유효성 검증 실패, 권한 부족 |
+| AlertDialog | `success` | ✅ 완료 | 저장/삭제 완료 |
+| AlertDialog | `error` | ❌ 오류 | API 에러, 조회 실패 |
+| ConfirmDialog | `confirm` (기본) | ❓ 확인 | 저장/분배 확인 |
+| ConfirmDialog | `warning` | ⚠️ 경고 | 주의가 필요한 확인 |
+| ConfirmDialog | `error` | 🗑️ 삭제 확인 | 삭제 확인 |
+
+### 확인/취소 다이얼로그 (confirm 대체)
+저장·삭제·분배 등 사용자 확인이 필요한 동작은 `ConfirmDialog` 컴포넌트를 사용한다:
+```jsx
+import ConfirmDialog from './ConfirmDialog';
+
+const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
+
+// 확인 요청
+setConfirmDlg({
+  show: true,
+  message: '저장하시겠습니까?',
+  onOk: async () => {
+    setConfirmDlg(prev => ({ ...prev, show: false }));
+    // 실행 로직
+  },
+});
+
+// 삭제 확인 (type='error' → 🗑️ 삭제 확인 헤더)
+setConfirmDlg({
+  show: true,
+  type: 'error',
+  message: '삭제하시겠습니까?',
+  onOk: async () => { ... },
+});
+
+// 렌더링
+<ConfirmDialog
+  show={confirmDlg.show}
+  message={confirmDlg.message}
+  type={confirmDlg.type}
+  onConfirm={confirmDlg.onOk}
+  onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
+/>
+```
+
+### 알림 다이얼로그 (alert 대체)
+경고·완료·오류 등 단순 알림은 `AlertDialog` 공통 컴포넌트를 사용한다:
+```jsx
+import AlertDialog from './AlertDialog';
+
+const [alertMsg, setAlertMsg] = useState('');
+const showMsg = (msg) => setAlertMsg(msg);
+
+// 사용 (기본 type='info')
+showMsg('브랜드를 선택하세요.');
+
+// type 지정 시 (success/error/warning)
+const [alertType, setAlertType] = useState('info');
+const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
+showMsg('저장 완료: 3건', 'success');
+showMsg('조회 오류: ' + e.message, 'error');
+
+// 렌더링 (최외곽 div 마지막 자식, LoadingOverlay·ConfirmDialog 뒤에 배치)
+<AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
+```
+
+### 금지 패턴
+```jsx
+// ❌ 금지 - 브라우저 네이티브 alert/confirm
+alert('저장 완료');
+if (confirm('삭제하시겠습니까?')) { ... }
+
+// ✅ 올바른 패턴
+showMsg('저장 완료', 'success');
+setConfirmDlg({ show: true, message: '삭제하시겠습니까?', onOk: ... });
+```
