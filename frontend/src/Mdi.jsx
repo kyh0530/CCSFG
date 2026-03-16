@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
 import './mdi.css';
 import './weather_widget.css';  // 날씨
 
@@ -271,15 +271,17 @@ const MDI = ({ user, onLogout }) => {
 
   /* ── 날씨 API 호출 (로그인 시 1회) ── */
   useEffect(() => {
+    const ctrl = new AbortController();
     (async () => {
       try {
-        const data = await apiFetch('/api/weather/today');
-        if (!data) return; // aborted
+        const data = await apiFetchRaw('/api/weather/today', {}, { signal: ctrl.signal });
+        if (!data) return;
         setWeather(data);
       } catch (err) {
-        console.error('날씨 로드 실패:', err);
+        if (err.name !== 'AbortError') console.error('날씨 로드 실패:', err);
       }
     })();
+    return () => ctrl.abort();
   }, [user]);
 
   useEffect(() => {

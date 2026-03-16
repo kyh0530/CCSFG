@@ -23,20 +23,6 @@ const SA_ST_TABS = [
   { value: 'T', label: '시간점검', enabled: false },
 ];
 
-/* ── SAE_NO 계산 (SA_ST에 따라 일/주차/월) ── */
-function calcSaeNo(saSt, dateStr) {
-  const d = new Date(dateStr);
-  if (saSt === 'D') return d.getDate();
-  if (saSt === 'W') {
-    const tmp = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    tmp.setDate(tmp.getDate() + 3 - ((tmp.getDay() + 6) % 7));
-    const w1 = new Date(tmp.getFullYear(), 0, 4);
-    return 1 + Math.round(((tmp - w1) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7);
-  }
-  if (saSt === 'M') return d.getMonth() + 1;
-  return 0;
-}
-
 /* ── 색상 ── */
 const C = {
   brand: BRAND, brandLight: '#e6faf3',
@@ -54,7 +40,8 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
   const [dates, setDates] = useState({ date: today() });
-  const [checklist, setChecklist] = useState([]);
+  const [tree, setTree] = useState([]);
+  const [totalItems, setTotalItems] = useState(0);
   const [results, setResults] = useState({});
   const [expanded, setExpanded] = useState({});
   const [loading, setLoading] = useState(false);
@@ -69,37 +56,41 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
   useEffect(() => () => { ctrlRef.current?.abort(); }, []);
 
   const shopId = filters.shop_id || user?.shop_id || '';
+  const isToday = dates.date === today();
 
-  /* ── 체크리스트 + 기존 결과 로드 ── */
+  /* ── 체크리스트 + 기존 결과 통합 로드 (1회 API 호출) ── */
   const doLoad = useCallback(async () => {
     if (!shopId || shopId === 'ALL') return;
     ctrlRef.current?.abort();
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
-    const opts = { signal: ctrl.signal };
 
     const h_id = filters.h_id || user?.h_id || '';
     const s_id = filters.s_id || user?.s_id || '';
-    const params = { h_id, s_id, shop_id: shopId, sa_st: saSt };
 
     setLoading(true);
     try {
-      const [items, entries] = await Promise.all([
-        apiFetchRaw('/api/audit/checklist', params, opts),
-        apiFetchRaw('/api/audit/result', { ...params, sae_dt: dates.date }, opts),
-      ]);
+      const res = await apiFetchRaw('/api/audit/checklist-with-result', {
+        h_id, s_id, shop_id: shopId, sa_st: saSt, sae_dt: dates.date,
+      }, { signal: ctrl.signal });
 
-      setChecklist(Array.isArray(items) ? items : []);
+      const serverTree = Array.isArray(res?.tree) ? res.tree : [];
+      setTree(serverTree);
+      setTotalItems(res?.total || 0);
 
+      // 기존 결과 복원 (val 필드가 있는 항목)
       const resMap = {};
-      if (Array.isArray(entries)) {
-        entries.forEach(e => { resMap[e.SA_NO] = e.LIVE_YN; });
-      }
+      serverTree.forEach(mj => {
+        mj.minors?.forEach(mr => {
+          mr.items?.forEach(it => {
+            if (it.val != null) resMap[it.sa_no] = it.val;
+          });
+        });
+      });
       setResults(resMap);
 
-      if (Array.isArray(items) && items.length > 0) {
-        const firstMj = items[0]?.SAMJ_ID;
-        setExpanded(firstMj ? { [firstMj]: true } : {});
+      if (serverTree.length > 0) {
+        setExpanded({ [serverTree[0].samj_id]: true });
       }
       setLoaded(true);
     } catch (e) {
@@ -109,34 +100,19 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
     }
   }, [filters, user, shopId, saSt, dates.date]);
 
-  /* ── 탭/날짜 변경 시 자동 로드 ── */
+  /* ── 탭/날짜 변경 시 자동 로드 (로드 완료 후에만) ── */
+  const prevSaSt = useRef(saSt);
+  const prevDate = useRef(dates.date);
   useEffect(() => {
-    if (shopId && shopId !== 'ALL') doLoad();
-  }, [saSt, dates.date, doLoad]);
-
-  /* ── 트리 구조 변환 ── */
-  const tree = useMemo(() => {
-    const mjMap = new Map();
-    checklist.forEach(item => {
-      const mjKey = item.SAMJ_ID;
-      if (!mjMap.has(mjKey)) {
-        mjMap.set(mjKey, { samj_id: mjKey, samj_nm: item.SAMJ_NM, mj_sort: item.mj_sort, minors: new Map() });
-      }
-      const mj = mjMap.get(mjKey);
-      const mrKey = item.SAMR_ID;
-      if (!mj.minors.has(mrKey)) {
-        mj.minors.set(mrKey, { samr_id: mrKey, samr_nm: item.SAMR_NM, mr_sort: item.mr_sort, items: [] });
-      }
-      mj.minors.get(mrKey).items.push({ sa_no: item.SA_NO, sa_nm: item.SA_NM, a_sort: item.a_sort });
-    });
-    return [...mjMap.values()].map(mj => ({
-      ...mj,
-      minors: [...mj.minors.values()],
-    }));
-  }, [checklist]);
+    if (!loaded) return;
+    if (prevSaSt.current !== saSt || prevDate.current !== dates.date) {
+      prevSaSt.current = saSt;
+      prevDate.current = dates.date;
+      doLoad();
+    }
+  }, [saSt, dates.date, loaded, doLoad]);
 
   /* ── 전체 항목 수, 체크된 수 ── */
-  const totalItems = checklist.length;
   const checkedItems = Object.keys(results).length;
   const passItems = Object.values(results).filter(v => v === 'Y').length;
   const failItems = Object.values(results).filter(v => v === 'N').length;
@@ -160,6 +136,10 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
 
   /* ── 체크 토글 (3단: null → Y → N → null) ── */
   const toggleCheck = (saNo) => {
+    if (!isToday) {
+      showMsg('오늘 날짜만 점검할 수 있습니다.', 'warning');
+      return;
+    }
     setResults(prev => {
       const curr = prev[saNo];
       const next = { ...prev };
@@ -177,6 +157,10 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
 
   /* ── 저장 ── */
   const doSave = useCallback(async (status) => {
+    if (!isToday) {
+      showMsg('오늘 날짜만 점검할 수 있습니다.', 'warning');
+      return;
+    }
     if (!shopId || shopId === 'ALL') {
       showMsg('매장을 선택해주세요.', 'warning');
       return;
@@ -199,7 +183,6 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
           s_id: filters.s_id || user.s_id,
           shop_id: shopId,
           sa_st: saSt, sae_dt: dates.date,
-          sae_no: calcSaeNo(saSt, dates.date),
           ccu_id: user.username || user.ccu_id || '',
           items,
         };
@@ -245,48 +228,50 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
   ══════════════════════════════════════════════ */
   return (
     <div style={st.wrap}>
-      {/* ── MobileToolbar ── */}
-      <MobileToolbar
-        user={user}
-        title="매장 점검"
-        filters={filters}
-        onFilterChange={setFilters}
-        onSearch={doLoad}
-        onBack={onBack}
-        onMenuOpen={onMenuOpen}
-        dateMode="single"
-        dates={dates}
-        onDateChange={setDates}
-      >
-        {/* 점검유형 탭 */}
-        <div style={fs.row}>
-          {SA_ST_TABS.map(t => (
-            <div key={t.value}
-              onClick={() => t.enabled && setSaSt(t.value)}
-              style={{
-                ...fs.radioBtn,
-                ...(saSt === t.value ? fs.radioBtnActive : {}),
-                ...(t.enabled ? {} : { opacity: 0.4, pointerEvents: 'none' }),
-              }}
-            >
-              {t.label}
-            </div>
-          ))}
-        </div>
-      </MobileToolbar>
+      {/* ── 상단 영역: MobileToolbar + 진행률 (필터 열려도 높이 제한) ── */}
+      <div style={{ flexShrink: 0 }}>
+        <MobileToolbar
+          user={user}
+          title="매장 점검"
+          filters={filters}
+          onFilterChange={setFilters}
+          onSearch={doLoad}
+          onBack={onBack}
+          onMenuOpen={onMenuOpen}
+          dateMode="single"
+          dates={dates}
+          onDateChange={setDates}
+        >
+          {/* 점검유형 탭 */}
+          <div style={fs.row}>
+            {SA_ST_TABS.map(t => (
+              <div key={t.value}
+                onClick={() => t.enabled && setSaSt(t.value)}
+                style={{
+                  ...fs.radioBtn,
+                  ...(saSt === t.value ? fs.radioBtnActive : {}),
+                  ...(t.enabled ? {} : { opacity: 0.4, pointerEvents: 'none' }),
+                }}
+              >
+                {t.label}
+              </div>
+            ))}
+          </div>
+        </MobileToolbar>
 
-      {/* ── 진행률 바 ── */}
-      <div style={st.progressSection}>
-        <div style={st.progressInfo}>
-          <span style={{ color: C.green, fontWeight: 700, fontSize: 13 }}>✓ {passItems}</span>
-          <span style={{ color: C.red, fontWeight: 700, fontSize: 13 }}>✕ {failItems}</span>
-          <span style={{ color: C.gray, fontSize: 13 }}>미체크 {totalItems - checkedItems}</span>
-          <span style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 700, color: C.brand }}>
-            {checkedItems}/{totalItems} ({progressPct}%)
-          </span>
-        </div>
-        <div style={st.progressBar}>
-          <div style={{ ...st.progressFill, width: `${progressPct}%` }} />
+        {/* ── 진행률 바 ── */}
+        <div style={st.progressSection}>
+          <div style={st.progressInfo}>
+            <span style={{ color: C.green, fontWeight: 700, fontSize: 13 }}>✓ {passItems}</span>
+            <span style={{ color: C.red, fontWeight: 700, fontSize: 13 }}>✕ {failItems}</span>
+            <span style={{ color: C.gray, fontSize: 13 }}>미체크 {totalItems - checkedItems}</span>
+            <span style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 700, color: C.brand }}>
+              {checkedItems}/{totalItems} ({progressPct}%)
+            </span>
+          </div>
+          <div style={st.progressBar}>
+            <div style={{ ...st.progressFill, width: `${progressPct}%` }} />
+          </div>
         </div>
       </div>
 
@@ -350,23 +335,30 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
             </div>
           );
         })}
-        <div style={{ height: 'calc(16px + env(safe-area-inset-bottom))' }} />
       </div>
 
       {/* ── 하단 버튼 ── */}
       <div style={st.bottomBar}>
-        <button type="button" onClick={() => doSave('draft')}
-          disabled={saving || checkedItems === 0}
-          style={{ ...st.btn, ...st.btnOutline, opacity: saving || checkedItems === 0 ? 0.5 : 1 }}
-        >
-          임시저장
-        </button>
-        <button type="button" onClick={() => doSave('complete')}
-          disabled={saving || checkedItems === 0}
-          style={{ ...st.btn, ...st.btnPrimary, opacity: saving || checkedItems === 0 ? 0.5 : 1 }}
-        >
-          {saving ? '저장 중...' : '점검 완료'}
-        </button>
+        {!isToday && loaded ? (
+          <div style={{ flex: 1, textAlign: 'center', fontSize: 13, color: C.red, fontWeight: 600 }}>
+            오늘 날짜만 점검할 수 있습니다 (조회만 가능)
+          </div>
+        ) : (
+          <>
+            <button type="button" onClick={() => doSave('draft')}
+              disabled={saving || checkedItems === 0}
+              style={{ ...st.btn, ...st.btnOutline, opacity: saving || checkedItems === 0 ? 0.5 : 1 }}
+            >
+              임시저장
+            </button>
+            <button type="button" onClick={() => doSave('complete')}
+              disabled={saving || checkedItems === 0}
+              style={{ ...st.btn, ...st.btnPrimary, opacity: saving || checkedItems === 0 ? 0.5 : 1 }}
+            >
+              {saving ? '저장 중...' : '점검 완료'}
+            </button>
+          </>
+        )}
       </div>
       <ConfirmDialog
         show={confirmDlg.show}
@@ -382,12 +374,12 @@ const StoreAuditMobile = ({ user, onBack, onMenuOpen }) => {
 /* ── 스타일 ── */
 const st = {
   wrap: {
-    display: 'flex', flexDirection: 'column', height: '100%',
+    display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden',
     background: '#f4f6f9', fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif",
   },
   progressSection: {
     padding: '8px 16px 10px', background: '#fff',
-    borderBottom: `1px solid ${C.border}`,
+    borderBottom: `1px solid ${C.border}`, flexShrink: 0,
   },
   progressInfo: {
     display: 'flex', alignItems: 'center', gap: 12,
@@ -402,7 +394,7 @@ const st = {
   },
   body: {
     flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 12px 0',
-    WebkitOverflowScrolling: 'touch',
+    WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain',
   },
   emptyBox: {
     textAlign: 'center', padding: 40, color: C.gray, fontSize: 14,
@@ -450,7 +442,7 @@ const st = {
     display: 'flex', gap: 8, padding: '12px 16px',
     paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
     background: '#fff', borderTop: `1px solid ${C.border}`,
-    flexShrink: 0,
+    flexShrink: 0, zIndex: 10,
   },
   btn: {
     flex: 1, padding: '13px 0', borderRadius: 10,

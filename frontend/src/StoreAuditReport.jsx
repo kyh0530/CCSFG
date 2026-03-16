@@ -33,8 +33,9 @@ const SA_ST_OPTIONS = [
 const SHOP_COLUMNS = [
   { key: 'SHOP_NM',       label: '매장명',       width: 140 },
   { key: 'total_cnt',     label: '총 항목',      width: 80,  type: 'num' },
-  { key: 'pass_cnt',      label: '합격',         width: 80,  type: 'num' },
-  { key: 'fail_cnt',      label: '불합격',       width: 80,  type: 'num' },
+  { key: 'pass_cnt',      label: '합격',         width: 70,  type: 'num' },
+  { key: 'fail_cnt',      label: '불합격',       width: 70,  type: 'num' },
+  { key: 'no_resp_cnt',   label: '미응답',       width: 70,  type: 'num' },
   { key: 'pass_rate',     label: '합격률(%)',    width: 100, type: 'num', noSum: true,
     format: v => v != null ? fmtPct(v) : '-' },
   { key: 'last_audit_dt', label: '최근 점검일',  width: 110,
@@ -48,9 +49,23 @@ const FAIL_COLUMNS = [
   { key: 'sub_category',  label: '소분류',       width: 120 },
   { key: 'item_nm',       label: '점검항목',     width: 280 },
   { key: 'total_cnt',     label: '점검수',       width: 80,  type: 'num' },
-  { key: 'pass_cnt',      label: '합격',         width: 80,  type: 'num' },
-  { key: 'fail_cnt',      label: '불합격',       width: 80,  type: 'num' },
+  { key: 'pass_cnt',      label: '합격',         width: 70,  type: 'num' },
+  { key: 'fail_cnt',      label: '불합격',       width: 70,  type: 'num' },
+  { key: 'no_resp_cnt',   label: '미응답',       width: 70,  type: 'num' },
   { key: 'fail_rate',     label: '불합격률(%)',  width: 110, type: 'num', noSum: true,
+    format: v => v != null ? fmtPct(v) : '-' },
+];
+
+/* ── 매장 상세 모달 그리드 컬럼 ── */
+const DETAIL_COLUMNS = [
+  { key: 'category',      label: '대분류',       width: 120 },
+  { key: 'sub_category',  label: '소분류',       width: 120 },
+  { key: 'item_nm',       label: '점검항목',     width: 260 },
+  { key: 'total_cnt',     label: '점검수',       width: 70,  type: 'num' },
+  { key: 'pass_cnt',      label: '합격',         width: 60,  type: 'num' },
+  { key: 'fail_cnt',      label: '불합격',       width: 70,  type: 'num' },
+  { key: 'no_resp_cnt',   label: '미응답',       width: 70,  type: 'num' },
+  { key: 'fail_rate',     label: '불합격률(%)',  width: 100, type: 'num', noSum: true,
     format: v => v != null ? fmtPct(v) : '-' },
 ];
 
@@ -163,8 +178,12 @@ const StoreAuditReport = ({ user, onClose }) => {
   const [shopData, setShopData] = useState([]);
   const [categoryData, setCategoryData] = useState([]);
   const [failData, setFailData] = useState([]);
+  const [noRespShopData, setNoRespShopData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+
+  /* ── 매장 상세 모달 ── */
+  const [detailModal, setDetailModal] = useState({ show: false, shopNm: '', data: [], loading: false });
 
   /* ── 병렬 호출 AbortController ── */
   const searchCtrlRef = useRef(null);
@@ -190,16 +209,44 @@ const StoreAuditReport = ({ user, onClose }) => {
 
     setLoading(true);
     try {
-      const [sumRes, shopRes, catRes, failRes] = await Promise.all([
+      const [sumRes, shopRes, catRes, failRes, noRespRes] = await Promise.all([
         apiFetchRaw('/api/audit/report/summary', params, opts),
         apiFetchRaw('/api/audit/report/by-shop', params, opts),
         apiFetchRaw('/api/audit/report/by-category', params, opts),
         apiFetchRaw('/api/audit/report/fail-ranking', { ...params, top_n: 10 }, opts),
+        apiFetchRaw('/api/audit/report/no-resp-shops', params, opts),
       ]);
       setSummary(sumRes || {});
-      setShopData(Array.isArray(shopRes) ? shopRes : []);
+
+      // 매장별: 미응답 계산 + 합격률 = pass / total
+      const shops = (Array.isArray(shopRes) ? shopRes : []).map(r => ({
+        ...r,
+        no_resp_cnt: (r.total_cnt || 0) - (r.pass_cnt || 0) - (r.fail_cnt || 0),
+        pass_rate: r.total_cnt > 0 ? Math.round((r.pass_cnt || 0) / r.total_cnt * 1000) / 10 : 0,
+      }));
+      setShopData(shops);
+
       setCategoryData(Array.isArray(catRes) ? catRes : []);
-      setFailData(Array.isArray(failRes) ? failRes : []);
+
+      // 불합격 TOP: 미응답 계산 + 불합격률 = fail / total
+      const fails = (Array.isArray(failRes) ? failRes : []).map(r => ({
+        ...r,
+        no_resp_cnt: (r.total_cnt || 0) - (r.pass_cnt || 0) - (r.fail_cnt || 0),
+        fail_rate: r.total_cnt > 0 ? Math.round((r.fail_cnt || 0) / r.total_cnt * 1000) / 10 : 0,
+      }));
+      setFailData(fails);
+
+      // 미점검/미응답 매장: no_resp_cnt + no_resp_rate 계산
+      const nrShops = (Array.isArray(noRespRes) ? noRespRes : []).map(r => {
+        const noResp = (r.total_cnt || 0) - (r.pass_cnt || 0) - (r.fail_cnt || 0);
+        return {
+          ...r,
+          no_resp_cnt: r.total_cnt === 0 ? 0 : noResp,
+          no_check: r.total_cnt === 0,  // 점검 기록 자체가 없는 매장
+        };
+      });
+      setNoRespShopData(nrShops);
+
       setSearched(true);
     } catch (e) {
       if (e.name !== 'AbortError') alert('조회 오류: ' + e.message);
@@ -212,6 +259,35 @@ const StoreAuditReport = ({ user, onClose }) => {
     if (action === 'search') doSearch();
     else if (action === 'close') onClose?.();
   };
+
+  /* ── 매장 행 클릭 → 항목별 상세 모달 ── */
+  const detailCtrlRef = useRef(null);
+  const handleShopClick = useCallback(async (row) => {
+    if (!row?.SHOP_ID) return;
+    detailCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    detailCtrlRef.current = ctrl;
+
+    setDetailModal({ show: true, shopNm: row.SHOP_NM || row.SHOP_ID, data: [], loading: true });
+    try {
+      const h_id = filters.h_id || user?.h_id;
+      const res = await apiFetchRaw('/api/audit/report/fail-ranking', {
+        h_id, s_id: filters.s_id, shop_id: row.SHOP_ID,
+        sa_st: saSt, fm_dt: dates.fromDate, to_dt: dates.toDate,
+        top_n: 999, include_all: true,
+      }, { signal: ctrl.signal });
+      const items = (Array.isArray(res) ? res : []).map(r => ({
+        ...r,
+        no_resp_cnt: (r.total_cnt || 0) - (r.pass_cnt || 0) - (r.fail_cnt || 0),
+        fail_rate: r.total_cnt > 0 ? Math.round((r.fail_cnt || 0) / r.total_cnt * 1000) / 10 : 0,
+      }));
+      setDetailModal(prev => ({ ...prev, data: items, loading: false }));
+    } catch (e) {
+      if (e.name !== 'AbortError') {
+        setDetailModal(prev => ({ ...prev, loading: false }));
+      }
+    }
+  }, [filters, saSt, dates, user]);
 
   /* ── 차트 데이터 (상위 10개 매장) ── */
   const chartData = shopData.slice(0, 10).map(d => ({
@@ -246,7 +322,7 @@ const StoreAuditReport = ({ user, onClose }) => {
           onChange={setDates} label="기간"
         />
         <div className="toolbar-radio-group">
-          <span className="filter-label">점검유형</span>
+          <span className="filter-label" style={{ fontWeight: 700, color: '#111827' }}>점검유형</span>
           {SA_ST_OPTIONS.map(o => (
             <label key={o.value} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
               <input type="radio" name="sa_st" value={o.value}
@@ -286,12 +362,12 @@ const StoreAuditReport = ({ user, onClose }) => {
             tip={`[점검 완료 매장]\n조회 기간 내 **1건 이상 점검 기록이 있는 매장 수**\n전체 운영 매장 대비 완료율을 확인합니다.`}
           />
           <KpiCard
-            label="불합격 항목 수"
-            value={summary ? numFmt(summary.fail_cnt) : '-'}
-            sub={summary ? `총 ${numFmt(summary.total_checked)}건 중` : ''}
+            label="점검 응답 현황"
+            value={summary ? `${numFmt(summary.pass_cnt)} / ${numFmt(summary.fail_cnt)} / ${numFmt(summary.total_checked - summary.pass_cnt - summary.fail_cnt)}` : '-'}
+            sub={summary ? `합격 / 불합격 / 미응답 (총 ${numFmt(summary.total_checked)}건)` : ''}
             color={summary && summary.fail_cnt > 0 ? C.neg : C.t1}
             barColor={C.neg}
-            tip={`[불합격 항목 수]\n점검 결과 **불합격(N) 처리된 항목**의 총 건수\n전체 점검 건수 대비 비율도 함께 확인하세요.`}
+            tip={`[점검 응답 현황]\n**합격(Y) / 불합격(N) / 미응답** 건수\n미응답은 점검항목 중 체크하지 않은 항목입니다.\n총 건수 = 전체 질문수 × 점검 횟수`}
           />
           <KpiCard
             label="가장 취약 항목"
@@ -348,22 +424,88 @@ const StoreAuditReport = ({ user, onClose }) => {
           </div>
         </div>
 
-        {/* ── 매장별 상세 그리드 ── */}
-        <div style={styles.gridSection}>
-          <div style={styles.gridTitle}>
-            매장별 점검 상세 현황
-            <InfoTip text={`[매장별 상세]\n각 매장의 **합격/불합격 건수, 합격률, 최근 점검일, 점검자** 표시\n행 클릭 시 해당 매장의 상세 점검 내역을 확인할 수 있습니다.`} />
+        {/* ── 매장별 상세 + 미응답 매장 (2열) ── */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 8, alignItems: 'start' }}>
+          <div>
+            <div style={styles.gridTitle}>
+              매장별 점검 상세 현황
+              <InfoTip text={`[매장별 상세]\n각 매장의 **합격/불합격 건수, 합격률, 최근 점검일, 점검자** 표시\n행 클릭 시 해당 매장의 상세 점검 내역을 확인할 수 있습니다.`} />
+            </div>
+            <div style={{ height: 268, overflow: 'hidden' }}>
+              <DataGrid
+                menuId={MENU_ID}
+                gridId="dw_shop"
+                columns={SHOP_COLUMNS}
+                data={shopData}
+                excelName="매장별점검현황"
+                showFooter
+                rowClassName={shopRowClassName}
+                onRowClick={handleShopClick}
+                emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+              />
+            </div>
           </div>
-          <DataGrid
-            menuId={MENU_ID}
-            gridId="dw_shop"
-            columns={SHOP_COLUMNS}
-            data={shopData}
-            excelName="매장별점검현황"
-            showFooter
-            rowClassName={shopRowClassName}
-            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={styles.gridTitle}>
+              미응답 매장 리스트
+              <InfoTip text={`[미응답 매장]\n**미점검** — 조회 기간 내 점검 기록이 없는 매장\n**미응답** — 점검은 했지만 응답하지 않은 항목이 있는 매장`} />
+              <span style={{ marginLeft: 'auto', fontSize: 12, color: C.t3, fontWeight: 400 }}>
+                {noRespShopData.length > 0 ? `${noRespShopData.length}건` : ''}
+              </span>
+            </div>
+            <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, overflow: 'hidden', flex: 1, display: 'flex', flexDirection: 'column' }}>
+              {noRespShopData.length > 0 ? (<>
+                <div style={{ maxHeight: 235, overflow: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                    <thead>
+                      <tr>
+                        <th style={styles.nrTh}>매장명</th>
+                        <th style={{ ...styles.nrTh, textAlign: 'center', width: 55 }}>상태</th>
+                        <th style={{ ...styles.nrTh, textAlign: 'right', width: 65 }}>미점검일</th>
+                        <th style={{ ...styles.nrTh, textAlign: 'right', width: 60 }}>미응답</th>
+                        <th style={{ ...styles.nrTh, textAlign: 'right', width: 60 }}>총항목</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {noRespShopData.map((s, i) => (
+                        <tr key={i}>
+                          <td style={styles.nrTd}>{s.SHOP_NM}</td>
+                          <td style={{ ...styles.nrTd, textAlign: 'center' }}>
+                            {s.no_check
+                              ? <span style={{ color: C.neg, fontWeight: 700, fontSize: 11 }}>미점검</span>
+                              : <span style={{ color: C.warn, fontWeight: 600, fontSize: 11 }}>미응답</span>
+                            }
+                          </td>
+                          <td style={{ ...styles.nrTd, textAlign: 'right', fontWeight: 700,
+                            color: s.no_check ? C.neg : C.warn }}>
+                            {s.no_resp_days}일
+                          </td>
+                          <td style={{ ...styles.nrTd, textAlign: 'right', fontWeight: 600,
+                            color: s.no_check ? C.neg : C.warn }}>
+                            {s.no_check ? '-' : numFmt(s.no_resp_cnt)}
+                          </td>
+                          <td style={{ ...styles.nrTd, textAlign: 'right' }}>
+                            {s.no_check ? '-' : numFmt(s.total_cnt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {/* footer */}
+                <div style={styles.nrFooter}>
+                  <span>미점검 <b style={{ color: C.neg }}>{noRespShopData.filter(s => s.no_check).length}</b></span>
+                  <span style={{ color: '#d1d5db' }}>|</span>
+                  <span>미응답 <b style={{ color: C.warn }}>{noRespShopData.filter(s => !s.no_check).length}</b></span>
+                  <span style={{ marginLeft: 'auto', fontWeight: 700 }}>합계 {noRespShopData.length}건</span>
+                </div>
+              </>) : (
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9ca3af', fontSize: 13 }}>
+                  {searched ? '미응답 매장이 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* ── 불합격 TOP 그리드 ── */}
@@ -383,6 +525,33 @@ const StoreAuditReport = ({ user, onClose }) => {
           />
         </div>
       </div>
+
+      {/* ── 매장 상세 모달 ── */}
+      {detailModal.show && (
+        <div style={styles.modalOverlay} onClick={() => setDetailModal({ show: false, shopNm: '', data: [], loading: false })}>
+          <div style={styles.modalBox} onClick={e => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <span style={{ fontSize: 15, fontWeight: 700 }}>{detailModal.shopNm} — 항목별 점검 상세</span>
+              <button type="button" onClick={() => setDetailModal({ show: false, shopNm: '', data: [], loading: false })}
+                style={styles.modalClose}>✕</button>
+            </div>
+            <div style={styles.modalBody}>
+              {detailModal.loading ? (
+                <div style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>조회 중...</div>
+              ) : detailModal.data.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>점검 데이터가 없습니다.</div>
+              ) : (
+                <DataGrid
+                  columns={DETAIL_COLUMNS}
+                  data={detailModal.data}
+                  excelName={`${detailModal.shopNm}_점검상세`}
+                  showFooter
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <LoadingOverlay show={loading} />
     </div>
@@ -413,6 +582,42 @@ const styles = {
   gridTitle: {
     fontSize: 14, fontWeight: 700, marginBottom: 10, color: '#111827',
     display: 'flex', alignItems: 'center', gap: 6,
+  },
+  modalOverlay: {
+    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+    background: 'rgba(0,0,0,.45)', zIndex: 9000,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  modalBox: {
+    background: '#fff', borderRadius: 12, width: '90%', maxWidth: 960,
+    maxHeight: '80vh', display: 'flex', flexDirection: 'column',
+    boxShadow: '0 8px 30px rgba(0,0,0,.18)',
+  },
+  modalHeader: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    padding: '14px 20px', borderBottom: '1px solid #e5e7eb', flexShrink: 0,
+  },
+  modalClose: {
+    background: 'none', border: 'none', fontSize: 18, cursor: 'pointer',
+    color: '#6b7280', padding: '4px 8px',
+  },
+  modalBody: {
+    flex: 1, minHeight: 0, overflow: 'auto', padding: '12px 16px',
+  },
+  nrTh: {
+    textAlign: 'left', padding: '6px 8px', background: '#f9fafb',
+    fontWeight: 700, fontSize: 11, color: '#6b7280',
+    borderBottom: '1px solid #e5e7eb', position: 'sticky', top: 0,
+    height: 32, boxSizing: 'border-box',
+  },
+  nrTd: {
+    padding: '4px 8px', borderBottom: '1px solid #f3f4f6', fontSize: 12,
+    height: 29, boxSizing: 'border-box',
+  },
+  nrFooter: {
+    display: 'flex', alignItems: 'center', gap: 10,
+    padding: '6px 10px', fontSize: 12, color: '#4b5563',
+    borderTop: '1px solid #e5e7eb', background: '#f9fafb', flexShrink: 0,
   },
   heatTable: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
   heatTh: {

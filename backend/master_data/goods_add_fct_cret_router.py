@@ -14,7 +14,8 @@ from master_data.goods_add_fct_cret_db import (
     fetch_spl_master, fetch_spl_detail, fetch_spl_minor_list,
     fetch_spl_minor_cret, save_spl_detail, delete_spl_detail,
     save_spl_minor, delete_spl_minor,
-    fetch_spl_bookmark, save_spl_bookmark, apply_bookmark_to_detail,
+    fetch_spl_bookmark, fetch_spl_bookmark_titles,
+    save_spl_bookmark, apply_bookmark_to_detail,
 )
 
 router = APIRouter(prefix="/api/goods-add-fct", tags=["세트상품등록"])
@@ -199,13 +200,28 @@ def post_spl_minor_delete(
 # ═══════════════════════════════════════════
 # 즐겨찾기
 # ═══════════════════════════════════════════
+@router.get("/spl/bookmark/titles")
+def get_spl_bookmark_titles(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_spl_bookmark_titles(conn, h_id, s_id, shop_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"즐겨찾기 제목 조회 오류: {e}") from e
+
+
 @router.get("/spl/bookmark")
 def get_spl_bookmark(
     request: Request,
     h_id:    str = Query(..., description="본사 ID"),
     s_id:    str = Query(..., description="브랜드 ID"),
     shop_id: str = Query(..., description="매장 ID"),
-    gdsb_no: int = Query(1,   description="북마크 번호 (1~5)"),
+    gdsb_no: int = Query(1,   description="북마크 번호 (1~10)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)

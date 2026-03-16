@@ -25,49 +25,61 @@ def _rows_to_dicts(cur):
 
 
 def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """소분류 목록 조회 (dw_2: d_goods_minor_mst_kiosk 기반)"""
+    """소분류 목록 조회 (goods_minor + goods_transform_minor UNION)"""
     sql = """
-    SELECT gdmr_id, gdmr_nm
+    SELECT 'gdmr' AS flag, gdmr_id, gdmr_nm, sort_no
     FROM goods_minor WITH(NOLOCK)
     WHERE h_id = ?
       AND s_id = ?
-      AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
-      AND ISNULL(gdmr_dp_yn, 'Y') IN ('', 'Y', 'N')
+      AND shop_id = ?
+      AND live_yn = 'Y'
+      AND ISNULL(gdmr_bsn_yn, 'Y') = 'Y'
+      AND ISNULL(gdmr_dp_yn, 'Y') IN ('N', 'Y', 'I', '')
+
+    UNION ALL
+
+    SELECT 'gdtmr' AS flag, gdtmr_id AS gdmr_id, gdtmr_nm AS gdmr_nm,
+           ISNULL(sort_no, 9999) AS sort_no
+    FROM goods_transform_minor WITH(NOLOCK)
+    WHERE h_id = ?
+      AND s_id = ?
+      AND shop_id = ?
+      AND ISNULL(gdtmr_bsn_yn, 'Y') = 'Y'
+
     ORDER BY sort_no, gdmr_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    cur.execute(sql, (h_id, s_id, shop_id, h_id, s_id, shop_id))
     return _rows_to_dicts(cur)
 
 
 def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """상품 목록 조회 (dw_1: d_goods_image_cret_rtv 기반)"""
+    """상품 목록 조회 (d_goods_image_cret_rtv 기반, goods_minor + goods_transform UNION)"""
     sql = """
     SELECT
         goods.h_id, goods.s_id, goods.shop_id,
         goods.gd_id, REPLACE(goods.gd_nm, '(', ' (') AS gd_nm,
         goods.gdmr_id, goods.sort_no,
         ISNULL(goods.gd_uc, 0) AS gd_uc,
-        ISNULL(goods.gd_spl_st, 'N') AS gd_spl_st,
+        ISNULL(gd_spl_st, 'N') AS gd_spl_st,
         ISNULL(sys_file_dtl.local_file_nm, '') AS gd_img_path,
         sys_file_dtl.file_size AS gd_image_size,
-        goods.gd_img_file_no
-    FROM goods WITH(NOLOCK)
+        gd_img_file_no
+    FROM goods_minor WITH(NOLOCK), goods WITH(NOLOCK)
     LEFT OUTER JOIN sys_file_dtl WITH(NOLOCK)
         ON goods.gd_img_file_no = sys_file_dtl.file_dtl_no
-    LEFT OUTER JOIN goods_minor WITH(NOLOCK)
-        ON goods.h_id = goods_minor.h_id
-       AND goods.s_id = goods_minor.s_id
-       AND goods.shop_id = goods_minor.shop_id
-       AND goods.gdmr_id = goods_minor.gdmr_id
-    WHERE goods.live_yn = 'Y'
+    WHERE goods.h_id = goods_minor.h_id
+      AND goods.s_id = goods_minor.s_id
+      AND goods.shop_id = goods_minor.shop_id
+      AND goods.gdmr_id = goods_minor.gdmr_id
+      AND goods.live_yn = 'Y'
       AND ISNULL(goods.gd_dp_yn, 'Y') = 'Y'
       AND ISNULL(goods.gd_dp_spc_yn, 'N') <> 'Y'
       AND ISNULL(goods.gd_upp_st, 'N') IN ('N', 'R')
       AND ISNULL(goods_minor.gdmr_dp_yn, 'Y') IN ('', 'Y', 'N')
       AND goods.h_id = ?
       AND goods.s_id = ?
-      AND goods.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN goods.shop_id ELSE ? END
+      AND goods.shop_id = ?
 
     UNION ALL
 
@@ -76,34 +88,33 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
         goods.gd_id, REPLACE(goods.gd_nm, '(', ' (') AS gd_nm,
         goods_transform.gdmr_id, goods_transform.sort_no,
         ISNULL(goods.gd_uc, 0) AS gd_uc,
-        ISNULL(goods.gd_spl_st, 'N') AS gd_spl_st,
+        ISNULL(gd_spl_st, 'N') AS gd_spl_st,
         ISNULL(sys_file_dtl.local_file_nm, '') AS gd_img_path,
         sys_file_dtl.file_size AS gd_image_size,
-        goods.gd_img_file_no
-    FROM goods WITH(NOLOCK)
-    INNER JOIN goods_transform WITH(NOLOCK)
-        ON goods.h_id = goods_transform.h_id
-       AND goods.s_id = goods_transform.s_id
-       AND goods.shop_id = goods_transform.shop_id
-       AND goods.gd_id = goods_transform.gd_id
-    INNER JOIN goods_transform_minor WITH(NOLOCK)
-        ON goods_transform.h_id = goods_transform_minor.h_id
-       AND goods_transform.s_id = goods_transform_minor.s_id
-       AND goods_transform.shop_id = goods_transform_minor.shop_id
-       AND goods_transform.gdmr_id = goods_transform_minor.gdtmr_id
+        gd_img_file_no
+    FROM goods_transform_minor WITH(NOLOCK), goods_transform WITH(NOLOCK), goods WITH(NOLOCK)
     LEFT OUTER JOIN sys_file_dtl WITH(NOLOCK)
         ON goods.gd_img_file_no = sys_file_dtl.file_dtl_no
-    WHERE goods.live_yn = 'Y'
+    WHERE goods_transform.h_id = goods_transform_minor.h_id
+      AND goods_transform.s_id = goods_transform_minor.s_id
+      AND goods_transform.shop_id = goods_transform_minor.shop_id
+      AND goods_transform.gdmr_id = goods_transform_minor.gdtmr_id
+      AND goods.h_id = goods_transform.h_id
+      AND goods.s_id = goods_transform.s_id
+      AND goods.shop_id = goods_transform.shop_id
+      AND goods.gd_id = goods_transform.gd_id
+      AND goods.live_yn = 'Y'
       AND ISNULL(goods.gd_dp_yn, 'Y') = 'Y'
       AND ISNULL(goods.gd_dp_spc_yn, 'N') <> 'Y'
       AND ISNULL(goods.gd_upp_st, 'N') IN ('N', 'R')
       AND goods.h_id = ?
       AND goods.s_id = ?
-      AND goods.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN goods.shop_id ELSE ? END
+      AND goods.shop_id = ?
+
     ORDER BY sort_no, gd_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, h_id, s_id, shop_id, shop_id))
+    cur.execute(sql, (h_id, s_id, shop_id, h_id, s_id, shop_id))
     return _rows_to_dicts(cur)
 
 

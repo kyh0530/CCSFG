@@ -76,18 +76,24 @@ export default function GoodsImageCret({ user, onClose }) {
       const ctrl = new AbortController();
       searchCtrlRef.current = ctrl;
       const opts = { signal: ctrl.signal };
-      const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
+      const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL' };
 
       const [minors, goods] = await Promise.all([
         apiFetchRaw('/api/goods-image-cret/minor-list', params, opts),
         apiFetchRaw('/api/goods-image-cret/goods-list', params, opts),
       ]);
 
-      setMinorList(minors || []);
-      // 소분류명 매핑
-      const minorMap = {};
-      (minors || []).forEach(m => { minorMap[m.gdmr_id] = m.gdmr_nm; });
-      setGoodsList((goods || []).map(g => ({ ...g, gdmr_nm: minorMap[g.gdmr_id] || g.gdmr_id })));
+      // 분류 중복 제거 (ALL 조회 시 여러 매장에서 동일 gdmr_id 반환)
+      const minorMap = new Map();
+      (minors || []).forEach(m => { if (!minorMap.has(m.gdmr_id)) minorMap.set(m.gdmr_id, m); });
+      setMinorList([...minorMap.values()]);
+      // 상품 중복 제거 (gd_id 기준, 첫 번째만 유지)
+      const gdSet = new Set();
+      const goodsRows = [];
+      (goods || []).forEach(g => {
+        if (!gdSet.has(g.gd_id)) { gdSet.add(g.gd_id); goodsRows.push(g); }
+      });
+      setGoodsList(goodsRows);
       setSearched(true);
     } catch (e) {
       if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
@@ -96,16 +102,6 @@ export default function GoodsImageCret({ user, onClose }) {
     }
   }, [filters]);
 
-  /* ── 브랜드/매장 변경 시 자동 조회 ── */
-  const prevRef = useRef({ s_id: '', shop_id: '' });
-  useEffect(() => {
-    const prev = prevRef.current;
-    if (filters.s_id && filters.shop_id &&
-        (filters.s_id !== prev.s_id || filters.shop_id !== prev.shop_id)) {
-      doSearch();
-    }
-    prevRef.current = { s_id: filters.s_id, shop_id: filters.shop_id };
-  }, [filters.s_id, filters.shop_id, doSearch]);
 
   /* ── 소분류 클릭 ── */
   const handleMinorClick = (gdmr_id) => {
@@ -116,12 +112,14 @@ export default function GoodsImageCret({ user, onClose }) {
   };
 
   /* ── 상품 클릭 → 이미지 정보 조회 + 이미지 다운로드 ── */
+  const imageSrcRef = useRef('');
   const handleRowClick = useCallback(async (row) => {
     if (!row || !row.gd_id) return;
     setSelectedGd(row);
     setImageInfo(null);
     // 이전 blob URL 해제
-    if (imageSrc) URL.revokeObjectURL(imageSrc);
+    if (imageSrcRef.current) URL.revokeObjectURL(imageSrcRef.current);
+    imageSrcRef.current = '';
     setImageSrc('');
 
     try {
@@ -136,12 +134,17 @@ export default function GoodsImageCret({ user, onClose }) {
         // FTP에서 이미지 다운로드 (blob)
         const ftpFolder = info.file_path_3 || shopId;
         const imgRes = await fetch(
-          `/api/goods-image-cret/image-download?server_file_nm=${encodeURIComponent(info.server_file_nm)}&shop_id=${encodeURIComponent(ftpFolder)}`,
+          `/api/goods-image-cret/image-download?server_file_nm=${encodeURIComponent(info.server_file_nm)}&h_id=${encodeURIComponent(filters.h_id)}&shop_id=${encodeURIComponent(ftpFolder)}`,
           { credentials: 'include' }
         );
         if (imgRes.ok) {
           const blob = await imgRes.blob();
-          setImageSrc(URL.createObjectURL(blob));
+          const url = URL.createObjectURL(blob);
+          imageSrcRef.current = url;
+          setImageSrc(url);
+        } else {
+          const errBody = await imgRes.json().catch(() => ({}));
+          console.error('[image-download]', imgRes.status, errBody);
         }
       } else {
         setImageInfo(null);
@@ -153,7 +156,7 @@ export default function GoodsImageCret({ user, onClose }) {
         setImageSrc('');
       }
     }
-  }, [filters, apiFetch, imageSrc]);
+  }, [filters, apiFetch]);
 
   /* ── 이미지 등록 (파일 선택 → 업로드) ── */
   const handleUploadClick = () => {
@@ -272,11 +275,13 @@ export default function GoodsImageCret({ user, onClose }) {
         title="상품 이미지 등록"
         filters={filters}
         onFilterChange={setFilters}
-        onSearch={doSearch}
-        onClose={onClose}
+        onButton={(action) => {
+          if (action === 'search') doSearch();
+          else if (action === 'close') onClose?.();
+        }}
         user={user}
         menuId={MENU_ID}
-        buttons={{ new: false, delete: false, save: false }}
+        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
       />
 
       {/* 숨겨진 파일 input */}

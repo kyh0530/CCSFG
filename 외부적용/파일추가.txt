@@ -1,6 +1,6 @@
-mobile-frondend app 등록해줘. 파일은 있음.
-StoreAuditMobile.jsx
-메뉴 - m_StoreAudit_cret (매장 체크리스트)
+pc형 화면 - GoodsSoldoutMng.jsx
+mobile-frondend app 등록해줘.
+메뉴 - m_goods_soldout_mng (품절상품 관리)
 parent_id - m_shop_mng(매장관리)
 
 frondend app 등록해줘. 파일은 있음.
@@ -12,10 +12,10 @@ shop_positioning_router.py
 폴더 analysis
 
 
-시간대 등록
-w_shop_tm_minor_cret.srw 파일 pc형으로 컨버전 개발해줘. 
+상품 이미지 등록
+w_goods_image_cret.srw 파일 pc형으로 컨버전 개발해줘. 
 H:\webCC\pb.export 폴더에 파일 있어. 관련 dw파일도 넣었어.
-메뉴는 m_shop_tm_minor_cret
+메뉴는 m_goods_image_cret
 backend 파일은 master_data 폴더에 넣어줘.
 
 푸트코드마감 조회

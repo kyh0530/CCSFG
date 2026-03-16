@@ -178,8 +178,8 @@ def fetch_goods_plu_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
     cur = conn.cursor()
     sql = """
     SELECT gd_id, gd_nm, gdmr_id, gd_uc, sort_no,
-           ISNULL(gd_dp_color, 0) AS gd_dp_color,
-           ISNULL(gd_dp_color_text, 0) AS gd_dp_color_text,
+           gd_dp_color,
+           gd_dp_color_text,
            ISNULL(gd_dp_spc_yn, 'N') AS gd_dp_spc_yn,
            ISNULL(gd_dp_yn, 'Y') AS gd_dp_yn,
            ISNULL(gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
@@ -203,14 +203,12 @@ def save_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                    items: list, username: str):
     """상품 PLU 순서 및 속성 일괄 저장"""
     cur = conn.cursor()
-    now = datetime.now()
+    now = datetime.now()   
 
     for item in items:
         gd_id = item.get('gd_id', '')
-        if not gd_id:
-            continue
 
-        # 신규 상품 (구분선 등)
+        # 신규 상품 (공백 등) - gd_id 없으면 자동 채번
         if item.get('_isNew'):
             # 자동 PK 채번
             cur.execute("""
@@ -228,9 +226,15 @@ def save_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
 
             cur.execute("""
                 INSERT INTO goods (h_id, s_id, shop_id, gd_id, gd_nm, gdmr_id,
-                    gd_uc, gd_dp_spc_yn, gd_dp_yn, gd_dp_color, gd_text_bold_yn,
+                    gd_uc, gd_pkg_uc, gd_dlr_uc, gd_cs_uc,
+                    unit_id, gd_dp_spc_yn, gd_dp_yn, gd_dp_color, gd_text_bold_yn,
+                    gd_svc_crg_dval, gd_env_crg_dval, stk_qty,
                     sort_no, live_yn, cret_usrid, cret_dt, mod_usrid, mod_dt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Y', ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?,
+                        ?, 0, 0, 0,
+                        'EA', ?, ?, ?, ?,
+                        0, 0, 0,
+                        ?, 'Y', ?, ?, ?, ?)
             """,
                 h_id, s_id, shop_id, gd_id,
                 item.get('gd_nm', '[공백]'),
@@ -238,7 +242,7 @@ def save_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 item.get('gd_uc', 0),
                 item.get('gd_dp_spc_yn', 'Y'),
                 item.get('gd_dp_yn', 'Y'),
-                item.get('gd_dp_color', 0),
+                item.get('gd_dp_color'),
                 item.get('gd_text_bold_yn', 'Y'),
                 item.get('sort_no', 0),
                 username, now, username, now,
@@ -284,6 +288,26 @@ def deactivate_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
 
 
 # ──────────────────────────────────────────────
+# 공백상품 조회 (goods에서 gd_dp_spc_yn='Y' 1건)
+# ──────────────────────────────────────────────
+
+def fetch_spacer_goods(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """goods 테이블에서 공백상품(gd_dp_spc_yn='Y') 1건 조회"""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT TOP 1 gd_id, gd_nm
+        FROM goods WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND gd_dp_spc_yn = 'Y' AND live_yn = 'Y'
+    """, h_id, s_id, shop_id)
+    columns = [desc[0] for desc in cur.description]
+    row = cur.fetchone()
+    if not row:
+        return None
+    return dict(zip(columns, [_convert_value(v) for v in row]))
+
+
+# ──────────────────────────────────────────────
 # 변환상품 PLU (가상소분류용 - dw_transform)
 # ──────────────────────────────────────────────
 
@@ -298,7 +322,7 @@ def fetch_transform_plu_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop
            CASE WHEN ISNULL(gt.gdt_trs_yn, 'N') = 'Y' THEN ISNULL(gt.gdt_uc, 0) ELSE ISNULL(g.gd_uc, 0) END AS gd_dp_uc,
            CASE WHEN ISNULL(gt.gdt_trs_yn, 'N') = 'Y' THEN ISNULL(gt.gdt_uc, 0) ELSE ISNULL(g.gd_uc, 0) END AS gd_uc,
            gt.sort_no,
-           ISNULL(gt.gd_dp_color, 0) AS gd_dp_color,
+           gt.gd_dp_color,
            ISNULL(g.gd_dp_spc_yn, 'N') AS gd_dp_spc_yn,
            ISNULL(g.gd_dp_yn, 'Y') AS gd_dp_yn,
            ISNULL(gt.gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
@@ -331,7 +355,8 @@ def save_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
     max_gdt_no = cur.fetchone()[0]
     next_no = max_gdt_no + 1
 
-    for item in items:
+    for idx, item in enumerate(items):
+        sort_no = (idx + 1) * 10  # 순서는 배열 인덱스 기준으로 강제 할당
         if item.get('_isNew'):
             # 신규 변환상품 추가
             cur.execute("""
@@ -353,7 +378,7 @@ def save_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
                 item.get('gd_id', ''), item.get('gd_nm', '') or None,
                 item.get('gd_uc', 0) or None,
                 item.get('gd_dp_color', 0), item.get('gd_text_bold_yn', 'Y'),
-                item.get('sort_no', next_no * 10),
+                sort_no,
                 username, now, username, now,
             )
             next_no += 1
@@ -367,7 +392,7 @@ def save_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
                 WHERE h_id = ? AND s_id = ? AND shop_id = ?
                   AND gdmr_id = ? AND gdt_no = ?
             """,
-                item.get('sort_no', 0),
+                sort_no,
                 item.get('gd_dp_color', 0),
                 item.get('gd_text_bold_yn', 'Y'),
                 item.get('gd_text_size', 0),

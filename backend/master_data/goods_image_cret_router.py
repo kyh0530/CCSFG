@@ -81,6 +81,13 @@ def _ftp_download(server_filename: str, folder: str) -> bytes:
     """FTP 파일 다운로드"""
     ftp = _ftp_connect()
     try:
+        pwd = ftp.pwd()
+        print(f"[ftp-download] pwd={pwd}, folder={folder}, file={server_filename}")
+        try:
+            dirs = ftp.nlst()
+            print(f"[ftp-download] root dirs: {dirs[:30]}")
+        except Exception as e2:
+            print(f"[ftp-download] nlst error: {e2}")
         ftp.cwd(folder)
         buf = io.BytesIO()
         ftp.retrbinary(f'RETR {server_filename}', buf.write)
@@ -143,11 +150,14 @@ def get_image_info(
 def download_image(
     request: Request,
     server_file_nm: str = Query(..., description="서버 파일명"),
+    h_id:           str = Query(..., description="본사 ID"),
     shop_id:        str = Query(..., description="매장 ID (FTP 폴더)"),
 ):
     _get_username(request)
     try:
-        data = _ftp_download(server_file_nm, shop_id)
+        ftp_folder = f"{h_id}/{shop_id}"
+        print(f"[image-download] folder={ftp_folder}, file={server_file_nm}")
+        data = _ftp_download(server_file_nm, ftp_folder)
         # 확장자로 content-type 판별
         ext = server_file_nm.rsplit('.', 1)[-1].lower() if '.' in server_file_nm else 'jpg'
         ct_map = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
@@ -155,6 +165,7 @@ def download_image(
         content_type = ct_map.get(ext, 'image/jpeg')
         return StreamingResponse(io.BytesIO(data), media_type=content_type)
     except Exception as e:
+        print(f"[image-download] ERROR: {e}")
         raise HTTPException(status_code=500, detail=f"이미지 다운로드 오류: {e}") from e
 
 
@@ -192,15 +203,16 @@ def upload_image(
         # 기존 이미지 정보 조회
         existing = fetch_image_info(conn, h_id, s_id, shop_id, gd_id)
 
-        # FTP 업로드
-        _ftp_upload(file_data, server_filename, shop_id)
+        # FTP 업로드 (폴더: h_id/shop_id)
+        ftp_folder = f"{h_id}/{shop_id}"
+        _ftp_upload(file_data, server_filename, ftp_folder)
 
         if existing and existing.get('file_dtl_no'):
             # 기존 이미지가 있으면 → FTP에서 이전 파일 삭제 + DB UPDATE
             old_server_file = existing.get('server_file_nm', '')
             if old_server_file:
                 try:
-                    _ftp_delete(old_server_file, shop_id)
+                    _ftp_delete(old_server_file, ftp_folder)
                 except Exception:
                     pass
             update_file_dtl(conn, existing['file_dtl_no'],
@@ -237,11 +249,12 @@ def delete_image(
         if not existing or not existing.get('file_dtl_no'):
             raise HTTPException(status_code=400, detail="삭제할 이미지가 없습니다.")
 
-        # FTP 파일 삭제
+        # FTP 파일 삭제 (폴더: h_id/shop_id)
+        ftp_folder = f"{h_id}/{shop_id}"
         server_file_nm = existing.get('server_file_nm', '')
         if server_file_nm:
             try:
-                _ftp_delete(server_file_nm, shop_id)
+                _ftp_delete(server_file_nm, ftp_folder)
             except Exception:
                 pass
 

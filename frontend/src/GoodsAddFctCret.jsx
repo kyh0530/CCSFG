@@ -21,42 +21,43 @@ const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) 
 
 /* ── 좌측 상품 목록 컬럼 ── */
 const GOODS_LEFT_COLS = [
-  { key: 'gd_id',   label: 'ID',   width: 70 },
+  { key: 'gd_id',   label: 'ID',   width: 70, align: 'center' },
   { key: 'gd_nm',   label: '상품명', width: 150 },
   { key: 'gd_uc',   label: '단가',  width: 70, type: 'num', noSum: true },
 ];
 
 /* ── 세트 마스터 컬럼 (dw_1 = d_goods_spl_mst_rtv) ── */
 const SPL_MASTER_COLS = [
-  { key: 'gd_id',     label: 'ID',    width: 80 },
+  { key: 'gd_id',     label: 'ID',    width: 80, align: 'center' },
   { key: 'gd_nm',     label: '상품명',  width: 200 },
-  { key: 'gd_spl_st', label: '구분',   width: 60, align: 'center' },
+  { key: 'gd_spl_st', label: '구분',   width: 80, align: 'center', format: (v) => v === 'S' ? '세트상품' : v === 'C' ? '코스상품' : v },
   { key: 'gd_prt_nm', label: '출력명', width: 120 },
-  { key: 'gdmr_id',   label: '소분류', width: 80 },
+  { key: 'gdmr_nm',   label: '소분류', width: 100 },
   { key: 'gd_uc',     label: '단가',   width: 80, type: 'num', noSum: true },
 ];
 
 /* ── 세트 구성 상세 컬럼 (dw_1_1 = d_goods_special_cret) ── */
 const SPL_DETAIL_COLS = [
-  { key: 'gds_id',       label: 'ID',          width: 80 },
+  { key: 'gds_id',       label: 'ID',          width: 80, align: 'center' },
   { key: 'gds_nm',       label: '구성 상품명',   width: 150, editable: true },
   { key: 'gdsmr_id',     label: '세트 분류',    width: 120, type: 'select', editable: true },
   { key: 'gds_prt_nm',   label: '영수증 출력명', width: 120, editable: true },
   { key: 'gds_bs_yn',    label: '기본',         width: 50, align: 'center', type: 'checkbox' },
-  { key: 'gds_bs_sub_qty', label: '대체선택',   width: 70, type: 'num', editable: true, noSum: true },
+  { key: 'gds_bs_sub_yn',  label: '자동주문',   width: 60, align: 'center', type: 'checkbox' },
+  { key: 'gds_bs_sub_qty', label: '자동주문수량',   width: 70, type: 'num', editable: true, noSum: true },
   { key: 'gds_uc',       label: '세트 단가',    width: 80, type: 'num', editable: true, noSum: true },
   { key: 'gds_kd_qty',   label: '수량',         width: 50, type: 'num', editable: true, noSum: true },
   { key: 'live_yn',      label: '사용',         width: 50, align: 'center', type: 'checkbox' },
   { key: 'sort_no',      label: '순서',         width: 50, type: 'num', editable: true, noSum: true },
-  { key: 'cret_usrid',   label: '등록ID',       width: 70 },
-  { key: 'cret_dt',      label: '등록일',       width: 130, format: dtFmt },
-  { key: 'mod_usrid',    label: '수정ID',       width: 70 },
-  { key: 'mod_dt',       label: '수정일',       width: 130, format: dtFmt },
+  { key: 'cret_usrid',   label: '등록ID',       width: 70, align: 'center' },
+  { key: 'cret_dt',      label: '등록일',       width: 130, align: 'center', format: dtFmt },
+  { key: 'mod_usrid',    label: '수정ID',       width: 70, align: 'center' },
+  { key: 'mod_dt',       label: '수정일',       width: 130, align: 'center', format: dtFmt },
 ];
 
 /* ── 즐겨찾기 컬럼 (dw_1_bookmark = d_goods_special_bookmark_cret) ── */
 const BOOKMARK_COLS = [
-  { key: 'gds_id',       label: 'ID',          width: 70 },
+  { key: 'gds_id',       label: 'ID',          width: 70, align: 'center' },
   { key: 'gds_nm',       label: '구성 상품명',   width: 140, editable: true },
   { key: 'gdsmr_id',     label: '세트 분류',    width: 110, type: 'select', editable: true },
   { key: 'gds_prt_nm',   label: '출력명',       width: 100, editable: true },
@@ -69,14 +70,14 @@ const BOOKMARK_COLS = [
 
 /* ── 특상 소분류 컬럼 (dw_1_2 = d_goods_special_minor_cret, rb_2 모드) ── */
 const SPL_MINOR_COLS = [
-  { key: 'gdsmr_id', label: 'ID',      width: 80 },
+  { key: 'gdsmr_id', label: 'ID',      width: 80, align: 'center', editable: true },
   { key: 'gdsmr_nm', label: '분류명',   width: 200, editable: true },
   { key: 'sort_no',  label: '순서',     width: 60, type: 'num', editable: true, noSum: true },
   { key: 'live_yn',  label: '사용',     width: 50, align: 'center', type: 'checkbox' },
-  { key: 'cret_usrid', label: '등록ID', width: 70 },
-  { key: 'cret_dt',    label: '등록일', width: 130, format: dtFmt },
-  { key: 'mod_usrid',  label: '수정ID', width: 70 },
-  { key: 'mod_dt',     label: '수정일', width: 130, format: dtFmt },
+  { key: 'cret_usrid', label: '등록ID', width: 70, align: 'center' },
+  { key: 'cret_dt',    label: '등록일', width: 130, align: 'center', format: dtFmt },
+  { key: 'mod_usrid',  label: '수정ID', width: 70, align: 'center' },
+  { key: 'mod_dt',     label: '수정일', width: 130, align: 'center', format: dtFmt },
 ];
 
 const inputStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
@@ -99,22 +100,28 @@ const GoodsAddFctCret = ({ user, onClose }) => {
 
   const [mode, setMode] = useState('set'); // 'set'=rb_1(세트상품), 'etc'=rb_2(기타)
   const [showLiveOnly, setShowLiveOnly] = useState(true);
+  const [selectedMinorIdx, setSelectedMinorIdx] = useState(-1);
   const uidRef = useRef(0);
 
   /* ── 좌측 상품 ── */
   const [goodsAll, setGoodsAll] = useState([]);
   const [gdSearch, setGdSearch] = useState('');
+  const [masterSearch, setMasterSearch] = useState('');
+  const [selectedGoods, setSelectedGoods] = useState(null);
 
   /* ── 세트 마스터 + 상세 ── */
   const [splMaster, setSplMaster] = useState([]);
   const [splDetail, setSplDetail] = useState([]);
   const [splMinorList, setSplMinorList] = useState([]); // 세트분류 드롭다운
   const [selectedSplMaster, setSelectedSplMaster] = useState(null);
+  const [selectedDetailIdx, setSelectedDetailIdx] = useState(-1);
 
   /* ── 즐겨찾기 ── */
   const [showBookmark, setShowBookmark] = useState(false);
-  const [bookmarkNo, setBookmarkNo] = useState(1); // 1~5
+  const [bookmarkNo, setBookmarkNo] = useState(1); // 1~10
   const [bookmarkData, setBookmarkData] = useState([]);
+  const [bookmarkTitles, setBookmarkTitles] = useState([]); // [{gdsb_no, title, cnt}]
+  const [bookmarkTitle, setBookmarkTitle] = useState(''); // 현재 선택된 번호의 제목
 
   /* ── 특상 소분류 (rb_2) ── */
   const [splMinorCret, setSplMinorCret] = useState([]);
@@ -132,6 +139,15 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     doSearch();
   }, [filters.s_id, filters.shop_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* ── 모드(탭) 변경 시 자동 조회 ── */
+  const prevModeRef = useRef(mode);
+  useEffect(() => {
+    if (prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+    if (!filters.s_id) return;
+    doSearch();
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* ── 좌측 상품 필터 ── */
   const filteredGoods = useMemo(() => {
     if (!goodsAll.length) return [];
@@ -142,6 +158,21 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       return true;
     });
   }, [goodsAll, gdSearch]);
+
+  const filteredMaster = useMemo(() => {
+    if (!masterSearch) return splMaster;
+    const kw = masterSearch.toLowerCase();
+    return splMaster.filter(r =>
+      r.gd_nm?.toLowerCase().includes(kw) || r.gd_id?.toLowerCase().includes(kw)
+    );
+  }, [splMaster, masterSearch]);
+
+  /* ── 선택된 마스터 인덱스 (DataGrid 행 하이라이트 동기화) ── */
+  const selectedMasterIdx = useMemo(() => {
+    if (!selectedSplMaster) return null;
+    const idx = filteredMaster.findIndex(r => r.gd_id === selectedSplMaster.gd_id);
+    return idx >= 0 ? idx : null;
+  }, [selectedSplMaster, filteredMaster]);
 
   /* ── 세트분류 options → 컬럼에 주입 ── */
   const splDetailCols = useMemo(() => {
@@ -165,7 +196,6 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════ */
   const doSearch = async () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.', 'warning'); return; }
 
     searchCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -177,21 +207,29 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     setLoading(true);
     try {
       if (mode === 'set') {
-        const [goods, master, detail, minorList] = await Promise.all([
+        const [goods, master, detail, minorList, bmTitles] = await Promise.all([
           apiFetchRaw(`${API}/goods-all`, p, opts),
           apiFetchRaw(`${API}/spl/master`, p, opts),
           apiFetchRaw(`${API}/spl/detail`, { ...p, live_yn: liveYn }, opts),
           apiFetchRaw(`${API}/spl/minor-list`, p, opts),
+          apiFetchRaw(`${API}/spl/bookmark/titles`, p, opts),
         ]);
+        const masterRows = (master || []).map(r => ({ ...r, _uid: ++uidRef.current }));
         setGoodsAll((goods || []).map(r => ({ ...r, _uid: ++uidRef.current })));
-        setSplMaster((master || []).map(r => ({ ...r, _uid: ++uidRef.current })));
+        setSplMaster(masterRows);
         setSplDetail((detail || []).map(r => ({ ...r, _uid: ++uidRef.current })));
         setSplMinorList(minorList || []);
-        setSelectedSplMaster(null);
+        setBookmarkTitles(bmTitles || []);
+        // 이전 선택 마스터 복원
+        const prevId = selectedSplMaster?.gd_id;
+        const restored = prevId ? masterRows.find(r => r.gd_id === prevId) : null;
+        setSelectedSplMaster(restored || null);
         // 즐겨찾기 새로고침
         if (showBookmark) {
           const bm = await apiFetchRaw(`${API}/spl/bookmark`, { ...p, gdsb_no: bookmarkNo }, opts);
           setBookmarkData((bm || []).map(r => ({ ...r, _uid: ++uidRef.current })));
+          const cur = (bmTitles || []).find(t => t.gdsb_no === bookmarkNo);
+          setBookmarkTitle(cur?.title || '');
         }
       } else {
         const [minorCret, minorList] = await Promise.all([
@@ -212,7 +250,9 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ── 즐겨찾기 번호 변경 시 재조회 ── */
   const loadBookmark = async (no) => {
     setBookmarkNo(no);
-    if (!filters.shop_id || filters.shop_id === 'ALL') return;
+    const cur = bookmarkTitles.find(t => t.gdsb_no === no);
+    setBookmarkTitle(cur?.title || '');
+    if (!filters.s_id) return;
     const p = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id, gdsb_no: no };
     try {
       const bm = await apiFetchRaw(`${API}/spl/bookmark`, p);
@@ -230,28 +270,100 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   };
 
   /* ═══════════════════════════════════════════ */
-  /* 좌측 상품 더블클릭 → 세트 구성에 추가        */
+  /* 상품 추가 (세트 구성 / 즐겨찾기)              */
   /* ═══════════════════════════════════════════ */
-  const handleGoodsLeftDblClick = useCallback((row) => {
-    if (!row) return;
-    if (mode !== 'set') return;
+  const addToDetail = (gd) => {
     if (!selectedSplMaster) { showMsg('세트상품을 먼저 선택하세요.', 'warning'); return; }
-    const gd = row;
     if (splDetail.some(r => r.gd_id === selectedSplMaster.gd_id && r.gds_id === gd.gd_id)) {
       showMsg('이미 추가된 상품입니다.', 'warning'); return;
     }
-    const newRow = {
+    setSplDetail(prev => [...prev, {
       _uid: ++uidRef.current, _dirty: true,
       h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
       gd_id: selectedSplMaster.gd_id, gds_id: gd.gd_id, gds_nm: gd.gd_nm,
       gdsmr_id: '', gds_st: selectedSplMaster.gd_spl_st || 'S',
-      gds_prt_nm: gd.gd_prt_nm || '', gds_bs_yn: 'N',
+      gds_prt_nm: '', gds_bs_yn: 'N',
       gds_uc_reapl_yn: 'N', gds_kd_qty: 1, gds_uc: 0,
       gds_ovp_yn: 'Y', gds_bs_sub_yn: 'N', gds_bs_sub_qty: 0,
-      live_yn: 'Y', sort_no: splDetail.filter(r => r.gd_id === selectedSplMaster.gd_id).length + 1,
+      live_yn: 'Y', sort_no: prev.filter(r => r.gd_id === selectedSplMaster.gd_id).length + 1,
+    }]);
+  };
+
+  const addToBookmark = (gd) => {
+    if (bookmarkData.some(r => r.gds_id === gd.gd_id)) {
+      showMsg('이미 즐겨찾기에 있는 상품입니다.', 'warning'); return;
+    }
+    setBookmarkData(prev => [...prev, {
+      _uid: ++uidRef.current, _dirty: true,
+      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+      gdsb_no: bookmarkNo, gds_id: gd.gd_id, gds_nm: gd.gd_nm,
+      gdsmr_id: '', gds_st: 'S', gds_prt_nm: '',
+      gds_bs_yn: 'N', gds_uc_reapl_yn: 'N', gds_kd_qty: 1, gds_uc: 0,
+      gds_ovp_yn: 'Y', gds_bs_sub_yn: 'N', gds_bs_sub_qty: 0,
+      live_yn: 'Y', sort_no: prev.length + 1,
+    }]);
+  };
+
+  /* 더블클릭: 즐겨찾기 열림→즐겨찾기, 닫힘→세트 구성 */
+  const handleGoodsLeftDblClick = (row) => {
+    if (!row || mode !== 'set') return;
+    showBookmark ? addToBookmark(row) : addToDetail(row);
+  };
+
+  /* 드래그 시작: 상품 데이터를 전달 + 커스텀 드래그 이미지 */
+  const dragRowRef = useRef(null);
+  const dragGhostRef = useRef(null);
+  const handleDragStart = (e, row) => {
+    dragRowRef.current = row;
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData('text/plain', row.gd_id);
+    // 커스텀 드래그 이미지 생성
+    let ghost = dragGhostRef.current;
+    if (!ghost) {
+      ghost = document.createElement('div');
+      ghost.style.cssText = 'position:fixed;top:-999px;left:-999px;padding:4px 10px;border-radius:4px;font-size:12px;font-weight:600;color:#fff;background:#1976d2;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;z-index:99999;pointer-events:none;';
+      document.body.appendChild(ghost);
+      dragGhostRef.current = ghost;
+    }
+    ghost.textContent = `${row.gd_nm}`;
+    e.dataTransfer.setDragImage(ghost, 0, 16);
+  };
+
+  /* 드롭 핸들러 */
+  const handleMasterDrop = (e) => {
+    e.preventDefault();
+    e.currentTarget.style.outline = '';
+    if (!dragRowRef.current) return;
+    const gd = dragRowRef.current;
+    dragRowRef.current = null;
+    // 이미 마스터에 있으면 무시
+    if (splMaster.some(r => r.gd_id === gd.gd_id)) {
+      showMsg('이미 세트상품 목록에 있는 상품입니다.', 'warning'); return;
+    }
+    // 마스터에 임시 추가 + 선택 + 빈 세트 구성 상태로 전환
+    const newMaster = {
+      _uid: ++uidRef.current,
+      gd_id: gd.gd_id, gd_nm: gd.gd_nm, gd_spl_st: 'S',
+      gd_prt_nm: gd.gd_prt_nm || '', gdmr_id: gd.gdmr_id || '', gdmr_nm: '',
+      gd_uc: gd.gd_uc || 0, live_yn: 'Y',
+      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
     };
-    setSplDetail(prev => [...prev, newRow]);
-  }, [mode, selectedSplMaster, splDetail, filters]);
+    setSplMaster(prev => [...prev, newMaster]);
+    setSelectedSplMaster(newMaster);
+    showMsg(`[${gd.gd_nm}]을 세트상품으로 추가했습니다. 세트 구성을 등록 후 저장하세요.`, 'success');
+  };
+  const handleDetailDrop = (e) => {
+    e.preventDefault();
+    e.currentTarget.style.outline = '';
+    if (dragRowRef.current) { addToDetail(dragRowRef.current); dragRowRef.current = null; }
+  };
+  const handleBookmarkDrop = (e) => {
+    e.preventDefault();
+    e.currentTarget.style.outline = '';
+    if (dragRowRef.current) { addToBookmark(dragRowRef.current); dragRowRef.current = null; }
+  };
+  const handleDragOver = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; e.currentTarget.style.outline = '2px dashed #1976d2'; };
+  const handleDragLeave = (e) => { e.currentTarget.style.outline = ''; };
 
   /* ═══════════════════════════════════════════ */
   /* 셀 변경 핸들러 (filteredRef 패턴)            */
@@ -259,10 +371,15 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const filteredSplDetailRef = useRef(filteredSplDetail);
   filteredSplDetailRef.current = filteredSplDetail;
   const handleSplDetailChange = useCallback((rowIdx, key, value) => {
+    setSelectedDetailIdx(rowIdx);
     const target = filteredSplDetailRef.current?.[rowIdx];
     if (!target || target[key] === value) return;
     const extra = {};
-    // PB itemchanged 로직: gds_bs_sub_qty 변경 시 gds_bs_sub_yn 자동 설정
+    // 자동주문 체크 시 자동주문수량 1 설정, 해제 시 0
+    if (key === 'gds_bs_sub_yn') {
+      extra.gds_bs_sub_qty = (value === 'Y') ? 1 : 0;
+    }
+    // 자동주문수량 변경 시 자동주문 자동 설정
     if (key === 'gds_bs_sub_qty') {
       extra.gds_bs_sub_yn = (Number(value) > 0) ? 'Y' : 'N';
     }
@@ -308,16 +425,18 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         if (!dirtyRows.length) { showMsg('변경된 데이터가 없습니다.', 'warning'); return; }
         const noClass = dirtyRows.find(r => !r.gdsmr_id);
         if (noClass) { showMsg('세트 분류가 비어있는 행이 있습니다.', 'warning'); return; }
-        const res = await apiFetch(`${API}/spl/detail/save`, {
-          ...p, gd_id: selectedSplMaster.gd_id, rows: dirtyRows,
-        }, { method: 'POST' });
+        const res = await apiFetch(`${API}/spl/detail/save`, null, {
+          method: 'POST', body: JSON.stringify({ ...p, gd_id: selectedSplMaster.gd_id, rows: dirtyRows }),
+        });
         if (res) { showMsg(`${res.saved}건 저장 완료`, 'success'); doSearch(); }
       } else {
         const dirtyRows = splMinorCret.filter(r => r._dirty);
         if (!dirtyRows.length) { showMsg('변경된 데이터가 없습니다.', 'warning'); return; }
         const noNm = dirtyRows.find(r => !r.gdsmr_nm?.trim());
         if (noNm) { showMsg('분류명이 비어있는 행이 있습니다.', 'warning'); return; }
-        const res = await apiFetch(`${API}/spl/minor/save`, { ...p, rows: dirtyRows }, { method: 'POST' });
+        const res = await apiFetch(`${API}/spl/minor/save`, null, {
+          method: 'POST', body: JSON.stringify({ ...p, rows: dirtyRows }),
+        });
         if (res) { showMsg(`${res.saved}건 저장 완료`, 'success'); doSearch(); }
       }
     } catch (e) {
@@ -327,17 +446,24 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     }
   };
 
-  /* ── 즐겨찾기 저장 ── */
+  /* ── 즐겨찾기 저장: 즐겨찾기 그리드 내용을 저장 (memo에 제목 포함) ── */
   const doBookmarkSave = async () => {
+    if (!bookmarkData.length) { showMsg('저장할 즐겨찾기 데이터가 없습니다.', 'warning'); return; }
     const p = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
+    // 모든 행에 memo = 현재 제목
+    const rows = bookmarkData.map(r => ({ ...r, memo: bookmarkTitle }));
     try {
       setLoading(true);
-      const noClass = bookmarkData.find(r => !r.gdsmr_id);
-      if (noClass) { showMsg('세트 분류가 비어있는 행이 있습니다.', 'warning'); return; }
-      const res = await apiFetch(`${API}/spl/bookmark/save`, {
-        ...p, gdsb_no: bookmarkNo, rows: bookmarkData,
-      }, { method: 'POST' });
-      if (res) { showMsg(`즐겨찾기 ${bookmarkNo}번 저장 완료 (${res.saved}건)`, 'success'); }
+      const res = await apiFetch(`${API}/spl/bookmark/save`, null, {
+        method: 'POST', body: JSON.stringify({ ...p, gdsb_no: bookmarkNo, rows }),
+      });
+      if (res) {
+        showMsg(`즐겨찾기 ${bookmarkNo}번 저장 완료 (${res.saved}건)`, 'success');
+        // 제목 목록 갱신
+        setBookmarkTitles(prev => prev.map(t =>
+          t.gdsb_no === bookmarkNo ? { ...t, title: bookmarkTitle, cnt: rows.length } : t
+        ));
+      }
     } catch (e) {
       showMsg('즐겨찾기 저장 오류: ' + e.message, 'error');
     } finally {
@@ -345,25 +471,34 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     }
   };
 
-  /* ── 즐겨찾기 적용 (PB cb_1 버튼) ── */
-  const doBookmarkApply = async () => {
+  /* ── 즐겨찾기 적용: 즐겨찾기 항목을 세트 구성 하단에 추가 (저장은 사용자가 직접) ── */
+  const doBookmarkApply = () => {
     if (!selectedSplMaster) { showMsg('세트상품을 먼저 선택하세요.', 'warning'); return; }
-    const p = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
-    setConfirmDlg({
-      show: true, message: `즐겨찾기 ${bookmarkNo}번을 [${selectedSplMaster.gd_nm}]에 적용하시겠습니까?`,
-      onOk: async () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        try {
-          setLoading(true);
-          const res = await apiFetch(`${API}/spl/bookmark/apply`, {
-            ...p, gd_id: selectedSplMaster.gd_id, gdsb_no: bookmarkNo,
-          }, { method: 'POST' });
-          if (res) { showMsg(`${res.applied}건 적용 완료`, 'success'); doSearch(); }
-        } catch (e) {
-          showMsg('적용 오류: ' + e.message, 'error');
-        } finally { setLoading(false); }
-      },
-    });
+    if (!bookmarkData.length) { showMsg('즐겨찾기 데이터가 없습니다.', 'warning'); return; }
+
+    // 중복 체크: 세트 구성에 이미 있는 상품ID
+    const existingIds = filteredSplDetail.map(r => r.gds_id);
+    const dupes = bookmarkData.filter(r => existingIds.includes(r.gds_id));
+    if (dupes.length) {
+      showMsg(`이미 세트 구성에 존재하는 상품이 ${dupes.length}건 있습니다.\n(${dupes.map(r => r.gds_nm || r.gds_id).join(', ')})`, 'warning');
+      return;
+    }
+
+    // 기존 행 이어서 하단에 추가
+    const curCount = filteredSplDetail.length;
+    const newRows = bookmarkData.map((r, i) => ({
+      _uid: ++uidRef.current, _dirty: true,
+      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+      gd_id: selectedSplMaster.gd_id, gds_id: r.gds_id, gds_nm: r.gds_nm,
+      gdsmr_id: r.gdsmr_id || '', gds_st: selectedSplMaster.gd_spl_st || 'S',
+      gds_prt_nm: r.gds_prt_nm || '', gds_bs_yn: r.gds_bs_yn || 'N',
+      gds_uc_reapl_yn: r.gds_uc_reapl_yn || 'N', gds_kd_qty: r.gds_kd_qty || 1,
+      gds_uc: r.gds_uc || 0, gds_ovp_yn: r.gds_ovp_yn || 'Y',
+      gds_bs_sub_yn: r.gds_bs_sub_yn || 'N', gds_bs_sub_qty: r.gds_bs_sub_qty || 0,
+      live_yn: 'Y', sort_no: curCount + i + 1,
+    }));
+    setSplDetail(prev => [...prev, ...newRows]);
+    showMsg(`${newRows.length}건 적용 완료`, 'success');
   };
 
   /* ═══════════════════════════════════════════ */
@@ -381,34 +516,77 @@ const GoodsAddFctCret = ({ user, onClose }) => {
           setConfirmDlg(prev => ({ ...prev, show: false }));
           try {
             setLoading(true);
-            const res = await apiFetch(`${API}/spl/detail/delete`, {
-              ...filters, gd_id: selectedSplMaster.gd_id,
-              gds_ids: rows.map(r => r.gds_id),
-            }, { method: 'POST' });
+            const res = await apiFetch(`${API}/spl/detail/delete`, null, {
+              method: 'POST', body: JSON.stringify({
+                h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+                gd_id: selectedSplMaster.gd_id, gds_ids: rows.map(r => r.gds_id),
+              }),
+            });
             if (res) { showMsg(`${res.deleted}건 삭제 완료`, 'success'); doSearch(); }
           } catch (e) { showMsg('삭제 오류: ' + e.message, 'error'); }
           finally { setLoading(false); }
         },
       });
     } else {
-      // rb_2: 소분류 삭제 (선택된 행)
-      showMsg('소분류 삭제는 사용여부(live_yn)를 N으로 변경 후 저장하세요.', 'info');
+      // rb_2: 선택 행 live_yn = 'N'으로 변경
+      if (selectedMinorIdx < 0 || selectedMinorIdx >= splMinorCret.length) {
+        showMsg('삭제할 행을 선택하세요.', 'warning'); return;
+      }
+      const target = splMinorCret[selectedMinorIdx];
+      setSplMinorCret(prev => prev.map(r =>
+        r._uid === target._uid ? { ...r, live_yn: 'N', _dirty: true } : r
+      ));
     }
   };
 
   /* ── 신규 행 추가 ── */
+  const pendingFocusRef = useRef(false);
+  const minorGridRef = useRef(null);
+
+  const focusNewRow = useCallback(() => {
+    const scroll = minorGridRef.current?.querySelector('.data-grid-scroll');
+    if (!scroll) return;
+    // 1) 맨 아래로 스크롤
+    scroll.scrollTop = scroll.scrollHeight;
+    // 2) 가상 스크롤 렌더링 대기 후 셀 클릭
+    setTimeout(() => {
+      const trs = scroll.querySelectorAll('tbody tr:not([aria-hidden])');
+      const lastTr = trs[trs.length - 1];
+      if (!lastTr) return;
+      // gdsmr_nm = 두 번째 컬럼 (index 1)
+      const td = lastTr.querySelectorAll('td')[1];
+      if (!td) return;
+      td.click();
+      setTimeout(() => {
+        const span = td.querySelector('span');
+        if (span) span.click();
+      }, 30);
+    }, 150);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingFocusRef.current) return;
+    pendingFocusRef.current = false;
+    focusNewRow();
+  }, [splMinorCret.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const doNew = () => {
     if (mode === 'etc') {
-      setSplMinorCret(prev => [...prev, {
-        _uid: ++uidRef.current, _dirty: true,
-        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-        gdsmr_id: '', gdsmr_nm: '', sort_no: prev.length + 1, live_yn: 'Y',
-      }]);
+      setSplMinorCret(prev => {
+        const maxSort = prev.reduce((m, r) => Math.max(m, Number(r.sort_no) || 0), 0);
+        const nextSort = Math.ceil((maxSort + 1) / 10) * 10;
+        return [...prev, {
+          _uid: ++uidRef.current, _dirty: true,
+          h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+          gdsmr_id: '', gdsmr_nm: '', sort_no: nextSort, live_yn: 'Y',
+        }];
+      });
+      pendingFocusRef.current = true;
     }
   };
 
   /* ── 툴바 버튼 ── */
-  const onButton = useCallback((type) => {
+  const onButton = (type) => {
     switch (type) {
       case 'search': doSearch(); break;
       case 'save':
@@ -421,7 +599,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       case 'new': doNew(); break;
       case 'close': onClose?.(); break;
     }
-  }, [mode, selectedSplMaster, filters, searched]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
 
   /* ═══════════════════════════════════════════ */
   /* 렌더링                                      */
@@ -447,11 +625,27 @@ const GoodsAddFctCret = ({ user, onClose }) => {
             사용만
           </label>
           {mode === 'set' && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-              <input type="checkbox" checked={showBookmark}
-                onChange={toggleBookmark} />
-              즐겨찾기
-            </label>
+            <input type="text" value={masterSearch} onChange={e => setMasterSearch(e.target.value)}
+              placeholder="세트상품 검색" style={{ height: 24, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px', width: 140 }} />
+          )}
+          {mode === 'set' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+              <span>즐겨찾기 조회</span>
+              <div onClick={toggleBookmark} style={{
+                width: 48, height: 22, borderRadius: 11, cursor: 'pointer', position: 'relative',
+                background: showBookmark ? '#1976d2' : '#bbb', transition: 'background 0.2s',
+                display: 'flex', alignItems: 'center', justifyContent: showBookmark ? 'flex-start' : 'flex-end',
+                padding: '0 6px', userSelect: 'none',
+              }}>
+                <span style={{ fontSize: 9, fontWeight: 700, color: '#fff', lineHeight: 1 }}>
+                  {showBookmark ? 'ON' : 'OFF'}
+                </span>
+                <div style={{
+                  width: 16, height: 16, borderRadius: '50%', background: '#fff', position: 'absolute',
+                  top: 3, left: showBookmark ? 29 : 3, transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,.3)',
+                }} />
+              </div>
+            </div>
           )}
         </PageToolbar>
       </div>
@@ -469,96 +663,146 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
             }}>
               <div style={{ padding: '4px 6px', fontWeight: 700, fontSize: 12, borderBottom: '1px solid #ddd', background: '#e8eaf6' }}>
-                상품 목록 (더블클릭→추가)
+                상품 목록 (드래그 또는 더블클릭)
               </div>
               <div style={{ padding: '4px 6px' }}>
                 <input type="text" value={gdSearch} onChange={e => setGdSearch(e.target.value)}
                   placeholder="상품명/ID 검색" style={{ ...inputStyle, width: '100%' }} />
               </div>
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', userSelect: 'none' }}
+                draggable
+                onMouseDown={e => {
+                  // 클릭한 위치의 tr에서 행 인덱스를 찾아 selectedGoods 설정
+                  const tr = e.target.closest('tr');
+                  if (!tr) return;
+                  const tbody = tr.closest('tbody');
+                  if (!tbody) return;
+                  const rows = Array.from(tbody.querySelectorAll('tr:not([aria-hidden])'));
+                  const idx = rows.indexOf(tr);
+                  if (idx >= 0 && filteredGoods[idx]) setSelectedGoods(filteredGoods[idx]);
+                }}
+                onDragStart={e => {
+                  if (!selectedGoods) { e.preventDefault(); return; }
+                  handleDragStart(e, selectedGoods);
+                }}>
                 <DataGrid menuId={MENU_ID} gridId="dw_gd" columns={GOODS_LEFT_COLS}
                   data={filteredGoods}
+                  onRowClick={(row) => setSelectedGoods(row)}
                   onRowDblClick={handleGoodsLeftDblClick}
                   emptyMessage={searched ? '상품 없음' : '조회하세요'} />
               </div>
             </div>
 
-            {/* 우측: 마스터 + 상세 (+ 즐겨찾기) */}
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-              {/* 마스터 그리드 */}
-              <div style={{ height: '35%', minHeight: 80, overflow: 'hidden', borderBottom: '2px solid #1976d2' }}>
+            {/* 우측: 마스터 + 상세 */}
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+              {/* 마스터 그리드 (드롭 존) */}
+              <div style={{ height: '35%', minHeight: 80, overflow: 'hidden', borderBottom: '2px solid #1976d2' }}
+                onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleMasterDrop}>
                 <DataGrid menuId={MENU_ID} gridId="dw_1" columns={SPL_MASTER_COLS}
-                  data={splMaster}
+                  data={filteredMaster}
+                  selectedRowIndex={selectedMasterIdx}
                   onRowClick={(row) => setSelectedSplMaster(row)}
                   emptyMessage={searched ? '세트/코스 상품이 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
                   excelName="세트상품마스터" />
               </div>
 
-              {/* 상세 + 즐겨찾기 영역 */}
-              <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
-                {/* 상세 그리드 */}
-                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ padding: '2px 8px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0' }}>
+              {/* 세트 구성 (드롭 존) */}
+              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+                onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDetailDrop}>
+                <div style={{ padding: '2px 8px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>
                     {selectedSplMaster
                       ? `[${selectedSplMaster.gd_nm}] 세트 구성 — ${selectedSplMaster.gd_spl_st === 'S' ? '세트' : '코스'}`
                       : '상위 세트상품을 클릭하세요'}
-                  </div>
-                  <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                    <DataGrid menuId={MENU_ID} gridId="dw_1_1" columns={splDetailCols}
-                      data={filteredSplDetail}
-                      onCellChange={handleSplDetailChange}
-                      emptyMessage={selectedSplMaster ? '구성 없음 (좌측 상품 더블클릭으로 추가)' : ''}
-                      excelName="세트구성" />
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 11, color: '#555' }}>즐겨찾기</span>
+                    <select value={bookmarkNo} onChange={e => loadBookmark(Number(e.target.value))}
+                      style={{ height: 22, fontSize: 11, border: '1px solid #ccc', borderRadius: 3, padding: '0 2px' }}>
+                      {(bookmarkTitles.length ? bookmarkTitles : Array.from({ length: 10 }, (_, i) => ({ gdsb_no: i + 1, title: '', cnt: 0 }))).map(t => (
+                        <option key={t.gdsb_no} value={t.gdsb_no}>{t.gdsb_no}번{t.title ? ` - ${t.title}` : ''}</option>
+                      ))}
+                    </select>
+                    <button type="button" onClick={doBookmarkApply}
+                      style={{ padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
+                        border: '1px solid #1976d2', background: '#e3f2fd', color: '#1565c0', cursor: 'pointer' }}>적용</button>
+                    <button type="button" onClick={() => {
+                      if (selectedDetailIdx < 0 || selectedDetailIdx >= filteredSplDetail.length) {
+                        showMsg('삭제할 행을 선택하세요.', 'warning'); return;
+                      }
+                      const target = filteredSplDetail[selectedDetailIdx];
+                      setSplDetail(prev => prev.filter(r => r._uid !== target._uid));
+                      setSelectedDetailIdx(-1);
+                    }}
+                      style={{ padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
+                        border: '1px solid #d32f2f', background: '#ffebee', color: '#c62828', cursor: 'pointer' }}>삭제</button>
                   </div>
                 </div>
+                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                  <DataGrid menuId={MENU_ID} gridId="dw_1_1" columns={splDetailCols}
+                    data={filteredSplDetail}
+                    onCellChange={handleSplDetailChange}
+                    onRowClick={(row, idx) => setSelectedDetailIdx(idx)}
+                    emptyMessage={selectedSplMaster ? '구성 없음 (좌측 상품 드래그 또는 더블클릭으로 추가)' : ''}
+                    excelName="세트구성" />
+                </div>
+              </div>
 
-                {/* 즐겨찾기 패널 */}
-                {showBookmark && (
+              {/* 즐겨찾기 오버레이 (드롭 존) */}
+              {showBookmark && (
+                <div style={{
+                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10,
+                  display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                  background: '#fff', borderLeft: '2px solid #1976d2',
+                }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleBookmarkDrop}>
+                  {/* 즐겨찾기 헤더 */}
                   <div style={{
-                    width: 520, minWidth: 520, maxWidth: 520,
-                    borderLeft: '2px solid #1976d2',
-                    display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fefefe',
+                    padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 8,
+                    borderBottom: '1px solid #ddd', background: '#e8eaf6',
                   }}>
-                    {/* 즐겨찾기 헤더: 번호 선택 + 버튼 */}
-                    <div style={{
-                      padding: '4px 8px', display: 'flex', alignItems: 'center', gap: 6,
-                      borderBottom: '1px solid #ddd', background: '#e8eaf6', flexWrap: 'wrap',
-                    }}>
-                      <span style={{ fontWeight: 700, fontSize: 12 }}>즐겨찾기</span>
-                      <div className="toolbar-radio-group" style={{ marginLeft: 4 }}>
-                        {[1, 2, 3, 4, 5].map(n => (
-                          <label key={n}><input type="radio" name="bmNo" value={n}
-                            checked={bookmarkNo === n} onChange={() => loadBookmark(n)} /><span>{n}</span></label>
-                        ))}
-                      </div>
-                      <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-                        <button type="button" className="shop-toggle-btn" onClick={doBookmarkApply}
-                          title="선택 세트상품에 즐겨찾기 적용">적용</button>
-                        <button type="button" className="shop-toggle-btn" onClick={doBookmarkSave}
-                          title="현재 즐겨찾기 저장">저장</button>
-                      </div>
-                    </div>
-                    {/* 즐겨찾기 그리드 */}
-                    <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                      <DataGrid menuId={MENU_ID} gridId="dw_1_bookmark" columns={bookmarkCols}
-                        data={bookmarkData}
-                        onCellChange={handleBookmarkChange}
-                        emptyMessage="즐겨찾기 없음"
-                        excelName="즐겨찾기" />
+                    <span style={{ fontWeight: 700, fontSize: 13 }}>즐겨찾기</span>
+                    <select value={bookmarkNo} onChange={e => loadBookmark(Number(e.target.value))}
+                      style={{ height: 26, fontSize: 12, border: '1px solid #aaa', borderRadius: 3, padding: '0 4px', minWidth: 160 }}>
+                      {(bookmarkTitles.length ? bookmarkTitles : Array.from({ length: 10 }, (_, i) => ({ gdsb_no: i + 1, title: '', cnt: 0 }))).map(t => (
+                        <option key={t.gdsb_no} value={t.gdsb_no}>
+                          {t.gdsb_no}번{t.title ? ` - ${t.title}` : ''}{t.cnt ? ` (${t.cnt}건)` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <span style={{ fontSize: 11, color: '#666' }}>제목</span>
+                    <input type="text" value={bookmarkTitle}
+                      onChange={e => setBookmarkTitle(e.target.value)}
+                      placeholder="즐겨찾기 제목 입력"
+                      style={{ height: 26, fontSize: 12, border: '1px solid #aaa', borderRadius: 3, padding: '0 6px', flex: 1, minWidth: 100 }} />
+                    <div style={{ marginLeft: 'auto' }}>
+                      <button type="button" onClick={doBookmarkSave}
+                        title="즐겨찾기 저장"
+                        style={{ padding: '4px 16px', fontSize: 12, fontWeight: 600, borderRadius: 4,
+                          border: '1px solid #388e3c', background: '#e8f5e9', color: '#2e7d32', cursor: 'pointer' }}>저장</button>
                     </div>
                   </div>
-                )}
-              </div>
+                  {/* 즐겨찾기 그리드 */}
+                  <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                    <DataGrid menuId={MENU_ID} gridId="dw_1_bookmark" columns={bookmarkCols}
+                      data={bookmarkData}
+                      onCellChange={handleBookmarkChange}
+                      emptyMessage="즐겨찾기 없음 (좌측 상품 더블클릭으로 추가)"
+                      excelName="즐겨찾기" />
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}
 
         {/* ═══ rb_2: 분류등록 모드 ═══ */}
         {mode === 'etc' && (
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <div ref={minorGridRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
             <DataGrid menuId={MENU_ID} gridId="dw_1_2" columns={SPL_MINOR_COLS}
               data={splMinorCret}
               onCellChange={handleSplMinorChange}
+              onRowClick={(row, idx) => setSelectedMinorIdx(idx)}
               emptyMessage={searched ? '소분류가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
               excelName="특상소분류" />
           </div>

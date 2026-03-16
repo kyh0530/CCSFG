@@ -57,9 +57,13 @@ def fetch_spl_master(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     SELECT
         goods.gd_id, goods.gd_nm, goods.gd_spl_st,
         goods.gd_prt_nm, goods.gdmr_id,
+        ISNULL(gm.gdmr_nm, goods.gdmr_id) AS gdmr_nm,
         goods.gd_uc, goods.live_yn,
         goods.h_id, goods.s_id, goods.shop_id
     FROM goods WITH(NOLOCK)
+    LEFT OUTER JOIN goods_minor gm WITH(NOLOCK)
+        ON goods.h_id = gm.h_id AND goods.s_id = gm.s_id
+        AND goods.shop_id = gm.shop_id AND goods.gdmr_id = gm.gdmr_id
     WHERE goods.h_id = ?
         AND goods.s_id = ?
         AND goods.shop_id = ?
@@ -103,11 +107,12 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
 
 
 def fetch_spl_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """세트 분류(goods_special_minor) 드롭다운용 목록"""
+    """세트 분류(goods_special_minor) 드롭다운용 목록 - 사용중인 것만"""
     sql = """
     SELECT gdsmr_id, gdsmr_nm, sort_no, live_yn
     FROM goods_special_minor WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ? AND shop_id = ?
+        AND ISNULL(live_yn, 'Y') = 'Y'
     ORDER BY sort_no, gdsmr_nm
     """
     cur = conn.cursor()
@@ -304,6 +309,26 @@ def delete_spl_minor(conn: pyodbc.Connection, h_id: str, s_id: str,
 # ═══════════════════════════════════════════
 # 즐겨찾기 (goods_special_bookmark)
 # ═══════════════════════════════════════════
+def fetch_spl_bookmark_titles(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """즐겨찾기 1~10번 제목 목록 (각 번호의 TOP 1 memo를 제목으로 사용)"""
+    sql = """
+    SELECT gdsb_no,
+           (SELECT TOP 1 ISNULL(memo, '')
+            FROM goods_special_bookmark WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                AND gdsb_no = n.gdsb_no
+            ORDER BY sort_no) AS title,
+           (SELECT COUNT(*)
+            FROM goods_special_bookmark WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+                AND gdsb_no = n.gdsb_no) AS cnt
+    FROM (VALUES (1),(2),(3),(4),(5),(6),(7),(8),(9),(10)) AS n(gdsb_no)
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
 def fetch_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
                        shop_id: str, gdsb_no: int = 1):
     """즐겨찾기 조회 (d_goods_special_bookmark_cret)"""
@@ -314,7 +339,7 @@ def fetch_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
            ISNULL(gsb.gds_bs_yn, 'N') AS gds_bs_yn,
            gsb.gds_uc_reapl_yn, gsb.gds_kd_qty, gsb.gds_uc,
            gsb.gds_ovp_yn, gsb.gds_bs_sub_yn, gsb.gds_bs_sub_qty,
-           gsb.live_yn, gsb.sort_no,
+           gsb.live_yn, ISNULL(gsb.memo, '') AS memo, gsb.sort_no,
            gsb.cret_usrid, gsb.cret_dt, gsb.mod_usrid, gsb.mod_dt,
            gsm.sort_no AS gsm_sort_no
     FROM goods_special_bookmark gsb WITH(NOLOCK)
@@ -348,12 +373,12 @@ def save_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
                 (h_id, s_id, shop_id, gdsb_no, gds_id, gds_nm, gdsmr_id,
                  gds_st, gds_prt_nm, gds_bs_yn, gds_uc_reapl_yn,
                  gds_kd_qty, gds_uc, gds_ovp_yn, gds_bs_sub_yn,
-                 gds_bs_sub_qty, live_yn, sort_no,
+                 gds_bs_sub_qty, live_yn, memo, sort_no,
                  cret_usrid, cret_dt)
             VALUES (?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
-                    ?, ?, ?,
+                    ?, ?, ?, ?,
                     ?, GETDATE())
         """, (
             h_id, s_id, shop_id, gdsb_no,
@@ -363,7 +388,7 @@ def save_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
             r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
             r.get('gds_ovp_yn', 'Y'), r.get('gds_bs_sub_yn', 'N'),
             r.get('gds_bs_sub_qty', 0), r.get('live_yn', 'Y'),
-            r.get('sort_no', 0), username,
+            r.get('memo', ''), r.get('sort_no', 0), username,
         ))
         saved += 1
     conn.commit()

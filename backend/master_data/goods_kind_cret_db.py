@@ -152,7 +152,7 @@ def fetch_shop_sel_list(conn: pyodbc.Connection, h_id: str, s_id: str,
     FROM shop WITH(NOLOCK)
     WHERE shop.h_id = ? AND shop.s_id = ?
         AND shop.live_yn = 'Y'
-        AND shop.b_id = CASE ISNULL(?, '') WHEN '' THEN shop.b_id ELSE ? END
+        AND ISNULL(shop.b_id, '') = CASE ISNULL(?, '') WHEN '' THEN ISNULL(shop.b_id, '') ELSE ? END
     ORDER BY shop.s_id, ISNULL(shop.sort_no, 888), shop.shop_nm
     """
     cur = conn.cursor()
@@ -186,16 +186,18 @@ def _gen_next_id(conn: pyodbc.Connection, table: str, id_col: str,
 
 def save_higher(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 rows: list, username: str):
-    """대분류 저장 (upsert: ID 유무로 INSERT/UPDATE 판별, _orig_gdh_id로 ID 변경 지원)"""
+    """대분류 저장 (_isNew 플래그로 INSERT/UPDATE 판별, _orig_gdh_id로 ID 변경 지원)"""
     cur = conn.cursor()
     saved = 0
     for r in rows:
         gdh_id = (r.get('gdh_id') or '').strip()
         orig_id = (r.get('_orig_gdh_id') or '').strip()
+        is_new = r.get('_isNew', False)
 
-        if not gdh_id and not orig_id:
-            # 신규: 자동 채번 → INSERT
-            gdh_id = _gen_next_id(conn, 'goods_higher', 'gdh_id', h_id, s_id, shop_id)
+        if is_new:
+            # 신규: ID 미입력 시 자동 채번
+            if not gdh_id:
+                gdh_id = _gen_next_id(conn, 'goods_higher', 'gdh_id', h_id, s_id, shop_id)
             cur.execute("""
                 INSERT INTO goods_higher (h_id, s_id, shop_id, gdh_id, gdh_nm,
                     live_yn, if_id, memo, info, sort_no, cret_usrid, cret_dt, mod_usrid, mod_dt)
@@ -224,15 +226,17 @@ def save_higher(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
 
 def save_major(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                rows: list, username: str):
-    """중분류 저장 (upsert, _orig_gdmj_id로 ID 변경 지원)"""
+    """중분류 저장 (_isNew 플래그로 INSERT/UPDATE 판별, _orig_gdmj_id로 ID 변경 지원)"""
     cur = conn.cursor()
     saved = 0
     for r in rows:
         gdmj_id = (r.get('gdmj_id') or '').strip()
         orig_id = (r.get('_orig_gdmj_id') or '').strip()
+        is_new = r.get('_isNew', False)
 
-        if not gdmj_id and not orig_id:
-            gdmj_id = _gen_next_id(conn, 'goods_major', 'gdmj_id', h_id, s_id, shop_id)
+        if is_new:
+            if not gdmj_id:
+                gdmj_id = _gen_next_id(conn, 'goods_major', 'gdmj_id', h_id, s_id, shop_id)
             cur.execute("""
                 INSERT INTO goods_major (h_id, s_id, shop_id, gdmj_id, gdmj_nm, gdh_id,
                     gdmj_dp_yn, gdmj_prs_yn, live_yn, if_id, memo, info, sort_no,
@@ -266,7 +270,7 @@ def save_major(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
 
 def save_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                rows: list, username: str):
-    """소분류 저장 (upsert, _orig_gdmr_id로 ID 변경 지원)"""
+    """소분류 저장 (_isNew 플래그로 INSERT/UPDATE 판별, _orig_gdmr_id로 ID 변경 지원)"""
     cur = conn.cursor()
     saved = 0
     _minor_bind = lambda r: (
@@ -286,9 +290,11 @@ def save_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
     for r in rows:
         gdmr_id = (r.get('gdmr_id') or '').strip()
         orig_id = (r.get('_orig_gdmr_id') or '').strip()
+        is_new = r.get('_isNew', False)
 
-        if not gdmr_id and not orig_id:
-            gdmr_id = _gen_next_id(conn, 'goods_minor', 'gdmr_id', h_id, s_id, shop_id)
+        if is_new:
+            if not gdmr_id:
+                gdmr_id = _gen_next_id(conn, 'goods_minor', 'gdmr_id', h_id, s_id, shop_id)
             cur.execute("""
                 INSERT INTO goods_minor (h_id, s_id, shop_id, gdmr_id, gdmr_nm, gdmj_id,
                     gdmr_dp_yn, gdmr_dp_color, gdmr_dp_color_fcs, gdmr_dp_color_text,

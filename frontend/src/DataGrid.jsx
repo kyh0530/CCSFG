@@ -135,7 +135,7 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
       onCellClick?.(realIdx, colIdx);
       setTempVal(value === null || value === undefined ? '' : String(col.type === 'num' ? (Number(value) || 0) : value));
       setEditing(true);
-    }} style={{ display: 'block', width: '100%', cursor: 'text' }}>
+    }} style={{ display: 'flex', alignItems: 'center', width: '100%', height: '100%', cursor: 'text' }}>
       {display === '' || display === null || display === undefined ? '\u00A0' : display}
     </span>
   );
@@ -169,7 +169,14 @@ const VirtualBody = memo(({
               <td key={col.key}
                 className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''}`}
                 style={merged}
-                onClick={(e) => { e.stopPropagation(); handleRowClick(row, realIdx); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx); }}
+                onClick={(e) => {
+                  e.stopPropagation(); handleRowClick(row, realIdx); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx);
+                  // editable 셀 td 클릭 시 span 자동 클릭 → 편집 모드 진입
+                  if (isEditable && e.target.tagName === 'TD') {
+                    const span = e.target.querySelector('span');
+                    if (span) span.click();
+                  }
+                }}
                 onDoubleClick={(e) => { if (onCellDblClick) { e.stopPropagation(); onCellDblClick(row, realIdx, col, colIdx); } }}>
                 {isEditable
                   ? <EditableCell col={col} value={row[col.key]} realIdx={realIdx} colIdx={colIdx} onCellChange={onCellChange} onCellClick={onCellClick} onAutoEdit={onAutoEdit} />
@@ -219,6 +226,7 @@ const DataGrid = ({
   rowClassName,
   fitWidth = true,
   onAlert,
+  selectedRowIndex,
 }) => {
   const [internalAlertMsg, setInternalAlertMsg] = useState('');
   const [internalConfirm, setInternalConfirm] = useState({ show: false, message: '', onOk: null });
@@ -232,6 +240,9 @@ const DataGrid = ({
   const grid = useGridConfig(menuId, gridId, columns, { onAlert: showAlert, onConfirm: showConfirm });
 
   const [selectedRow, setSelectedRow] = useState(null);
+  useEffect(() => {
+    if (selectedRowIndex !== undefined && selectedRowIndex !== null) setSelectedRow(selectedRowIndex);
+  }, [selectedRowIndex]);
   const [selectedCell, setSelectedCell] = useState(null); // { row, col }
   const [sortConfig, setSortConfig]   = useState({ key: null, dir: null });
   const [contextMenu, setContextMenu] = useState(null);
@@ -295,6 +306,22 @@ const DataGrid = ({
     });
     return sorted;
   }, [data, sortConfig, columns]);
+
+  /* ── 정렬 인덱스 → 원본 data 인덱스 변환 래퍼 ── */
+  const wrappedCellChange = useCallback((sortedIdx, key, value) => {
+    if (!onCellChange) return;
+    if (!sortConfig.key) return onCellChange(sortedIdx, key, value);
+    const row = sortedData[sortedIdx];
+    const origIdx = data.indexOf(row);
+    onCellChange(origIdx >= 0 ? origIdx : sortedIdx, key, value);
+  }, [onCellChange, sortConfig.key, sortedData, data]);
+
+  const wrappedCellDblClick = useCallback((row, sortedIdx, col, colIdx) => {
+    if (!onCellDblClick) return;
+    if (!sortConfig.key) return onCellDblClick(row, sortedIdx, col, colIdx);
+    const origIdx = data.indexOf(row);
+    onCellDblClick(row, origIdx >= 0 ? origIdx : sortedIdx, col, colIdx);
+  }, [onCellDblClick, sortConfig.key, sortedData, data]);
 
   /* ── 합계 (useMemo) ── */
   const { totals, liveCount } = useMemo(() => {
@@ -533,11 +560,11 @@ const DataGrid = ({
               selectedRow={selectedRow}
               selectedCell={selectedCell}
               cancelField={cancelField}
-              onCellChange={onCellChange}
+              onCellChange={wrappedCellChange}
               handleRowClick={handleRowClick}
               handleRowDblClick={handleRowDblClick}
               onCellClick={handleCellClick}
-              onCellDblClick={onCellDblClick}
+              onCellDblClick={wrappedCellDblClick}
               onCellSingleClick={onCellSingleClick}
               cellClassName={cellClassName}
               rowClassName={rowClassName}

@@ -17,6 +17,17 @@ import { useAbort } from './fetchUtils';
 
 const MENU_ID = 'm_goods_vrf';
 
+/* ── 상태코드 배경색 ── */
+const STATUS_BG = {
+  '—':  '#f3f4f6',  // 미등록 (연회색)
+  '✓':  '#dcfce7',  // 일치+사용 (연초록)
+  '명':  '#fef9c3',  // 명칭다름 (연노랑)
+  '가':  '#ffedd5',  // 단가다름 (연주황)
+  '명가': '#fee2e2', // 둘다다름 (연빨강)
+  'N':  '#e5e7eb',  // 미사용 (회색)
+  'Y':  '#dcfce7',  // 본사 사용 (연초록)
+};
+
 /* ── 탭3: 변경이력 컬럼 ── */
 const dtFmt = (v) => v ? String(v).slice(0, 10) : '';
 
@@ -44,7 +55,10 @@ const TABS = [
   { key: 'hist',  label: '변경이력' },
 ];
 
-/* ── 크로스탭 피벗 함수 ── */
+/* ── 숫자 포맷 (툴팁용) ── */
+const numFmt = (v) => (v == null || v === '' ? '0' : Math.round(Number(v)).toLocaleString());
+
+/* ── 크로스탭 피벗 함수 (상품현황) ── */
 function pivotGoods(flatData) {
   if (!flatData.length) return { columns: [], data: [] };
 
@@ -53,20 +67,62 @@ function pivotGoods(flatData) {
   flatData.forEach(r => shopSet.add(r.shop_nm));
   const shopNames = ['-본사', ...([...shopSet].filter(n => n !== '-본사'))];
 
-  /* 행 그룹핑: gd_id 기준 */
+  /* 1차: 행 그룹핑 + 매장별 원본 데이터 수집 */
   const map = new Map();
   flatData.forEach(r => {
     if (!map.has(r.gd_id)) {
-      map.set(r.gd_id, { gd_id: r.gd_id, gd_nm: '', gd_uc: 0 });
+      map.set(r.gd_id, { gd_id: r.gd_id, gd_nm: '', gd_uc: 0, _shops: {} });
     }
     const row = map.get(r.gd_id);
-    /* 본사 데이터에서 상품명/단가 가져옴 */
     if (r.shop_nm === '-본사') {
       row.gd_nm = r.gd_nm;
       row.gd_uc = r.gd_uc;
     }
-    row[`s_${r.shop_nm}`] = r.live_yn;
+    row._shops[r.shop_nm] = { gd_nm: r.gd_nm, gd_uc: r.gd_uc, live_yn: r.live_yn };
   });
+
+  /* 2차: 본사 대비 상태코드 + 툴팁 계산 */
+  for (const row of map.values()) {
+    const hq = row._shops['-본사'];
+    /* 본사 컬럼 */
+    row['s_-본사'] = hq ? hq.live_yn : '—';
+
+    /* 매장 컬럼 */
+    for (const nm of shopNames) {
+      if (nm === '-본사') continue;
+      const shop = row._shops[nm];
+
+      if (!shop) {
+        row[`s_${nm}`] = '—';
+        row[`t_${nm}`] = '미등록 (매장에 상품 없음)';
+        continue;
+      }
+
+      const nmDiff = hq && shop.gd_nm !== hq.gd_nm;
+      const ucDiff = hq && shop.gd_uc !== hq.gd_uc;
+
+      if (shop.live_yn === 'N') {
+        const diffs = [];
+        if (nmDiff) diffs.push(`명칭: ${shop.gd_nm}`);
+        if (ucDiff) diffs.push(`단가: ${numFmt(shop.gd_uc)} (본사: ${numFmt(hq.gd_uc)})`);
+        row[`s_${nm}`] = 'N';
+        row[`t_${nm}`] = '미사용' + (diffs.length ? `\n${diffs.join('\n')}` : '');
+      } else if (nmDiff && ucDiff) {
+        row[`s_${nm}`] = '명가';
+        row[`t_${nm}`] = `[명칭 다름]\n본사: ${hq.gd_nm}\n매장: ${shop.gd_nm}\n[단가 다름]\n본사: ${numFmt(hq.gd_uc)}원\n매장: ${numFmt(shop.gd_uc)}원`;
+      } else if (nmDiff) {
+        row[`s_${nm}`] = '명';
+        row[`t_${nm}`] = `[명칭 다름]\n본사: ${hq.gd_nm}\n매장: ${shop.gd_nm}`;
+      } else if (ucDiff) {
+        row[`s_${nm}`] = '가';
+        row[`t_${nm}`] = `[단가 다름]\n본사: ${numFmt(hq.gd_uc)}원\n매장: ${numFmt(shop.gd_uc)}원`;
+      } else {
+        row[`s_${nm}`] = '✓';
+        row[`t_${nm}`] = '본사와 동일';
+      }
+    }
+    delete row._shops;
+  }
 
   /* 컬럼 생성 */
   const fixedCols = [
@@ -74,12 +130,23 @@ function pivotGoods(flatData) {
     { key: 'gd_nm', label: '상품명',  width: 250 },
     { key: 'gd_uc', label: '단가',   width: 100, type: 'num', noSum: true },
   ];
-  const shopCols = shopNames.map(nm => ({
-    key: `s_${nm}`,
-    label: nm === '-본사' ? '본사' : nm,
-    width: 70,
-    align: 'center',
-  }));
+  const shopCols = shopNames.map(nm => {
+    const isHq = nm === '-본사';
+    return {
+      key: `s_${nm}`,
+      label: isHq ? '본사' : nm,
+      width: 70,
+      align: 'center',
+      format: isHq
+        ? undefined
+        : (val, row) => <span title={row[`t_${nm}`] || ''}>{val ?? ''}</span>,
+      cellStyle: (row) => {
+        const code = row[`s_${nm}`];
+        const bg = STATUS_BG[code];
+        return bg ? { background: bg, cursor: isHq ? undefined : 'help' } : undefined;
+      },
+    };
+  });
 
   return {
     columns: [...fixedCols, ...shopCols],
@@ -87,6 +154,7 @@ function pivotGoods(flatData) {
   };
 }
 
+/* ── 크로스탭 피벗 함수 (소분류현황) ── */
 function pivotMinor(flatData) {
   if (!flatData.length) return { columns: [], data: [] };
 
@@ -94,28 +162,71 @@ function pivotMinor(flatData) {
   flatData.forEach(r => shopSet.add(r.shop_nm));
   const shopNames = ['-본사', ...([...shopSet].filter(n => n !== '-본사'))];
 
+  /* 1차: 행 그룹핑 + 원본 수집 */
   const map = new Map();
   flatData.forEach(r => {
     if (!map.has(r.gdmr_id)) {
-      map.set(r.gdmr_id, { gdmr_id: r.gdmr_id, gdmr_nm: '' });
+      map.set(r.gdmr_id, { gdmr_id: r.gdmr_id, gdmr_nm: '', _shops: {} });
     }
     const row = map.get(r.gdmr_id);
     if (r.shop_nm === '-본사') {
       row.gdmr_nm = r.gdmr_nm;
     }
-    row[`s_${r.shop_nm}`] = r.live_yn;
+    row._shops[r.shop_nm] = { gdmr_nm: r.gdmr_nm, live_yn: r.live_yn };
   });
+
+  /* 2차: 본사 대비 상태코드 + 툴팁 */
+  for (const row of map.values()) {
+    const hq = row._shops['-본사'];
+    row['s_-본사'] = hq ? hq.live_yn : '—';
+
+    for (const nm of shopNames) {
+      if (nm === '-본사') continue;
+      const shop = row._shops[nm];
+
+      if (!shop) {
+        row[`s_${nm}`] = '—';
+        row[`t_${nm}`] = '미등록 (매장에 소분류 없음)';
+        continue;
+      }
+
+      const nmDiff = hq && shop.gdmr_nm !== hq.gdmr_nm;
+
+      if (shop.live_yn === 'N') {
+        row[`s_${nm}`] = 'N';
+        row[`t_${nm}`] = '미사용' + (nmDiff ? `\n[명칭 다름]\n본사: ${hq.gdmr_nm}\n매장: ${shop.gdmr_nm}` : '');
+      } else if (nmDiff) {
+        row[`s_${nm}`] = '명';
+        row[`t_${nm}`] = `[명칭 다름]\n본사: ${hq.gdmr_nm}\n매장: ${shop.gdmr_nm}`;
+      } else {
+        row[`s_${nm}`] = '✓';
+        row[`t_${nm}`] = '본사와 동일';
+      }
+    }
+    delete row._shops;
+  }
 
   const fixedCols = [
     { key: 'gdmr_id', label: '소분류ID', width: 100 },
     { key: 'gdmr_nm', label: '소분류명', width: 250 },
   ];
-  const shopCols = shopNames.map(nm => ({
-    key: `s_${nm}`,
-    label: nm === '-본사' ? '본사' : nm,
-    width: 70,
-    align: 'center',
-  }));
+  const shopCols = shopNames.map(nm => {
+    const isHq = nm === '-본사';
+    return {
+      key: `s_${nm}`,
+      label: isHq ? '본사' : nm,
+      width: 70,
+      align: 'center',
+      format: isHq
+        ? undefined
+        : (val, row) => <span title={row[`t_${nm}`] || ''}>{val ?? ''}</span>,
+      cellStyle: (row) => {
+        const code = row[`s_${nm}`];
+        const bg = STATUS_BG[code];
+        return bg ? { background: bg, cursor: isHq ? undefined : 'help' } : undefined;
+      },
+    };
+  });
 
   return {
     columns: [...fixedCols, ...shopCols],
@@ -285,6 +396,31 @@ export default function GoodsVrf({ user, onClose }) {
           </button>
         ))}
       </div>
+
+      {/* 범례 (탭1/2 크로스탭에서만 표시) */}
+      {(activeTab === 'goods' || activeTab === 'minor') && (
+        <div style={{
+          display: 'flex', gap: 12, padding: '4px 12px', background: '#f9fafb',
+          borderBottom: '1px solid #e5e7eb', fontSize: 11, color: '#6b7280', flexShrink: 0,
+        }}>
+          <span>범례:</span>
+          {[
+            ['✓', '#dcfce7', '일치'],
+            ['명', '#fef9c3', '명칭다름'],
+            ...(activeTab === 'goods' ? [['가', '#ffedd5', '단가다름'], ['명가', '#fee2e2', '명칭+단가']] : []),
+            ['N', '#e5e7eb', '미사용'],
+            ['—', '#f3f4f6', '미등록'],
+          ].map(([code, bg, label]) => (
+            <span key={code} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <span style={{
+                display: 'inline-block', width: 22, height: 16, lineHeight: '16px',
+                textAlign: 'center', background: bg, borderRadius: 3, fontSize: 10, fontWeight: 600,
+              }}>{code}</span>
+              {label}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* 그리드 */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

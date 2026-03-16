@@ -17,6 +17,7 @@ import StoreAuditMobile from './StoreAuditMobile';
 import GoodsCretMobile from './GoodsCretMobile';
 import GoodsKindCretMobile from './GoodsKindCretMobile';
 import DaypartAnalysisMobile from './DaypartAnalysisMobile';
+import GoodsSoldoutMngMobile from './GoodsSoldoutMngMobile';
 import FavoriteMenuSection from './FavoriteMenuSection';
 import LoginMobile from './LoginMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
@@ -53,6 +54,7 @@ const PAGE_MAP = {
   m_good_cret: GoodsCretMobile,
   m_goods_kind_cret: GoodsKindCretMobile,
   m_daypart_analysis: DaypartAnalysisMobile,
+  m_goods_soldout_mng: GoodsSoldoutMngMobile,
 };
 
 /* ── 대분류별 아이콘 ── */
@@ -211,7 +213,7 @@ const App = () => {
         }
         loginBackRef.current = now;
         window.history.forward();
-        setToastMsg('한 번 더 누르면 앱이 종료됩니다.');
+        setToastMsg('두 번 더 누르면 앱이 종료됩니다.');
         setTimeout(() => setToastMsg(''), 2000);
         return;
       }
@@ -551,11 +553,11 @@ export default App;
 ════════════════════════════════════════════ */
 const st = {
   root: {
-    display: 'flex', flexDirection: 'column', height: '100dvh',
+    display: 'flex', flexDirection: 'column',
+    position: 'fixed', top: 0, bottom: 0, left: 0, right: 0,
     background: '#f4f6f9',
     fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif",
-    maxWidth: 480, margin: '0 auto', overflowX: 'hidden',
-    position: 'relative',
+    maxWidth: 480, margin: '0 auto', overflow: 'hidden',
   },
   loadingWrap: {
     flex: 1, display: 'flex', flexDirection: 'column',

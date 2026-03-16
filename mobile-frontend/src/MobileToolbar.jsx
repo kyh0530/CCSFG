@@ -77,6 +77,8 @@ const MobileToolbar = ({
   onSave, onNew, onDelete,
   /* 유효성 검사 건너뛰기 (본사 전체 조회 등) */
   skipValidation = false,
+  /* 필터 패널 항시 열기 (조회 후에도 닫히지 않음) */
+  alwaysOpen = false,
   /* 화면별 추가 UI */
   children,
 }) => {
@@ -184,9 +186,9 @@ const MobileToolbar = ({
       if (!filters.s_id)                              { showMsg('브랜드를 선택하세요.'); return; }
       if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.'); return; }
     }
-    setPanelOpen(false);
+    if (!alwaysOpen) setPanelOpen(false);
     onSearch?.();
-  }, [filters, onSearch, skipValidation]);
+  }, [filters, onSearch, skipValidation, alwaysOpen]);
 
   /* ── 프리셋 변경 ── */
   const handlePreset = useCallback((e) => {
@@ -229,16 +231,18 @@ const MobileToolbar = ({
         <span style={st.headerTitle}>{title}</span>
 
         <div style={st.headerRight}>
-          <button style={{
-            ...st.headerBtn,
-            ...(panelOpen ? { background: 'rgba(255,255,255,0.45)' } : {}),
-          }} onClick={() => setPanelOpen(v => !v)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </button>
+          {!alwaysOpen && (
+            <button style={{
+              ...st.headerBtn,
+              ...(panelOpen ? { background: 'rgba(255,255,255,0.45)' } : {}),
+            }} onClick={() => setPanelOpen(v => !v)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </button>
+          )}
           {onBack && (
             <button style={st.headerBtn} onClick={onBack}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
@@ -252,7 +256,7 @@ const MobileToolbar = ({
       </div>
 
       {/* ═══ 필터 패널 ═══ */}
-      {panelOpen && (
+      {(alwaysOpen || panelOpen) && (
         <div style={st.panel}>
           {/* 1줄: 브랜드 + (지사) + 매장 */}
           <div style={st.filterLine}>

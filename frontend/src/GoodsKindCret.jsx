@@ -353,33 +353,79 @@ const GoodsKindCret = ({ user, onClose }) => {
     });
   };
 
+  /* ── 순서 자동 계산 (기존 max + 10, 10단위) ── */
+  const calcNextSortNo = (data) => {
+    const max = data.reduce((m, r) => Math.max(m, Number(r.sort_no) || 0), 0);
+    return Math.ceil((max + 1) / 10) * 10;
+  };
+
+  /* ── 신규 행 추가 후 분류명 셀 편집 포커스 ── */
+  const pendingFocusRef = useRef(null);
+  useEffect(() => {
+    if (!pendingFocusRef.current) return;
+    const { nameKey } = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    // 데이터 변경 후 렌더링 대기 → 마지막 행의 분류명 셀 클릭
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const { data: curData } = getActiveInfo();
+        const lastIdx = curData.length - 1;
+        if (lastIdx < 0) return;
+        // 해당 탭의 컬럼에서 nameKey 인덱스 찾기
+        const cols = activeTab === 'minor' ? minorColumns : activeTab === 'major' ? majorColumns : higherColumns;
+        const colIdx = cols.findIndex(c => c.key === nameKey);
+        if (colIdx < 0) return;
+        // DataGrid 내부 스크롤 → 마지막 행으로 이동
+        const gridWrap = document.querySelector('.data-grid-wrap .data-grid-body');
+        if (gridWrap) gridWrap.scrollTop = gridWrap.scrollHeight;
+        // 약간의 딜레이 후 셀 클릭
+        setTimeout(() => {
+          const rows = document.querySelectorAll('.data-grid-body tbody tr:not([aria-hidden])');
+          const lastTr = rows[rows.length - 1];
+          if (!lastTr) return;
+          const td = lastTr.querySelectorAll('td')[colIdx];
+          if (!td) return;
+          td.click(); // 셀 선택
+          const span = td.querySelector('span');
+          if (span) span.click(); // 편집 모드 진입
+        }, 50);
+      }, 0);
+    });
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* ── 신규 행 ── */
   const doNew = () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
 
     if (activeTab === 'higher') {
+      const nextSort = calcNextSortNo(higherData);
       setHigherData(prev => [...prev, {
-        _uid: ++uidRef.current, _dirty: true, flag: 'N',
+        _uid: ++uidRef.current, _dirty: true, _isNew: true, flag: 'N',
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
-        gdh_id: '', gdh_nm: '', live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: 0,
+        gdh_id: '', gdh_nm: '', live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: nextSort,
       }]);
+      pendingFocusRef.current = { nameKey: 'gdh_nm' };
     } else if (activeTab === 'major') {
+      const nextSort = calcNextSortNo(majorData);
       setMajorData(prev => [...prev, {
-        _uid: ++uidRef.current, _dirty: true, flag: 'N',
+        _uid: ++uidRef.current, _dirty: true, _isNew: true, flag: 'N',
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
         gdmj_id: '', gdmj_nm: '', gdh_id: filterGdh || '', gdmj_dp_yn: 'Y', gdmj_prs_yn: 'N',
-        live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: 0,
+        live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: nextSort,
       }]);
+      pendingFocusRef.current = { nameKey: 'gdmj_nm' };
     } else {
+      const nextSort = calcNextSortNo(minorData);
       setMinorData(prev => [...prev, {
-        _uid: ++uidRef.current, _dirty: true, flag: 'N',
+        _uid: ++uidRef.current, _dirty: true, _isNew: true, flag: 'N',
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
         gdmr_id: '', gdmr_nm: '', gdmj_id: filterGdmj || '',
         gdmr_dp_yn: 'Y', gdmr_dp_color: 0, gdmr_bsn_yn: 'Y', gdmr_prs_yn: 'N',
         gdmr_footer_yn: 'N', gdmr_hgt_row: 0, gdmr_wdt_row: 0,
         gdmr_dp_st: '0', tablet_use_yn: 'N', gdt_dn_yn: 'N', gdmr_eng_nm: '',
-        live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: 0,
+        live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: nextSort,
       }]);
+      pendingFocusRef.current = { nameKey: 'gdmr_nm' };
     }
   };
 

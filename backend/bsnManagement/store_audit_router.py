@@ -1,5 +1,6 @@
 """
-store_audit_router.py – Store Audit 체크리스트 분석 라우터
+store_audit_router.py – Store Audit 라우터
+- SHOP_AUDIT_CHECK 테이블 사용
 - 인증: _get_username (main._get_current_session)
 - 파라미터: Query()로 명시
 - def 사용 (async 금지)
@@ -11,15 +12,14 @@ from common_db import get_db
 from bsnManagement.store_audit_db import (
     fetch_audit_summary,
     fetch_audit_by_shop,
+    fetch_audit_no_resp_shops,
     fetch_audit_by_category,
     fetch_audit_fail_ranking,
     fetch_checklist,
+    fetch_checklist_with_result,
     fetch_audit_entries,
     save_audit_entries,
-    _resolve_audit_keys,
 )
-import logging
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/audit", tags=["Store Audit"])
 
@@ -78,6 +78,28 @@ def get_audit_by_shop(
 
 
 # ──────────────────────────────────────────────
+# 분석 리포트: 미점검/미응답 매장 리스트
+# ──────────────────────────────────────────────
+@router.get("/report/no-resp-shops")
+def get_audit_no_resp_shops(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    sa_st:   str = Query("D",   description="점검유형 D/W/M"),
+    fm_dt:   str = Query(..., description="시작일 YYYY-MM-DD"),
+    to_dt:   str = Query(..., description="종료일 YYYY-MM-DD"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """미점검/미응답 매장 리스트"""
+    _get_username(request)
+    try:
+        return fetch_audit_no_resp_shops(conn, h_id, s_id, shop_id, sa_st, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"미응답 매장 조회 오류: {e}") from e
+
+
+# ──────────────────────────────────────────────
 # 분석 리포트: 카테고리별 합격률 추이
 # ──────────────────────────────────────────────
 @router.get("/report/by-category")
@@ -111,13 +133,14 @@ def get_audit_fail_ranking(
     sa_st:   str = Query("D",   description="점검유형 D/W/M"),
     fm_dt:   str = Query(..., description="시작일 YYYY-MM-DD"),
     to_dt:   str = Query(..., description="종료일 YYYY-MM-DD"),
-    top_n:   int = Query(10, description="상위 N개"),
+    top_n:       int  = Query(10, description="상위 N개"),
+    include_all: bool = Query(False, description="True=전체항목, False=불합격만"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    """불합격률 높은 항목 TOP N"""
+    """항목별 집계 (include_all=true: 전체, false: 불합격만)"""
     _get_username(request)
     try:
-        return fetch_audit_fail_ranking(conn, h_id, s_id, shop_id, sa_st, fm_dt, to_dt, top_n)
+        return fetch_audit_fail_ranking(conn, h_id, s_id, shop_id, sa_st, fm_dt, to_dt, top_n, include_all)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"불합격 순위 조회 오류: {e}") from e
 
@@ -138,14 +161,27 @@ def get_checklist(
     """점검유형별 체크항목 목록 조회 (대분류>소분류>항목 트리)"""
     _get_username(request)
     try:
-        audit_h, audit_s = _resolve_audit_keys(conn, h_id, s_id, sa_st)
-        logger.info(f"[checklist] 요청: h_id={h_id}, s_id={s_id}, sa_st={sa_st} → resolve: h_id={audit_h}, s_id={audit_s}")
-        result = fetch_checklist(conn, h_id, s_id, shop_id, sa_st)
-        logger.info(f"[checklist] 결과: {len(result)}건")
-        return result
+        return fetch_checklist(conn, h_id, s_id, shop_id, sa_st)
     except Exception as e:
-        logger.error(f"[checklist] 오류: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"체크리스트 조회 오류: {e}") from e
+
+
+@router.get("/checklist-with-result")
+def get_checklist_with_result(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    sa_st:   str = Query("D", description="점검유형 T/D/W/M"),
+    sae_dt:  str = Query(..., description="점검일 YYYY-MM-DD"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """체크리스트 + 기존 결과 통합 조회 (모바일용, 1회 호출)"""
+    _get_username(request)
+    try:
+        return fetch_checklist_with_result(conn, h_id, s_id, shop_id, sa_st, sae_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"통합 조회 오류: {e}") from e
 
 
 @router.get("/result")
@@ -173,8 +209,8 @@ def post_audit_save(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """
-    점검 결과 저장
-    body: { h_id, s_id, shop_id, sa_st, sae_dt, sae_no, items: [{sa_no, live_yn}, ...] }
+    점검 결과 저장 (SHOP_AUDIT_CHECK 1행 MERGE)
+    body: { h_id, s_id, shop_id, sa_st, sae_dt, ccu_id, items: [{sa_no, live_yn}, ...] }
     """
     username = _get_username(request)
     try:
@@ -183,7 +219,6 @@ def post_audit_save(
         shop_id = body['shop_id']
         sa_st = body['sa_st']
         sae_dt = body['sae_dt']
-        sae_no = body['sae_no']
         items = body.get('items', [])
         ccu_id = body.get('ccu_id', username)
 
@@ -191,7 +226,7 @@ def post_audit_save(
             raise HTTPException(status_code=400, detail="저장할 항목이 없습니다.")
 
         saved = save_audit_entries(
-            conn, h_id, s_id, shop_id, sa_st, sae_dt, sae_no,
+            conn, h_id, s_id, shop_id, sa_st, sae_dt,
             ccu_id, username, items,
         )
         return {"saved": saved, "message": f"{saved}건 저장 완료"}

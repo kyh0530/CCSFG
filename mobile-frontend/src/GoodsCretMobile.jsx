@@ -255,7 +255,7 @@ const GoodsCretMobile = ({ user, onBack, onMenuOpen }) => {
      목록 모드 렌더링
   ════════════════════════════════════════ */
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#f4f6f9', fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif" }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#f4f6f9', fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif", position: 'relative' }}>
       <MobileToolbar
         user={user} title="상품 등록" filters={filters}
         onFilterChange={setFilters} onSearch={doSearch}

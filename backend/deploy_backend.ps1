@@ -65,10 +65,6 @@ try {
     Write-Host "OK 서비스 시작 완료" -ForegroundColor Green
     Write-Host ""
 
-    Write-Host "========================================" -ForegroundColor Green
-    Write-Host "  배포 완료!" -ForegroundColor Green
-    Write-Host "========================================" -ForegroundColor Green
-
 } catch {
     Write-Host "배포 실패: $_" -ForegroundColor Red
     exit 1

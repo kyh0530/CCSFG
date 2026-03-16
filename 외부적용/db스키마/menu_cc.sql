@@ -85,7 +85,7 @@ VALUES
 ('ALL', 'ALL', 'P', 'm_bsn_mlt_rtv', '식권내역 조회', 'N', 'm_etc_rtv', 430, 0, 'Y'),
 ('ALL', 'ALL', 'P', 'm_bsn_rct_event_rtv', '영수증이벤트 조회', 'N', 'm_etc_rtv', 440, 0, 'Y'),
 ('ALL', 'ALL', 'P', 'm_kakao_bsn_crg_rtv', '카카오선물하기 조회', 'N', 'm_etc_rtv', 450, 0, 'Y'),
-('ALL', 'ALL', 'P', 'w_kakao_pay_bsn_crg_rtv', '카카오페이 조회', 'N', 'm_etc_rtv', 460, 0, 'Y'),
+('ALL', 'ALL', 'P', 'm_kakao_pay_bsn_crg_rtv', '카카오페이 조회', 'N', 'm_etc_rtv', 460, 0, 'Y'),
 ('ALL', 'ALL', 'P', 'm_foodcourt_stt_rtv', '푸드코드마감 조회', 'N', 'm_etc_rtv', 470, 0, 'N'),
 
 /*상품관리*/
@@ -145,6 +145,7 @@ VALUES
 
 ('ALL', 'ALL', 'M', 'm_good_cret', '상품 등록', 'N', 'm_shop_mng', 1001, 0, 'Y'),
 ('ALL', 'ALL', 'M', 'm_goods_kind_cret', '상품분류 등록', 'N', 'm_shop_mng', 1002, 0, 'Y'),
+('ALL', 'ALL', 'M', 'm_goods_soldout_mng', '픔절상품 관리', 'N', 'm_shop_mng', 1003, 0, 'Y'),
 ('ALL', 'ALL', 'M', 'm_StoreAudit_cret', '매장 체크리스트', 'N', 'm_shop_mng', 1010, 0, 'Y');
 
 

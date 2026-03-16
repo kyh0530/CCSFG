@@ -71,7 +71,12 @@ const GoodsEasyCret = ({ user, onClose }) => {
   const [searched, setSearched] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
+  const [toast, setToast] = useState('');
   const showMsg = (msg) => setAlertMsg(msg);
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2000);
+  }, []);
 
   /* ── 소분류 ── */
   const [minors, setMinors] = useState([]);
@@ -335,11 +340,6 @@ const GoodsEasyCret = ({ user, onClose }) => {
   /* ── 상품마스터 → PLU 추가 (gdtmr 전용) ── */
   const addMasterToPlu = useCallback((masterItem) => {
     if (!isTransform) return;
-    // 이미 PLU에 있는지 체크
-    if (pluItems.some(p => p.gd_id === masterItem.gd_id)) {
-      showMsg('이미 PLU에 등록된 상품입니다.');
-      return;
-    }
     const newItem = {
       _isNew: true,
       gd_id: masterItem.gd_id,
@@ -357,31 +357,63 @@ const GoodsEasyCret = ({ user, onClose }) => {
   }, [isTransform, pluItems]);
 
   /* ── PLU 공백 추가 ── */
-  const addSpacer = useCallback(() => {
+  const addSpacer = useCallback(async () => {
     if (!selectedMinor) return;
     if (selectedPluIdx < 0) {
       showMsg('상품을 선택하면 상품뒤에 생성됩니다.');
       return;
     }
-    const newItem = {
-      _isNew: true,
-      gd_id: '',
-      gd_nm: '공백',
-      gd_uc: 0,
-      gd_dp_spc_yn: 'Y',
-      gd_dp_yn: 'Y',
-      gd_dp_color: 0,
-      gd_text_bold_yn: 'Y',
-      gd_text_size: 0,
-      sort_no: 0,
-    };
-    setPluItems(prev => {
-      const arr = [...prev];
-      arr.splice(selectedPluIdx + 1, 0, newItem);
-      return arr;
-    });
-    setSelectedPluIdx(selectedPluIdx + 1);
-  }, [selectedMinor, selectedPluIdx]);
+    if (isTransform) {
+      // 가상분류: goods에서 공백상품 조회 후 transform에 추가
+      try {
+        const spacer = await apiFetch(`${API}/spacer-goods`, {
+          h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+        });
+        if (!spacer) return;
+        const newItem = {
+          _isNew: true,
+          gd_id: spacer.gd_id,
+          gd_nm: spacer.gd_nm || '공백',
+          gd_uc: 0,
+          gd_dp_spc_yn: 'Y',
+          gd_dp_yn: 'Y',
+          gd_dp_color: null,
+          gd_text_bold_yn: 'Y',
+          gd_text_size: 0,
+          sort_no: 0,
+        };
+        setPluItems(prev => {
+          const arr = [...prev];
+          arr.splice(selectedPluIdx + 1, 0, newItem);
+          return arr;
+        });
+        setSelectedPluIdx(selectedPluIdx + 1);
+      } catch (e) {
+        showMsg(e?.detail || e?.message || '상품에 최소 1개 이상의 공백상품을 생성하세요.');
+      }
+    } else {
+      // 실제분류: goods 테이블에 직접 공백상품 신규 생성
+      const newItem = {
+        _isNew: true,
+        gd_id: '',
+        gd_nm: '공백',
+        gdmr_id: selectedMinor.gdmr_id,
+        gd_uc: 0,
+        gd_dp_spc_yn: 'Y',
+        gd_dp_yn: 'Y',
+        gd_dp_color: null,
+        gd_text_bold_yn: 'Y',
+        gd_text_size: 0,
+        sort_no: 0,
+      };
+      setPluItems(prev => {
+        const arr = [...prev];
+        arr.splice(selectedPluIdx + 1, 0, newItem);
+        return arr;
+      });
+      setSelectedPluIdx(selectedPluIdx + 1);
+    }
+  }, [selectedMinor, selectedPluIdx, filters, apiFetch, isTransform]);
 
   /* ── 그리드 칸 수 (wdtRow) ── */
   const wdtRow = selectedMinor?.gdmr_wdt_row || 5;
@@ -508,10 +540,6 @@ const GoodsEasyCret = ({ user, onClose }) => {
     if (e.dataTransfer.types.includes('application/json')) {
       try {
         const masterItem = JSON.parse(e.dataTransfer.getData('application/json'));
-        if (pluItems.some(p => p.gd_id === masterItem.gd_id)) {
-          showMsg('이미 PLU에 등록된 상품입니다.');
-          return;
-        }
         const newItem = {
           _isNew: true,
           gd_id: masterItem.gd_id,
@@ -958,7 +986,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
                       />
                     </div>
                     <div style={{ marginTop: 8 }}>
-                      <button type="button" className="shop-toggle-btn distribute" style={{ width: '100%' }}
+                      <button type="button" className="plu-settings-save-btn"
                         onClick={() => saveMinorSettings({
                           gdmr_nm: selectedMinor.gdmr_nm,
                           gdmr_wdt_row: selectedMinor.gdmr_wdt_row,
@@ -996,10 +1024,15 @@ const GoodsEasyCret = ({ user, onClose }) => {
                       </div>
                       <div className="plu-settings-row">
                         <label>바탕색</label>
-                        <input type="color"
-                          value={pbColorToCss(pluItems[selectedPluIdx].gd_dp_color) || '#ffffff'}
-                          onChange={e => handlePluPropChange(selectedPluIdx, 'gd_dp_color', cssToPbColor(e.target.value))}
-                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <input type="color"
+                            value={pbColorToCss(pluItems[selectedPluIdx].gd_dp_color) || '#ffffff'}
+                            onChange={e => handlePluPropChange(selectedPluIdx, 'gd_dp_color', cssToPbColor(e.target.value))}
+                          />
+                          <button type="button" className="plu-reset-btn"
+                            onClick={() => { handlePluPropChange(selectedPluIdx, 'gd_dp_color', null); showToast('바탕색이 초기화되었습니다.'); }}
+                          >↺ 초기화</button>
+                        </div>
                       </div>
                       <div className="plu-settings-row">
                         <label>글자 굵게</label>
@@ -1066,6 +1099,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />
       <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />
+      {toast && <div className="plu-toast">{toast}</div>}
     </div>
   );
 };
