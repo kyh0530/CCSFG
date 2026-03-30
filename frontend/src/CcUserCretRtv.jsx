@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
 import ConfirmDialog from './ConfirmDialog';
@@ -69,7 +69,7 @@ const LIST_COLS = [
   { key: 's_id',         label: '브랜드ID',    width: 65 },
   { key: 'shop_id',      label: '매장ID',      width: 65 },
   { key: 'b_id',         label: '지사ID',      width: 65 },
-  { key: 'ccu_pw',       label: '사용자 PW',   width: 100 },
+  { key: 'ccu_pw',       label: '사용자 PW',   width: 100, format: (v) => v ? '••••••' : '' },
   { key: 'p_id',         label: '파트너ID',    width: 65 },
   { key: 'shop_st',      label: '매장유형',    width: 60,  align: 'center', format: (v) => v === 'Y' ? '매장' : v === 'N' ? '브랜드' : '' },
   { key: 'ccu_cf_yn',    label: '검증',        width: 45,  align: 'center', format: (v) => v === 'Y' ? '검증' : '미검' },
@@ -212,10 +212,14 @@ const CcUserCretRtv = ({ user, onClose }) => {
   }, [rawData, newRows, deletedIds, modifiedRows, searchId, searchNm, searchSct, searchDptId]);
 
 
+  /* ────────────────── displayData를 ref로 동기화 (handleCellChange 안정화) ────────────────── */
+  const displayDataRef = useRef(displayData);
+  displayDataRef.current = displayData;
+
   /* ────────────────── 셀 변경 (DetailPanel에서 호출) ────────────────── */
   const handleCellChange = useCallback((colKey, value) => {
     if (selectedIdx === null) return;
-    const row = displayData[selectedIdx];
+    const row = displayDataRef.current[selectedIdx];
     if (!row) return;
     const ccu_id = row.ccu_id;
 
@@ -227,7 +231,7 @@ const CcUserCretRtv = ({ user, onClose }) => {
         [ccu_id]: { ...(prev[ccu_id] || {}), [colKey]: value },
       }));
     }
-  }, [displayData, selectedIdx]);
+  }, [selectedIdx]);
 
 
   /* ────────────────── 신규 ────────────────── */
@@ -497,8 +501,8 @@ const CcUserCretRtv = ({ user, onClose }) => {
       {/* ── 4. 메인 영역: 좌측 DataGrid + 우측 상세 ── */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', margin: '0 4px 4px' }}>
 
-        {/* ── 좌측: DataGrid ── */}
-        <div style={{ flex: 1, overflow: 'hidden' }}>
+        {/* ── 좌측: DataGrid (축소) ── */}
+        <div style={{ width: '35%', minWidth: 280, overflow: 'hidden', flexShrink: 0 }}>
           <DataGrid
             menuId={MENU_ID}
             gridId="dw_1"
@@ -514,8 +518,8 @@ const CcUserCretRtv = ({ user, onClose }) => {
           />
         </div>
 
-        {/* ── 우측: 상세 패널 (PB: dw_2) ── */}
-        <div style={{ width: 340, minWidth: 340, overflow: 'auto', padding: '8px 10px', background: '#fff', borderLeft: '1px solid #e5e7eb' }}>
+        {/* ── 우측: 상세 패널 (PB: dw_2) — 2컬럼 확장 ── */}
+        <div style={{ flex: 1, overflow: 'auto', padding: '8px 10px', background: '#fff', borderLeft: '1px solid #e5e7eb' }}>
           {selRowData ? (
             <DetailPanel
               row={selRowData}
@@ -548,26 +552,31 @@ const CcUserCretRtv = ({ user, onClose }) => {
 /* ═══════════════════════════════════════════════════════
  *  우측 상세 패널 (PB: dw_2 = d_cc_user_cret_dtl)
  * ═══════════════════════════════════════════════════════ */
+/* ── DetailPanel 공용 스타일·서브컴포넌트 (렌더링 바깥 정의 → 안정적 참조) ── */
+const _inp = { width: '100%', height: 24, border: '1px solid #d1d5db', borderRadius: 2, fontSize: 11, padding: '0 6px' };
+const _inpRo = { ..._inp, background: '#f3f4f6', color: '#6b7280' };
+const _sel = { ..._inp, padding: '0 2px' };
+
+const Field = ({ label, children, bg }) => (
+  <div style={{ display: 'flex', alignItems: 'center', marginBottom: 3, minHeight: 28 }}>
+    <div style={{ width: 90, fontSize: 11, fontWeight: 600, color: '#374151', flexShrink: 0, background: bg || '#f0f5ff', padding: '3px 6px', borderRadius: 2 }}>
+      {label}
+    </div>
+    <div style={{ flex: 1, marginLeft: 4 }}>{children}</div>
+  </div>
+);
+
 const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onCheckId }) => {
   if (!row) return null;
 
-  const Field = ({ label, children, bg }) => (
-    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 3, minHeight: 28 }}>
-      <div style={{ width: 90, fontSize: 11, fontWeight: 600, color: '#374151', flexShrink: 0, background: bg || '#f0f5ff', padding: '3px 6px', borderRadius: 2 }}>
-        {label}
-      </div>
-      <div style={{ flex: 1, marginLeft: 4 }}>{children}</div>
-    </div>
-  );
-
-  const inp = { width: '100%', height: 24, border: '1px solid #d1d5db', borderRadius: 2, fontSize: 11, padding: '0 6px' };
-  const inpRo = { ...inp, background: '#f3f4f6', color: '#6b7280' };
-  const sel = { ...inp, padding: '0 2px' };
+  const inp = _inp;
+  const inpRo = _inpRo;
+  const sel = _sel;
 
   return (
-    <div style={{ fontSize: 11 }}>
-      {/* ── 기본 정보 ── */}
-      <div style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: 4, padding: 8, marginBottom: 6 }}>
+    <div style={{ fontSize: 11, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+      {/* ── 좌 상단: 기본 정보 ── */}
+      <div style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>기본 정보</div>
 
         <Field label="사용자 ID">
@@ -577,7 +586,7 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
               value={row.ccu_id || ''} onChange={e => onChange('ccu_id', e.target.value.toUpperCase())}
             />
             {isNew && (
-              <button onClick={onCheckId} style={{
+              <button type="button" onClick={onCheckId} style={{
                 height: 24, padding: '0 8px', border: '1px solid #dc2626', borderRadius: 3,
                 fontSize: 10, fontWeight: 700, color: '#dc2626', background: '#fef2f2', cursor: 'pointer', flexShrink: 0,
               }}>검증</button>
@@ -587,7 +596,14 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
 
         <Field label="검증">{row.ccu_cf_yn === 'Y' ? <span style={{ color: '#16a34a', fontWeight: 700 }}>✓ 검증</span> : <span style={{ color: '#dc2626' }}>미검</span>}</Field>
         <Field label="사용자 명"><input style={inp} value={row.ccu_nm || ''} onChange={e => onChange('ccu_nm', e.target.value)} /></Field>
-        <Field label="비밀번호"><input style={inp} type="text" value={row.ccu_pw || ''} onChange={e => onChange('ccu_pw', e.target.value)} /></Field>
+        <Field label="비밀번호">
+          <input
+            style={inp} type="password"
+            value={row.ccu_pw || ''} onChange={e => onChange('ccu_pw', e.target.value)}
+            onFocus={e => { e.target.type = 'text'; }}
+            onBlur={e => { e.target.type = 'password'; }}
+          />
+        </Field>
         <Field label="권한">
           <select style={sel} value={row.ccu_st || ''} onChange={e => onChange('ccu_st', e.target.value)}>
             <option value="">선택</option>
@@ -602,8 +618,8 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
         </Field>
       </div>
 
-      {/* ── 소속 정보 ── */}
-      <div style={{ background: '#f0fdf4', border: '1px solid #d1d5db', borderRadius: 4, padding: 8, marginBottom: 6 }}>
+      {/* ── 우 상단: 소속 정보 ── */}
+      <div style={{ background: '#f0fdf4', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#16a34a', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>소속 정보</div>
         <Field label="본사" bg="#e8f5e9"><input style={inpRo} readOnly value={`${row.h_id || ''} ${row.h_nm || ''}`} /></Field>
         <Field label="브랜드" bg="#e8f5e9"><input style={inpRo} readOnly value={`${row.s_id || ''} ${row.s_nm || ''}`} /></Field>
@@ -630,8 +646,8 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
         </Field>
       </div>
 
-      {/* ── 권한 설정 ── */}
-      <div style={{ background: '#fefce8', border: '1px solid #d1d5db', borderRadius: 4, padding: 8, marginBottom: 6 }}>
+      {/* ── 좌 하단: 권한 설정 ── */}
+      <div style={{ background: '#fefce8', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#a16207', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>권한 설정</div>
         {[
           ['ccu_bbs_write_yn', '글쓰기'],
@@ -653,24 +669,25 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
         ))}
       </div>
 
-      {/* ── 접속 정보 ── */}
-      <div style={{ background: '#f8f9fb', border: '1px solid #d1d5db', borderRadius: 4, padding: 8, marginBottom: 6 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>접속 정보 (읽기전용)</div>
-        <Field label="접속일시" bg="#f3f4f6"><input style={inpRo} readOnly value={fmtDt(row.ccu_in_dt)} /></Field>
-        <Field label="접속 PC" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_in_pc || ''} /></Field>
-        <Field label="접속횟수" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_in_cnt || 0} /></Field>
-        <Field label="접속버젼" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_in_version || ''} /></Field>
-        <Field label="Mac Address" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_fix_mac_ads || ''} /></Field>
-      </div>
+      {/* ── 우 하단: 접속 정보 + 기타 ── */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ background: '#f8f9fb', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>접속 정보 (읽기전용)</div>
+          <Field label="접속일시" bg="#f3f4f6"><input style={inpRo} readOnly value={fmtDt(row.ccu_in_dt)} /></Field>
+          <Field label="접속 PC" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_in_pc || ''} /></Field>
+          <Field label="접속횟수" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_in_cnt || 0} /></Field>
+          <Field label="접속버젼" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_in_version || ''} /></Field>
+          <Field label="Mac Address" bg="#f3f4f6"><input style={inpRo} readOnly value={row.ccu_fix_mac_ads || ''} /></Field>
+        </div>
 
-      {/* ── 기타 ── */}
-      <div style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#374151', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>기타</div>
-        <Field label="업체"><input style={inpRo} readOnly value={`${row.trd_id || ''} ${row.info || ''}`} /></Field>
-        <Field label="Memo"><textarea style={{ ...inp, height: 48, resize: 'vertical' }} value={row.memo || ''} onChange={e => onChange('memo', e.target.value)} /></Field>
-        <Field label="순위"><input style={inp} type="number" value={row.sort_no ?? 0} onChange={e => onChange('sort_no', parseInt(e.target.value) || 0)} /></Field>
-        <Field label="등록" bg="#f3f4f6"><span style={{ fontSize: 10, color: '#9ca3af' }}>{row.cret_usrid || ''} / {fmtDt(row.cret_dt)}</span></Field>
-        <Field label="수정" bg="#f3f4f6"><span style={{ fontSize: 10, color: '#9ca3af' }}>{row.mod_usrid || ''} / {fmtDt(row.mod_dt)}</span></Field>
+        <div style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#374151', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>기타</div>
+          <Field label="업체"><input style={inpRo} readOnly value={`${row.trd_id || ''} ${row.info || ''}`} /></Field>
+          <Field label="Memo"><textarea style={{ ...inp, height: 48, resize: 'vertical' }} value={row.memo || ''} onChange={e => onChange('memo', e.target.value)} /></Field>
+          <Field label="순위"><input style={inp} type="number" value={row.sort_no ?? 0} onChange={e => onChange('sort_no', parseInt(e.target.value) || 0)} /></Field>
+          <Field label="등록" bg="#f3f4f6"><span style={{ fontSize: 10, color: '#9ca3af' }}>{row.cret_usrid || ''} / {fmtDt(row.cret_dt)}</span></Field>
+          <Field label="수정" bg="#f3f4f6"><span style={{ fontSize: 10, color: '#9ca3af' }}>{row.mod_usrid || ''} / {fmtDt(row.mod_dt)}</span></Field>
+        </div>
       </div>
     </div>
   );

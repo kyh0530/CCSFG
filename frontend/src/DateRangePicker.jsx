@@ -51,8 +51,8 @@ const firstOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 /** 월의 마지막 날 */
 const lastOfMonth = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0);
 
-/** n개월 전/후 Date 반환 */
-const relativeMonth = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, d.getDate());
+/** n개월 전/후 Date 반환 (월말 overflow 방지: day=1 고정) */
+const relativeMonth = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 
 /** n일 전/후 Date 반환 */
 const relativeDate = (d, n) => {
@@ -87,7 +87,8 @@ const DEFAULT_PRESETS = [
   {
     label: '최근3개월',
     calc: () => {
-      const t = new Date(); const from = relativeMonth(t, -3); from.setDate(from.getDate() + 1);
+      const t = new Date();
+      const from = new Date(t.getFullYear(), t.getMonth() - 3, t.getDate() + 1);
       return { fromDate: fmt(from), toDate: fmt(t) };
     },
   },

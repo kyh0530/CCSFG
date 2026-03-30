@@ -20,7 +20,6 @@ import { numFmt, shortAmt, fmtMan, fmtPct } from './formatUtils';
 const MENU_ID = 'shop_benchmark';
 
 /* ── 스타일 상수 ── */
-const reportTitleStyle = { fontSize: 20, fontWeight: 800, letterSpacing: -0.5, color: '#111827' };
 const cardTitleStyle = { fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 };
 const cardStyle = {
   background: '#fff', border: '1px solid rgba(0,0,0,.04)',
@@ -184,63 +183,73 @@ const ShopBenchmark = ({ user, onClose }) => {
 
   /* ── 렌더링 ── */
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      <PageToolbar
-        user={user}
-        filters={filters}
-        onFilterChange={setFilters}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
-        onButton={onButton}
-      >
-        <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기준" />
-        <DateRangePicker fromDate={cmpDates.fromDate} toDate={cmpDates.toDate} onChange={setCmpDates} label="대비" showPreset={false} />
-      </PageToolbar>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative', background: '#fff' }}>
+      <div className="toolbar-dates-below">
+        <PageToolbar
+          user={user}
+          filters={filters}
+          onFilterChange={setFilters}
+          buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+          onButton={onButton}
+        >
+          <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기준" />
+          <DateRangePicker fromDate={cmpDates.fromDate} toDate={cmpDates.toDate} onChange={setCmpDates} label="대비" />
+        </PageToolbar>
+      </div>
 
       {/* 스크롤 가능한 본문 영역 */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 6px 12px' }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '6px 16px', background: '#f3f4f6' }}>
+
+        {/* ── 리포트 타이틀 (조건 밖, 항상 표시) ── */}
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between',
+                       paddingBottom: 3, borderBottom: '1px solid #e5e7eb', marginBottom: 6 }}>
+          <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, color: '#111827',
+                         display: 'flex', alignItems: 'center', gap: 6 }}>
+            🏪 점포 간 벤치마크 비교 분석
+            <InfoTip text={"[점포 간 벤치마크 비교 분석]\n매장별 4개 지표를 종합 평가하여 등급을 산정합니다.\n\n[평가 지표 (각 0~100점)]\n**① 월평균 매출** — 매출 규모\n**② 일평균 객수** — 고객 유입력\n**③ 객단가** — 1인당 지출 수준\n**④ 성장률** — 전기 대비 매출 증감\n\n[점수 산출]\n지표별 (값-최소)÷(최대-최소)×100\n→ 4개 점수의 **평균** = 종합 점수\n\n[등급 기준]\n{#4ade80}S{/} ≥ **80점** · {#60a5fa}A{/} ≥ **60점** · B ≥ **40점**\n{#fbbf24}C{/} ≥ **20점** · {#f87171}D{/} < **20점**\n\n[주의 매장]\n{#f87171}D등급{/} = 하위 25% + 역성장 → 슈퍼바이저 **집중 관리** 대상"} />
+            <span style={{ fontSize: 12, fontWeight: 400, color: '#9ca3af', marginLeft: 8, letterSpacing: 0 }}>Store Benchmark Analysis</span>
+          </div>
+          {searched && kpi && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <span style={{ fontSize: 11, fontWeight: 500, color: '#4b5563', background: '#eef0f4', padding: '4px 10px', borderRadius: 16 }}>
+                <b style={{ color: '#111827' }}>{filters.s_id || '전체'}</b> {kpi.total_stores}개 매장
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 500, color: '#4b5563', background: '#eef0f4', padding: '4px 10px', borderRadius: 16 }}>
+                {dates.fromDate} ~ {dates.toDate}
+              </span>
+            </div>
+          )}
+        </div>
 
         {searched && kpi && stores.length > 0 ? (
           <>
-            {/* ── 리포트 타이틀 ── */}
-            <div style={{ ...reportTitleStyle, padding: '10px 0 8px', display: 'flex', alignItems: 'center', gap: 6 }}>
-              🏪 점포 간 벤치마크 비교 분석
-              <InfoTip text={"매장별 매출·객수·객단가·성장률 4개 지표 기반\n종합 백분위 평균으로 S/A/B/C/D 등급 산정\n하위25% + 역성장 = 주의매장"} />
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 500, color: '#4b5563', background: '#eef0f4', padding: '4px 10px', borderRadius: 16 }}>
-                  <b style={{ color: '#111827' }}>{filters.s_id || '전체'}</b> {kpi.total_stores}개 매장
-                </span>
-                <span style={{ fontSize: 11, fontWeight: 500, color: '#4b5563', background: '#eef0f4', padding: '4px 10px', borderRadius: 16 }}>
-                  {dates.fromDate} ~ {dates.toDate}
-                </span>
-              </div>
-            </div>
-
             {/* ── KPI 6개 ── */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10, marginBottom: 14 }}>
               {[
                 { label: '전체 평균 매출', val: shortAmt(kpi.avg_amt), unit: '/월', sub: '점포당 월평균',
-                  tip: '산출식: 전체 순매출 합계 / 매장수 / 기간월수\n순매출 = sb_real_amt - sb_dst_amt' },
+                  tip: '[전체 평균 매출]\n**전체 순매출 합계** / 매장수 / 기간월수\n순매출 = 총매출 - 할인액\n\n[해석]\n매장당 월 평균 매출 규모를 나타냄\n{#4ade80}높을수록{/} 브랜드 전체 매출 효율이 좋은 상태' },
                 { label: '상위 10% 평균', val: shortAmt(kpi.top10_avg), unit: '', sub: `전체 대비 ${kpi.top10_pct >= 0 ? '+' : ''}${kpi.top10_pct}%`, color: '#059669',
-                  tip: '매출 상위 10% 매장들의 평균 월매출\n전체 평균 대비 초과 비율 표시' },
+                  tip: '[상위 10% 평균]\n매출 **상위 10%** 매장들의 평균 월매출\n전체 평균 대비 초과 비율 표시\n\n[활용]\n{#4ade80}우수 매장{/}의 성공 요인 분석 기준\n상위 매장 운영 노하우를 하위 매장에 전파' },
                 { label: '하위 10% 평균', val: shortAmt(kpi.bot10_avg), unit: '', sub: `전체 대비 ${kpi.bot10_pct}%`, color: '#dc2626',
-                  tip: '매출 하위 10% 매장들의 평균 월매출\n전체 평균 대비 부족 비율 표시' },
+                  tip: '[하위 10% 평균]\n매출 **하위 10%** 매장들의 평균 월매출\n전체 평균 대비 부족 비율 표시\n\n[활용]\n{#f87171}부진 매장{/} 집중 관리 대상 선정\n상·하위 격차가 클수록 매장 간 편차 심각' },
                 { label: '편차 (CV)', val: kpi.cv, unit: '%', sub: '변동계수 (표준편차/평균)',
-                  tip: '변동계수(CV) = 표준편차 / 평균 × 100\n낮을수록 매장 간 편차가 적음\n30% 이상이면 편차가 큰 편' },
+                  tip: '[변동계수 (CV)]\n**표준편차 / 평균 × 100**\n매장 간 매출 편차를 나타내는 지표\n\n[해석]\n{#4ade80}20% 이하{/} → 매장 간 편차 적음 (균일 운영)\n{#fbbf24}20~30%{/} → 보통 수준\n{#f87171}30% 이상{/} → 편차 큼 (부진 매장 점검 필요)' },
                 { label: '평균 객단가', val: numFmt(kpi.avg_atv), unit: '원', sub: `매장 간 편차 ±${kpi.atv_cv}%`,
-                  tip: '객단가 = 순매출 / 주문건수(sb_ord_cnt)\n매장별 객단가의 전체 평균' },
+                  tip: '[평균 객단가]\n**순매출 / 주문건수**\n매장별 객단가의 전체 평균\n\n[활용]\n객단가가 높으면 {#4ade80}업셀링·세트 판매{/} 효과\n객단가가 낮으면 {#f87171}메뉴 구성·프로모션{/} 점검' },
                 { label: '주의 매장', val: kpi.alert_count, unit: '개', sub: '하위 25% + 역성장', color: '#dc2626',
-                  tip: '하위 25% 매출 + 전기 대비 역성장\n슈퍼바이저 관리 필요 매장' },
+                  tip: '[주의 매장]\n**하위 25% 매출** + **전기 대비 역성장** 동시 해당\n\n[해석]\n{#f87171}슈퍼바이저 관리 필요{/} 매장\n개별 점포 원인 분석 필요\n→ {#60a5fa}객수 문제{/}인지 {#fbbf24}객단가 문제{/}인지 확인' },
               ].map((item, i) => (
                 <div key={i} style={{
                   background: '#fff', border: '1px solid rgba(0,0,0,.04)', borderRadius: 12,
                   padding: '13px 12px 11px', boxShadow: '0 1px 3px rgba(0,0,0,.05)',
                   position: 'relative', overflow: 'visible',
-                  borderTop: `3px solid ${KPI_TOPS[i]}`,
                 }}>
+                  <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3,
+                               borderRadius: '12px 12px 0 0', background: KPI_TOPS[i] }} />
                   <div style={{ fontSize: 10, color: '#9ca3af', fontWeight: 500, marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                     {item.label} <InfoTip text={item.tip} />
                   </div>
-                  <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 19, fontWeight: 700, letterSpacing: -0.5, lineHeight: 1, color: item.color || '#111827' }}>
+                  <div style={{ fontFamily: "'DM Sans','Noto Sans KR',sans-serif", fontSize: 20, fontWeight: 700, letterSpacing: -0.5, lineHeight: 1, color: item.color || '#111827' }}>
                     {item.val}<span style={{ fontSize: 11, fontWeight: 500, color: '#9ca3af' }}>{item.unit}</span>
                   </div>
                   <div style={{ fontSize: 10, marginTop: 3, fontWeight: 500, color: '#4b5563' }}>{item.sub}</div>
@@ -254,7 +263,7 @@ const ShopBenchmark = ({ user, onClose }) => {
                 <div>
                   <div style={cardTitleStyle}>
                     🔥 매장 성과 한눈에 보기 — TOP5 · BOTTOM5
-                    <InfoTip text={"세로 바 = 월평균 매출\n아래 히트맵 = 객수·객단가·성장률·등급\n빨간 점선 = 전체 평균 매출선"} />
+                    <InfoTip text={"[차트 설명]\n세로 바 = **월평균 매출** 규모\n아래 히트맵 = 객수·객단가·성장률·등급\n{#f87171}빨간 점선{/} = 전체 평균 매출선\n\n[보는 법]\n{#4ade80}■ 초록 막대{/} = 매출 상위(TOP5)\n{#f87171}■ 빨강 막대{/} = 매출 하위(BOT5)\n히트맵 색상: {#4ade80}초록{/}=상위, {#fbbf24}노랑{/}=중위, {#f87171}빨강{/}=하위"} />
                   </div>
                   <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 1 }}>
                     세로 바=매출 · 아래 히트맵=객수·객단가·성장률·등급 · 빨간선=전체 평균
@@ -352,7 +361,7 @@ const ShopBenchmark = ({ user, onClose }) => {
                   <div>
                     <div style={cardTitleStyle}>
                       📋 매장 종합 성과표
-                      <InfoTip text={"매출·객수·객단가·성장률 4개 지표 종합\n백분위 = 매출 순위 기반 상위 %\n등급 = 4개 지표 평균 백분위 (S≥80, A≥60, B≥40, C≥20, D<20)"} />
+                      <InfoTip text={"[매장 종합 성과표]\n**매출·객수·객단가·성장률** 4개 지표 종합 평가\n\n[백분위]\n매출 순위 기반 **상위 %** 산출\n\n[등급 기준]\n{#4ade80}S{/} ≥ 80점 · {#60a5fa}A{/} ≥ 60점 · B ≥ 40점\nC ≥ 20점 · {#f87171}D{/} < 20점\n4개 지표 **평균 백분위**로 산정"} />
                     </div>
                     <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 1 }}>
                       매출·객수·객단가·성장률 · 백분위 순위
@@ -432,7 +441,7 @@ const ShopBenchmark = ({ user, onClose }) => {
                   <div>
                     <div style={cardTitleStyle}>
                       🚨 주의 매장 상세 — D등급 문제점 진단
-                      <InfoTip text={"D등급 매장의 4개 지표를 전체 평균과 비교\n갭 바: 중앙선=전체 평균, 좌측=부족, 우측=초과\n슈퍼바이저 관리 우선순위 참고용"} />
+                      <InfoTip text={"[주의 매장 상세]\n{#f87171}D등급{/} 매장의 4개 지표를 **전체 평균**과 비교\n\n[갭 바 해석]\n중앙선 = 전체 평균\n{#f87171}◀ 좌측{/} = 평균 대비 부족\n{#4ade80}우측 ▶{/} = 평균 대비 초과\n\n[활용]\n슈퍼바이저 **관리 우선순위** 참고\n지표별 약점 파악 → 맞춤 개선 전략 수립"} />
                     </div>
                     <div style={{ fontSize: 10.5, color: '#9ca3af', marginTop: 1 }}>
                       지표별 약점 자동 분석 · 슈퍼바이저 액션 포인트

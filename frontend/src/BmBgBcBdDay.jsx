@@ -234,7 +234,7 @@ const ReceiptPanel = ({ receipt, loading, isRetail }) => {
       {customer && (
         <>
           <RRow label="고객명"   value={customer.cs_nm || '-'} bold />
-          <RRow label="전화번호" value={customer.cs_mst_tel || '-'} />
+          <RRow label="전화번호" value={customer.cs_mst_tel ? customer.cs_mst_tel.replace(/^(\d{2,3})-?(\d{3,4})-?(\d{4})$/, '$1-****-$3') : '-'} />
           {!cancelled && (
             <>
               {(customer.cse_use_pnt !== 0 || customer.cpe_amt !== 0) && (

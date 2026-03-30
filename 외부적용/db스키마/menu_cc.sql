@@ -90,6 +90,7 @@ VALUES
 
 /*상품관리*/
 ('ALL', 'ALL', 'P', 'm_good_cret', '상품 등록', 'N', 'm_gd_mng', 1110, 0, 'Y'),
+('ALL', 'ALL', 'P', 'm_good_excel_cret', '상품엑셀 등록', 'N', 'm_gd_mng', 1115, 0, 'Y'),
 ('ALL', 'ALL', 'P', 'm_goods_kind_cret', '상품분류 등록', 'N', 'm_gd_mng', 1120, 0, 'Y'),
 ('ALL', 'ALL', 'P', 'm_goods_vrf', '매장별 등록상품 조회', 'N', 'm_gd_mng', 1130, 1, 'N'),
 ('ALL', 'ALL', 'P', 'm_goods_easy_cret', '상품PLU 관리', 'N', 'm_gd_mng', 1140, 2, 'Y'),
@@ -97,6 +98,7 @@ VALUES
 ('ALL', 'ALL', 'P', 'm_pos_printer_gd_cret', '프린터상품 등록', 'N', 'm_gd_mng', 1160, 3, 'Y'),
 ('ALL', 'ALL', 'P', 'm_goods_add_fct_cret', '세트상품 등록', 'N', 'm_gd_mng', 1170, 3, 'Y'),
 ('ALL', 'ALL', 'P', 'm_goods_image_cret', '상품이미지 등록', 'N', 'm_gd_mng', 1180, 3, 'Y'),
+('ALL', 'ALL', 'P', 'm_promotion_cret', '프로모션 등록', 'N', 'm_gd_mng', 1190, 4, 'Y'),
 
 /*매장관리*/
 ('ALL', 'ALL', 'P', 'm_shop_cret', '매장 등록', 'N', 'm_shop_mng', 1210, 0, 'Y'),
@@ -116,8 +118,9 @@ VALUES
 /*기본환경관리*/
 ('ALL', 'ALL', 'P', 'm_env_cret', 'CC사용자 등록', 'N', 'm_env_mng', 1310, 0, 'N'),
 ('ALL', 'ALL', 'P', 'm_sct_dp_cret', 'CC사용자권한 등록', 'N', 'm_env_mng', 1320, 0, 'N'),
-('ALL', 'ALL', 'P', 'w_prepaid_card_rate_cret', '선불카드충전유형 등록', 'N', 'm_env_mng', 1330, 1, 'N'),
-('ALL', 'ALL', 'P', 'w_card_info_cret', '카드사 등록', 'N', 'm_env_mng', 1340, 2, 'N'),
+('ALL', 'ALL', 'P', 'm_prepaid_card_rate_cret', '선불카드충전유형 등록', 'N', 'm_env_mng', 1330, 1, 'N'),
+('ALL', 'ALL', 'P', 'm_card_info_cret', '카드사 등록', 'N', 'm_env_mng', 1340, 2, 'N'),
+('ALL', 'ALL', 'P', 'm_delivery_templete', '배달탬플릿 등록', 'N', 'm_env_mng', 9000, 3, 'N'),
 
 /*모바일*/
 ('ALL', 'ALL', 'M', 'm_business', '매출조회', 'Y', NULL, 100, 0, 'Y'),

@@ -8,8 +8,15 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: (id) => {
-          if (id.includes('node_modules/recharts')) return 'recharts'
-          if (id.includes('node_modules/xlsx')) return 'xlsx'
+          if (id.includes('node_modules/react-dom/')) return 'react-vendor'
+          if (id.includes('node_modules/react/'))     return 'react-vendor'
+          if (id.includes('node_modules/recharts') ||
+              id.includes('node_modules/react-smooth') ||
+              id.includes('node_modules/react-transition-group') ||
+              id.includes('node_modules/d3-') ||
+              id.includes('node_modules/recharts-scale') ||
+              id.includes('node_modules/victory-vendor')) return 'recharts'
+          if (id.includes('node_modules/xlsx'))       return 'xlsx'
         },
     },
     },

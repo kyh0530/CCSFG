@@ -19,5 +19,6 @@ from master_data.stable_minor_cret_router import router as stable_minor_cret_rou
 from master_data.voucher_cret_router import router as voucher_cret_router #상품권 등록
 from master_data.shop_tm_minor_cret_router import router as shop_tm_minor_cret_router #시간대 소분류 등록
 from master_data.goods_image_cret_router import router as goods_image_cret_router #상품 이미지 등록
+from master_data.promotion_cret_router import router as promotion_cret_router #프로모션 등록
 
-routers = [goods_cret_router, goods_kind_cret_router, goods_easy_cret_router, goods_vrf_router, goods_soldout_mng_router, printer_gd_cret_router, goods_add_fct_cret_router, shop_cret_router, shop_master_cret_router, hsb_cret_router, pos_cret_router, suser_cret_router, suser_minor_cret_router, discount_minor_cret_router, discount_cret_router, del_pps_cret_router, stable_cret_router, stable_minor_cret_router, voucher_cret_router, shop_tm_minor_cret_router, goods_image_cret_router]
+routers = [goods_cret_router, goods_kind_cret_router, goods_easy_cret_router, goods_vrf_router, goods_soldout_mng_router, printer_gd_cret_router, goods_add_fct_cret_router, shop_cret_router, shop_master_cret_router, hsb_cret_router, pos_cret_router, suser_cret_router, suser_minor_cret_router, discount_minor_cret_router, discount_cret_router, del_pps_cret_router, stable_cret_router, stable_minor_cret_router, voucher_cret_router, shop_tm_minor_cret_router, goods_image_cret_router, promotion_cret_router]

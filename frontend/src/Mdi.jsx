@@ -68,6 +68,12 @@ import StableMinorCret from './StableMinorCret';
 import VoucherCret from './VoucherCret';
 import ShopTmMinorCret from './ShopTmMinorCret';
 import GoodsImageCret from './GoodsImageCret';
+import PromotionCret from './PromotionCret';
+import BmTemplateConfig from './BmTemplateConfig';
+import SctDpCret from './SctDpCret';
+
+/* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
+const CC_ONLY_MENUS = new Set(['m_delivery_templete']);
 
 const PAGE_MAP = {
   m_day_bsn_rtv: DayBsnRtv,
@@ -126,6 +132,9 @@ const PAGE_MAP = {
   m_voucher_cret: VoucherCret,
   m_shop_tm_minor_cret: ShopTmMinorCret,
   m_goods_image_cret: GoodsImageCret,
+  m_promotion_cret: PromotionCret,
+  m_delivery_templete: BmTemplateConfig,
+  m_sct_dp_cret: SctDpCret,
 };
 
 /* ── 메뉴 ID → SVG 아이콘 매핑 ── */
@@ -292,7 +301,16 @@ const MDI = ({ user, onLogout }) => {
         const platform = isMobile ? 'M' : 'P';
         const data = await apiFetch('/api/menu', { platform, ccu_st: user?.ccu_st || '' });
         if (!data) return; // aborted
-        setMenus(Array.isArray(data) ? data : []);
+        let menuData = Array.isArray(data) ? data : [];
+        // CC 아이디 전용 메뉴 필터링 (rule-based 로그인이 아닌 경우 제거)
+        const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+        if (!isCcUser) {
+          menuData = menuData.map(p => ({
+            ...p,
+            children: (p.children || []).filter(c => !CC_ONLY_MENUS.has(c.id)),
+          })).filter(p => p.children?.length > 0 || !p.parent_yn);
+        }
+        setMenus(menuData);
       } catch (err) {
         console.error("메뉴 로드 실패:", err);
       }

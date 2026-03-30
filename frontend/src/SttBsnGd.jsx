@@ -1,10 +1,10 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
 
 const MENU_ID = 'stt_bsn_gd';
 
@@ -296,7 +296,8 @@ const SttBsnGd = ({ user, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
-  const showMsg = (msg) => setAlertMsg(msg);
+  const [alertType, setAlertType] = useState('info');
+  const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
   /* ── 분류 드롭다운 state (★ 이슈1 수정) ── */
   const [gdClass, setGdClass] = useState({ gdh_id: '', gdmj_id: '', gdmr_id: '' });
@@ -329,38 +330,51 @@ const SttBsnGd = ({ user, onClose }) => {
 
 
   /* ═══════════════════════════════════════════════ */
-  /*  분류 드롭다운 캐스케이드 (★ 이슈1)               */
+  /*  분류 드롭다운 캐스케이드 (apiFetchRaw + 개별 AbortController) */
   /* ═══════════════════════════════════════════════ */
   const shopIdForClass = filters.shop_id === 'ALL' ? 'ALL' : filters.shop_id;
+  const classCtrlRef = useRef({ higher: null, major: null, minor: null });
 
   /* 대분류 로드: 브랜드 변경 시 */
   useEffect(() => {
     if (!filters.h_id || !filters.s_id) return;
-    apiFetch('/api/stt_bsn_gd/goods-higher', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass })
+    classCtrlRef.current.higher?.abort();
+    const ctrl = new AbortController();
+    classCtrlRef.current.higher = ctrl;
+    apiFetchRaw('/api/stt_bsn_gd/goods-higher', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass }, { signal: ctrl.signal })
       .then((data) => setHigherList(data || []))
-      .catch(() => setHigherList([]));
+      .catch(() => { if (!ctrl.signal.aborted) setHigherList([]); });
     setGdClass({ gdh_id: '', gdmj_id: '', gdmr_id: '' });
     setMajorList([]);
     setMinorList([]);
+    return () => ctrl.abort();
   }, [filters.h_id, filters.s_id, shopIdForClass]);
 
   /* 중분류 로드: 대분류 변경 시 */
   useEffect(() => {
     if (!filters.h_id || !filters.s_id) return;
-    apiFetch('/api/stt_bsn_gd/goods-major', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass, gdh_id: gdClass.gdh_id })
+    classCtrlRef.current.major?.abort();
+    const ctrl = new AbortController();
+    classCtrlRef.current.major = ctrl;
+    apiFetchRaw('/api/stt_bsn_gd/goods-major', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass, gdh_id: gdClass.gdh_id }, { signal: ctrl.signal })
       .then((data) => setMajorList(data || []))
-      .catch(() => setMajorList([]));
+      .catch(() => { if (!ctrl.signal.aborted) setMajorList([]); });
     setGdClass((p) => ({ ...p, gdmj_id: '', gdmr_id: '' }));
     setMinorList([]);
+    return () => ctrl.abort();
   }, [filters.h_id, filters.s_id, shopIdForClass, gdClass.gdh_id]);
 
   /* 소분류 로드: 중분류 변경 시 */
   useEffect(() => {
     if (!filters.h_id || !filters.s_id) return;
-    apiFetch('/api/stt_bsn_gd/goods-minor', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass, gdmj_id: gdClass.gdmj_id })
+    classCtrlRef.current.minor?.abort();
+    const ctrl = new AbortController();
+    classCtrlRef.current.minor = ctrl;
+    apiFetchRaw('/api/stt_bsn_gd/goods-minor', { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopIdForClass, gdmj_id: gdClass.gdmj_id }, { signal: ctrl.signal })
       .then((data) => setMinorList(data || []))
-      .catch(() => setMinorList([]));
+      .catch(() => { if (!ctrl.signal.aborted) setMinorList([]); });
     setGdClass((p) => ({ ...p, gdmr_id: '' }));
+    return () => ctrl.abort();
   }, [filters.h_id, filters.s_id, shopIdForClass, gdClass.gdmj_id]);
 
 
@@ -469,7 +483,7 @@ const SttBsnGd = ({ user, onClose }) => {
 
       } else if (activeTab === 2) {
         if (!filters.shop_id || filters.shop_id === 'ALL') {
-          showMsg('매장을 선택하세요.'); return;
+          showMsg('매장을 선택하세요.', 'warning'); return;
         }
         const json = await apiFetch('/api/stt_bsn_gd/tab3-tm', base);
         if (!json) return;
@@ -486,7 +500,7 @@ const SttBsnGd = ({ user, onClose }) => {
         setTab5Data(addComputedFields(json));
       }
     } catch (err) {
-      showMsg(`조회 오류: ${err.message}`);
+      showMsg(`조회 오류: ${err.message}`, 'error');
     } finally {
       setLoading(false);
     }
@@ -498,9 +512,9 @@ const SttBsnGd = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════════ */
   const onButton = useCallback((action) => {
     if (action === 'search') {
-      if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
+      if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
       if (activeTab === 2 && (!filters.shop_id || filters.shop_id === 'ALL')) {
-        showMsg('매장을 선택하세요.'); return;
+        showMsg('매장을 선택하세요.', 'warning'); return;
       }
       doSearch();
     }
@@ -525,62 +539,60 @@ const SttBsnGd = ({ user, onClose }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
 
-      {/* ── 툴바 (1행: 브랜드·매장 + 버튼) ── */}
-      <PageToolbar
-        user={user}
-        filters={filters}
-        onFilterChange={setFilters}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
-        onButton={onButton}
-      />
+      {/* ── 툴바 (toolbar-dates-below: 1행 브랜드·매장+버튼, 2행 날짜+분류) ── */}
+      <div className="toolbar-dates-below">
+        <PageToolbar
+          user={user}
+          filters={filters}
+          onFilterChange={setFilters}
+          buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+          onButton={onButton}
+        >
+          <DateRangePicker
+            fromDate={dates.fromDate}
+            toDate={dates.toDate}
+            onChange={setDates}
+            label="기간"
+          />
 
-      {/* ── 2행: 날짜 + 대/중/소 분류 ── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '0 0 10px',
-        borderBottom: '1px solid #e5e7eb', flexWrap: 'wrap' }}>
-        <DateRangePicker
-          fromDate={dates.fromDate}
-          toDate={dates.toDate}
-          onChange={setDates}
-          label="기간"
-        />
+          <div className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>대분류</label>
+            <select
+              className="filter-select"
+              value={gdClass.gdh_id}
+              onChange={(e) => setGdClass((p) => ({ ...p, gdh_id: e.target.value, gdmj_id: '', gdmr_id: '' }))}
+            >
+              <option value="">전체</option>
+              {higherList.map((h) => (
+                <option key={h.gdh_id} value={h.gdh_id}>{h.gdh_nm}</option>
+              ))}
+            </select>
 
-        <div className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>대분류</label>
-          <select
-            className="filter-select"
-            value={gdClass.gdh_id}
-            onChange={(e) => setGdClass((p) => ({ ...p, gdh_id: e.target.value, gdmj_id: '', gdmr_id: '' }))}
-          >
-            <option value="">전체</option>
-            {higherList.map((h) => (
-              <option key={h.gdh_id} value={h.gdh_id}>{h.gdh_nm}</option>
-            ))}
-          </select>
+            <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>중분류</label>
+            <select
+              className="filter-select"
+              value={gdClass.gdmj_id}
+              onChange={(e) => setGdClass((p) => ({ ...p, gdmj_id: e.target.value, gdmr_id: '' }))}
+            >
+              <option value="">전체</option>
+              {majorList.map((m) => (
+                <option key={m.gdmj_id} value={m.gdmj_id}>{m.gdmj_nm}</option>
+              ))}
+            </select>
 
-          <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>중분류</label>
-          <select
-            className="filter-select"
-            value={gdClass.gdmj_id}
-            onChange={(e) => setGdClass((p) => ({ ...p, gdmj_id: e.target.value, gdmr_id: '' }))}
-          >
-            <option value="">전체</option>
-            {majorList.map((m) => (
-              <option key={m.gdmj_id} value={m.gdmj_id}>{m.gdmj_nm}</option>
-            ))}
-          </select>
-
-          <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>소분류</label>
-          <select
-            className="filter-select"
-            value={gdClass.gdmr_id}
-            onChange={(e) => setGdClass((p) => ({ ...p, gdmr_id: e.target.value }))}
-          >
-            <option value="">전체</option>
-            {minorList.map((mr) => (
-              <option key={mr.gdmr_id} value={mr.gdmr_id}>{mr.gdmr_nm}</option>
-            ))}
-          </select>
-        </div>
+            <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>소분류</label>
+            <select
+              className="filter-select"
+              value={gdClass.gdmr_id}
+              onChange={(e) => setGdClass((p) => ({ ...p, gdmr_id: e.target.value }))}
+            >
+              <option value="">전체</option>
+              {minorList.map((mr) => (
+                <option key={mr.gdmr_id} value={mr.gdmr_id}>{mr.gdmr_nm}</option>
+              ))}
+            </select>
+          </div>
+        </PageToolbar>
       </div>
 
       {/* ── 탭 바 ── */}
@@ -757,7 +769,7 @@ const SttBsnGd = ({ user, onClose }) => {
       )}
 
       <LoadingOverlay show={loading} />
-      <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />
+      <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );
 };

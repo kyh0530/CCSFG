@@ -1,0 +1,303 @@
+/* BmTemplateConfig - 배달영수증 템플릿 설정 */
+
+/* ── 상단 툴바 (브랜드/매장 없음) ── */
+.bmt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  height: 42px;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.bmt-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bmt-toolbar-db-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c3aed;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 10px;
+  letter-spacing: 0.3px;
+}
+
+.bmt-toolbar-desc {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.bmt-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ── 좌측 목록 패널 ── */
+.bmt-list-panel {
+  width: 200px;
+  flex-shrink: 0;
+  background: #f8f9fb;
+  border-right: 1px solid #e2e8f0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── 우측 상세 패널 ── */
+.bmt-detail-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bmt-detail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+/* ── 탭 바 ── */
+.bmt-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.bmt-tab-tpl-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e40af;
+  margin-right: 8px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmt-tab {
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.bmt-tab:hover {
+  background: #e2e8f0;
+  color: #334155;
+}
+.bmt-tab.active {
+  background: #fff;
+  color: #1e40af;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+/* ── 폼 영역 ── */
+.bmt-form-area {
+  padding: 14px 18px;
+}
+
+.bmt-section {
+  margin-bottom: 16px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.bmt-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bmt-section-body {
+  padding: 14px;
+}
+
+.bmt-tip {
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 10px;
+}
+
+/* ── 폼 그리드 ── */
+.bmt-form-grid {
+  display: grid;
+  gap: 12px;
+}
+.bmt-form-grid.col-1 { grid-template-columns: 1fr; }
+.bmt-form-grid.col-2 { grid-template-columns: 1fr 1fr; }
+.bmt-form-grid.col-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+
+.bmt-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bmt-form-group.full {
+  grid-column: 1 / -1;
+}
+
+.bmt-form-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.bmt-form-input {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.bmt-form-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37,99,235,0.1);
+}
+
+.bmt-form-select {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  outline: none;
+  background: #fff;
+  cursor: pointer;
+}
+.bmt-form-select:focus {
+  border-color: #2563eb;
+}
+
+/* ── 키워드 태그 ── */
+.bmt-kw-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  min-height: 24px;
+}
+
+.bmt-kw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e40af;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+}
+.bmt-kw-tag.skip {
+  color: #dc2626;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.bmt-kw-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 14px;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.6;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.bmt-kw-remove:hover {
+  opacity: 1;
+}
+
+.bmt-kw-add-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* ── 버튼 ── */
+.bmt-btn {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #334155;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bmt-btn:hover {
+  background: #f1f5f9;
+}
+.bmt-btn.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+.bmt-btn.primary:hover {
+  background: #1d4ed8;
+}
+
+/* ── 규칙 탭 ── */
+.bmt-rules-tab {
+  padding: 14px 18px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.bmt-rules-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.bmt-rules-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}

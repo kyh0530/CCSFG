@@ -17,7 +17,6 @@ import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
-import { numFmt } from './formatUtils';
 import { useAbort } from './fetchUtils';
 
 const MENU_ID = 'm_bsn_mst_shop_term';
@@ -249,7 +248,7 @@ const BsnMstShopTerm = ({ user, onClose }) => {
   const [searched4, setSearched4] = useState(false);
 
   // 탭4 매장검색어
-  const [shopSearch, setShopSearch] = useState('');
+  const [shopSearch] = useState('');
 
   /* ── 조회 ── */
   const doSearch = async () => {
@@ -332,53 +331,40 @@ const BsnMstShopTerm = ({ user, onClose }) => {
   ];
   const cur = tabConfig[activeTab];
 
-  /* ── 탭3(매장별 매출 일)은 to_dt 숨김 ─── */
-  const showToDate = activeTab !== 2;
-
-  /* ── 매장검색 제거 ─── */
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh',
                   overflow: 'hidden', position: 'relative' }}>
 
-      {/* ── 툴바 ── */}
-      <PageToolbar
-        user={user}
-        filters={filters}
-        onFilterChange={setFilters}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
-        onButton={onButton}
-      >
-        <DateRangePicker
-          fromDate={dates.fromDate}
-          toDate={dates.toDate}
-          onChange={setDates}
-          label="기간"
-          hideToDate={activeTab === 2}
-        />
-      </PageToolbar>
+      {/* ── 툴바 (2줄 레이아웃) ── */}
+      <div className="toolbar-dates-below">
+        <PageToolbar
+          user={user}
+          filters={filters}
+          onFilterChange={setFilters}
+          buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+          onButton={onButton}
+        >
+          <DateRangePicker
+            fromDate={dates.fromDate}
+            toDate={dates.toDate}
+            onChange={setDates}
+            label="기간"
+            hideToDate={activeTab === 2}
+          />
+        </PageToolbar>
+      </div>
 
       {/* ── 탭 바 ── */}
-      <div style={{ display: 'flex', borderBottom: '2px solid #e0e0e0',
-                    background: '#fafafa', padding: '0 8px', flexShrink: 0 }}>
+      <div className="tab-header">
         {TABS.map((tab, idx) => (
-          <div
+          <button
             key={tab.key}
+            type="button"
+            className={`tab-btn ${activeTab === idx ? 'active' : ''}`}
             onClick={() => handleTabChange(idx)}
-            style={{
-              padding: '8px 16px',
-              fontSize: 12.5,
-              fontWeight: activeTab === idx ? 700 : 400,
-              color: activeTab === idx ? '#1976d2' : '#555',
-              borderBottom: activeTab === idx ? '2px solid #1976d2' : '2px solid transparent',
-              cursor: 'pointer',
-              marginBottom: -2,
-              whiteSpace: 'nowrap',
-              transition: 'color 0.15s',
-            }}
           >
             {tab.label}
-          </div>
+          </button>
         ))}
       </div>
 

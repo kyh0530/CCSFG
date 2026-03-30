@@ -153,7 +153,7 @@ def fetch_prev_monthly(conn: pyodbc.Connection,
 # ──────────────────────────────────────────────
 def fetch_positioning_data(conn: pyodbc.Connection,
                            h_id: str, s_id: str, shop_id: str,
-                           ym: str):
+                           ym: str, prev_ym: str = ""):
     """매출 포지셔닝에 필요한 모든 데이터 통합 반환"""
 
     # 업종별 평균 매출 마스터
@@ -162,8 +162,11 @@ def fetch_positioning_data(conn: pyodbc.Connection,
     # 내 매장 당월
     my_current = fetch_my_monthly(conn, h_id, s_id, shop_id, ym)
 
-    # 내 매장 전월
-    my_prev = fetch_prev_monthly(conn, h_id, s_id, shop_id, ym)
+    # 내 매장 대비월 (미지정 시 전월)
+    if prev_ym and len(prev_ym) == 6:
+        my_prev = fetch_my_monthly(conn, h_id, s_id, shop_id, prev_ym)
+    else:
+        my_prev = fetch_prev_monthly(conn, h_id, s_id, shop_id, ym)
 
     # 최근 6개월 추이
     trend = fetch_monthly_trend(conn, h_id, s_id, shop_id, ym, 6)

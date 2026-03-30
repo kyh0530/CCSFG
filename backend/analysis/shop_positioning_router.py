@@ -41,15 +41,16 @@ def get_positioning_data(
     s_id:    str = Query(..., description="브랜드 ID"),
     shop_id: str = Query(..., description="매장 ID"),
     ym:      str = Query(..., description="조회 년월 (YYYYMM)"),
+    prev_ym: str = Query("", description="대비 년월 (YYYYMM, 미입력시 전월)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """매출 포지셔닝 통합 조회
        - 업종별 평균 매출 마스터 (본사→ALL fallback)
-       - 내 매장 당월/전월 매출 + 빌단가
+       - 내 매장 당월/대비월 매출 + 빌단가
        - 최근 6개월 추이
     """
     _get_username(request)
     try:
-        return fetch_positioning_data(conn, h_id, s_id, shop_id, ym)
+        return fetch_positioning_data(conn, h_id, s_id, shop_id, ym, prev_ym=prev_ym)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"매출 포지셔닝 조회 오류: {e}") from e

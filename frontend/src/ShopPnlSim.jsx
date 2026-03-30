@@ -49,7 +49,7 @@ export default function ShopPnlSim({ user, onClose }) {
   const { apiFetch } = useAbort();
 
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: '', shop_id: '', ym: getYM(),
+    h_id: user?.h_id || '', s_id: user?.s_id || '', shop_id: user?.shop_id || '', ym: getYM(),
   });
 
   const [loading, setLoading] = useState(false);

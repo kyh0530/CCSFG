@@ -29,14 +29,16 @@ const fmt = (d) => {
 };
 
 // 커스텀 input
-const CustomInput = forwardRef(({ value, onClick }, ref) => (
+const CustomInput = forwardRef(({ value, onClick, placeholder }, ref) => (
   <div className="toolbar-date-box" onClick={onClick} ref={ref} style={{ cursor: 'pointer' }}>
-    <span className="toolbar-date-value">{value || '-'}</span>
+    <span className="toolbar-date-value" style={!value && placeholder ? { color: '#9ca3af' } : undefined}>
+      {value || placeholder || '-'}
+    </span>
   </div>
 ));
 
-const MonthPicker = ({ value, onChange, label = '조회월' }) => {
-  const selected = parse(value);
+const MonthPicker = ({ value, onChange, label = '조회월', placeholder }) => {
+  const selected = value ? parse(value) : null;
 
   const handleChange = useCallback((date) => {
     if (date) onChange(fmt(date));
@@ -51,7 +53,7 @@ const MonthPicker = ({ value, onChange, label = '조회월' }) => {
         onChange={handleChange}
         dateFormat="yyyy-MM"
         showMonthYearPicker
-        customInput={<CustomInput />}
+        customInput={<CustomInput placeholder={placeholder} />}
         popperPlacement="bottom-start"
       />
     </div>

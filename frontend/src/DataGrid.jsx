@@ -35,6 +35,10 @@ const numFmt = (v) => {
 /** highlight 컬럼 공통 스타일 (매출금액 등 강조 표시) */
 const HIGHLIGHT_STYLE = { color: '#1976d2', fontWeight: 700 };
 
+/** datetime 자동 포맷 (_dt로 끝나는 컬럼) — YYYY-MM-DD HH:MM:SS */
+const autoDtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
+const isDtCol = (col) => !col.format && !col.type && /(_dt|_tm|_date|_time)$/i.test(col.key);
+
 /** 컬럼 정렬 CSS 클래스 (type:'num'→우측, type:'date'→중앙, align 직접 지정도 동작)
  *  키가 _dt/_tm/_date/_time으로 끝나는 컬럼은 자동 중앙 정렬 */
 const colAlignCls = (col) => {
@@ -127,6 +131,7 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
     : col.type === 'num'
       ? (value === null || value === undefined || value === '' ? ''
         : isNaN(Number(value)) ? value : Math.round(Number(value)).toLocaleString())
+      : isDtCol(col) ? autoDtFmt(value)
       : (value ?? '');
 
   return (
@@ -135,7 +140,7 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
       onCellClick?.(realIdx, colIdx);
       setTempVal(value === null || value === undefined ? '' : String(col.type === 'num' ? (Number(value) || 0) : value));
       setEditing(true);
-    }} style={{ display: 'flex', alignItems: 'center', width: '100%', height: '100%', cursor: 'text' }}>
+    }} style={{ display: 'flex', alignItems: 'center', justifyContent: col.type === 'num' || col.align === 'right' ? 'flex-end' : col.align === 'center' ? 'center' : 'flex-start', width: '100%', height: '100%', cursor: 'text' }}>
       {display === '' || display === null || display === undefined ? '\u00A0' : display}
     </span>
   );
@@ -188,6 +193,7 @@ const VirtualBody = memo(({
                         ? <input type="checkbox" checked={row[col.key] === 'Y' || row[col.key] === true} disabled style={{ margin: 0 }} />
                         : col.type === 'select' && col.options
                           ? (col.options.find(o => o.value === row[col.key])?.label ?? (row[col.key] ?? ''))
+                          : isDtCol(col) ? autoDtFmt(row[col.key])
                           : (row[col.key] ?? ''))}
               </td>
             );
@@ -445,6 +451,7 @@ const DataGrid = ({
         const v = row[c.key];
         if (c.format) return c.format(v);
         if (c.type === 'num') return Number(v) || 0;
+        if (isDtCol(c)) return autoDtFmt(v);
         return v ?? '';
       })
     );

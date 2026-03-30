@@ -43,7 +43,7 @@ export default function ShopPositioning({ user, onClose }) {
   const { apiFetch } = useAbort();
 
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: '', shop_id: '', ym: getYM(),
+    h_id: user?.h_id || '', s_id: user?.s_id || '', shop_id: user?.shop_id || '', ym: getYM(), prev_ym: '',
   });
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -82,10 +82,12 @@ export default function ShopPositioning({ user, onClose }) {
     setLoading(true);
     setSearched(true);
     try {
-      const data = await apiFetch('/api/shop-mgmt/positioning/data', {
+      const params = {
         h_id: filters.h_id, s_id: filters.s_id,
         shop_id: filters.shop_id, ym: filters.ym,
-      });
+      };
+      if (filters.prev_ym) params.prev_ym = filters.prev_ym;
+      const data = await apiFetch('/api/shop-mgmt/positioning/data', params);
       if (!data) return;
       setMyCurrent(data.my_current || null);
       setMyPrev(data.my_prev || null);
@@ -144,30 +146,35 @@ export default function ShopPositioning({ user, onClose }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      <PageToolbar
-        user={user} menuId={MENU_ID}
-        filters={filters} onFilterChange={handleFilter}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
-        onButton={onButton}
-      >
-        <MonthPicker value={ymToInput(filters.ym)}
-                     onChange={v => handleFilter({ ym: inputToYM(v) })}
-                     label="기간" />
-        {bizAvgList.length > 0 && (
-          <div className="toolbar-date">
-            <span className="filter-label">비교 업종</span>
-            <select value={selectedBiz} onChange={e => setSelectedBiz(e.target.value)}
-                    style={{ height: 30, borderRadius: 4, border: '1px solid #d1d5db', padding: '0 8px', fontSize: 13 }}>
-              {bizAvgList.map(b => (
-                <option key={b.biz_cd} value={b.biz_cd}>{b.biz_nm}</option>
-              ))}
-            </select>
-            <span className={`spos-src-badge ${isHqSet ? 'hq' : 'std'}`} style={{ marginLeft: 4 }}>
-              {isHqSet ? '본사 설정' : '공정위 통계'}
-            </span>
-          </div>
-        )}
-      </PageToolbar>
+      <div className="toolbar-dates-below">
+        <PageToolbar
+          user={user} menuId={MENU_ID}
+          filters={filters} onFilterChange={handleFilter}
+          buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+          onButton={onButton}
+        >
+          <MonthPicker value={ymToInput(filters.ym)}
+                       onChange={v => handleFilter({ ym: inputToYM(v) })}
+                       label="기간" />
+          <MonthPicker value={filters.prev_ym ? ymToInput(filters.prev_ym) : ''}
+                       onChange={v => handleFilter({ prev_ym: v ? inputToYM(v) : '' })}
+                       label="대비" placeholder="전월" />
+          {bizAvgList.length > 0 && (
+            <div className="toolbar-date">
+              <span className="filter-label">비교 업종</span>
+              <select value={selectedBiz} onChange={e => setSelectedBiz(e.target.value)}
+                      style={{ height: 30, borderRadius: 4, border: '1px solid #d1d5db', padding: '0 8px', fontSize: 13 }}>
+                {bizAvgList.map(b => (
+                  <option key={b.biz_cd} value={b.biz_cd}>{b.biz_nm}</option>
+                ))}
+              </select>
+              <span className={`spos-src-badge ${isHqSet ? 'hq' : 'std'}`} style={{ marginLeft: 4 }}>
+                {isHqSet ? '본사 설정' : '공정위 통계'}
+              </span>
+            </div>
+          )}
+        </PageToolbar>
+      </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '6px 20px 20px', background: '#f3f4f6' }}>
         <div style={{ paddingBottom: 3, borderBottom: '1px solid #e5e7eb', marginBottom: 6 }}>
@@ -201,7 +208,7 @@ export default function ShopPositioning({ user, onClose }) {
                 </div>
                 <div className="spos-kpi-value">{shortAmt(myAmt)}원</div>
                 <div className="spos-kpi-sub">
-                  전월 대비 <span className={prevPct >= 0 ? 'up' : 'down'}>
+                  {filters.prev_ym ? ymLabel(filters.prev_ym) : '전월'} 대비 <span className={prevPct >= 0 ? 'up' : 'down'}>
                     {prevPct >= 0 ? '+' : ''}{fmtPct(prevPct)}
                   </span>
                 </div>

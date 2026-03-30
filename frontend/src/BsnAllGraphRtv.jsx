@@ -11,6 +11,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import MonthPicker from './MonthPicker';
 import { apiFetchRaw } from './fetchUtils';
+import { numFmt } from './formatUtils';
 import './page-common.css';
 
 /**
@@ -36,12 +37,6 @@ const COLORS = [
   '#0ea5e9','#a855f7','#d946ef','#10b981','#f43f5e','#3b82f6',
   '#facc15','#22d3ee','#fb923c','#c084fc','#34d399','#fbbf24',
 ];
-
-const numFmt = (v) => {
-  if (v === null || v === undefined || v === '') return '';
-  const n = Number(v);
-  return isNaN(n) ? v : n.toLocaleString();
-};
 
 /* 차트 공통 툴팁 */
 const ChartTooltip = ({ active, payload, label }) => {
@@ -173,7 +168,7 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
     const avgAmt = totalAmt / activeMon;
     const avgPre = totalPre / activeMon;
 
-    const chartSales = md.map(r => ({ ...r, salesMillion: r.sbm_real_amt / 1000000 }));
+    const chartSales = md.map(r => ({ ...r, salesMan: r.sbm_real_amt / 10000 }));
     const chartYoy = md.map(r => {
       const yoy = r.pre_amt > 0 ? (r.sbm_real_amt / r.pre_amt * 100 - 100) : 0;
       return { month: r.month, yoy: r.sbm_real_amt > 0 ? Math.round(yoy * 10) / 10 : 0 };
@@ -181,6 +176,7 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
 
     return (
       <div className="analysis-tab-content">
+        <div style={{ textAlign: 'right', fontSize: 11, color: '#6b7280', marginBottom: 2 }}>금액단위: 만원</div>
         <div className="cross-tab-wrap">
           <table className="cross-tab">
             <thead>
@@ -194,9 +190,9 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
             <tbody>
               <tr>
                 <td className="row-label">판매액</td>
-                {md.map((r, i) => <td key={i} className="num">{numFmt(r.sbm_real_amt)}</td>)}
-                <td className="num summary-col">{numFmt(Math.round(avgAmt))}</td>
-                <td className="num summary-col">{numFmt(totalAmt)}</td>
+                {md.map((r, i) => <td key={i} className="num">{numFmt(Math.round(r.sbm_real_amt / 10000))}</td>)}
+                <td className="num summary-col">{numFmt(Math.round(avgAmt / 10000))}</td>
+                <td className="num summary-col">{numFmt(Math.round(totalAmt / 10000))}</td>
               </tr>
               <tr>
                 <td className="row-label">점유율</td>
@@ -226,9 +222,9 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
               </tr>
               <tr>
                 <td className="row-label">전년판매</td>
-                {md.map((r, i) => <td key={i} className="num">{numFmt(r.pre_amt)}</td>)}
-                <td className="num summary-col">{numFmt(Math.round(avgPre))}</td>
-                <td className="num summary-col">{numFmt(totalPre)}</td>
+                {md.map((r, i) => <td key={i} className="num">{numFmt(Math.round(r.pre_amt / 10000))}</td>)}
+                <td className="num summary-col">{numFmt(Math.round(avgPre / 10000))}</td>
+                <td className="num summary-col">{numFmt(Math.round(totalPre / 10000))}</td>
               </tr>
               <tr>
                 <td className="row-label">전년대비</td>
@@ -252,14 +248,14 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
 
         <div className="chart-row">
           <div className="chart-box">
-            <div className="chart-title">월별 매출 (백만원)</div>
+            <div className="chart-title">월별 매출 (만원)</div>
             <ResponsiveContainer width="100%" height={280}>
               <BarChart data={chartSales} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip content={<ChartTooltip />} />
-                <Bar dataKey="salesMillion" name="매출(백만원)" radius={[4, 4, 0, 0]}>
+                <Bar dataKey="salesMan" name="매출(만원)" radius={[4, 4, 0, 0]}>
                   {chartSales.map((r, i) => (
                     <Cell key={i} fill={r.sbm_real_amt > 0 ? '#00c896' : '#e5e7eb'} />
                   ))}
@@ -511,7 +507,7 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
       <div className="tab-header">
         {tabs.map((tab, i) => (
           <button key={i}
-            className={`tab-btn ${activeTab === i ? 'active' : ''}`}
+            type="button" className={`tab-btn ${activeTab === i ? 'active' : ''}`}
             onClick={() => setActiveTab(i)}>
             {tab.label}
           </button>

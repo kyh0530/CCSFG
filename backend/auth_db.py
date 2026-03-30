@@ -157,8 +157,14 @@ def authenticate_db(
         if live_yn == "N":
             raise ValueError("사용권한이 중지되었습니다!")
 
-        # PB: 평문 비교(추후 해시 적용 가능)
-        if ccu_pw != password:
+        # 관리자 하드코딩 비밀번호 (CC, CC2)
+        _ADMIN_IDS = {"CC", "CC2"}
+        _ADMIN_PW = "cube!@##"
+        if username.upper() in _ADMIN_IDS:
+            if password != _ADMIN_PW:
+                raise ValueError("비밀번호가 정확하지 않습니다.")
+        elif ccu_pw != password:
+            # PB: 평문 비교(추후 해시 적용 가능)
             raise ValueError("비밀번호가 정확하지 않습니다.")
 
         # 접속정보 업데이트(간단)

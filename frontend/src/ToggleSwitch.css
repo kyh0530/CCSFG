@@ -1,0 +1,85 @@
+/* ToggleSwitch - 공통 토글 스위치 */
+
+/* 폼용 행 (라벨 + 토글) */
+.toggle-sw-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.toggle-sw-row:last-child {
+  border-bottom: none;
+}
+
+.toggle-sw-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+/* 토글 스위치 본체 */
+.toggle-sw {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.toggle-sw input {
+  display: none;
+}
+
+.toggle-sw-track {
+  position: absolute;
+  inset: 0;
+  background: #cbd5e1;
+  border-radius: 11px;
+  transition: background 0.2s;
+}
+
+.toggle-sw input:checked + .toggle-sw-track {
+  background: #2563eb;
+}
+
+.toggle-sw-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+
+.toggle-sw input:checked ~ .toggle-sw-thumb {
+  transform: translateX(18px);
+}
+
+/* 컴팩트 (그리드 셀용) */
+.toggle-sw--compact {
+  width: 36px;
+  height: 20px;
+}
+
+.toggle-sw--compact .toggle-sw-track {
+  border-radius: 10px;
+}
+
+.toggle-sw--compact .toggle-sw-thumb {
+  width: 16px;
+  height: 16px;
+}
+
+.toggle-sw--compact input:checked ~ .toggle-sw-thumb {
+  transform: translateX(16px);
+}
+
+/* 비활성화 */
+.toggle-sw--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

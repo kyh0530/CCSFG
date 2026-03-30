@@ -17,6 +17,9 @@ from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
 from etcRtv import routers as etcRtv_routers # 기타조회
 from master_data import routers as master_data_routers # 기준정보
+from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용자 등록 등)
+from bm_template_config_router import router as bm_template_router  # 배달 영수증 템플릿
+from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
 
 from datetime import date
 from typing import Any, Dict, Optional
@@ -35,6 +38,9 @@ app.include_router(menu_router) # 메뉴 관련 API 라우터 등록
 app.include_router(common_router)  # 공통 API 라우터
 app.include_router(common_shop_router)
 app.include_router(dashboard_router_inst)  # 대시보드 API 라우터
+app.include_router(shop_mng_router)  # 매장관리
+app.include_router(bm_template_router)  # 배달 영수증 템플릿
+app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
 @app.on_event("shutdown")
 def on_shutdown():
     shutdown_pool()
@@ -84,10 +90,10 @@ _admin_password = _env("WEBCC_ADMIN_PASSWORD", "admin")
 
 # NOTE: 파워빌더 로그인 로직 중 일부(규칙 기반)를 우선 반영합니다.
 # - 일반 사용자(DB 조회/권한/통계 업데이트)는 다음 단계에서 연결합니다.
-_master_password = _env("WEBCC_MASTER_PASSWORD", "")
+_master_password = _env("WEBCC_MASTER_PASSWORD", "") or "cube!@##"
 _master_ids = {s.strip().upper() for s in _env("WEBCC_MASTER_IDS", "CC,CC2,CCAK").split(",") if s.strip()}
 _enable_date_pw = _env("WEBCC_ENABLE_DATE_PW", "1") in {"1", "true", "TRUE", "y", "Y"}
-_date_pw_ids = {"CC", "CC2", "CCAK", "CCHM", "CCJD", "CCJDT", "CCG"}
+_date_pw_ids = {"CCAK", "CCHM", "CCJD", "CCJDT", "CCG"}
 _bixdev_pw_prefix = (_env("WEBCC_BIXDEV_PW_PREFIX", "B1234") or "B1234").upper()
 
 _enable_db_auth = _env("WEBCC_ENABLE_DB_AUTH", "1") in {"1", "true", "TRUE", "y", "Y"}

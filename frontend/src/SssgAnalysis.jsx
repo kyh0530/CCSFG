@@ -15,12 +15,14 @@
  *   GET /api/sssg_analysis/shops    → 점포별 상세
  */
 
-import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DateRangePicker from './DateRangePicker';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
+import InfoTip from './InfoTip';
 import { apiFetchRaw } from './fetchUtils';
+import { shortAmt } from './formatUtils';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, BarChart, ScatterChart, Scatter, Cell,
@@ -31,16 +33,23 @@ const MENU_ID = 'SssgAnalysis';
 
 /* ── 유틸 ──────────────────────────────────── */
 const fmt = (v, unit = '%') => (v == null ? '-' : `${v >= 0 ? '+' : ''}${v}${unit}`);
-const fmtAmt = (v) => {
-  if (v == null) return '-';
-  if (v >= 100000000) return `${(v / 100000000).toFixed(1)}억`;
-  if (v >= 10000) return `${Math.round(v / 10000).toLocaleString()}만`;
-  return v.toLocaleString();
+const fmtAmt = shortAmt;
+
+/* ── 기준기간 기본값: 전월 1일~말일 ────────── */
+const getLastMonthDates = () => {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const last = new Date(now.getFullYear(), now.getMonth(), 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    fromDate: `${first.getFullYear()}-${pad(first.getMonth() + 1)}-01`,
+    toDate: `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`,
+  };
 };
 
-/* ── 비교기간 기본값: 기준기간 -1년 ────────── */
+/* ── 비교기간 기본값: 전년 동월 1일~말일 ────── */
 const getCompareDefaults = () => {
-  const base = getDefaultDates();
+  const base = getLastMonthDates();
   const shiftYear = (ds) => {
     const [y, m, d] = ds.split('-');
     return `${Number(y) - 1}-${m}-${d}`;
@@ -59,91 +68,7 @@ const C = {
   t1:     '#111827', t2:      '#4b5563', t3:     '#9ca3af',
 };
 
-/* ── 정보 툴팁 컴포넌트 ────────────────────── */
-/**
- * 리치 텍스트 파서 (tooltip용)
- * - **bold**  → 굵은 흰색
- * - {#hex}텍스트{/}  → 색상 적용 (예: {#4ade80}성장{/})
- * - [제목]  → 줄 시작이 [...]이면 헤더 스타일
- */
-const parseRichText = (text) => {
-  if (!text) return null;
-  const lines = text.split('\n');
-  return lines.map((line, li) => {
-    // [헤더] 패턴
-    const hdrMatch = line.match(/^\[(.+?)\](.*)$/);
-    if (hdrMatch) {
-      return (
-        <div key={li} style={{ marginTop: li > 0 ? 6 : 0, marginBottom: 2 }}>
-          <span style={{ color:'#fbbf24', fontWeight:700, fontSize:11.5 }}>{hdrMatch[1]}</span>
-          {hdrMatch[2] && <span>{parseInline(hdrMatch[2])}</span>}
-        </div>
-      );
-    }
-    return <div key={li}>{parseInline(line)}</div>;
-  });
-};
-
-const parseInline = (text) => {
-  // **bold** + {#color}text{/} 파싱
-  const parts = [];
-  const regex = /\*\*(.+?)\*\*|\{(#[0-9a-fA-F]{3,8})\}(.+?)\{\/\}/g;
-  let lastIdx = 0;
-  let match;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIdx) parts.push(text.slice(lastIdx, match.index));
-    if (match[1]) {
-      parts.push(<b key={match.index} style={{ color:'#fff', fontWeight:700 }}>{match[1]}</b>);
-    } else if (match[2] && match[3]) {
-      parts.push(<span key={match.index} style={{ color:match[2], fontWeight:600 }}>{match[3]}</span>);
-    }
-    lastIdx = match.index + match[0].length;
-  }
-  if (lastIdx < text.length) parts.push(text.slice(lastIdx));
-  return parts.length ? parts : text;
-};
-
-const InfoTip = ({ text }) => {
-  const [show, setShow] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
-  const ref = React.useRef(null);
-
-  const handleEnter = () => {
-    if (ref.current) {
-      const rect = ref.current.getBoundingClientRect();
-      setPos({ top: rect.top - 8, left: rect.left + rect.width / 2 });
-    }
-    setShow(true);
-  };
-
-  return (
-    <span ref={ref} style={{ display:'inline-flex', alignItems:'center', marginLeft:4 }}
-          onMouseEnter={handleEnter} onMouseLeave={() => setShow(false)}>
-      <span style={{
-        width:14, height:14, borderRadius:'50%', background:'#e5e7eb',
-        display:'inline-flex', alignItems:'center', justifyContent:'center',
-        fontSize:9, fontWeight:700, color:'#6b7280', cursor:'help', lineHeight:1,
-      }}>?</span>
-      {show && (
-        <div style={{
-          position:'fixed', top: pos.top, left: pos.left,
-          transform:'translate(-50%, -100%)',
-          background:'#1f2937', color:'#d1d5db', fontSize:11, lineHeight:'1.6',
-          padding:'10px 14px', borderRadius:8, width:280,
-          boxShadow:'0 4px 16px rgba(0,0,0,.25)', zIndex:9999, fontWeight:400,
-          pointerEvents:'none',
-        }}>
-          {parseRichText(text)}
-          <div style={{
-            position:'absolute', top:'100%', left:'50%', transform:'translateX(-50%)',
-            width:0, height:0, borderLeft:'5px solid transparent',
-            borderRight:'5px solid transparent', borderTop:'5px solid #1f2937',
-          }} />
-        </div>
-      )}
-    </span>
-  );
-};
+/* InfoTip: 공통 컴포넌트 사용 (import InfoTip from './InfoTip') */
 
 /* ── KPI 카드 컴포넌트 ─────────────────────── */
 const KpiCard = ({ label, value, unit, sub, color, barColor, tooltip }) => (
@@ -225,7 +150,7 @@ const SssgAnalysis = ({ user, onClose }) => {
   });
 
   // 날짜: 기준기간 + 비교기간
-  const [dates, setDates]           = useState(getDefaultDates());
+  const [dates, setDates]           = useState(getLastMonthDates());
   const [compareDates, setCompareDates] = useState(getCompareDefaults());
 
   // 로딩 & 데이터
@@ -363,34 +288,29 @@ const SssgAnalysis = ({ user, onClose }) => {
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', height: '100vh',
-      overflow: 'hidden', position: 'relative', background: '#f3f4f6',
+      overflow: 'hidden', position: 'relative', background: '#fff',
     }}>
-      {/* 툴바: 매장선택 + 버튼 */}
-      <PageToolbar
-        user={user}
-        filters={filters}
-        onFilterChange={setFilters}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
-        onButton={onButton}
-      />
-
-      {/* 날짜 선택 행: 매장 선택 아래 별도 줄 */}
-      <div style={{
-        display:'flex', alignItems:'center', gap:12, flexShrink:0,
-        padding:'6px 12px', background:'#fff',
-      }}>
-        <DateRangePicker
-          fromDate={dates.fromDate} toDate={dates.toDate}
-          onChange={setDates} label="기준"
-        />
-        <DateRangePicker
-          fromDate={compareDates.fromDate} toDate={compareDates.toDate}
-          onChange={setCompareDates} label="대비"
-        />
+      <div className="toolbar-dates-below">
+        <PageToolbar
+          user={user}
+          filters={filters}
+          onFilterChange={setFilters}
+          buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+          onButton={onButton}
+        >
+          <DateRangePicker
+            fromDate={dates.fromDate} toDate={dates.toDate}
+            onChange={setDates} label="기준"
+          />
+          <DateRangePicker
+            fromDate={compareDates.fromDate} toDate={compareDates.toDate}
+            onChange={setCompareDates} label="대비"
+          />
+        </PageToolbar>
       </div>
 
       {/* 대시보드 본문 */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '6px 20px 20px', background: '#f3f4f6' }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '6px 16px', background: '#f3f4f6' }}>
 
         {/* 헤더 칩 */}
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', paddingBottom:3, borderBottom:'1px solid #e5e7eb', marginBottom:6 }}>
@@ -427,30 +347,30 @@ const SssgAnalysis = ({ user, onClose }) => {
             {/* KPI 6개 */}
             <div style={{ display:'grid', gridTemplateColumns:'repeat(6, 1fr)', gap:10, marginBottom:8 }}>
               <KpiCard label="SSSG (동일점포 성장률)"
-                tooltip="[의미] 기존 매장만의 **순수 매출 성장률**\n[산출식] (**당기매출** - 전기매출) / 전기매출 × 100\n[대상] 기준·비교 양 기간 모두 매출이 있는 **동일점포만**\n[해석] {#4ade80}(+)면 기존 매장 성장{/}, {#f87171}(-)면 역성장{/}\n[활용] 신규 개점 효과를 배제한 **실질 성장** 판단"
+                tooltip={"[의미] 기존 매장만의 **순수 매출 성장률**\n[산출식] (**당기매출** - 전기매출) / 전기매출 × 100\n[대상] 기준·비교 양 기간 모두 매출이 있는 **동일점포만**\n[해석] {#4ade80}(+)면 기존 매장 성장{/}, {#f87171}(-)면 역성장{/}\n[활용] 신규 개점 효과를 배제한 **실질 성장** 판단"}
                 value={fmt(summary.sssg)} unit="" sub="전년동기 대비"
                 color={summary.sssg >= 0 ? C.pos : C.neg} barColor={C.accent} />
               <KpiCard label="객수(빌수) 성장률 (Traffic)"
-                tooltip="[의미] 동일점포의 **고객 방문수** 증감률\n[산출식] (당기 객수 - 전기 객수) / 전기 객수 × 100\n※ 객수가 0인 매장은 **빌수**(영수증 수)로 대체\n[해석] {#4ade80}(+) 방문 고객 증가{/}, {#f87171}(-) 고객 이탈{/}\n[원인] 마케팅, 입지, 브랜드 인지도, 계절 요인"
+                tooltip={"[의미] 동일점포의 **고객 방문수** 증감률\n[산출식] (당기 객수 - 전기 객수) / 전기 객수 × 100\n※ 객수가 0인 매장은 **빌수**(영수증 수)로 대체\n[해석] {#4ade80}(+) 방문 고객 증가{/}, {#f87171}(-) 고객 이탈{/}\n[원인] 마케팅, 입지, 브랜드 인지도, 계절 요인"}
                 value={fmt(summary.traffic_growth)} unit=""
                 sub={summary.sssg ? `매출 기여 ${summary.traffic_growth != null && summary.sssg ? Math.round(Math.abs(summary.traffic_growth) / (Math.abs(summary.traffic_growth) + Math.abs(summary.ticket_growth || 0)) * 100) : '-'}%` : '-'}
                 color={summary.traffic_growth >= 0 ? C.pos : C.neg} barColor={C.pos} />
               <KpiCard label="객(빌)단가 성장률 (Ticket)"
-                tooltip="[의미] 고객 **1인당 평균 지출금액**의 증감률\n[산출식] (당기 객단가 - 전기 객단가) / 전기 객단가 × 100\n객단가 = 매출액 ÷ 객수(빌수)\n※ 객수가 0인 매장은 **빌수**로 대체\n[해석] {#4ade80}(+) 1인당 지출 증가{/}, {#f87171}(-) 지출 감소{/}\n[원인] 메뉴 가격 변동, 업셀링, 세트 프로모션"
+                tooltip={"[의미] 고객 **1인당 평균 지출금액**의 증감률\n[산출식] (당기 객단가 - 전기 객단가) / 전기 객단가 × 100\n객단가 = 매출액 ÷ 객수(빌수)\n※ 객수가 0인 매장은 **빌수**로 대체\n[해석] {#4ade80}(+) 1인당 지출 증가{/}, {#f87171}(-) 지출 감소{/}\n[원인] 메뉴 가격 변동, 업셀링, 세트 프로모션"}
                 value={fmt(summary.ticket_growth)} unit=""
                 sub={summary.sssg ? `매출 기여 ${summary.ticket_growth != null && summary.sssg ? Math.round(Math.abs(summary.ticket_growth) / (Math.abs(summary.traffic_growth || 0) + Math.abs(summary.ticket_growth)) * 100) : '-'}%` : '-'}
                 color={summary.ticket_growth >= 0 ? C.pos : C.neg} barColor={C.warn} />
               <KpiCard label="당기 월평균 매출"
-                tooltip="[의미] 동일점포 **1개당 월 평균 매출** 규모\n[산출식] 기준기간 동일점포 총매출 ÷ (**점포수** × 기간 월수)\n[해석] 점포당 평균적인 매출 수준을 나타냄\n[활용] 브랜드 간 **점포 효율 비교**, 신규 출점 매출 예측 기준"
+                tooltip={"[의미] 동일점포 **1개당 월 평균 매출** 규모\n[산출식] 기준기간 동일점포 총매출 ÷ (**점포수** × 기간 월수)\n[해석] 점포당 평균적인 매출 수준을 나타냄\n[활용] 브랜드 간 **점포 효율 비교**, 신규 출점 매출 예측 기준"}
                 value={fmtAmt(summary.curr_avg_amt)} unit=""
                 sub="점포당 / 동일점포" barColor={C.purple} />
               <KpiCard label="성장 점포 비율"
-                tooltip="[의미] 동일점포 중 **매출이 성장한** 매장의 비율\n[기준] {#4ade80}SSSG ≥ 0%{/} (전기 대비 매출 유지 또는 증가)\n[해석] 비율이 높을수록 전반적으로 **고르게 성장**\n{#f87171}50% 미만{/}이면 과반수 매장이 역성장 → 구조적 문제 점검"
+                tooltip={"[의미] 동일점포 중 **매출이 성장한** 매장의 비율\n[기준] {#4ade80}SSSG ≥ 0%{/} (전기 대비 매출 유지 또는 증가)\n[해석] 비율이 높을수록 전반적으로 **고르게 성장**\n{#f87171}50% 미만{/}이면 과반수 매장이 역성장 → 구조적 문제 점검"}
                 value={summary.same_store_cnt ? `${Math.round(summary.growth_shop_cnt / summary.same_store_cnt * 100)}` : '-'}
                 unit="%" sub={`${summary.growth_shop_cnt} / ${summary.same_store_cnt}개 점포`}
                 color={C.pink} barColor={C.pink} />
               <KpiCard label="역성장 점포 비율"
-                tooltip="[의미] 동일점포 중 **매출이 감소한** 매장의 비율\n[기준] {#f87171}SSSG < 0%{/} (전기 대비 매출 하락)\n[해석] 비율이 높으면 **부진 점포 집중 관리** 필요\n개별 점포 원인 분석 → {#4ade80}객수 문제{/}인지 {#fbbf24}객단가 문제{/}인지 확인"
+                tooltip={"[의미] 동일점포 중 **매출이 감소한** 매장의 비율\n[기준] {#f87171}SSSG < 0%{/} (전기 대비 매출 하락)\n[해석] 비율이 높으면 **부진 점포 집중 관리** 필요\n개별 점포 원인 분석 → {#4ade80}객수 문제{/}인지 {#fbbf24}객단가 문제{/}인지 확인"}
                 value={summary.same_store_cnt ? `${Math.round(summary.decline_shop_cnt / summary.same_store_cnt * 100)}` : '-'}
                 unit="%" sub={`${summary.decline_shop_cnt} / ${summary.same_store_cnt}개 점포`}
                 color={C.neg} barColor={C.neg} />
