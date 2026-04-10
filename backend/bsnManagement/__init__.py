@@ -8,6 +8,7 @@ from bsnManagement.bsn_mst_hq_rtv_router import router as bsn_mst_hq_rtv_router 
 from bsnManagement.bsn_mst_shop_term_router import router as bsn_mst_shop_term_router #본사 기간매출 조회
 from bsnManagement.shop_benchmark_router import router as shop_benchmark_router #매장간비교 분석
 from bsnManagement.store_audit_router import router as store_audit_router #매장점검 체크리스트 분석
+from bsnManagement.bbs_cret_router import router as bbs_cret_router #공지사항 등록
 
 routers = [
     sssg_analysis_router,
@@ -15,4 +16,5 @@ routers = [
     bsn_mst_shop_term_router,
     shop_benchmark_router,
     store_audit_router,
+    bbs_cret_router,
 ]

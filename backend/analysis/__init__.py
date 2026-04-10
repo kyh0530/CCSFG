@@ -8,6 +8,9 @@ from analysis.rfm_analysis_router import router as rfm_analysis_router #RFM 분�
 from analysis.daypart_analysis_router import router as daypart_analysis_router #시간대별 매출 분석
 from analysis.shop_pnl_sim_router import router as shop_pnl_sim_router #매장 손익 시뮬레이터
 from analysis.shop_positioning_router import router as shop_positioning_router #동종업계 매출비교 분석
+from analysis.cust_retention_router import router as cust_retention_router #고객 재방문 분석
+from analysis.atv_trend_router import router as atv_trend_router #객단가 트렌드 분석
+from analysis.discount_effect_router import router as discount_effect_router #할인/프로모션 효과 분석
 
 routers = [
     bsn_all_graph_router,
@@ -19,4 +22,7 @@ routers = [
     daypart_analysis_router,
     shop_pnl_sim_router,
     shop_positioning_router,
+    cust_retention_router,
+    atv_trend_router,
+    discount_effect_router,
     ]

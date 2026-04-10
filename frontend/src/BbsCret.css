@@ -1,0 +1,471 @@
+/* ══════════════════════════════════════════
+   BbsCret – 공지사항 등록/관리 스타일
+   ══════════════════════════════════════════ */
+
+/* ── 그리드 행 클릭 커서 ── */
+.bbs-grid-wrap .data-grid tbody tr {
+  cursor: pointer;
+}
+.bbs-grid-wrap .data-grid tbody tr:hover td {
+  background: #eff6ff;
+}
+
+/* ── 팝업 오버레이 ── */
+.bbs-popup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(0,0,0,.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: bbsFadeIn .15s;
+}
+@keyframes bbsFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.bbs-popup-dialog {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.2);
+  width: 90vw;
+  max-width: 920px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: bbsSlideUp .2s;
+}
+@keyframes bbsSlideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── 팝업 타이틀 바 ── */
+.bbs-popup-title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid #f3f4f6;
+  flex-shrink: 0;
+}
+.bbs-popup-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+  margin: 0;
+  line-height: 1.4;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbs-popup-close {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: #f3f4f6;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  color: #6b7280;
+  flex-shrink: 0;
+  margin-left: 12px;
+  transition: all .12s;
+}
+.bbs-popup-close:hover {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+/* ── 팝업 메타 정보 ── */
+.bbs-popup-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 24px;
+  font-size: 12px;
+  color: #6b7280;
+  border-bottom: 1px solid #f3f4f6;
+  flex-shrink: 0;
+}
+
+.bbs-popup-popup-info {
+  padding: 6px 24px 8px;
+  font-size: 12px;
+  color: #2563eb;
+  background: #eff6ff;
+  flex-shrink: 0;
+}
+
+/* ── 팝업 본문 ── */
+.bbs-popup-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+.bbs-popup-body-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── 팝업 하단 버튼 ── */
+.bbs-popup-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 24px 16px;
+  border-top: 1px solid #f3f4f6;
+  flex-shrink: 0;
+}
+
+/* ── 상세 본문 콘텐츠 ── */
+.bbs-view-content {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #374151;
+  word-break: break-word;
+}
+.bbs-view-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.bbs-view-content blockquote {
+  border-left: 4px solid #3b82f6;
+  margin: 12px 0;
+  padding: 8px 16px;
+  background: #f8fafc;
+  border-radius: 0 8px 8px 0;
+  color: #4b5563;
+}
+.bbs-view-content a {
+  color: #2563eb;
+  text-decoration: underline;
+}
+.bbs-view-content hr {
+  border: none;
+  border-top: 1px solid #e5e7eb;
+  margin: 16px 0;
+}
+
+/* ── 편집: 제목 입력 ── */
+.bbs-edit-title-input {
+  width: 100%;
+  border: 2px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 17px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color .2s;
+  box-sizing: border-box;
+}
+.bbs-edit-title-input:focus {
+  border-color: #3b82f6;
+}
+.bbs-edit-title-input::placeholder {
+  color: #d1d5db;
+}
+
+/* ── 편집: 옵션 행 ── */
+.bbs-edit-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #f9fafb;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+}
+.bbs-opt-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  user-select: none;
+}
+.bbs-opt-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #3b82f6;
+}
+.bbs-opt-dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bbs-opt-dates input[type="date"] {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.bbs-opt-tilde {
+  color: #9ca3af;
+}
+.bbs-opt-pw {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  width: 140px;
+}
+
+/* ── 에디터 툴바 ── */
+.bbs-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+}
+
+.bbs-tb-group {
+  display: flex;
+  gap: 1px;
+  position: relative;
+}
+
+.bbs-tb-group > button,
+.bbs-editor-toolbar > .bbs-tb-group > button {
+  width: 32px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #374151;
+  transition: all .12s;
+}
+.bbs-tb-group > button:hover {
+  background: #f3f4f6;
+}
+.bbs-tb-group > button.active {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.bbs-tb-sep {
+  width: 1px;
+  height: 22px;
+  background: #e5e7eb;
+  margin: 0 4px;
+}
+
+/* ── 드롭다운 공통 ── */
+.bbs-dropdown {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  z-index: 1000;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12);
+  padding: 10px;
+  min-width: 180px;
+}
+
+/* 글꼴 크기 */
+.font-size-dropdown {
+  min-width: 100px;
+}
+.font-size-dropdown button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 6px;
+  color: #374151;
+}
+.font-size-dropdown button:hover {
+  background: #f3f4f6;
+}
+
+/* 색상 */
+.color-dropdown {
+  width: 220px;
+}
+.bbs-color-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+.bbs-color-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.bbs-color-swatch {
+  width: 38px;
+  height: 28px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: transform .1s;
+}
+.bbs-color-swatch:hover {
+  transform: scale(1.15);
+  box-shadow: 0 2px 8px rgba(0,0,0,.15);
+}
+
+/* 이모지 */
+.emoji-dropdown {
+  width: 310px;
+}
+.bbs-emoji-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #f3f4f6;
+  padding-bottom: 6px;
+}
+.bbs-emoji-tabs button {
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #6b7280;
+  font-weight: 500;
+}
+.bbs-emoji-tabs button.active {
+  background: #e0e7ff;
+  color: #3730a3;
+  font-weight: 600;
+}
+.bbs-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+.bbs-emoji-grid button {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 20px;
+  transition: all .1s;
+}
+.bbs-emoji-grid button:hover {
+  background: #f3f4f6;
+  transform: scale(1.2);
+}
+
+/* ── 에디터 영역 ── */
+.bbs-editor-area {
+  border: 1px solid #e5e7eb;
+  border-top: 1px solid #f3f4f6;
+  border-radius: 0 0 10px 10px;
+  padding: 20px;
+  min-height: 280px;
+  max-height: 45vh;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #1f2937;
+  background: #fff;
+  outline: none;
+  flex: 1;
+}
+.bbs-editor-area:focus {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgba(59,130,246,.08);
+}
+.bbs-editor-area img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+.bbs-editor-area blockquote {
+  border-left: 4px solid #3b82f6;
+  margin: 8px 0;
+  padding: 8px 16px;
+  background: #f0f9ff;
+  border-radius: 0 8px 8px 0;
+  color: #4b5563;
+}
+.bbs-editor-area hr {
+  border: none;
+  border-top: 2px solid #e5e7eb;
+  margin: 12px 0;
+}
+.bbs-editor-area a {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+/* ── 공통 버튼 ── */
+.bbs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+.bbs-btn.primary {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #fff;
+}
+.bbs-btn.primary:hover {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  box-shadow: 0 4px 12px rgba(37,99,235,.25);
+}
+.bbs-btn.secondary {
+  background: #f3f4f6;
+  color: #374151;
+}
+.bbs-btn.secondary:hover {
+  background: #e5e7eb;
+}
+.bbs-btn.edit {
+  background: #fef3c7;
+  color: #92400e;
+}
+.bbs-btn.edit:hover {
+  background: #fde68a;
+}
+.bbs-btn.danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.bbs-btn.danger:hover {
+  background: #fee2e2;
+}

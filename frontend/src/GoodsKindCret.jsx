@@ -125,6 +125,8 @@ const GoodsKindCret = ({ user, onClose }) => {
   const [showAll, setShowAll] = useState(false);
   // 화면보임만 조회 (소분류 탭 cbx_1)
   const [dpOnlyFilter, setDpOnlyFilter] = useState(false);
+  // 판매만 조회 (소분류 탭 gdmr_bsn_yn)
+  const [bsnYnFilter, setBsnYnFilter] = useState(true);
 
   // 각 탭 데이터
   const [minorData, setMinorData] = useState([]);
@@ -182,7 +184,7 @@ const GoodsKindCret = ({ user, onClose }) => {
 
       if (activeTab === 'minor') {
         const [data, shops, gdh, gdmj] = await Promise.all([
-          apiFetchRaw('/api/goods-kind-cret/minor', { ...params, gdmj_id: filterGdmj }, opts),
+          apiFetchRaw('/api/goods-kind-cret/minor', { ...params, gdmj_id: filterGdmj, bsn_yn: bsnYnFilter ? 'Y' : 'N' }, opts),
           apiFetchRaw('/api/goods-kind-cret/shop-sel', { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id }, opts),
           apiFetchRaw('/api/goods-kind-cret/gdh-options', params, opts),
           apiFetchRaw('/api/goods-kind-cret/gdmj-options', { ...params, gdh_id: filterGdh }, opts),
@@ -279,32 +281,79 @@ const GoodsKindCret = ({ user, onClose }) => {
     });
   };
 
-  /* ── 저장: _dirty 행 → 현재 매장에 저장 ── */
+  /* ── 저장: _dirty 행 → 현재 매장에 저장 + flag='Y' 행 → 선택 매장에 분배 ── */
   const doSave = () => {
     const { data, tabType, nameKey, nameLabel } = getActiveInfo();
     const dirtyRows = data.filter(r => r._dirty);
-    if (dirtyRows.length === 0) { showMsg('수정된 데이터가 없습니다.'); return; }
+    const flaggedRows = data.filter(r => r.flag === 'Y');
 
-    const noName = dirtyRows.find(r => !(r[nameKey] || '').trim());
+    if (dirtyRows.length === 0 && flaggedRows.length === 0) {
+      showMsg('수정된 데이터가 없습니다.'); return;
+    }
+
+    // 이름 미입력 검증 (dirty + flagged 합집합)
+    const checkRows = [...new Map([...dirtyRows, ...flaggedRows].map(r => [r._uid, r])).values()];
+    const noName = checkRows.find(r => !(r[nameKey] || '').trim());
     if (noName) { showMsg(`${nameLabel}이(가) 입력되지 않은 항목이 있습니다.`); return; }
 
+    // 분배 대상 매장
+    const targetShops = flaggedRows.length > 0
+      ? shopData.filter(r => r.use_yn === 'Y' && r.shop_id !== 'ALL')
+      : [];
+
+    if (flaggedRows.length > 0 && targetShops.length === 0) {
+      showMsg('분배할 매장을 선택하세요.'); return;
+    }
+
     const shopIds = isShopSelected ? [filters.shop_id] : ['ALL'];
-    const shopLabel = isShopSelected ? `매장 [${filters.shop_id}]에` : '전체 매장(ALL)에';
+    const msgs = [];
+    if (dirtyRows.length > 0) {
+      const shopLabel = isShopSelected ? `매장 [${filters.shop_id}]` : '전체 매장(ALL)';
+      msgs.push(`수정 ${dirtyRows.length}건 → ${shopLabel} 저장`);
+    }
+    if (flaggedRows.length > 0) {
+      msgs.push(`분배 ${flaggedRows.length}건 → ${targetShops.length}개 매장 분배`);
+    }
 
     setConfirmDlg({
       show: true,
-      message: `${dirtyRows.length}건을\n${shopLabel} 저장하시겠습니까?`,
+      message: msgs.join('\n') + '\n\n저장하시겠습니까?',
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading(true);
         try {
-          const result = await apiFetch(
-            `/api/goods-kind-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(shopIds[0])}`,
-            null,
-            { method: 'POST', body: JSON.stringify({ tab_type: tabType, rows: dirtyRows }) },
-          );
-          if (!result) return;
-          showMsg(`저장 완료: ${result.saved}건`);
+          const results = [];
+
+          // 1) _dirty 행 저장 (현재 매장)
+          if (dirtyRows.length > 0) {
+            const saveResult = await apiFetch(
+              `/api/goods-kind-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(shopIds[0])}`,
+              null,
+              { method: 'POST', body: JSON.stringify({ tab_type: tabType, rows: dirtyRows }) },
+            );
+            if (!saveResult) return;
+            results.push(`저장 ${saveResult.saved}건`);
+          }
+
+          // 2) flag='Y' 행 → 선택 매장에 분배 (insert/update)
+          if (flaggedRows.length > 0 && targetShops.length > 0) {
+            const distResult = await apiFetch(
+              `/api/goods-kind-cret/distribute?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}`,
+              null,
+              {
+                method: 'POST',
+                body: JSON.stringify({
+                  tab_type: tabType,
+                  target_shop_ids: targetShops.map(s => s.shop_id),
+                  rows: flaggedRows,
+                }),
+              },
+            );
+            if (!distResult) return;
+            results.push(`분배 ${distResult.saved}건 (${targetShops.length}개 매장)`);
+          }
+
+          showMsg(`완료: ${results.join(', ')}`);
           doSearch();
         } catch (e) { showMsg('저장 오류: ' + e.message); }
         finally { setLoading(false); }
@@ -584,6 +633,10 @@ const GoodsKindCret = ({ user, onClose }) => {
               <option value="">전체</option>
               {gdmjOptions.map(g => <option key={g.gdmj_id} value={g.gdmj_id}>{g.gdmj_nm}</option>)}
             </select>
+            <label style={{ fontSize: 12, marginLeft: 8, display: 'flex', alignItems: 'center', gap: 3 }}>
+              <input type="checkbox" checked={bsnYnFilter} onChange={e => setBsnYnFilter(e.target.checked)} />
+              판매
+            </label>
             <label style={{ fontSize: 12, marginLeft: 8, display: 'flex', alignItems: 'center', gap: 3 }}>
               <input type="checkbox" checked={dpOnlyFilter} onChange={e => setDpOnlyFilter(e.target.checked)} />
               화면보임만 조회

@@ -83,6 +83,17 @@ const MobileToolbar = ({
   children,
 }) => {
   const [panelOpen, setPanelOpen] = useState(false);
+  const [pinned, setPinned] = useState(() => {
+    try { return localStorage.getItem('webcc_filter_pinned') === 'Y'; } catch { return false; }
+  });
+
+  const togglePin = useCallback(() => {
+    setPinned(prev => {
+      const next = !prev;
+      try { localStorage.setItem('webcc_filter_pinned', next ? 'Y' : 'N'); } catch {}
+      return next;
+    });
+  }, []);
   const [subList, setSubList]     = useState([]);
   const [brList, setBrList]       = useState([]);
   const [shopList, setShopList]   = useState([]);
@@ -101,6 +112,9 @@ const MobileToolbar = ({
       shopCtrlRef.current?.abort();
     };
   }, []);
+
+  // 핀 고정 시 패널 자동 열기
+  useEffect(() => { if (pinned) setPanelOpen(true); }, [pinned]);
 
   const ccu_st     = user.ccu_st || '';
   const branch_yn  = user.branch_yn || 'N';
@@ -186,9 +200,9 @@ const MobileToolbar = ({
       if (!filters.s_id)                              { showMsg('브랜드를 선택하세요.'); return; }
       if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.'); return; }
     }
-    if (!alwaysOpen) setPanelOpen(false);
+    if (!alwaysOpen && !pinned) setPanelOpen(false);
     onSearch?.();
-  }, [filters, onSearch, skipValidation, alwaysOpen]);
+  }, [filters, onSearch, skipValidation, alwaysOpen, pinned]);
 
   /* ── 프리셋 변경 ── */
   const handlePreset = useCallback((e) => {
@@ -231,6 +245,19 @@ const MobileToolbar = ({
         <span style={st.headerTitle}>{title}</span>
 
         <div style={st.headerRight}>
+          {/* 핀 버튼 (패널 열려있을 때만 표시) */}
+          {!alwaysOpen && panelOpen && (
+            <button style={{
+              ...st.headerBtn,
+              ...(pinned ? { background: '#fff', color: BRAND_COLOR } : {}),
+            }} onClick={togglePin}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill={pinned ? 'currentColor' : 'none'}
+                stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                style={pinned ? {} : { transform: 'rotate(45deg)' }}>
+                <path d="M12 2L12 8" /><path d="M6 8H18L16 14H8L6 8Z" /><path d="M12 14V22" />
+              </svg>
+            </button>
+          )}
           {!alwaysOpen && (
             <button style={{
               ...st.headerBtn,

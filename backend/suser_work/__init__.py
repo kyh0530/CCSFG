@@ -1,0 +1,24 @@
+"""
+suser_work – 직원 근태/급여 관리 패키지
+새 화면 추가 시 여기에만 import + routers 리스트에 추가한다.
+"""
+
+from suser_work.suser_common_router import router as suser_common_router  # 직원 공통
+from suser_work.suser_env_cret_router import router as suser_env_cret_router  # 매장급여체계설정
+from suser_work.suser_schedule_cret_router import router as suser_schedule_cret_router  # 근무스케줄설정
+from suser_work.suser_work_rtv_router import router as suser_work_rtv_router  # 근무일지
+from suser_work.suser_salary_cret_router import router as suser_salary_cret_router  # 급여정산
+from suser_work.suser_salary_rtv_router import router as suser_salary_rtv_router  # 급여조회
+from suser_work.suser_work_skd_cret_router import router as suser_work_skd_cret_router  # 근태기초정보
+from suser_work.suser_work_mon_router import router as suser_work_mon_router  # 직원근무표
+
+routers = [
+    suser_common_router,
+    suser_env_cret_router,
+    suser_schedule_cret_router,
+    suser_work_rtv_router,
+    suser_salary_cret_router,
+    suser_salary_rtv_router,
+    suser_work_skd_cret_router,
+    suser_work_mon_router,
+]

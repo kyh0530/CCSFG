@@ -19,19 +19,13 @@ const OPT_ST = [
   { value: 'A', label: '전체' },
 ];
 
-/* ── 활성여부 옵션 ── */
-const OPT_LIVE = [
-  { value: 'Y', label: 'Y' },
-  { value: 'N', label: 'N' },
-];
-
 /* ── 컬럼 정의 ── */
 const COLUMNS = [
   { key: 'susermr_id', label: 'ID',        width: 70 },
   { key: 'susermr_nm', label: '분류 명칭', width: 130, editable: true },
   { key: 'susermr_st', label: '분류 구분', width: 70,  editable: true, type: 'select', options: OPT_ST },
-  { key: 'live_yn',    label: '활성',      width: 50,  editable: true, type: 'select', options: OPT_LIVE },
-  { key: 'sort_no',    label: '정렬',      width: 55,  editable: true, type: 'num', noSum: true },
+  { key: 'live_yn',    label: '사용',      width: 50,  editable: true, type: 'checkbox', align: 'center' },
+  { key: 'sort_no',    label: '순서',      width: 55,  editable: true, type: 'num', noSum: true },
   { key: 'cret_usrid', label: '생성ID',    width: 80 },
   { key: 'cret_dt',    label: '생성일시',  width: 135 },
   { key: 'mod_usrid',  label: '수정ID',    width: 80 },
@@ -46,7 +40,7 @@ export default function SuserMinorCret({ user, onClose }) {
     h_id: user?.h_id || '', s_id: user?.s_id || '',
     b_id: '', shop_id: '',
   });
-  const [suserSt, setSuserSt]               = useState('E');   // PB 기본: 근태
+  const [suserSt, setSuserSt]               = useState('A');   // 기본: 전체
   const [includeInactive, setIncludeInactive] = useState(true);  // PB 기본: 비활성 포함
   const [data, setData]         = useState([]);
   const [selectedIdx, setSelectedIdx] = useState(-1);
@@ -64,16 +58,17 @@ export default function SuserMinorCret({ user, onClose }) {
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', type: undefined, onOk: null });
 
+  const shopId = filters.shop_id || 'ALL';
+
   /* ── 조회 ── */
   const doSearch = useCallback(async () => {
     if (!filters.s_id)                                     { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    if (!filters.shop_id || filters.shop_id === 'ALL')     { showMsg('매장을 선택하세요.', 'warning');   return; }
     setLoading(true);
     try {
       const result = await apiFetch('/api/suser-minor-cret/list', {
         h_id:       filters.h_id,
         s_id:       filters.s_id,
-        shop_id:    filters.shop_id,
+        shop_id:    shopId,
         live_yn:    includeInactive ? 'Y' : 'N',
         susermr_st: suserSt,
       });
@@ -152,7 +147,7 @@ export default function SuserMinorCret({ user, onClose }) {
             body: JSON.stringify({
               h_id:    filters.h_id,
               s_id:    filters.s_id,
-              shop_id: filters.shop_id,
+              shop_id: shopId,
               rows:    dirtyRows,
             }),
           });
@@ -162,7 +157,7 @@ export default function SuserMinorCret({ user, onClose }) {
             const result = await apiFetch('/api/suser-minor-cret/list', {
               h_id:       filters.h_id,
               s_id:       filters.s_id,
-              shop_id:    filters.shop_id,
+              shop_id:    shopId,
               live_yn:    includeInactive ? 'Y' : 'N',
               susermr_st: suserSt,
             });
@@ -220,7 +215,7 @@ export default function SuserMinorCret({ user, onClose }) {
       >
         <div className="toolbar-radio-group">
           {[{ val: 'B', label: '판매' }, { val: 'E', label: '근태' }, { val: 'A', label: '전체' }].map(opt => (
-            <label key={opt.val} className="filter-label">
+            <label key={opt.val}>
               <input
                 type="radio"
                 name="susermr_st"
@@ -228,7 +223,7 @@ export default function SuserMinorCret({ user, onClose }) {
                 checked={suserSt === opt.val}
                 onChange={() => setSuserSt(opt.val)}
               />
-              {opt.label}
+              <span>{opt.label}</span>
             </label>
           ))}
         </div>

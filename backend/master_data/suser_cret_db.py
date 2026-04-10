@@ -86,7 +86,7 @@ def fetch_suser_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
         cur.execute("""
             SELECT cmn_id, cmn_nm
             FROM common WITH(NOLOCK)
-            WHERE h_id = ? AND s_id = 'ALL' AND cmn_kind = ?
+            WHERE h_id = ? AND s_id = 'ALL' AND cmnm_id = ?
               AND ISNULL(live_yn, 'Y') = 'Y'
             ORDER BY sort_no, cmn_id
         """, (h_id, kind))
@@ -101,6 +101,28 @@ def fetch_suser_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
         ORDER BY sort_no, suser_nm
     """, (h_id, s_id, shop_id))
     result['mgr'] = [{'value': r[0], 'label': r[1]} for r in cur.fetchall()]
+
+    # 판매분류 (susermr_st = 'B')
+    cur.execute("""
+        SELECT susermr_id, susermr_nm
+        FROM suser_minor WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ?
+          AND susermr_st = 'B'
+          AND (live_yn IS NULL OR live_yn = 'Y')
+        ORDER BY sort_no, susermr_nm
+    """, (h_id, s_id))
+    result['minor_bsn'] = [{'value': r[0], 'label': r[1]} for r in cur.fetchall()]
+
+    # 근태분류 (susermr_st = 'E')
+    cur.execute("""
+        SELECT susermr_id, susermr_nm
+        FROM suser_minor WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ?
+          AND susermr_st = 'E'
+          AND (live_yn IS NULL OR live_yn = 'Y')
+        ORDER BY sort_no, susermr_nm
+    """, (h_id, s_id))
+    result['minor_emp'] = [{'value': r[0], 'label': r[1]} for r in cur.fetchall()]
 
     return result
 

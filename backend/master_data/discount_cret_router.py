@@ -10,6 +10,7 @@ from master_data.discount_cret_db import (
     fetch_discount_list,
     save_discount_rows,
     delete_discount,
+    fetch_goods_all_for_discount,
     fetch_discount_goods,
     save_discount_goods_rows,
     delete_discount_goods,
@@ -106,6 +107,23 @@ def post_delete_discount(
         return {"deleted": deleted}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"할인 삭제 오류: {e}") from e
+
+
+# ── 상품 전체 목록 (좌측 패널) ───────────────────────────────
+
+@router.get("/goods-all")
+def get_goods_all(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query(...,   description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_goods_all_for_discount(conn, h_id, s_id, shop_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"상품 목록 조회 오류: {e}") from e
 
 
 # ── 할인 상품 목록 조회 ──────────────────────────────────────

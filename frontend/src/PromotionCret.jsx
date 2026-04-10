@@ -512,23 +512,11 @@ const PromotionCret = ({ user, onClose }) => {
       {/* ── 3열: 상품 관리 버튼 바 ── */}
       <div style={{
         padding: '3px 12px', borderBottom: '1px solid #e0e0e0',
-        display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, background: '#f8f9fa',
+        display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, background: '#f8f9fa',
       }}>
-        <button type="button" onClick={openTargetGoods} style={{
-          padding: '4px 14px', fontSize: 12, fontWeight: 600,
-          border: '1px solid #1565c0', borderRadius: 4, cursor: 'pointer',
-          background: '#e3f2fd', color: '#1565c0', whiteSpace: 'nowrap',
-        }}>행사대상 상품</button>
-        <button type="button" onClick={openGiftGoods} style={{
-          padding: '4px 14px', fontSize: 12, fontWeight: 600,
-          border: '1px solid #c62828', borderRadius: 4, cursor: 'pointer',
-          background: '#ffebee', color: '#c62828', whiteSpace: 'nowrap',
-        }}>증정 상품</button>
-        <button type="button" onClick={showHelp} style={{
-          padding: '4px 10px', fontSize: 12, fontWeight: 700,
-          border: '1px solid #bbb', borderRadius: 4, cursor: 'pointer',
-          background: '#fff', color: '#555', lineHeight: 1,
-        }}>?</button>
+        <button type="button" className="toolbar-btn search" onClick={openTargetGoods}>행사대상 상품</button>
+        <button type="button" className="toolbar-btn delete" onClick={openGiftGoods}>증정 상품</button>
+        <button type="button" className="toolbar-btn" onClick={showHelp}>?</button>
       </div>
 
       {/* ── 본문: 좌측 매장 배정 + 우측 그리드 ── */}

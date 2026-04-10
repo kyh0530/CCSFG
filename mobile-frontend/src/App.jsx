@@ -18,6 +18,9 @@ import GoodsCretMobile from './GoodsCretMobile';
 import GoodsKindCretMobile from './GoodsKindCretMobile';
 import DaypartAnalysisMobile from './DaypartAnalysisMobile';
 import GoodsSoldoutMngMobile from './GoodsSoldoutMngMobile';
+import PrsSorderCretMobile from './PrsSorderCretMobile';
+import StockRtvMobile from './StockRtvMobile';
+import StockHistoryRtvMobile from './StockHistoryRtvMobile';
 import FavoriteMenuSection from './FavoriteMenuSection';
 import LoginMobile from './LoginMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
@@ -55,6 +58,9 @@ const PAGE_MAP = {
   m_goods_kind_cret: GoodsKindCretMobile,
   m_daypart_analysis: DaypartAnalysisMobile,
   m_goods_soldout_mng: GoodsSoldoutMngMobile,
+  m_prs_sorder_cret: PrsSorderCretMobile,
+  m_stock_rtv: StockRtvMobile,
+  m_stock_history_rtv: StockHistoryRtvMobile,
 };
 
 /* ── 대분류별 아이콘 ── */

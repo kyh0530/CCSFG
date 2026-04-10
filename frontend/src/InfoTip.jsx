@@ -7,21 +7,50 @@
 import React, { useState, useRef } from 'react';
 
 const parseInline = (text) => {
-  const parts = [];
-  const regex = /\*\*(.+?)\*\*|\{(#[0-9a-fA-F]{3,8})\}(.+?)\{\/\}/g;
+  // 1차: {#color}...{/} 색상 마크업 처리
+  const colorParts = [];
+  const colorRegex = /\{(#[0-9a-fA-F]{3,8})\}(.+?)\{\/\}/g;
   let lastIdx = 0;
   let match;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIdx) parts.push(text.slice(lastIdx, match.index));
-    if (match[1]) {
-      parts.push(<b key={match.index} style={{ color:'#fff', fontWeight:700 }}>{match[1]}</b>);
-    } else if (match[2] && match[3]) {
-      parts.push(<span key={match.index} style={{ color:match[2], fontWeight:600 }}>{match[3]}</span>);
-    }
+  while ((match = colorRegex.exec(text)) !== null) {
+    if (match.index > lastIdx) colorParts.push({ type: 'text', value: text.slice(lastIdx, match.index) });
+    colorParts.push({ type: 'color', color: match[1], value: match[2] });
     lastIdx = match.index + match[0].length;
   }
-  if (lastIdx < text.length) parts.push(text.slice(lastIdx));
-  return parts.length ? parts : text;
+  if (lastIdx < text.length) colorParts.push({ type: 'text', value: text.slice(lastIdx) });
+  if (!colorParts.length) colorParts.push({ type: 'text', value: text });
+
+  // 2차: 각 파트에서 **bold** 처리
+  const result = [];
+  let ki = 0;
+  for (const part of colorParts) {
+    if (part.type === 'color') {
+      // 색상 파트 내부의 **bold** 처리
+      const boldRegex = /\*\*(.+?)\*\*/g;
+      let bLast = 0;
+      let bMatch;
+      const inner = [];
+      while ((bMatch = boldRegex.exec(part.value)) !== null) {
+        if (bMatch.index > bLast) inner.push(part.value.slice(bLast, bMatch.index));
+        inner.push(<b key={`b${ki++}`} style={{ fontWeight:700 }}>{bMatch[1]}</b>);
+        bLast = bMatch.index + bMatch[0].length;
+      }
+      if (bLast < part.value.length) inner.push(part.value.slice(bLast));
+      result.push(<span key={`c${ki++}`} style={{ color: part.color, fontWeight: 600 }}>{inner.length ? inner : part.value}</span>);
+    } else {
+      // 일반 텍스트의 **bold** 처리
+      const boldRegex = /\*\*(.+?)\*\*/g;
+      let bLast = 0;
+      let bMatch;
+      while ((bMatch = boldRegex.exec(part.value)) !== null) {
+        if (bMatch.index > bLast) result.push(part.value.slice(bLast, bMatch.index));
+        result.push(<b key={`b${ki++}`} style={{ color: '#fff', fontWeight: 700 }}>{bMatch[1]}</b>);
+        bLast = bMatch.index + bMatch[0].length;
+      }
+      if (bLast < part.value.length) result.push(part.value.slice(bLast));
+    }
+  }
+  return result.length ? result : text;
 };
 
 const parseRichText = (text) => {

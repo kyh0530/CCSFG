@@ -37,13 +37,25 @@ const HIGHLIGHT_STYLE = { color: '#1976d2', fontWeight: 700 };
 
 /** datetime 자동 포맷 (_dt로 끝나는 컬럼) — YYYY-MM-DD HH:MM:SS */
 const autoDtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
-const isDtCol = (col) => !col.format && !col.type && /(_dt|_tm|_date|_time)$/i.test(col.key);
+const isDtCol = (col) => !col.format && !col.dateFmt && !col.type && /(_dt|_tm|_date|_time)$/i.test(col.key);
 
-/** 컬럼 정렬 CSS 클래스 (type:'num'→우측, type:'date'→중앙, align 직접 지정도 동작)
+/** dateFmt 컬럼 포맷 (YYYY-MM-DD, YYYY-MM-DD HH:mm 등) */
+const applyDateFmt = (v, fmt) => {
+  if (!v) return '';
+  const s = String(v).replace('T', ' ');
+  if (fmt === 'YYYY-MM-DD') return s.slice(0, 10);
+  if (fmt === 'YYYY-MM-DD HH:mm') return s.slice(0, 16);
+  if (fmt === 'YYYY-MM-DD HH:mm:ss') return s.slice(0, 19);
+  if (fmt === 'HH:mm') return s.slice(11, 16);
+  if (fmt === 'HH:mm:ss') return s.slice(11, 19);
+  return s.slice(0, fmt.length);
+};
+
+/** 컬럼 정렬 CSS 클래스 (type:'num'→우측, type:'date'/'checkbox'→중앙, align 직접 지정도 동작)
  *  키가 _dt/_tm/_date/_time으로 끝나는 컬럼은 자동 중앙 정렬 */
 const colAlignCls = (col) => {
   if (col.type === 'num' || col.align === 'right') return 'num';
-  if (col.align === 'center' || col.type === 'date') return 'center';
+  if (col.align === 'center' || col.type === 'date' || col.type === 'checkbox') return 'center';
   if (/(_dt|_tm|_date|_time)$/i.test(col.key)) return 'center';
   return '';
 };
@@ -128,6 +140,7 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
   }
 
   const display = col.format ? col.format(value)
+    : col.dateFmt ? applyDateFmt(value, col.dateFmt)
     : col.type === 'num'
       ? (value === null || value === undefined || value === '' ? ''
         : isNaN(Number(value)) ? value : Math.round(Number(value)).toLocaleString())
@@ -135,8 +148,7 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
       : (value ?? '');
 
   return (
-    <span onClick={(e) => {
-      e.stopPropagation();
+    <span onClick={() => {
       onCellClick?.(realIdx, colIdx);
       setTempVal(value === null || value === undefined ? '' : String(col.type === 'num' ? (Number(value) || 0) : value));
       setEditing(true);
@@ -150,7 +162,7 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
 const VirtualBody = memo(({
   sortedData, cols, selectedRow, selectedCell, cancelField, onCellChange,
   handleRowClick, handleRowDblClick, onCellClick, onCellDblClick, onCellSingleClick, cellClassName, rowClassName, getFreezeStyle,
-  startIdx, endIdx, topPad, bottomPad, onAutoEdit,
+  startIdx, endIdx, topPad, bottomPad, onAutoEdit, rowProps,
 }) => (
   <tbody>
     {topPad > 0 && (
@@ -163,16 +175,18 @@ const VirtualBody = memo(({
       const row = sortedData[realIdx];
       return (
         <tr key={realIdx}
+          {...(rowProps ? rowProps(row, realIdx) : {})}
           className={`${selectedRow === realIdx ? 'selected' : ''} ${row[cancelField] === 'N' ? 'cancelled' : ''} ${rowClassName ? rowClassName(row, realIdx) : ''}`}
           onDoubleClick={() => handleRowDblClick(row, realIdx)}>
           {cols.map((col, colIdx) => {
             const freezeS = getFreezeStyle ? getFreezeStyle(colIdx) : undefined;
             const cellS = col.highlight ? HIGHLIGHT_STYLE : col.cellStyle ? col.cellStyle(row) : undefined;
             const merged = freezeS ? { ...freezeS, ...(cellS || {}) } : cellS;
-            const isEditable = (col.editable || col.type === 'checkbox') && onCellChange;
+            const _colEditable = typeof col.editable === 'function' ? col.editable(row) : col.editable;
+            const isEditable = (_colEditable || col.type === 'checkbox') && onCellChange;
             return (
               <td key={col.key}
-                className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''}`}
+                className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${col.cellClassName ? col.cellClassName(row, col) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''}`}
                 style={merged}
                 onClick={(e) => {
                   e.stopPropagation(); handleRowClick(row, realIdx); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx);
@@ -182,10 +196,11 @@ const VirtualBody = memo(({
                     if (span) span.click();
                   }
                 }}
-                onDoubleClick={(e) => { if (onCellDblClick) { e.stopPropagation(); onCellDblClick(row, realIdx, col, colIdx); } }}>
+                onDoubleClick={() => { onCellDblClick?.(row, realIdx, col, colIdx); }}>
                 {isEditable
                   ? <EditableCell col={col} value={row[col.key]} realIdx={realIdx} colIdx={colIdx} onCellChange={onCellChange} onCellClick={onCellClick} onAutoEdit={onAutoEdit} />
                   : (col.format ? col.format(row[col.key], row, realIdx)
+                    : col.dateFmt ? applyDateFmt(row[col.key], col.dateFmt)
                     : col.type === 'num'
                       ? (row[col.key] === null || row[col.key] === undefined || row[col.key] === '' ? ''
                         : isNaN(Number(row[col.key])) ? row[col.key] : Math.round(Number(row[col.key])).toLocaleString())
@@ -233,6 +248,8 @@ const DataGrid = ({
   fitWidth = true,
   onAlert,
   selectedRowIndex,
+  containerClassName,
+  rowProps,
 }) => {
   const [internalAlertMsg, setInternalAlertMsg] = useState('');
   const [internalConfirm, setInternalConfirm] = useState({ show: false, message: '', onOk: null });
@@ -318,14 +335,16 @@ const DataGrid = ({
     if (!onCellChange) return;
     if (!sortConfig.key) return onCellChange(sortedIdx, key, value);
     const row = sortedData[sortedIdx];
-    const origIdx = data.indexOf(row);
+    const uid = row?._uid;
+    const origIdx = uid != null ? data.findIndex(r => r._uid === uid) : data.indexOf(row);
     onCellChange(origIdx >= 0 ? origIdx : sortedIdx, key, value);
   }, [onCellChange, sortConfig.key, sortedData, data]);
 
   const wrappedCellDblClick = useCallback((row, sortedIdx, col, colIdx) => {
     if (!onCellDblClick) return;
     if (!sortConfig.key) return onCellDblClick(row, sortedIdx, col, colIdx);
-    const origIdx = data.indexOf(row);
+    const uid = row?._uid;
+    const origIdx = uid != null ? data.findIndex(r => r._uid === uid) : data.indexOf(row);
     onCellDblClick(row, origIdx >= 0 ? origIdx : sortedIdx, col, colIdx);
   }, [onCellDblClick, sortConfig.key, sortedData, data]);
 
@@ -334,13 +353,16 @@ const DataGrid = ({
     const sum = {};
     let live = 0;
     if (showFooter) {
-      const numKeys = cols.filter(c => c.type === 'num' && !c.noSum).map(c => c.key);
+      const numCols = cols.filter(c => c.type === 'num' && !c.noSum);
+      const numKeys = numCols.map(c => c.key);
       for (const row of data) {
         if (row[cancelField] !== 'N' && !row._isSubtotal) {
           live++;
           for (const k of numKeys) sum[k] = (sum[k] || 0) + (Number(row[k]) || 0);
         }
       }
+      const avgKeys = numCols.filter(c => c.footerType === 'avg').map(c => c.key);
+      if (live > 0) for (const k of avgKeys) sum[k] = Math.round(sum[k] / live);
     } else {
       live = data.filter(r => r[cancelField] !== 'N' && !r._isSubtotal).length;
     }
@@ -450,6 +472,7 @@ const DataGrid = ({
       cols.map(c => {
         const v = row[c.key];
         if (c.format) return c.format(v);
+        if (c.dateFmt) return applyDateFmt(v, c.dateFmt);
         if (c.type === 'num') return Number(v) || 0;
         if (isDtCol(c)) return autoDtFmt(v);
         return v ?? '';
@@ -520,7 +543,7 @@ const DataGrid = ({
   return (
     <>
       <div
-        className="data-grid-container"
+        className={`data-grid-container${containerClassName ? ' ' + containerClassName : ''}`}
         onContextMenu={onBodyContext}
         style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
       >
@@ -547,7 +570,7 @@ const DataGrid = ({
                         ...(freezeS || {}),
                         ...(col.headerStyle || {}),
                       }}
-                      className={`sortable ${colAlignCls(col)} ${freezeS ? 'frozen-col' : ''}${col.headerClassName ? ' ' + col.headerClassName : ''}`}
+                      className={`sortable ${colAlignCls(col)} ${freezeS ? 'frozen-col' : ''}${col.headerClassName ? ' ' + col.headerClassName : ''}${col.cellClassName ? ' ' + col.cellClassName() : ''}`}
                       onClick={() => toggleSort(col.key)}>
                       {col.label}
                       {sortConfig.key === col.key && (
@@ -581,6 +604,7 @@ const DataGrid = ({
               topPad={topPad}
               bottomPad={bottomPad}
               onAutoEdit={triggerAutoEdit}
+              rowProps={rowProps}
             />
           </table>
         </div>

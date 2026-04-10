@@ -81,6 +81,7 @@ function insertGroupSubtotals(data, groupKey, labelKey, numericKeys) {
 /* ═══════════════════════════════════════════════ */
 /*  컬럼 정의                                        */
 /* ═══════════════════════════════════════════════ */
+const fmtPct2 = v => v != null && v !== '' ? Number(v).toFixed(2) : '';
 
 /* ─── 탭1: 상품 분석 ─── */
 const COLS_TAB1 = [
@@ -91,9 +92,9 @@ const COLS_TAB1 = [
   { key: 'sbg_ccl_num',     label: '취소 건수',    width: 90,  type: 'num' },
   { key: 'cal_real_uc',     label: '실 단가',      width: 100, type: 'num' },
   { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
-  { key: 'real_qty_per',    label: '수량%',        width: 70,  type: 'num' },
+  { key: 'real_qty_per',    label: '수량%',        width: 70,  type: 'num', format: fmtPct2 },
   { key: 'cal_sbg_real_amt',label: '매출 금액',    width: 120, type: 'num' },
-  { key: 'real_amt_per',    label: '매출%',        width: 70,  type: 'num' },
+  { key: 'real_amt_per',    label: '매출%',        width: 70,  type: 'num', format: fmtPct2 },
   { key: 'sbg_apl_vos_amt', label: '공급가액',     width: 110, type: 'num' },
   { key: 'sbg_apl_tax_amt', label: '부가세액',     width: 110, type: 'num' },
   { key: 'cal_dst_amt',     label: '할인금액',     width: 110, type: 'num' },
@@ -120,9 +121,9 @@ const makeCols_tab2 = (nameKey, nameLabel) => [
   { key: 'sbg_ccl_num',     label: '취소건',      width: 80,  type: 'num' },
   { key: 'cal_real_uc',     label: '실 단가',     width: 100, type: 'num' },
   { key: 'sbg_real_qty',    label: '판매 수량',   width: 90,  type: 'num' },
-  { key: 'real_qty_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',           width: 65,  type: 'num', format: fmtPct2 },
   { key: 'cal_real_amt',    label: '매출 금액',   width: 120, type: 'num' },
-  { key: 'real_amt_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'real_amt_per',    label: '%',           width: 65,  type: 'num', format: fmtPct2 },
   { key: 'sbg_apl_vos_amt', label: '공급가액',    width: 110, type: 'num' },
   { key: 'sbg_apl_tax_amt', label: '부가세액',    width: 110, type: 'num' },
   { key: 'sbg_amt',         label: '총 금액',     width: 110, type: 'num' },
@@ -137,9 +138,9 @@ const COLS_TAB2_GDMR = [
   { key: 'sbg_ccl_num',     label: '취소건',      width: 80,  type: 'num' },
   { key: 'cal_real_uc',     label: '실 단가',     width: 100, type: 'num' },
   { key: 'sbg_real_qty',    label: '판매 수량',   width: 90,  type: 'num' },
-  { key: 'real_qty_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',           width: 65,  type: 'num', format: fmtPct2 },
   { key: 'cal_real_amt',    label: '매출 금액',   width: 120, type: 'num' },
-  { key: 'real_amt_per',    label: '%',           width: 65,  type: 'num' },
+  { key: 'real_amt_per',    label: '%',           width: 65,  type: 'num', format: fmtPct2 },
   { key: 'sbg_apl_vos_amt', label: '공급가액',    width: 110, type: 'num' },
   { key: 'sbg_apl_tax_amt', label: '부가세액',    width: 110, type: 'num' },
   { key: 'sbg_amt',         label: '총 금액',     width: 110, type: 'num' },
@@ -155,9 +156,9 @@ const COLS_TAB2_SHOP = [
   { key: 'sbg_ccl_num',     label: '취소 건수',    width: 90,  type: 'num' },
   { key: 'cal_real_uc',     label: '실 단가',      width: 100, type: 'num' },
   { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
-  { key: 'real_qty_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',            width: 65,  type: 'num', format: fmtPct2 },
   { key: 'cal_real_amt',    label: '매출 금액',    width: 120, type: 'num' },
-  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num', format: fmtPct2 },
   { key: 'sbg_apl_vos_amt', label: '공급가액',     width: 110, type: 'num' },
   { key: 'sbg_apl_tax_amt', label: '부가세액',     width: 110, type: 'num' },
   { key: 'sbg_amt',         label: '총 금액',      width: 110, type: 'num' },
@@ -172,7 +173,7 @@ const COLS_TAB3 = [
   { key: 'bg_qty',          label: '수량',         width: 80,  type: 'num' },
   { key: 'bg_amt',          label: '합계',         width: 100, type: 'num' },
   { key: 'cal_real_amt',    label: '매출 금액',    width: 110, type: 'num' },
-  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num', format: fmtPct2 },
   { key: 'bg_gd_dst_amt',   label: '상품 할인',    width: 90,  type: 'num' },
   { key: 'bg_dst_amt',      label: '주문 할인',    width: 90,  type: 'num' },
   { key: 'gd_id',           label: '상품 ID',      width: 90,  align: 'center' },
@@ -187,9 +188,9 @@ const COLS_TAB4_SHOP = [
   { key: 'sbg_ccl_num',     label: '취소 건수',    width: 90,  type: 'num' },
   { key: 'cal_real_uc',     label: '실 단가',      width: 100, type: 'num' },
   { key: 'sbg_real_qty',    label: '판매 수량',    width: 90,  type: 'num' },
-  { key: 'real_qty_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'real_qty_per',    label: '%',            width: 65,  type: 'num', format: fmtPct2 },
   { key: 'cal_real_amt',    label: '매출 금액',    width: 120, type: 'num' },
-  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num' },
+  { key: 'real_amt_per',    label: '%',            width: 65,  type: 'num', format: fmtPct2 },
   { key: 'sbg_apl_vos_amt', label: '공급가액',     width: 110, type: 'num' },
   { key: 'sbg_apl_tax_amt', label: '부가세액',     width: 110, type: 'num' },
   { key: 'sbg_amt',         label: '총 금액',      width: 110, type: 'num' },
@@ -401,6 +402,16 @@ const SttBsnGd = ({ user, onClose }) => {
     let d = tab1Data;
     if (tab1ZeroExcl) {
       d = d.filter((r) => Number(r.cal_sbg_real_amt) !== 0);
+    }
+    // 필터 후 %를 재계산 (0원 제외 시 합계 100%가 되도록)
+    if (d.length && d.length !== tab1Data.length) {
+      const totalAmt = d.reduce((s, r) => s + (Number(r.cal_sbg_real_amt) || 0), 0);
+      const totalQty = d.reduce((s, r) => s + (Number(r.sbg_real_qty) || 0), 0);
+      d = d.map(r => ({
+        ...r,
+        real_amt_per: totalAmt !== 0 ? ((Number(r.cal_sbg_real_amt) || 0) / totalAmt * 100).toFixed(2) : '0.00',
+        real_qty_per: totalQty !== 0 ? ((Number(r.sbg_real_qty) || 0) / totalQty * 100).toFixed(2) : '0.00',
+      }));
     }
     // ★ gdmr_nm 기준 그루핑 + 소계행 삽입
     return insertGroupSubtotals(d, 'gdmr_nm', 'gd_nm', NUM_COLS_TAB1);

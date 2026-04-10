@@ -40,6 +40,7 @@ const GOODS_COLUMNS = [
     { value: 'V', label: '포함' }, { value: 'Y', label: '별도' }, { value: 'F', label: '면세' }, { value: 'N', label: '미사용' },
   ] },
   { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
+  { key: 'gd_bsn_yn',       label: '판매',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_yn',       label: '매입',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_uc',       label: '매입단가',        width: 90,  type: 'num', editable: true, noSum: true },
   { key: 'stk_st',          label: '재고관리',        width: 90,  type: 'select', editable: true, options: [
@@ -137,6 +138,7 @@ const GoodsCret = ({ user, onClose }) => {
   const [searchGdNm, setSearchGdNm] = useState('');
   const [searchGdId, setSearchGdId] = useState('');
   const [liveFilter, setLiveFilter] = useState('all');
+  const [bsnYnFilter, setBsnYnFilter] = useState(true);
 
   // ── 분류 캐스케이딩 상태 ──
   const [gdhList, setGdhList]   = useState([]);  // 대분류 옵션
@@ -238,7 +240,7 @@ const GoodsCret = ({ user, onClose }) => {
       const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
 
       const [goods, shops, gdspt] = await Promise.all([
-        apiFetchRaw('/api/goods-cret/list', params, opts),
+        apiFetchRaw('/api/goods-cret/list', { ...params, bsn_yn: bsnYnFilter ? 'Y' : 'N' }, opts),
         apiFetchRaw('/api/goods-cret/shop-sel', { h_id: filters.h_id, s_id: filters.s_id }, opts),
         apiFetchRaw('/api/goods-cret/gdspt', params, opts),
       ]);
@@ -451,8 +453,11 @@ const GoodsCret = ({ user, onClose }) => {
     const target = filteredGoodsRef.current?.[rowIdx];
     if (!target) return;
     if (target[key] === value) return;  // 값 변경 없으면 무시
+    setSavedSnapshot(null);  // 스냅샷 해제 → goodsData 기반으로 복귀
     const uid = target._uid;
-    setGoodsData(prev => prev.map(r => r._uid === uid ? { ...r, [key]: value, _dirty: true } : r));
+    const extra = key === 'gd_prs_yn' ? { gd_sorder_yn: value }
+                : key === 'gd_prs_uc' ? { gd_sorder_uc: value } : {};
+    setGoodsData(prev => prev.map(r => r._uid === uid ? { ...r, [key]: value, ...extra, _dirty: true } : r));
   }, []);
 
   /* ── 셀 더블클릭: checkbox/select 컬럼 일괄 적용 (PB doubleclicked) ── */
@@ -465,18 +470,13 @@ const GoodsCret = ({ user, onClose }) => {
       message: `[${label}] 컬럼을\n${rowIdx + 1}행부터 마지막 행까지\n동일 값으로 설정하시겠습니까?`,
       onOk: () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        // 필터된 목록 기준으로 rowIdx 이후 행의 gd_id 목록 추출
         const filtered = filteredGoodsRef.current;
-        const targetIds = new Set();
-        for (let i = rowIdx; i < filtered.length; i++) {
-          targetIds.add(filtered[i].gd_id + '|' + filtered[i].shop_id);
-        }
-        setGoodsData(prev => prev.map(r => {
-          if (targetIds.has(r.gd_id + '|' + r.shop_id)) {
-            return { ...r, [col.key]: value, _dirty: true };
-          }
-          return r;
-        }));
+        const targetUids = new Set();
+        for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
+        const extra = col.key === 'gd_prs_yn' ? { gd_sorder_yn: value } : {};
+        setGoodsData(prev => prev.map(r =>
+          targetUids.has(r._uid) ? { ...r, [col.key]: value, ...extra, _dirty: true } : r
+        ));
       },
     });
   }, []);
@@ -527,6 +527,13 @@ const GoodsCret = ({ user, onClose }) => {
         <label className="filter-label">ID</label>
         <input type="text" value={searchGdId} onChange={e => { setSavedSnapshot(null); setSearchGdId(e.target.value); }}
           placeholder="ID 검색" style={{ ...inputStyle, width: 80 }} />
+
+        <div style={{ width: 1, height: 18, background: '#ccc', margin: '0 4px' }} />
+
+        <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 3 }}>
+          <input type="checkbox" checked={bsnYnFilter} onChange={e => { setSavedSnapshot(null); setBsnYnFilter(e.target.checked); }} />
+          판매
+        </label>
 
         <div style={{ width: 1, height: 18, background: '#ccc', margin: '0 4px' }} />
 

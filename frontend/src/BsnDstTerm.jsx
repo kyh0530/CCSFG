@@ -17,6 +17,7 @@ import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
 import AlertDialog from './AlertDialog';
+import LoadingOverlay from './LoadingOverlay';
 import { useAbort } from './fetchUtils';
 
 const API_BASE = '/api/bsn-dst-term';
@@ -48,7 +49,7 @@ const COLS_TAB1_SHOP = [
   { key: 'shop_shop_id',    label: '매장ID',          width: 90 },
   { key: 'shop_shop_nm',    label: '매장명',          width: 140 },
   { key: 'sbd_cnt',         label: '수량',            width: 90,  type: 'num' },
-  { key: 'sbd_amt',         label: '할인총액',        width: 120, type: 'num' },
+  { key: 'sbd_amt',              label: '할인총액',        width: 120, type: 'num' },
 ];
 
 // ══════════════════════════════════════════════
@@ -366,7 +367,7 @@ const BsnDstTerm = ({ user, onClose }) => {
   const detailWidth = detailOpen ? 520 : 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       {/* ── 툴바 ── */}
       <PageToolbar
         user={user}
@@ -406,6 +407,7 @@ const BsnDstTerm = ({ user, onClose }) => {
       }}>
         {TABS.map(t => (
           <button
+            type="button"
             key={t.key}
             onClick={() => { setActiveTab(t.key); setDetailOpen(false); }}
             style={{
@@ -500,12 +502,9 @@ const BsnDstTerm = ({ user, onClose }) => {
 
         {/* 메인 그리드 */}
         <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-          {loading && (
-            <div style={{ padding: 20, textAlign: 'center', color: '#888' }}>조회 중...</div>
-          )}
 
           {/* 탭1 */}
-          {activeTab === 'tab1' && !loading && (
+          {activeTab === 'tab1' && (
             <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
               {tab1Mode === 'S' && (
                 <div style={{
@@ -534,7 +533,7 @@ const BsnDstTerm = ({ user, onClose }) => {
           )}
 
           {/* 탭2 */}
-          {activeTab === 'tab2' && !loading && (
+          {activeTab === 'tab2' && (
             <DataGrid
               menuId={MENU_ID}
               gridId="tab2"
@@ -546,7 +545,7 @@ const BsnDstTerm = ({ user, onClose }) => {
           )}
 
           {/* 탭3 */}
-          {activeTab === 'tab3' && !loading && (
+          {activeTab === 'tab3' && (
             <DataGrid
               menuId={MENU_ID}
               gridId="tab3"
@@ -558,7 +557,7 @@ const BsnDstTerm = ({ user, onClose }) => {
           )}
 
           {/* 탭4 */}
-          {activeTab === 'tab4' && !loading && (
+          {activeTab === 'tab4' && (
             <DataGrid
               menuId={MENU_ID}
               gridId="tab4"
@@ -570,7 +569,7 @@ const BsnDstTerm = ({ user, onClose }) => {
           )}
 
           {/* 탭5 */}
-          {activeTab === 'tab5' && !loading && (
+          {activeTab === 'tab5' && (
             <DataGrid
               menuId={MENU_ID}
               gridId="tab5"
@@ -619,6 +618,7 @@ const BsnDstTerm = ({ user, onClose }) => {
           </div>
         )}
       </div>
+      <LoadingOverlay show={loading} />
       <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />
     </div>
   );

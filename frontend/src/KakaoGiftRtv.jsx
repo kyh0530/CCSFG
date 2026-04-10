@@ -4,7 +4,7 @@
  * 탭 구성:
  *   1. 매장별 합계 (shopSum)     – d_kakao_bsn_crg_shop_sum
  *   2. 세부내역    (detail)      – d_kakao_bsn_crg
- *   3. 정산 집계   (settlement)  – d_kakao_stt_bsn_crg (SHINHWA 전용)
+ *   3. 정산 자료   (settlement)  – d_kakao_stt_bsn_crg (SHINHWA 전용)
  *   4. 정산 상세   (settlementDetail) – d_kakao_bsn_crg_dtl (SHINHWA 전용)
  */
 import { useState, useCallback, useMemo } from 'react';
@@ -65,51 +65,74 @@ const COLS_DETAIL = [
   { key: 'b_real_amt',     label: '영수증금액',   width: 110, type: 'num' },
 ];
 
-/* ── 탭3: 정산 집계 컬럼 (d_kakao_stt_bsn_crg) ── */
+/* ── 탭3: 정산 자료 컬럼 (d_kakao_stt_bsn_crg) ──
+ *  POS 매출(bsn_crg)과 PAYS 정산(interface_data)을 UNION ALL로 합산 비교.
+ *  - POS 매출: 카카오선물하기 결제 승인/취소 내역 (bc_* 컬럼)
+ *  - PAYS 정산: 카카오 정산 데이터 (IFD_AMT* 컬럼)
+ *  - 비교: POS 정산금액(결제금액×89%) vs PAYS 정산금액 차액 산출
+ *  - 숨김: IFD_AMT3(미사용), IFD_AMT9, bc_otd_amt
+ */
+const hdrPos  = { headerStyle: { background: '#dbeafe', color: '#1e40af' } };  // POS 매출 (파랑)
+const hdrPays = { headerStyle: { background: '#dcfce7', color: '#166534' } };  // PAYS 정산 (초록)
+const hdrCmp  = { headerStyle: { background: '#fef3c7', color: '#92400e' } };  // 비교 (주황)
+
 const COLS_SETTLEMENT = [
   { key: 'S_NM',                label: '브랜드명',       width: 120 },
   { key: 'SHOP_NM',            label: '매장명',         width: 140 },
-  { key: 'bc_amt',             label: '결제 금액',      width: 110, type: 'num' },
-  { key: 'BC_QTY',             label: '승인건수',       width: 80,  type: 'num' },
-  { key: 'BC_CCL_QTY',         label: '취소건수',       width: 80,  type: 'num' },
-  { key: 'bc_CCL_amt',         label: '취소금액',       width: 110, type: 'num' },
-  { key: 'bc_otd_use_amt',     label: '잔액합계',       width: 110, type: 'num' },
-  { key: 'bc_otd_acc_amt',     label: '적립합계',       width: 110, type: 'num' },
-  { key: 'bc_otd_amt',         label: '대행사합계',     width: 110, type: 'num' },
-  { key: 'IFD_QTY',            label: '정산건수',       width: 80,  type: 'num' },
-  { key: 'IFD_CCL_qty',        label: '정산취소',       width: 80,  type: 'num' },
-  { key: 'IFD_AMT1',           label: '정산1',          width: 100, type: 'num' },
-  { key: 'IFD_AMT2',           label: '정산2',          width: 100, type: 'num' },
-  { key: 'IFD_AMT3',           label: '정산3',          width: 100, type: 'num' },
-  { key: 'IFD_AMT4',           label: '정산4',          width: 100, type: 'num' },
-  { key: 'IFD_AMT5',           label: '정산5',          width: 100, type: 'num' },
-  { key: 'IFD_AMT6',           label: '정산6',          width: 100, type: 'num' },
-  { key: 'IFD_AMT7',           label: '정산7',          width: 100, type: 'num' },
-  { key: 'IFD_AMT8',           label: '정산8',          width: 100, type: 'num' },
-  { key: 'IFD_AMT9',           label: '정산9',          width: 100, type: 'num' },
+  // ── POS 매출 (bsn_crg) ──
+  { key: 'bc_amt',             label: '결제 금액',      width: 110, type: 'num', ...hdrPos },
+  { key: 'BC_QTY',             label: '사용건',         width: 80,  type: 'num', ...hdrPos },
+  { key: 'BC_CCL_QTY',         label: '취소건',         width: 80,  type: 'num', ...hdrPos },
+  { key: 'bc_CCL_amt',         label: '취소금액 합계',  width: 110, type: 'num', ...hdrPos },
+  { key: 'bc_otd_acc_amt',     label: '액면가액',       width: 110, type: 'num', ...hdrPos },
+  { key: 'bc_otd_use_amt',     label: '잔액',           width: 100, type: 'num', ...hdrPos },
+  // ── PAYS 정산 (interface_data) ──
+  { key: 'IFD_AMT1',           label: '액면가액',       width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_QTY',            label: '사용건',         width: 80,  type: 'num', ...hdrPays },
+  { key: 'IFD_CCL_qty',        label: '취소건',         width: 80,  type: 'num', ...hdrPays },
+  { key: 'IFD_AMT2',           label: '발행가',         width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT5',           label: '사용금액 합계',  width: 110, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT4',           label: '잔액',           width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT6',           label: '수수료',         width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT7',           label: '정산금액 합계',  width: 110, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT8',           label: '할인금액',       width: 100, type: 'num', ...hdrPays },
+  // ── POS vs PAYS 비교 ──
+  { key: '_cal_pos_stt_amt',   label: '정산금액(POS)',  width: 110, type: 'num', ...hdrCmp },
+  { key: '_cal_gap_amt',       label: '차액',           width: 100, type: 'num', ...hdrCmp },
+  // ── 기타 ──
+  { key: 'SHOP_MEMO',          label: '매장정보',       width: 160 },
 ];
 
-/* ── 탭4: 정산 상세 컬럼 (d_kakao_bsn_crg_dtl) ── */
+/* ── 탭4: 정산 상세 컬럼 (d_kakao_bsn_crg_dtl) ──
+ *  건별 POS 매출(bsn_crg) + LEFT JOIN PAYS 정산(interface_data) 비교.
+ *  탭3과 동일 구조이나 매장 합산 없이 건별 상세 표시.
+ *  숨김: IFD_AMT3(미사용), IFD_AMT9
+ */
 const COLS_SETTLEMENT_DTL = [
   { key: 'shop_nm',        label: '매장명',       width: 140 },
   { key: 'bsn_dt',         label: '일자',         width: 100, align: 'center', format: dateFmt },
   { key: 'bsn_no',         label: '판매번호',     width: 80,  align: 'center' },
-  { key: 'card_nm',        label: '구분',         width: 80,  align: 'center', format: vcrIdFmt },
-  { key: 'bc_amt',         label: '결제 금액',    width: 110, type: 'num' },
-  { key: 'bc_crg_pt',      label: '상태',         width: 60,  align: 'center', format: crgPtFmt },
-  { key: 'bc_apv_dt',      label: '승인 일시',    width: 150, align: 'center', format: datetimeFmt },
-  { key: 'bc_apv_nb',      label: '승인 번호',    width: 130, align: 'center' },
-  { key: 'bc_otd_use_amt', label: '잔액',         width: 100, type: 'num' },
-  { key: 'bc_otd_acc_amt', label: '적립',         width: 100, type: 'num' },
-  { key: 'IFD_AMT1',       label: '정산1',        width: 100, type: 'num' },
-  { key: 'IFD_AMT2',       label: '정산2',        width: 100, type: 'num' },
-  { key: 'IFD_AMT3',       label: '정산3',        width: 100, type: 'num' },
-  { key: 'IFD_AMT4',       label: '정산4',        width: 100, type: 'num' },
-  { key: 'IFD_AMT5',       label: '정산5',        width: 100, type: 'num' },
-  { key: 'IFD_AMT6',       label: '정산6',        width: 100, type: 'num' },
-  { key: 'IFD_AMT7',       label: '정산7',        width: 100, type: 'num' },
-  { key: 'IFD_AMT8',       label: '정산8',        width: 100, type: 'num' },
-  { key: 'IFD_AMT9',       label: '정산9',        width: 100, type: 'num' },
+  { key: 'card_nm',        label: '대행사',       width: 80,  align: 'center', format: vcrIdFmt },
+  // ── POS 매출 ──
+  { key: 'bc_amt',         label: '결제 금액',    width: 110, type: 'num', ...hdrPos },
+  { key: 'bc_crg_pt',      label: '상태',         width: 60,  align: 'center', format: crgPtFmt, ...hdrPos },
+  { key: 'bc_apv_dt',      label: '실 승인일자',  width: 150, align: 'center', format: datetimeFmt, ...hdrPos },
+  { key: 'bc_apv_nb',      label: '승인번호',     width: 130, align: 'center', ...hdrPos },
+  { key: 'bc_otd_acc_amt', label: '액면가액',     width: 100, type: 'num', ...hdrPos },
+  { key: 'bc_otd_use_amt', label: '잔액',         width: 100, type: 'num', ...hdrPos },
+  // ── PAYS 정산 ──
+  { key: 'IFD_AMT1',       label: '액면가액',     width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT2',       label: '발행가',       width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT5',       label: '사용금액',     width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT4',       label: '잔액',         width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT6',       label: '수수료',       width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT7',       label: '정산금액',     width: 100, type: 'num', ...hdrPays },
+  { key: 'IFD_AMT8',       label: '할인금액',     width: 100, type: 'num', ...hdrPays },
+  // ── POS vs PAYS 비교 ──
+  { key: '_cal_pos_stt_amt', label: '정산금액(POS)', width: 110, type: 'num', ...hdrCmp },
+  { key: '_cal_gap_amt',     label: '차액',          width: 100, type: 'num', ...hdrCmp },
+  // ── 기타 ──
+  { key: 'SHOP_MEMO',      label: '매장정보',     width: 160 },
 ];
 
 /* ── 취소/보류 행 빨간색 표시 ── */
@@ -124,7 +147,7 @@ const TABS_BASE = [
   { key: 'detail',            label: '세부내역',      api: '/api/etcRtv/kakaoGift/detail',            gridId: 'dw_2', columns: COLS_DETAIL },
 ];
 const TABS_SHINHWA = [
-  { key: 'settlement',        label: '정산 집계',     api: '/api/etcRtv/kakaoGift/settlement',        gridId: 'dw_3', columns: COLS_SETTLEMENT },
+  { key: 'settlement',        label: '정산 자료',     api: '/api/etcRtv/kakaoGift/settlement',        gridId: 'dw_3', columns: COLS_SETTLEMENT },
   { key: 'settlementDetail',  label: '정산 상세',     api: '/api/etcRtv/kakaoGift/settlementDetail',  gridId: 'dw_4', columns: COLS_SETTLEMENT_DTL },
 ];
 
@@ -174,6 +197,14 @@ const KakaoGiftRtv = ({ user, onClose }) => {
     // 탭2: 충전구분 필터 (전체/승인L/취소C)
     if (activeTab === 'detail' && crgFilter !== 'ALL') {
       rows = rows.filter(r => r.bc_crg_pt === crgFilter);
+    }
+
+    // 탭3·4: 정산금액(POS) = 결제금액 × 89%, 차액 = 정산금액(POS) - PAYS 정산금액
+    if (activeTab === 'settlement' || activeTab === 'settlementDetail') {
+      rows = rows.map(r => {
+        const posAmt = Math.round((Number(r.bc_amt) || 0) * 0.89);
+        return { ...r, _cal_pos_stt_amt: posAmt, _cal_gap_amt: posAmt - (Number(r.IFD_AMT7) || 0) };
+      });
     }
 
     return rows;

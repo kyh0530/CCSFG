@@ -17,6 +17,8 @@ from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
 from etcRtv import routers as etcRtv_routers # 기타조회
 from master_data import routers as master_data_routers # 기준정보
+from stock import routers as stock_routers # 재고관리
+from suser_work import routers as suser_work_routers # 직원 근태/급여
 from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용자 등록 등)
 from bm_template_config_router import router as bm_template_router  # 배달 영수증 템플릿
 from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
@@ -54,6 +56,10 @@ for router in bsnManagement_routers:
 for r in etcRtv_routers:
     app.include_router(r)
 for r in master_data_routers:
+    app.include_router(r)
+for r in stock_routers:
+    app.include_router(r)
+for r in suser_work_routers:
     app.include_router(r)
 
 # CORS: 개발 서버 + 실서버(nginx :81)에서 API 호출 허용
@@ -482,3 +488,8 @@ def me(request: Request):
     if session.get("cc_id") == "PARTNER":
         resp["center_ids"] = _center_ids
     return resp
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

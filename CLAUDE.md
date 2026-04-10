@@ -574,3 +574,66 @@ if (confirm('삭제하시겠습니까?')) { ... }
 showMsg('저장 완료', 'success');
 setConfirmDlg({ show: true, message: '삭제하시겠습니까?', onOk: ... });
 ```
+
+---
+
+## 17. 메뉴 트리 브랜드 옵션 필터링
+
+POS는 외식/유통 + QR오더/태블릿/키오스크 옵션으로 분기된다. 사용자가 속한 브랜드의 업종·옵션에 따라 좌측 메뉴를 자동 필터링한다.
+
+### 스키마 (4개 컬럼)
+
+| 컬럼 | SUBSIDIARY (브랜드) | SYS_MENU (메뉴) |
+|---|---|---|
+| `BSN_TYPE` / `BSN_TYPES` | `'FOOD'` / `'RETAIL'` | `'ALL'` / `'FOOD'` / `'RETAIL'` |
+| `QR_ORDER_YN` | `'Y'`=옵션 사용 / `'N'` | `'Y'`=이 옵션 켠 브랜드만 노출 / `'N'`=제약 없음 |
+| `TABLET_YN` | 동일 | 동일 |
+| `KIOSK_YN` | 동일 | 동일 |
+
+### 필터 의미 (OR 패턴)
+
+**`N` = 제약 없음 (기본). `Y` = "이 옵션 환경에서 사용되는 메뉴"**.
+- 메뉴의 옵션 컬럼 3개가 **모두 N** → 옵션 필터 없음 (모든 브랜드 노출)
+- 메뉴가 옵션 컬럼 중 **하나라도 Y** → 그 중 하나라도 브랜드와 일치하면 노출 (**OR**)
+
+| 메뉴 등록 예시 | BSN_TYPES | QR | TABLET | KIOSK | 노출 대상 |
+|---|---|---|---|---|---|
+| 일반 메뉴 (대부분) | `'ALL'` | `'N'` | `'N'` | `'N'` | 모든 브랜드 |
+| 외식 전용 | `'FOOD'` | `'N'` | `'N'` | `'N'` | 외식 브랜드만 |
+| 유통 전용 | `'RETAIL'` | `'N'` | `'N'` | `'N'` | 유통 브랜드만 |
+| 키오스크 전용 | `'ALL'` | `'N'` | `'N'` | `'Y'` | 키오스크 켠 브랜드만 |
+| QR 또는 키오스크 메뉴 | `'ALL'` | `'Y'` | `'N'` | `'Y'` | QR 또는 키오스크 켠 브랜드 |
+| 외식 + (QR 또는 키오스크) | `'FOOD'` | `'Y'` | `'N'` | `'Y'` | 외식 브랜드 중 QR 또는 키오스크 켠 브랜드 |
+
+→ **신규 메뉴 등록 시 기본은 `'ALL', 'N', 'N', 'N'`**. 전용 메뉴만 해당 컬럼을 마킹.
+
+### 필터 동작 (fetch_menus)
+
+| 세션 상태 | 동작 |
+|---|---|
+| `s_id` 없음 (관리자/마스터/세션 누락) | 필터 SQL 자체를 건너뜀 → 모든 메뉴 노출 |
+| `s_id` 있음 + 브랜드 컬럼 NULL | OUTER APPLY 디폴트 `FOOD/N/N/N` 적용 |
+| `s_id` 있음 + 명시값 | 해당 값 기준 필터링 |
+
+### 핵심 SQL 패턴 (menu_db.py)
+
+```sql
+-- 업종 매칭
+AND (ISNULL(m.BSN_TYPES, 'ALL') = 'ALL' OR m.BSN_TYPES = ISNULL(b.BSN_TYPE, 'FOOD'))
+
+-- 옵션 매칭 (OR 패턴)
+AND (
+     (ISNULL(m.QR_ORDER_YN,'N') <> 'Y'
+      AND ISNULL(m.TABLET_YN,'N') <> 'Y'
+      AND ISNULL(m.KIOSK_YN, 'N') <> 'Y')                            -- ① 옵션 마킹 없음
+  OR (m.QR_ORDER_YN = 'Y' AND ISNULL(b.QR_ORDER_YN,'N') = 'Y')       -- ② QR 일치
+  OR (m.TABLET_YN   = 'Y' AND ISNULL(b.TABLET_YN,  'N') = 'Y')       --   태블릿 일치
+  OR (m.KIOSK_YN    = 'Y' AND ISNULL(b.KIOSK_YN,   'N') = 'Y')       --   키오스크 일치
+)
+```
+
+### 작업 시 체크리스트
+
+- 새 메뉴 INSERT → 4개 컬럼 값 명시 (전용 메뉴는 해당 컬럼만 'Y'/'FOOD'/'RETAIL')
+- 메뉴가 안 보인다는 버그 → ① 세션 `s_id` 확인 ② SUBSIDIARY 옵션 확인 ③ SYS_MENU 컬럼값 확인
+- 브랜드 등록/수정 화면(`HsbCret.jsx`의 SUB_COLUMNS)에서 4개 컬럼 편집 가능

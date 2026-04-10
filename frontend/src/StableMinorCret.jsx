@@ -18,23 +18,23 @@ const MENU_ID = 'm_stable_minor_cret';
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 
 const STBMR_ST_OPTIONS = [
-  { value: 'A', label: 'A테이블' },
-  { value: 'H', label: 'H배달' },
-  { value: 'D', label: 'D포장' },
-  { value: 'P', label: 'P' },
+  { value: 'A', label: '전체' },
+  { value: 'H', label: '테이블' },
+  { value: 'D', label: '배달' },
+  { value: 'P', label: '포장' },
 ];
 
 /* ── 기본 컬럼 (cbx_visible=false) ── */
 const BASE_COLUMNS = [
   { key: 'stbmr_nm',           label: '분류명',    width: 150, editable: true },
-  { key: 'stbmr_st',           label: '테이블유형', width: 90,  align: 'center', type: 'select', options: STBMR_ST_OPTIONS },
+  { key: 'stbmr_st',           label: '테이블유형', width: 90,  align: 'center', type: 'select', editable: true, options: STBMR_ST_OPTIONS },
   { key: 'sort_no',            label: '순서',      width: 60,  type: 'num', editable: true, noSum: true },
   { key: 'live_yn',            label: '사용',      width: 50,  align: 'center', type: 'checkbox' },
   { key: 'stbmr_pkg_yn',      label: '포장',      width: 50,  align: 'center', type: 'checkbox' },
   { key: 'stbmr_dlr_yn',      label: '배달',      width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'stbmr_dp_yn',       label: '전시',      width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'stbmr_hgt_row',     label: '행높이',    width: 70,  type: 'num', editable: true, noSum: true },
-  { key: 'stbmr_wdt_row',     label: '행너비',    width: 70,  type: 'num', editable: true, noSum: true },
+  { key: 'stbmr_dp_yn',       label: '화면보임',  width: 60,  align: 'center', type: 'checkbox' },
+  { key: 'stbmr_hgt_row',     label: '세로줄수',  width: 70,  type: 'num', editable: true, noSum: true },
+  { key: 'stbmr_wdt_row',     label: '가로칸수',  width: 70,  type: 'num', editable: true, noSum: true },
   { key: 'stbmr_psr',         label: '위치',      width: 100, editable: true },
   { key: 'stbmr_dp_color',    label: '배경색',    width: 90,  editable: true },
   { key: 'stbmr_dp_color_fcs',  label: '선택색',   width: 90,  editable: true },

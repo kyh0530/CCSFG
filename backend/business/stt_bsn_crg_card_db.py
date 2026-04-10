@@ -24,51 +24,149 @@ def _rows_to_dicts(cur):
 # ─────────────────────────────────────────────
 
 def fetch_tab1_all(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to_dt):
-    """탭1 ① 전체 – d_stt_bsn_crg_sum_all (카드사별 집계)"""
+    """탭1 ① 전체 카드 – d_bsn_crg_card_sum_all (카드매출+미선수금+선불카드 UNION ALL → card_nm GROUP BY)"""
     sql = """
-  SELECT ISNULL(BC.ACQ_ID, 'ZZ') AS sbc_no,
-         ISNULL(MIN(BC.CARD_NM), '카드단말기') AS card_nm,
-         COUNT(DISTINCT BC.BSN_DT) AS sdc_day,
-         ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D', 'L') THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_gnr_amt,
-         ISNULL(SUM(CASE WHEN (BC.BC_CRG_PT + BM.LIVE_YN) IN ('LY', 'CY') THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_real_amt,
-         ISNULL(SUM(CASE WHEN (BC.BC_CRG_PT + BM.LIVE_YN) IN ('LY', 'CY') THEN 1 ELSE 0 END), 0) AS sbc_cnt,
-         ISNULL(SUM(CASE WHEN (BC.BC_CRG_PT + BM.LIVE_YN) IN ('LY', 'CY') AND ISNULL(BC.BA_NO, 0) = 0 THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_apv_mkr_amt,
-         ISNULL(SUM(CASE WHEN (BC.BC_CRG_PT + BM.LIVE_YN) IN ('LY', 'CY') AND ISNULL(BC.BA_NO, 0) = 0 THEN 1 ELSE 0 END), 0) AS sbc_apv_mkr_cnt,
-         ISNULL(COUNT(DISTINCT CASE WHEN (BC.LIVE_YN + BC.BC_CRG_PT + BM.LIVE_YN) IN ('YLY', 'YCY') AND ISNULL(BC.BA_NO, 0) = 0 THEN BC.BSN_NO ELSE NULL END), 0) AS sbc_odr_apv_mkr_cnt,
-         ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D', 'L', 'C') AND BC.BA_NO > 0 THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_apv_amt,
-         ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D', 'L', 'C') AND BC.BA_NO > 0 THEN 1 ELSE 0 END), 0) AS sbc_apv_cnt,
-         ISNULL(COUNT(DISTINCT CASE WHEN BC.BC_CRG_PT IN ('D', 'L', 'C') AND BC.BA_NO > 0 THEN BC.BSN_NO ELSE NULL END), 0) AS sbc_odr_apv_cnt,
-         ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D', 'L', 'C') THEN 1 ELSE 0 END), 0) AS sbc_gnr_cnt,
-         ISNULL(COUNT(DISTINCT CASE WHEN (BC.BC_CRG_PT IN ('D', 'L', 'C') OR BM.LIVE_YN = 'Y') THEN BC.BSN_NO ELSE NULL END), 0) AS sbc_odr_gnr_cnt,
-         ISNULL(SUM(CASE WHEN BC.BC_CRG_PT = 'C' THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_ccl_amt,
-         ISNULL(SUM(CASE WHEN BC.BC_CRG_PT = 'C' THEN 1 ELSE 0 END), 0) AS sbc_ccl_cnt,
-         ISNULL(COUNT(DISTINCT CASE WHEN BC.BC_CRG_PT = 'C' THEN BC.BSN_NO ELSE NULL END), 0) AS sbc_odr_ccl_cnt
-    FROM SHOP WITH(NOLOCK)
-         JOIN BSN_MST AS BM WITH(NOLOCK)
-               ON SHOP.H_ID = BM.H_ID AND SHOP.S_ID = BM.S_ID AND SHOP.SHOP_ID = BM.SHOP_ID
-         JOIN (
-              SELECT H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, BC_CRG_PT, BSN_CRG.LIVE_YN AS LIVE_YN,
-                     BA_NO, BC_AMT, ACQ_ID, BC_VAN_NM,
-                     CASE WHEN BC_ST = 'P' AND ACQ_ID = 'KK'       THEN 'K'
-                          WHEN BC_ST = 'P' AND BC_OTD_ID = 'PAYPRO'   THEN 'D'
-                          WHEN BC_ST = 'P' AND BC_OTD_ID = 'LOOPCARD' THEN 'L'
-                          ELSE BC_ST END AS BC_ST,
-                     CASE WHEN bc_otd_id = 'LOOPCARD' THEN '한국선불카드'
-                          ELSE ISNULL(ACQ_NM, '미확인') END AS CARD_NM
-              FROM BSN_CRG WITH(NOLOCK)
-              WHERE BC_ST IN ('P', 'D')
-                AND ISNULL(BSN_CRG.BC_KD_ST, 'N') <> 'X'
-         ) AS BC
-           ON BC.H_ID = BM.H_ID AND BC.S_ID = BM.S_ID AND BC.SHOP_ID = BM.SHOP_ID
-          AND BC.BSN_DT = BM.BSN_DT AND BC.BSN_NO = BM.BSN_NO
-   WHERE BM.H_ID = ?
-     AND BM.S_ID = CASE ISNULL(?, '') WHEN '' THEN SHOP.S_ID ELSE ? END
-     AND BM.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN BM.SHOP_ID ELSE ? END
-     AND BM.BSN_DT BETWEEN ? AND ?
-   GROUP BY ISNULL(BC.ACQ_ID, 'ZZ')
+SELECT card_nm,
+       MAX(sort_no) AS sort_no,
+       MAX(sdc_day) AS sdc_day,
+       SUM(sbc_real_amt) AS sbc_real_amt,
+       SUM(sbc_cnt) AS sbc_cnt,
+       SUM(sbc_apv_mkr_amt) AS sbc_apv_mkr_amt,
+       SUM(sbc_apv_mkr_cnt) AS sbc_apv_mkr_cnt,
+       SUM(sbc_apv_amt) AS sbc_apv_amt,
+       SUM(sbc_apv_cnt) AS sbc_apv_cnt,
+       SUM(sbc_gnr_amt) AS sbc_gnr_amt,
+       SUM(sbc_ccl_amt) AS sbc_ccl_amt,
+       SUM(sbc_ccl_cnt) AS sbc_ccl_cnt
+  FROM (
+    /* ── 1) 카드매출 (BSN_CRG + BSN_MST) ── */
+    SELECT ISNULL(MIN(BC.CARD_NM), '카드단말기') AS card_nm,
+           0 AS sort_no,
+           COUNT(DISTINCT BC.BSN_DT) AS sdc_day,
+           ISNULL(SUM(CASE WHEN (BC.LIVE_YN + BC.BC_CRG_PT + BM.LIVE_YN) IN ('YLY','YCY','RCY') THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_real_amt,
+           ISNULL(SUM(CASE WHEN (BC.LIVE_YN + BC.BC_CRG_PT + BM.LIVE_YN) IN ('YLY','YCY','RCY') THEN 1 ELSE 0 END), 0) AS sbc_cnt,
+           ISNULL(SUM(CASE WHEN (BC.LIVE_YN + BC.BC_CRG_PT + BM.LIVE_YN) IN ('YLY','YCY') AND (BC.BA_NO IS NULL OR BC.BA_NO = 0) THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_apv_mkr_amt,
+           ISNULL(SUM(CASE WHEN (BC.LIVE_YN + BC.BC_CRG_PT + BM.LIVE_YN) IN ('YLY','YCY') AND (BC.BA_NO IS NULL OR BC.BA_NO = 0) THEN 1 ELSE 0 END), 0) AS sbc_apv_mkr_cnt,
+           ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D','L') AND BC.BA_NO > 0 THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_apv_amt,
+           ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D','L') AND BC.BA_NO > 0 THEN 1 ELSE 0 END), 0) AS sbc_apv_cnt,
+           ISNULL(SUM(CASE WHEN BC.BC_CRG_PT IN ('D','L') THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_gnr_amt,
+           ISNULL(SUM(CASE WHEN BC.BC_CRG_PT = 'C' THEN BC.BC_AMT ELSE 0 END), 0) AS sbc_ccl_amt,
+           ISNULL(SUM(CASE WHEN BC.BC_CRG_PT = 'C' THEN 1 ELSE 0 END), 0) AS sbc_ccl_cnt
+      FROM SHOP WITH(NOLOCK)
+           JOIN BSN_MST AS BM WITH(NOLOCK)
+                 ON SHOP.H_ID = BM.H_ID AND SHOP.S_ID = BM.S_ID AND SHOP.SHOP_ID = BM.SHOP_ID
+           JOIN (
+                SELECT H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, BC_CRG_PT,
+                       BSN_CRG.LIVE_YN AS LIVE_YN, BA_NO, BC_AMT, ACQ_ID, BC_VAN_NM,
+                       CASE WHEN BC_ST = 'P' AND ACQ_ID = 'KK'     THEN 'K'
+                            WHEN BC_ST = 'P' AND BC_OTD_ID = 'PAYPRO' THEN 'D'
+                            ELSE BC_ST END AS BC_ST,
+                       ISNULL(ACQ_NM, '미확인') AS CARD_NM
+                FROM BSN_CRG WITH(NOLOCK)
+                WHERE H_ID = ?
+                  AND BSN_DT BETWEEN ? AND ?
+                  AND (bc_st = 'D' OR (bc_st = 'P' AND bc_kd_st <> ''))
+                  AND (BC_KD_ST IS NULL OR BC_KD_ST <> 'X')
+           ) AS BC
+             ON BC.H_ID = BM.H_ID AND BC.S_ID = BM.S_ID AND BC.SHOP_ID = BM.SHOP_ID
+            AND BC.BSN_DT = BM.BSN_DT AND BC.BSN_NO = BM.BSN_NO
+     WHERE BM.H_ID = ?
+       AND BM.S_ID = CASE ISNULL(?, '') WHEN '' THEN SHOP.S_ID ELSE ? END
+       AND BM.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN BM.SHOP_ID ELSE ? END
+       AND BM.BSN_DT BETWEEN ? AND ?
+     GROUP BY ISNULL(BC.ACQ_ID, 'ZZ')
+
+    UNION ALL
+
+    /* ── 2) 미/선수금 (BSN_CS_TICK) ── */
+    SELECT card_nm, 0 AS sort_no, cnt_dt AS sdc_day,
+           SUM(bct_amt) AS sbc_real_amt,
+           SUM(bc_pos_cnt + bc_tml_cnt + bct_ccl_cnt) AS sbc_cnt,
+           SUM(bc_tml_amt) AS sbc_apv_mkr_amt,
+           SUM(bc_tml_cnt) AS sbc_apv_mkr_cnt,
+           SUM(bc_pos_amt) AS sbc_apv_amt,
+           SUM(bc_pos_cnt) AS sbc_apv_cnt,
+           SUM(bct_amt + bct_ccl_amt) AS sbc_gnr_amt,
+           SUM(bct_ccl_amt) AS sbc_ccl_amt,
+           SUM(bct_ccl_cnt) AS sbc_ccl_cnt
+      FROM (
+        SELECT COUNT(DISTINCT bsn_dt) AS cnt_dt,
+               ISNULL(card_nm, '카드단말기') AS card_nm,
+               SUM(CASE WHEN bct_ccl_yn = 'L' THEN bct_amt ELSE 0 END) AS bct_amt,
+               SUM(CASE WHEN bct_ccl_yn = 'C' THEN bct_amt ELSE 0 END) AS bct_ccl_amt,
+               SUM(CASE WHEN bct_ccl_yn = 'L' THEN 1 ELSE 0 END) AS bct_cnt,
+               SUM(CASE WHEN bct_ccl_yn = 'C' THEN 1 ELSE 0 END) AS bct_ccl_cnt,
+               SUM(CASE WHEN ISNULL(ba_no, 0) <> 0 THEN bct_amt ELSE 0 END) AS bc_pos_amt,
+               SUM(CASE WHEN ISNULL(ba_no, 0) <> 0 THEN 1 ELSE 0 END) AS bc_pos_cnt,
+               SUM(CASE WHEN ISNULL(ba_no, 0) <> 0 THEN 0 ELSE bct_amt END) AS bc_tml_amt,
+               SUM(CASE WHEN ISNULL(ba_no, 0) <> 0 THEN 0 ELSE 1 END) AS bc_tml_cnt
+          FROM SHOP WITH(NOLOCK)
+               JOIN bsn_cs_tick WITH(NOLOCK)
+                    ON SHOP.H_ID = bsn_cs_tick.H_ID AND SHOP.S_ID = bsn_cs_tick.S_ID
+                   AND SHOP.SHOP_ID = bsn_cs_tick.SHOP_ID
+               LEFT JOIN card_info WITH(NOLOCK)
+                    ON bsn_cs_tick.van_id = card_info.van_id
+                   AND bsn_cs_tick.bct_acq_id = card_info.isu_id
+         WHERE bsn_cs_tick.h_id = ?
+           AND bsn_cs_tick.s_id = ?
+           AND bsn_cs_tick.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN bsn_cs_tick.shop_id ELSE ? END
+           AND bsn_cs_tick.bsn_dt BETWEEN ? AND ?
+           AND bct_st = 'I' AND bct_crg_st = 'D'
+         GROUP BY ISNULL(card_nm, '카드단말기')
+      ) AS BCT
+     GROUP BY card_nm, cnt_dt
+
+    UNION ALL
+
+    /* ── 3) 선불카드 (PREPAID_CARD_ENTRY) ── */
+    SELECT card_nm, 0 AS sort_no, cnt_dt AS sdc_day,
+           SUM(ppce_amt) AS sbc_real_amt,
+           SUM(bc_tml_cnt + bc_pos_cnt + ppce_ccl_cnt) AS sbc_cnt,
+           SUM(bc_tml_amt) AS sbc_apv_mkr_amt,
+           SUM(bc_tml_cnt) AS sbc_apv_mkr_cnt,
+           SUM(bc_pos_amt) AS sbc_apv_amt,
+           SUM(bc_pos_cnt) AS sbc_apv_cnt,
+           SUM(ppce_amt + ppce_ccl_amt) AS sbc_gnr_amt,
+           SUM(ppce_ccl_amt) AS sbc_ccl_amt,
+           SUM(ppce_ccl_cnt) AS sbc_ccl_cnt
+      FROM (
+        SELECT COUNT(DISTINCT bsn_dt) AS cnt_dt,
+               ISNULL(card_nm, '카드단말기') AS card_nm,
+               SUM(CASE WHEN ppce_amt > 0 THEN ppce_amt ELSE 0 END) AS ppce_amt,
+               SUM(CASE WHEN ppce_amt < 0 THEN ppce_amt ELSE 0 END) AS ppce_ccl_amt,
+               SUM(CASE WHEN ppce_amt > 0 THEN 1 ELSE 0 END) AS bct_cnt,
+               SUM(CASE WHEN ppce_amt < 0 THEN 1 ELSE 0 END) AS ppce_ccl_cnt,
+               SUM(CASE WHEN ISNULL(ppce_apv_nb, '') <> '' THEN ppce_amt ELSE 0 END) AS bc_pos_amt,
+               SUM(CASE WHEN ISNULL(ppce_apv_nb, '') <> '' THEN 0 ELSE ppce_amt END) AS bc_tml_amt,
+               SUM(CASE WHEN ISNULL(ppce_apv_nb, '') <> '' THEN 1 ELSE 0 END) AS bc_pos_cnt,
+               SUM(CASE WHEN ISNULL(ppce_apv_nb, '') <> '' THEN 0 ELSE 1 END) AS bc_tml_cnt
+          FROM SHOP WITH(NOLOCK),
+               prepaid_card_entry WITH(NOLOCK)
+               LEFT JOIN card_info WITH(NOLOCK)
+                    ON prepaid_card_entry.van_id = card_info.van_id
+                   AND prepaid_card_entry.acq_id = card_info.isu_id
+         WHERE shop.h_id = prepaid_card_entry.h_id
+           AND shop.shop_id = prepaid_card_entry.shop_id
+           AND shop.h_id = ?
+           AND shop.s_id = ?
+           AND prepaid_card_entry.s_id = 'ALL'
+           AND shop.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop.shop_id ELSE ? END
+           AND prepaid_card_entry.bsn_dt BETWEEN ? AND ?
+           AND ppce_st = 'S' AND bc_st = 'D'
+         GROUP BY ISNULL(card_nm, '카드단말기')
+      ) AS BEC
+     GROUP BY card_nm, cnt_dt
+  ) AS A
+GROUP BY card_nm
+ORDER BY MAX(sort_no), card_nm
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(sql, (
+        h_id, fm_dt, to_dt,                                  # 서브쿼리 필터 (3)
+        h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt,    # 카드매출 WHERE (7)
+        h_id, s_id, shop_id, shop_id, fm_dt, to_dt,          # 미선수금 (6)
+        h_id, s_id, shop_id, shop_id, fm_dt, to_dt,          # 선불카드 (6)
+    ))
     return _rows_to_dicts(cur)
 
 
@@ -186,16 +284,15 @@ SELECT 'B' AS flag,
        bct_ccl_yn AS bc_crg_pt,
        bct_dt AS bc_apv_dt, NULL AS bc_biz_no,
        bct_crg_no AS bc_apv_nb, NULL AS bc_apv_ver,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE pos.h_id = ? AND pos.s_id = ?
-                 AND pos.shop_id = bsn_cs_tick.shop_id AND pos.POS_ID = bsn_cs_tick.pos_id),
-              bsn_cs_tick.pos_id) AS pos_id,
+       ISNULL(P.pos_nm, bsn_cs_tick.pos_id) AS pos_id,
        shop.memo
 FROM SHOP WITH(NOLOCK)
      JOIN bsn_cs_tick WITH(NOLOCK)
           ON SHOP.H_ID = bsn_cs_tick.H_ID AND SHOP.S_ID = bsn_cs_tick.S_ID AND SHOP.SHOP_ID = bsn_cs_tick.SHOP_ID
      LEFT JOIN card_info WITH(NOLOCK)
           ON bsn_cs_tick.van_id = card_info.van_id AND bsn_cs_tick.bct_acq_id = card_info.isu_id
+     LEFT JOIN pos P WITH(NOLOCK)
+          ON P.h_id = bsn_cs_tick.h_id AND P.s_id = bsn_cs_tick.s_id AND P.shop_id = bsn_cs_tick.shop_id AND P.pos_id = bsn_cs_tick.pos_id
 WHERE SHOP.h_id = ?
   AND SHOP.s_id = ?
   AND SHOP.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
@@ -204,7 +301,7 @@ WHERE SHOP.h_id = ?
   AND bct_crg_st = 'D'
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
     return _rows_to_dicts(cur)
 
 
@@ -219,14 +316,12 @@ SELECT CASE WHEN bc_st='D' THEN '일반결제' WHEN bc_st='P' THEN '간편결제
        bsn_dt, bsn_no, acq_id,
        RTRIM(ISNULL(card_nm, ISNULL(acq_nm,'카드단말기'))) AS card_nm,
        bc_amt, bc_card_nb, bc_crg_pt, bc_apv_dt, bc_biz_no, bc_apv_nb, bc_apv_ver,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE h_id=bsn_crg.h_id AND s_id=bsn_crg.s_id
-                 AND pos.shop_id=bsn_crg.shop_id AND pos.POS_ID=bsn_crg.pos_id),
-              bsn_crg.pos_id) AS pos_id,
+       ISNULL(P.pos_nm, bsn_crg.pos_id) AS pos_id,
        bsn_crg.live_yn
   FROM SHOP WITH(NOLOCK)
        JOIN bsn_crg WITH(NOLOCK) ON SHOP.H_ID=bsn_crg.H_ID AND SHOP.S_ID=bsn_crg.S_ID AND SHOP.SHOP_ID=bsn_crg.SHOP_ID
        LEFT JOIN card_info WITH(NOLOCK) ON bsn_crg.bc_van_nm=card_info.van_id AND bsn_crg.acq_id=card_info.isu_id
+       LEFT JOIN pos P WITH(NOLOCK) ON P.h_id=bsn_crg.h_id AND P.s_id=bsn_crg.s_id AND P.shop_id=bsn_crg.shop_id AND P.pos_id=bsn_crg.pos_id
  WHERE SHOP.h_id=? AND SHOP.s_id=?
    AND SHOP.shop_id=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
    AND bsn_crg.bsn_dt BETWEEN ? AND ?
@@ -237,14 +332,12 @@ SELECT '미선수금' AS flag,
        ISNULL(card_nm,'카드단말기') AS card_nm,
        bct_amt AS bc_amt, bct_card_nb AS bc_card_nb, bct_ccl_yn AS bc_crg_pt,
        bct_dt AS bc_apv_dt, NULL AS bc_biz_no, bct_crg_no AS bc_apv_nb, NULL AS bc_apv_ver,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE pos.h_id=? AND pos.s_id=?
-                 AND pos.shop_id=bsn_cs_tick.shop_id AND pos.POS_ID=bsn_cs_tick.pos_id),
-              bsn_cs_tick.pos_id) AS pos_id,
+       ISNULL(P.pos_nm, bsn_cs_tick.pos_id) AS pos_id,
        bsn_cs_tick.live_yn
   FROM SHOP WITH(NOLOCK)
        JOIN bsn_cs_tick WITH(NOLOCK) ON SHOP.H_ID=bsn_cs_tick.H_ID AND SHOP.S_ID=bsn_cs_tick.S_ID AND SHOP.SHOP_ID=bsn_cs_tick.SHOP_ID
        LEFT JOIN card_info WITH(NOLOCK) ON bsn_cs_tick.van_id=card_info.van_id AND bsn_cs_tick.bct_acq_id=card_info.isu_id
+       LEFT JOIN pos P WITH(NOLOCK) ON P.h_id=bsn_cs_tick.h_id AND P.s_id=bsn_cs_tick.s_id AND P.shop_id=bsn_cs_tick.shop_id AND P.pos_id=bsn_cs_tick.pos_id
  WHERE SHOP.h_id=? AND SHOP.s_id=?
    AND SHOP.shop_id=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
    AND bsn_cs_tick.bsn_dt BETWEEN ? AND ?
@@ -284,7 +377,7 @@ SELECT '선불카드' AS flag,
     cur = conn.cursor()
     cur.execute(sql, (
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 매출 (6)
-        h_id, s_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt,  # 미선수금 (8)
+        h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 상품권 (6)
         h_id, shop_id, shop_id, fm_dt, to_dt,                     # 선불카드 (5)
     ))
@@ -299,13 +392,11 @@ SELECT CASE WHEN bc_st='D' THEN '일반결제' WHEN bc_st='P' THEN '간편결제
        RTRIM(ISNULL(card_nm, ISNULL(acq_nm,'카드단말기'))) AS card_nm,
        bc_amt, bc_card_nb, bc_crg_pt, bsn_crg.live_yn,
        bc_apv_dt, bc_biz_no, bc_apv_nb, bc_apv_ver,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE h_id=bsn_crg.h_id AND s_id=bsn_crg.s_id
-                 AND pos.shop_id=bsn_crg.shop_id AND pos.POS_ID=bsn_crg.pos_id),
-              bsn_crg.pos_id) AS pos_id
+       ISNULL(P.pos_nm, bsn_crg.pos_id) AS pos_id
   FROM SHOP WITH(NOLOCK)
        JOIN bsn_crg WITH(NOLOCK) ON SHOP.H_ID=bsn_crg.H_ID AND SHOP.S_ID=bsn_crg.S_ID AND SHOP.SHOP_ID=bsn_crg.SHOP_ID
        LEFT JOIN card_info WITH(NOLOCK) ON bsn_crg.bc_van_nm=card_info.van_id AND bsn_crg.acq_id=card_info.isu_id
+       LEFT JOIN pos P WITH(NOLOCK) ON P.h_id=bsn_crg.h_id AND P.s_id=bsn_crg.s_id AND P.shop_id=bsn_crg.shop_id AND P.pos_id=bsn_crg.pos_id
  WHERE SHOP.h_id=? AND SHOP.s_id=?
    AND SHOP.shop_id=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
    AND bsn_crg.bsn_dt BETWEEN ? AND ?
@@ -347,14 +438,13 @@ SELECT bsn_crg.bsn_dt, bsn_crg.bsn_no, bsn_crg.acq_id,
        bsn_crg.bc_amt, bsn_crg.bc_card_nb, bsn_crg.bc_crg_pt,
        bsn_crg.bc_apv_dt, bsn_crg.bc_biz_no, bsn_crg.bc_apv_nb, bsn_crg.bc_apv_ver,
        bsn_crg.live_yn,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE h_id=bsn_crg.h_id AND s_id=bsn_crg.s_id
-                 AND pos.shop_id=bsn_crg.shop_id AND pos.POS_ID=bsn_crg.pos_id),bsn_crg.pos_id) AS pos_id,
+       ISNULL(P.pos_nm, bsn_crg.pos_id) AS pos_id,
        shop.shop_nm, shop.memo,
-       CASE WHEN ISNULL(ba_no,0)=0 THEN 'N' ELSE 'Y' END AS apv_flag
+       CASE WHEN (ba_no IS NULL OR ba_no=0) THEN 'N' ELSE 'Y' END AS apv_flag
 FROM SHOP WITH(NOLOCK)
      JOIN bsn_crg WITH(NOLOCK) ON SHOP.H_ID=bsn_crg.H_ID AND SHOP.S_ID=bsn_crg.S_ID AND SHOP.SHOP_ID=bsn_crg.SHOP_ID
      LEFT JOIN card_info WITH(NOLOCK) ON bsn_crg.bc_van_nm=card_info.van_id AND bsn_crg.acq_id=card_info.isu_id
+     LEFT JOIN pos P WITH(NOLOCK) ON P.h_id=bsn_crg.h_id AND P.s_id=bsn_crg.s_id AND P.shop_id=bsn_crg.shop_id AND P.pos_id=bsn_crg.pos_id
 WHERE SHOP.h_id=? AND SHOP.s_id=?
   AND SHOP.shop_id=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
   AND bsn_crg.bsn_dt BETWEEN ? AND ?
@@ -375,15 +465,14 @@ SELECT 'A' AS flag,
        RTRIM(ISNULL(card_nm, ISNULL(acq_nm,'카드단말기'))) AS card_nm,
        bsn_crg.bc_amt, bsn_crg.bc_card_nb, bsn_crg.bc_crg_pt,
        bsn_crg.bc_apv_dt, bsn_crg.bc_biz_no, bsn_crg.bc_apv_nb, bsn_crg.bc_apv_ver,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE h_id=bsn_crg.h_id AND s_id=bsn_crg.s_id
-                 AND pos.shop_id=bsn_crg.shop_id AND pos.POS_ID=bsn_crg.pos_id),bsn_crg.pos_id) AS pos_id,
+       ISNULL(P.pos_nm, bsn_crg.pos_id) AS pos_id,
        bsn_crg.live_yn,
        shop.shop_nm, shop.memo,
-       CASE WHEN ISNULL(ba_no,0)=0 THEN 'N' ELSE 'Y' END AS apv_flag
+       CASE WHEN (ba_no IS NULL OR ba_no=0) THEN 'N' ELSE 'Y' END AS apv_flag
   FROM SHOP WITH(NOLOCK)
        JOIN bsn_crg WITH(NOLOCK) ON SHOP.H_ID=bsn_crg.H_ID AND SHOP.S_ID=bsn_crg.S_ID AND SHOP.SHOP_ID=bsn_crg.SHOP_ID
        LEFT JOIN card_info WITH(NOLOCK) ON bsn_crg.bc_van_nm=card_info.van_id AND bsn_crg.acq_id=card_info.isu_id
+       LEFT JOIN pos P WITH(NOLOCK) ON P.h_id=bsn_crg.h_id AND P.s_id=bsn_crg.s_id AND P.shop_id=bsn_crg.shop_id AND P.pos_id=bsn_crg.pos_id
  WHERE SHOP.h_id=? AND SHOP.s_id=?
    AND SHOP.shop_id=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
    AND bsn_crg.bsn_dt BETWEEN ? AND ?
@@ -394,16 +483,14 @@ SELECT 'B' AS flag,
        ISNULL(card_nm,'카드단말기') AS card_nm,
        bct_amt AS bc_amt, bct_card_nb AS bc_card_nb, bct_ccl_yn AS bc_crg_pt,
        bct_dt AS bc_apv_dt, NULL AS bc_biz_no, bct_crg_no AS bc_apv_nb, NULL AS bc_apv_ver,
-       ISNULL((SELECT pos_nm FROM pos WITH(NOLOCK)
-               WHERE pos.h_id=? AND pos.s_id=?
-                 AND pos.shop_id=bsn_cs_tick.shop_id AND pos.POS_ID=bsn_cs_tick.pos_id),
-              bsn_cs_tick.pos_id) AS pos_id,
+       ISNULL(P.pos_nm, bsn_cs_tick.pos_id) AS pos_id,
        bsn_cs_tick.live_yn,
        shop.shop_nm, shop.memo,
-       CASE WHEN ISNULL(bsn_cs_tick.ba_no,0)=0 THEN 'N' ELSE 'Y' END AS apv_flag
+       CASE WHEN (bsn_cs_tick.ba_no IS NULL OR bsn_cs_tick.ba_no=0) THEN 'N' ELSE 'Y' END AS apv_flag
   FROM SHOP WITH(NOLOCK)
        JOIN bsn_cs_tick WITH(NOLOCK) ON SHOP.H_ID=bsn_cs_tick.H_ID AND SHOP.S_ID=bsn_cs_tick.S_ID AND SHOP.SHOP_ID=bsn_cs_tick.SHOP_ID
        LEFT JOIN card_info WITH(NOLOCK) ON bsn_cs_tick.van_id=card_info.van_id AND bsn_cs_tick.bct_acq_id=card_info.isu_id
+       LEFT JOIN pos P WITH(NOLOCK) ON P.h_id=bsn_cs_tick.h_id AND P.s_id=bsn_cs_tick.s_id AND P.shop_id=bsn_cs_tick.shop_id AND P.pos_id=bsn_cs_tick.pos_id
  WHERE SHOP.h_id=? AND SHOP.s_id=?
    AND SHOP.shop_id=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.shop_id ELSE ? END
    AND bsn_cs_tick.bsn_dt BETWEEN ? AND ?
@@ -417,7 +504,7 @@ SELECT 'C' AS flag,
        bec_tml_no AS bc_apv_nb, NULL AS bc_apv_ver, NULL AS pos_id,
        bsn_etc_crg.live_yn,
        shop.shop_nm, shop.memo,
-       CASE WHEN ISNULL(bsn_etc_crg.ba_no,0)=0 THEN 'N' ELSE 'Y' END AS apv_flag
+       CASE WHEN (bsn_etc_crg.ba_no IS NULL OR bsn_etc_crg.ba_no=0) THEN 'N' ELSE 'Y' END AS apv_flag
   FROM SHOP WITH(NOLOCK)
        JOIN bsn_etc_crg WITH(NOLOCK) ON SHOP.H_ID=bsn_etc_crg.H_ID AND SHOP.S_ID=bsn_etc_crg.S_ID AND SHOP.SHOP_ID=bsn_etc_crg.SHOP_ID
        LEFT JOIN card_info WITH(NOLOCK) ON bsn_etc_crg.bec_apv_van=card_info.van_id AND bsn_etc_crg.acq_id=card_info.isu_id
@@ -434,7 +521,7 @@ SELECT 'D' AS flag,
        ppce_dt AS bc_apv_dt, NULL AS bc_biz_no, ppce_apv_nb AS bc_apv_nb, NULL AS bc_apv_ver,
        NULL AS pos_id, prepaid_card_entry.live_yn,
        NULL AS shop_nm, NULL AS memo,
-       CASE WHEN ISNULL(prepaid_card_entry.ba_no,0)=0 THEN 'N' ELSE 'Y' END AS apv_flag
+       CASE WHEN (prepaid_card_entry.ba_no IS NULL OR prepaid_card_entry.ba_no=0) THEN 'N' ELSE 'Y' END AS apv_flag
   FROM prepaid_card_entry WITH(NOLOCK)
        LEFT JOIN card_info WITH(NOLOCK) ON prepaid_card_entry.van_id=card_info.van_id AND prepaid_card_entry.acq_id=card_info.isu_id
  WHERE prepaid_card_entry.h_id=?
@@ -447,7 +534,7 @@ SELECT 'D' AS flag,
     cur = conn.cursor()
     cur.execute(sql, (
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 매출 (6)
-        h_id, s_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt,  # 미선수금 (8)
+        h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 상품권 (6)
         h_id, shop_id, shop_id, fm_dt, to_dt,                     # 선불카드 (5)
     ))
@@ -488,7 +575,7 @@ SELECT 'A' AS flag,
   FROM SHOP WITH(NOLOCK)
        JOIN BSN_CRG WITH(NOLOCK)
             ON SHOP.H_ID=BSN_CRG.H_ID AND SHOP.S_ID=BSN_CRG.S_ID AND SHOP.SHOP_ID=BSN_CRG.SHOP_ID
-           AND ISNULL(BA_NO,0)=0 AND BSN_CRG.LIVE_YN='Y' AND BC_ST='D'
+           AND (BA_NO IS NULL OR BA_NO=0) AND BSN_CRG.LIVE_YN='Y' AND BC_ST='D'
            AND BSN_DT BETWEEN ? AND ?
        LEFT JOIN CARD_INFO WITH(NOLOCK)
             ON BSN_CRG.BC_VAN_NM=CARD_INFO.VAN_ID AND BSN_CRG.ACQ_ID=CARD_INFO.ISU_ID
@@ -503,7 +590,7 @@ SELECT 'B' AS flag,
   FROM SHOP WITH(NOLOCK)
        JOIN BSN_CS_TICK WITH(NOLOCK)
             ON SHOP.H_ID=BSN_CS_TICK.H_ID AND SHOP.S_ID=BSN_CS_TICK.S_ID AND SHOP.SHOP_ID=BSN_CS_TICK.SHOP_ID
-           AND ISNULL(BA_NO,0)=0
+           AND (BA_NO IS NULL OR BA_NO=0)
        LEFT JOIN CARD_INFO WITH(NOLOCK)
             ON BSN_CS_TICK.VAN_ID=CARD_INFO.VAN_ID AND BSN_CS_TICK.BCT_ACQ_ID=CARD_INFO.ISU_ID
  WHERE SHOP.H_ID=? AND SHOP.S_ID=?
@@ -521,7 +608,7 @@ SELECT 'C' AS flag,
             ON SHOP.H_ID=BSN_ETC_CRG.H_ID AND SHOP.S_ID=BSN_ETC_CRG.S_ID AND SHOP.SHOP_ID=BSN_ETC_CRG.SHOP_ID
        LEFT JOIN CARD_INFO WITH(NOLOCK)
             ON BSN_ETC_CRG.BEC_APV_VAN=CARD_INFO.VAN_ID AND BSN_ETC_CRG.ACQ_ID=CARD_INFO.ISU_ID
-           AND ISNULL(BA_NO,0)=0
+           AND (BA_NO IS NULL OR BA_NO=0)
  WHERE SHOP.H_ID=? AND SHOP.S_ID=?
    AND SHOP.SHOP_ID=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP.SHOP_ID ELSE ? END
    AND BSN_ETC_CRG.BSN_DT BETWEEN ? AND ?
@@ -541,7 +628,7 @@ SELECT 'D' AS flag,
    AND PREPAID_CARD_ENTRY.S_ID='ALL'
    AND PREPAID_CARD_ENTRY.SHOP_ID=CASE ISNULL(?,'ALL') WHEN 'ALL' THEN PREPAID_CARD_ENTRY.SHOP_ID ELSE ? END
    AND PREPAID_CARD_ENTRY.BSN_DT BETWEEN ? AND ?
-   AND PPCE_ST='S' AND BC_ST='D' AND ISNULL(BA_NO,0)=0
+   AND PPCE_ST='S' AND BC_ST='D' AND (BA_NO IS NULL OR BA_NO=0)
  ORDER BY shop_nm, flag, bsn_dt, bsn_no, card_nm
 """
     cur = conn.cursor()
@@ -577,7 +664,7 @@ def fetch_tab5_mkr_month(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to
                JOIN BSN_CRG WITH(NOLOCK)
                  ON SHOP.H_ID = BSN_CRG.H_ID AND SHOP.S_ID = BSN_CRG.S_ID
                 AND SHOP.SHOP_ID = BSN_CRG.SHOP_ID
-                AND ISNULL(BA_NO, 0) = 0
+                AND (BA_NO IS NULL OR BA_NO = 0)
                 AND BSN_CRG.LIVE_YN = 'Y'
                 AND BC_ST = 'D'
                 AND BSN_DT BETWEEN ? AND ?
@@ -592,7 +679,7 @@ def fetch_tab5_mkr_month(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to
                JOIN BSN_CS_TICK WITH(NOLOCK)
                  ON SHOP.H_ID = BSN_CS_TICK.H_ID AND SHOP.S_ID = BSN_CS_TICK.S_ID
                 AND SHOP.SHOP_ID = BSN_CS_TICK.SHOP_ID
-                AND ISNULL(BA_NO, 0) = 0
+                AND (BA_NO IS NULL OR BA_NO = 0)
                LEFT JOIN CARD_INFO WITH(NOLOCK)
                  ON BSN_CS_TICK.VAN_ID = CARD_INFO.VAN_ID
                 AND BSN_CS_TICK.BCT_ACQ_ID = CARD_INFO.ISU_ID
@@ -612,7 +699,7 @@ def fetch_tab5_mkr_month(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to
                LEFT JOIN CARD_INFO WITH(NOLOCK)
                  ON BSN_ETC_CRG.BEC_APV_VAN = CARD_INFO.VAN_ID
                 AND BSN_ETC_CRG.ACQ_ID = CARD_INFO.ISU_ID
-                AND ISNULL(BA_NO, 0) = 0
+                AND (BA_NO IS NULL OR BA_NO = 0)
          WHERE SS.h_id = SHOP.h_id AND SS.s_id = SHOP.s_id
            AND SHOP.H_ID = ? AND SHOP.S_ID = ?
            AND SHOP.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP.SHOP_ID ELSE ? END
@@ -636,7 +723,7 @@ def fetch_tab5_mkr_month(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to
            AND PREPAID_CARD_ENTRY.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN PREPAID_CARD_ENTRY.SHOP_ID ELSE ? END
            AND PREPAID_CARD_ENTRY.BSN_DT BETWEEN ? AND ?
            AND PPCE_ST = 'S' AND BC_ST = 'D'
-           AND ISNULL(BA_NO, 0) = 0
+           AND (BA_NO IS NULL OR BA_NO = 0)
     ) AS A
    GROUP BY ssSort, shopSort, shop_nm
    ORDER BY ssSort, shopSort, shop_nm

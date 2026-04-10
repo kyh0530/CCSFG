@@ -2,8 +2,8 @@
  * 테이블 등록 (StableCret.jsx)
  * PB w_stable_cret 변환
  *
- * 구조: 좌측 매장 선택 패널 + 우측 테이블 그리드
- * 분류(stbmr_id) 드롭다운 필터, 활성만 체크, 다매장 분배 지원
+ * 매장 고유 데이터 → 분배 기능 없음, 매장 필수 선택
+ * 분류(stbmr_id) 드롭다운 필터, 활성만 체크
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
@@ -17,16 +17,8 @@ const MENU_ID = 'm_stable_cret';
 
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 
-/* ── 매장 선택 패널 컬럼 ── */
-const SHOP_COLUMNS = [
-  { key: 'use_yn',  label: '분배', width: 50, align: 'center', type: 'checkbox' },
-  { key: 'shop_nm', label: '매장명', width: 130 },
-  { key: 'shop_id', label: '매장ID', width: 70 },
-];
-
 /* ── 메인 그리드 컬럼 (d_stable_cret visible=1) ── */
-const BASE_COLUMNS = [
-  { key: 'flag',       label: '분배',    width: 50,  align: 'center', type: 'checkbox' },
+const COLUMNS = [
   { key: 'stb_id',    label: '테이블ID', width: 80 },
   { key: 'stb_nm',    label: '테이블명', width: 160, editable: true },
   { key: 'stbmr_id',  label: '분류',     width: 120, type: 'select', editable: true, _dddw: true },
@@ -58,8 +50,6 @@ export default function StableCret({ user, onClose }) {
   const [stbmrOptions, setStbmrOptions] = useState([]);
 
   const [data, setData] = useState([]);
-  const [shopData, setShopData] = useState([]);
-  const [shopPanelOpen, setShopPanelOpen] = useState(true);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(-1);
@@ -70,8 +60,6 @@ export default function StableCret({ user, onClose }) {
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
   useEffect(() => { return () => { searchCtrlRef.current?.abort(); }; }, []);
-
-  const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
 
   /* ── 상단 브랜드/매장 변경 시 자동 재조회 (PB dw_shop itemchanged) ── */
   const prevFiltersRef = useRef(filters);
@@ -87,7 +75,7 @@ export default function StableCret({ user, onClose }) {
   /* ── 조회 ── */
   const doSearch = async () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    if (!filters.shop_id) { showMsg('매장을 선택하세요.', 'warning'); return; }
+    if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.', 'warning'); return; }
 
     searchCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -96,20 +84,18 @@ export default function StableCret({ user, onClose }) {
 
     const params = {
       h_id: filters.h_id, s_id: filters.s_id,
-      shop_id: filters.shop_id || 'ALL',
+      shop_id: filters.shop_id,
       live_yn: liveOnly ? 'Y' : 'N',
       stbmr_id: filterStbmrId,
     };
 
     setLoading(true);
     try {
-      const [rows, shops, stbmr] = await Promise.all([
+      const [rows, stbmr] = await Promise.all([
         apiFetchRaw('/api/stable-cret/list', params, opts),
-        apiFetchRaw('/api/stable-cret/shop-sel', { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id }, opts),
-        apiFetchRaw('/api/stable-cret/stbmr-options', { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL' }, opts),
+        apiFetchRaw('/api/stable-cret/stbmr-options', { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id }, opts),
       ]);
       setData((rows || []).map(r => ({ ...r, _uid: ++uidRef.current })));
-      buildShopPanel(shops);
       setStbmrOptions(stbmr || []);
       setSearched(true);
     } catch (e) {
@@ -120,28 +106,14 @@ export default function StableCret({ user, onClose }) {
     }
   };
 
-  /* ── 매장 패널 구성 ── */
-  const buildShopPanel = (shops) => {
-    if (isShopSelected) {
-      const sel = (shops || []).filter(s => s.shop_id === filters.shop_id);
-      setShopData(sel.map(s => ({ ...s, use_yn: 'Y' })));
-    } else {
-      const list = (shops || []).map(s => ({ ...s, use_yn: s.use_yn || 'N' }));
-      if (!list.some(s => s.shop_id === 'ALL')) {
-        list.unshift({ shop_id: 'ALL', shop_nm: '전체(ALL)', use_yn: 'Y' });
-      }
-      setShopData(list);
-    }
-  };
-
   /* ── 신규 ── */
   const doNew = () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    if (!filters.shop_id) { showMsg('매장을 선택하세요.', 'warning'); return; }
+    if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.', 'warning'); return; }
     setData(prev => [...prev, {
-      _uid: ++uidRef.current, _dirty: true, flag: 'N',
+      _uid: ++uidRef.current, _dirty: true,
       h_id: filters.h_id, s_id: filters.s_id,
-      shop_id: filters.shop_id || 'ALL',
+      shop_id: filters.shop_id,
       stb_id: '', stb_nm: '',
       stbmr_id: filterStbmrId || '',
       sort_no: 0, live_yn: 'Y',
@@ -173,7 +145,7 @@ export default function StableCret({ user, onClose }) {
         setLoading(true);
         try {
           const result = await apiFetch(
-            `/api/stable-cret/delete?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id || 'ALL')}`,
+            `/api/stable-cret/delete?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id)}`,
             null,
             { method: 'POST', body: JSON.stringify({ stb_id }) },
           );
@@ -198,7 +170,6 @@ export default function StableCret({ user, onClose }) {
     const noType = dirtyRows.find(r => !(r.stbmr_id || '').trim());
     if (noType) { showMsg('분류가 선택되지 않은 항목이 있습니다.', 'warning'); return; }
 
-    const shopId = filters.shop_id || 'ALL';
     setConfirmDlg({
       show: true,
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
@@ -207,7 +178,7 @@ export default function StableCret({ user, onClose }) {
         setLoading(true);
         try {
           const result = await apiFetch(
-            `/api/stable-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(shopId)}`,
+            `/api/stable-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id)}`,
             null,
             { method: 'POST', body: JSON.stringify({ rows: dirtyRows }) },
           );
@@ -215,48 +186,6 @@ export default function StableCret({ user, onClose }) {
           showMsg(`저장 완료: ${result.saved}건`, 'success');
           doSearch();
         } catch (e) { showMsg('저장 오류: ' + e.message, 'error'); }
-        finally { setLoading(false); }
-      },
-    });
-  };
-
-  /* ── 분배 (flag='Y' 행 → 좌측 선택 매장) ── */
-  const doDistribute = () => {
-    const flagged = data.filter(r => r.flag === 'Y');
-    if (!flagged.length) { showMsg('분배할 항목을 선택하세요. (분배 체크박스)', 'warning'); return; }
-
-    const noName = flagged.find(r => !(r.stb_nm || '').trim());
-    if (noName) { showMsg('테이블명이 입력되지 않은 항목이 있습니다.', 'warning'); return; }
-
-    const noType = flagged.find(r => !(r.stbmr_id || '').trim());
-    if (noType) { showMsg('분류가 선택되지 않은 항목이 있습니다.', 'warning'); return; }
-
-    const targetShops = shopData.filter(r => r.use_yn === 'Y');
-    const realCount = targetShops.filter(r => r.shop_id !== 'ALL').length;
-    if (!realCount) { showMsg('분배할 매장을 선택하세요.', 'warning'); return; }
-
-    setConfirmDlg({
-      show: true,
-      message: `분배 선택한 ${flagged.length}건을\n${realCount}개 매장에 분배하시겠습니까?`,
-      onOk: async () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
-        try {
-          const result = await apiFetch(
-            `/api/stable-cret/distribute?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}`,
-            null,
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                target_shop_ids: targetShops.map(s => s.shop_id),
-                rows: flagged,
-              }),
-            },
-          );
-          if (!result) return;
-          showMsg(`분배 완료: ${result.saved}건`, 'success');
-          setData(prev => prev.map(r => ({ ...r, flag: 'N' })));
-        } catch (e) { showMsg('분배 오류: ' + e.message, 'error'); }
         finally { setLoading(false); }
       },
     });
@@ -301,31 +230,13 @@ export default function StableCret({ user, onClose }) {
     ));
   }, []);
 
-  /* ── 매장 패널 셀 변경 ── */
-  const handleShopCell = useCallback((rowIdx, key, value) => {
-    setShopData(prev => {
-      const next = [...prev];
-      if (next[rowIdx]?.shop_id === 'ALL') return prev;
-      next[rowIdx] = { ...next[rowIdx], [key]: value };
-      return next;
-    });
-  }, []);
-
-  /* ── 매장 전체 선택/해제 ── */
-  const toggleAllShops = useCallback(() => {
-    const allChecked = shopData.every(r => r.use_yn === 'Y');
-    setShopData(prev => prev.map(r => ({ ...r, use_yn: allChecked ? 'N' : 'Y' })));
-  }, [shopData]);
-
-  /* ── 컬럼: stbmr_id 드롭다운 주입 + 특정 매장 시 flag 제거 ── */
+  /* ── 컬럼: stbmr_id 드롭다운 주입 ── */
   const columns = useMemo(() => {
     const opts = stbmrOptions.map(o => ({ value: o.stbmr_id, label: o.stbmr_nm }));
-    let cols = BASE_COLUMNS;
-    if (isShopSelected) cols = cols.filter(c => c.key !== 'flag');
-    return cols.map(col =>
+    return COLUMNS.map(col =>
       col._dddw && col.key === 'stbmr_id' ? { ...col, options: opts } : col
     );
-  }, [stbmrOptions, isShopSelected]);
+  }, [stbmrOptions]);
 
   /* ── filteredRef 동기화 ── */
   useMemo(() => { filteredRef.current = data; }, [data]);
@@ -337,8 +248,6 @@ export default function StableCret({ user, onClose }) {
     if (action === 'save') doSave();
     if (action === 'close') onClose?.();
   };
-
-  const shopPanelWidth = shopPanelOpen ? 280 : 40;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
@@ -363,58 +272,18 @@ export default function StableCret({ user, onClose }) {
         </select>
       </PageToolbar>
 
-      {/* ── 본문: 좌측 매장 패널 + 우측 그리드 ── */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', gap: 4 }}>
-        {/* ── 좌측 매장 선택 패널 ── */}
-        <div style={{
-          width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
-          transition: 'width 0.2s', borderRight: '1px solid #ddd',
-          display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
-        }}>
-          <div style={{
-            height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
-            background: '#e8eaf6', userSelect: 'none',
-          }} onClick={() => setShopPanelOpen(prev => !prev)}
-             title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
-            {shopPanelOpen ? '◀ 매장 선택' : '▶'}
-          </div>
-          {shopPanelOpen && (
-            <>
-              {!isShopSelected && (
-                <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
-                  <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
-                  <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
-                </div>
-              )}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid
-                  menuId={MENU_ID} gridId="dw_shop_sel"
-                  columns={SHOP_COLUMNS}
-                  data={shopData}
-                  onCellChange={isShopSelected ? undefined : handleShopCell}
-                  emptyMessage={searched ? '매장 없음' : '조회하세요'}
-                  excelName="매장선택"
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* ── 우측 그리드 ── */}
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <DataGrid
-            menuId={MENU_ID} gridId="dw_1"
-            columns={columns}
-            data={data}
-            onCellChange={handleCellChange}
-            onCellDblClick={handleCellDblClick}
-            onRowClick={(row, idx) => setSelectedIdx(idx)}
-            cancelField="live_yn"
-            excelName="테이블등록"
-            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-          />
-        </div>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <DataGrid
+          menuId={MENU_ID} gridId="dw_1"
+          columns={columns}
+          data={data}
+          onCellChange={handleCellChange}
+          onCellDblClick={handleCellDblClick}
+          onRowClick={(_row, idx) => setSelectedIdx(idx)}
+          cancelField="live_yn"
+          excelName="테이블등록"
+          emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+        />
       </div>
 
       <LoadingOverlay show={loading} />

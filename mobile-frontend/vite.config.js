@@ -53,14 +53,14 @@ export default defineConfig({
     port: 5174,   // PC 프론트(5173)와 포트 충돌 방지
     proxy: {
       '/api': {
-        target: 'https://www.cube-tech.co.kr',   // 원격 서버 FastAPI
+        target: process.env.VITE_API_URL || 'http://localhost:8000',
         changeOrigin: true,
-        secure: true,
+        secure: false,
       },
       '/webcc/': {
         target: 'https://www.cube-tech.co.kr',   // PC 프론트 리소스 (/webcc-mobile/ 제외)
         changeOrigin: true,
-        secure: true,
+        secure: false,
       },
     },
   },

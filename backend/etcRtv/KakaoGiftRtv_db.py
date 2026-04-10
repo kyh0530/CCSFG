@@ -4,7 +4,7 @@
 PB 원본: w_kakao_bsn_crg_rtv
   - 탭1: d_kakao_bsn_crg_shop_sum (매장별 합계)
   - 탭2: d_kakao_bsn_crg          (세부내역)
-  - 탭3: d_kakao_stt_bsn_crg      (정산 집계, SHINHWA 전용)
+  - 탭3: d_kakao_stt_bsn_crg      (정산 자료, SHINHWA 전용 - POS매출 vs PAYS정산 비교)
   - 탭4: d_kakao_bsn_crg_dtl      (정산 상세, SHINHWA 전용)
 """
 import pyodbc
@@ -163,10 +163,12 @@ def fetch_gift_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: st
 
 
 # ─────────────────────────────────────────────
-# 탭3: 정산 집계 (d_kakao_stt_bsn_crg) - SHINHWA 전용
+# 탭3: 정산 자료 (d_kakao_stt_bsn_crg) - SHINHWA 전용
+# POS 매출(bsn_crg)과 PAYS 정산(interface_data)을 UNION ALL로 합산하여
+# 매장별 매출 vs 정산 금액을 비교하는 화면
 # ─────────────────────────────────────────────
 def fetch_gift_settlement(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
-    """카카오선물하기 정산 집계 조회"""
+    """카카오선물하기 정산 자료 조회 (POS 매출 vs PAYS 정산 비교)"""
     cur = conn.cursor()
 
     # Part1 WHERE (bsn_crg)
@@ -182,6 +184,7 @@ def fetch_gift_settlement(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id
         SELECT SUBSIDIARY.S_NM,
                U.SORT_NO,
                SHOP_NM,
+               U.MEMO AS SHOP_MEMO,
                SUM(BC_QTY) AS BC_QTY,
                SUM(BC_CCL_QTY) AS BC_CCL_QTY,
                SUM(bc_amt) AS bc_amt,
@@ -262,9 +265,10 @@ def fetch_gift_settlement(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id
 
 # ─────────────────────────────────────────────
 # 탭4: 정산 상세 (d_kakao_bsn_crg_dtl) - SHINHWA 전용
+# 건별 POS 매출(bsn_crg) + LEFT JOIN PAYS 정산(interface_data) 비교
 # ─────────────────────────────────────────────
 def fetch_gift_settlement_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
-    """카카오선물하기 정산 상세 조회"""
+    """카카오선물하기 정산 상세 조회 (건별 POS 매출 vs PAYS 정산 비교)"""
     cur = conn.cursor()
 
     where, params = _build_shop_where(h_id, s_id, shop_id, fm_dt, to_dt)
@@ -274,6 +278,7 @@ def fetch_gift_settlement_detail(conn: pyodbc.Connection, h_id: str, s_id: str, 
     sql = f"""
         SELECT shop.shop_id,
                shop_nm,
+               SHOP.MEMO AS SHOP_MEMO,
                bsn_dt,
                bsn_no,
                bsn_crg.vcr_id AS card_nm,

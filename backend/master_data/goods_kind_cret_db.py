@@ -74,8 +74,8 @@ def fetch_major_list(conn: pyodbc.Connection,
 
 def fetch_minor_list(conn: pyodbc.Connection,
                      h_id: str, s_id: str, shop_id: str,
-                     live_yn: str, gdmj_id: str):
-    """소분류 목록 조회"""
+                     live_yn: str, gdmj_id: str, bsn_yn: str = 'Y'):
+    """소분류 목록 조회 (bsn_yn: 'Y'=판매만, 'N'=전체)"""
     sql = """
     SELECT 'N' AS flag,
         goods_minor.h_id, goods_minor.s_id, goods_minor.shop_id,
@@ -102,11 +102,11 @@ def fetch_minor_list(conn: pyodbc.Connection,
         AND goods_minor.shop_id = ?
         AND goods_minor.gdmj_id = CASE ISNULL(?, '') WHEN '' THEN goods_minor.gdmj_id ELSE ? END
         AND goods_minor.live_yn = CASE ? WHEN 'Y' THEN goods_minor.live_yn ELSE 'Y' END
-        AND ISNULL(gdmr_bsn_yn, 'Y') = 'Y'
+        AND ISNULL(gdmr_bsn_yn, 'Y') = CASE ? WHEN 'Y' THEN 'Y' ELSE ISNULL(gdmr_bsn_yn, 'Y') END
     ORDER BY goods_minor.sort_no
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id, live_yn))
+    cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id, live_yn, bsn_yn))
     return _rows_to_dicts(cur)
 
 

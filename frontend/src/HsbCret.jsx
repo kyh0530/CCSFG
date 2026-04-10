@@ -21,9 +21,6 @@ import { useAbort } from './fetchUtils';
 
 const MENU_ID = 'm_hsb_cret';
 
-// ── 공통 Y/N 옵션 ──
-const OPT_YN = [{ value: 'Y', label: 'Y' }, { value: 'N', label: 'N' }];
-
 // ── 본사 특수 옵션 ──
 const OPT_SORDER = [
   { value: 'B', label: '브랜드' },
@@ -51,33 +48,37 @@ const OPT_GOODS_ST = [
   { value: 'B', label: '본사' },
   { value: 'S', label: '매장' },
 ];
+const OPT_BSN_TYPE = [
+  { value: 'FOOD',   label: '외식업' },
+  { value: 'RETAIL', label: '유통업' },
+];
 
 // ── 컬럼 정의: 본사 ──────────────────────────────────────────
 const HQ_COLUMNS = [
   { key: 'h_id',                label: 'ID',           width: 82,  editable: true },
   { key: 'h_nm',                label: '명칭',         width: 130, editable: true },
   { key: 'h_tel',               label: '전화번호',     width: 110, editable: true },
-  { key: 'live_yn',             label: '사용',         width: 58,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'live_yn',             label: '사용',         width: 58,  editable: true, type: 'checkbox' },
   { key: 'p_id',                label: '대리점ID',     width: 80,  editable: true },
   { key: 'dealer_id',           label: '대리점명',     width: 80,  editable: true },
   { key: 'sort_no',             label: '순서',         width: 52,  editable: true, type: 'num', noSum: true },
-  { key: 'branch_yn',           label: '지사관리',     width: 68,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'bsn_close_yn',        label: '마감관리',     width: 68,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'bbs_yn',              label: '게시판',       width: 60,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'erp_if_yn',           label: 'ERP연동',      width: 60,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'branch_yn',           label: '지사관리',     width: 68,  editable: true, type: 'checkbox' },
+  { key: 'bsn_close_yn',        label: '마감관리',     width: 68,  editable: true, type: 'checkbox' },
+  { key: 'bbs_yn',              label: '게시판',       width: 60,  editable: true, type: 'checkbox' },
+  { key: 'erp_if_yn',           label: 'ERP연동',      width: 60,  editable: true, type: 'checkbox' },
   { key: 'sorder_env_st',       label: '수발주환경',   width: 80,  editable: true, type: 'select', options: OPT_SORDER },
-  { key: 'vacs_yn',             label: '가상계좌',     width: 68,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'bbs_download_yn',     label: '공지수신',     width: 68,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'suser_breaktime_yn',  label: '근태휴식',     width: 68,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'cs_pnt_mng_yn',       label: '포인트소멸',   width: 80,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'cs_tel_dup_check_yn', label: '전화중복',     width: 68,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'mobile_bbs_yn',       label: '모바일공지',   width: 75,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'ppc_use_shop_yn',     label: '매장별선불',   width: 75,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'vacs_yn',             label: '가상계좌',     width: 68,  editable: true, type: 'checkbox' },
+  { key: 'bbs_download_yn',     label: '공지수신',     width: 68,  editable: true, type: 'checkbox' },
+  { key: 'suser_breaktime_yn',  label: '근태휴식',     width: 68,  editable: true, type: 'checkbox' },
+  { key: 'cs_pnt_mng_yn',       label: '포인트소멸',   width: 80,  editable: true, type: 'checkbox' },
+  { key: 'cs_tel_dup_check_yn', label: '전화중복',     width: 68,  editable: true, type: 'checkbox' },
+  { key: 'mobile_bbs_yn',       label: '모바일공지',   width: 75,  editable: true, type: 'checkbox' },
+  { key: 'ppc_use_shop_yn',     label: '매장별선불',   width: 75,  editable: true, type: 'checkbox' },
   { key: 'stock_env_st',        label: '재고관리',     width: 75,  editable: true, type: 'select', options: OPT_STOCK },
-  { key: 'voucher_serial_yn',   label: '상품권발행',   width: 75,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'voucher_serial_yn',   label: '상품권발행',   width: 75,  editable: true, type: 'checkbox' },
   { key: 'h_ppc_len',           label: '선불자릿수',   width: 70,  editable: true, type: 'num', noSum: true },
-  { key: 'h_ppc_tel_sct_yn',    label: '선불전화보안', width: 82,  editable: true, type: 'select', options: OPT_YN },
-  { key: 'h_ppc_m_add_yn',      label: '선불마일리지', width: 82,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'h_ppc_tel_sct_yn',    label: '선불전화보안', width: 82,  editable: true, type: 'checkbox' },
+  { key: 'h_ppc_m_add_yn',      label: '선불마일리지', width: 82,  editable: true, type: 'checkbox' },
   { key: 'h_ppc_m_add_per',     label: '마일리지율',   width: 75,  editable: true, type: 'num', noSum: true },
   { key: 'sms_id',              label: 'SMS ID',       width: 80,  editable: true },
   { key: 'sms_tel_nb',          label: 'SMS발신번호',  width: 110, editable: true },
@@ -103,8 +104,12 @@ const SUB_COLUMNS = [
   { key: 's_onr_nm',         label: '대표자명',     width: 90,  editable: true },
   { key: 's_biz_no',         label: '사업자번호',   width: 100, editable: true },
   { key: 's_fax_tel',        label: '팩스번호',     width: 90,  editable: true },
-  { key: 'live_yn',          label: '사용',         width: 58,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'live_yn',          label: '사용',         width: 58,  editable: true, type: 'checkbox' },
   { key: 'sort_no',          label: '순서',         width: 52,  editable: true, type: 'num', noSum: true },
+  { key: 'bsn_type',         label: '업종',         width: 72,  editable: true, type: 'select', options: OPT_BSN_TYPE },
+  { key: 'qr_order_yn',      label: 'QR오더',       width: 60,  editable: true, type: 'checkbox' },
+  { key: 'tablet_yn',        label: '태블릿',       width: 60,  editable: true, type: 'checkbox' },
+  { key: 'kiosk_yn',         label: '키오스크',     width: 68,  editable: true, type: 'checkbox' },
   { key: 's_goods_st',       label: '상품관리',     width: 72,  editable: true, type: 'select', options: OPT_GOODS_ST },
   { key: 's_stock_move_jc',  label: '점간재고',     width: 72,  editable: true, type: 'select', options: OPT_STOCK_JC },
   { key: 's_ppc_tel_sct_yn', label: '선불전화보안', width: 82,  editable: true, type: 'select', options: OPT_PPC },
@@ -125,7 +130,7 @@ const BRANCH_COLUMNS = [
   { key: 's_id',       label: '브랜드ID', width: 82  },
   { key: 'b_id',       label: '지사ID',   width: 82,  editable: true },
   { key: 'b_nm',       label: '명칭',     width: 130, editable: true },
-  { key: 'live_yn',    label: '사용',     width: 58,  editable: true, type: 'select', options: OPT_YN },
+  { key: 'live_yn',    label: '사용',     width: 58,  editable: true, type: 'checkbox' },
   { key: 'sort_no',    label: '순서',     width: 52,  editable: true, type: 'num', noSum: true },
   { key: 'if_id',      label: 'IF ID',    width: 80,  editable: true },
   { key: 'memo',       label: 'Memo',     width: 150, editable: true },
@@ -149,7 +154,9 @@ const tabStyle = (active) => ({
 
 
 export default function HsbCret({ user, onClose }) {
-  const canManageHq   = user?.ccu_st === 'A' || user?.ccu_st === 'P';
+  // CC 마스터 계정(master/admin/date_pw/bixdev)도 본사 관리 허용
+  const isCcUser      = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const canManageHq   = isCcUser || user?.ccu_st === 'A' || user?.ccu_st === 'P';
   const isPartner     = user?.ccu_st === 'P';
   const shop_admin_yn = user?.shop_admin_yn || 'N';
   const p_id          = user?.p_id || '';

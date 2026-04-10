@@ -1,7 +1,9 @@
 import React, { useState, useCallback } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
+import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
+import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import { useAbort } from './fetchUtils';
 
 /**
@@ -18,7 +20,6 @@ import { useAbort } from './fetchUtils';
 
 const MENU_ID = 'm_bsn_dtl_day';
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 // ──────────────────────────────────────────────
 // Tab1 컬럼 – 상품 상세 (d_bg_day)
@@ -40,7 +41,7 @@ const GOODS_COLUMNS = [
   { key: 'bg_odr_dt',      label: '주문시간',      width: 115, align: 'center' },
   { key: 'bg_stt_dt',      label: '계산시간',      width: 115, align: 'center' },
   { key: 'bg_qty',         label: '수량',          width: 60,  align: 'right', type: 'num' },
-  { key: 'bg_uc',          label: '단가',          width: 80,  align: 'right', type: 'num' },
+  { key: 'bg_uc',          label: '단가',          width: 80,  align: 'right', type: 'num', noSum: true },
   { key: 'bg_amt',         label: '합계',          width: 90,  align: 'right', type: 'num' },
   { key: 'bg_gd_dst_amt',  label: '단품할인',      width: 80,  align: 'right', type: 'num' },
   { key: 'bg_dst_amt',     label: '전체할인',      width: 80,  align: 'right', type: 'num' },
@@ -80,8 +81,8 @@ const DISCOUNT_COLUMNS = [
   { key: 'pos_id',     label: 'POS',        width: 80,  align: 'center' },
   { key: 'bd_bs_amt',  label: '할인전금액', width: 90,  align: 'right', type: 'num' },
   { key: 'bd_amt',     label: '할인금액',   width: 90,  align: 'right', type: 'num' },
-  { key: 'bd_per',     label: '비율',       width: 55,  align: 'right'  },
-  { key: 'bd_uc',      label: '할인단가',   width: 90,  align: 'right', type: 'num' },
+  { key: 'bd_per',     label: '비율',       width: 55,  align: 'right', noSum: true },
+  { key: 'bd_uc',      label: '할인단가',   width: 90,  align: 'right', type: 'num', noSum: true },
   { key: 'bd_qty',     label: '할인수',     width: 60,  align: 'right', type: 'num' },
   { key: 'bd_ccl_yn',  label: '취소',       width: 50,  align: 'center',
     format: v => v === 'Y' ? '✔' : '' },
@@ -144,75 +145,77 @@ const CHARGE_COLUMNS = [
 const BsnDtlDay = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
   const [alertMsg, setAlertMsg] = useState('');
-  const showMsg = (msg) => setAlertMsg(msg);
+  const [alertType, setAlertType] = useState('info');
+  const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
   const [filters, setFilters] = useState({
     h_id: user?.h_id || '', s_id: user?.s_id || '',
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
-  const [fmDt, setFmDt] = useState(today());
-  const [toDt, setToDt] = useState(today());
+  const [dates, setDates] = useState(getDefaultDates());
   const [activeTab, setActiveTab] = useState(1);
+  const [searched, setSearched] = useState(false);
 
   const [goodsData,    setGoodsData]    = useState([]);
   const [discountData, setDiscountData] = useState([]);
   const [chargeData,   setChargeData]   = useState([]);
-  const [loadingGoods,    setLoadingGoods]    = useState(false);
-  const [loadingDiscount, setLoadingDiscount] = useState(false);
-  const [loadingCharge,   setLoadingCharge]   = useState(false);
+  const [loading, setLoading] = useState(false);
 
   /* ── 공통 검증 ── */
   const validate = useCallback(() => {
-    if (!filters.h_id && !user?.h_id) { showMsg('본사 정보가 없습니다. 재로그인하세요.'); return false; }
-    if (!filters.s_id)  { showMsg('브랜드를 선택하세요.'); return false; }
-    if (!fmDt || !toDt) { showMsg('기간을 선택하세요.'); return false; }
+    if (!filters.h_id && !user?.h_id) { showMsg('본사 정보가 없습니다. 재로그인하세요.', 'warning'); return false; }
+    if (!filters.s_id)  { showMsg('브랜드를 선택하세요.', 'warning'); return false; }
+    if (!dates.fromDate || !dates.toDate) { showMsg('기간을 선택하세요.', 'warning'); return false; }
     return true;
-  }, [filters, fmDt, toDt, user]);
+  }, [filters, dates, user]);
 
   /* ── 공통 파라미터 ── */
   const buildParams = useCallback((extra = {}) => ({
     h_id:    filters.h_id || user?.h_id || '',
     s_id:    filters.s_id,
     shop_id: filters.shop_id || 'ALL',
-    fm_dt:   fmDt,
-    to_dt:   toDt,
+    fm_dt:   dates.fromDate,
+    to_dt:   dates.toDate,
     ...extra,
-  }), [filters, fmDt, toDt, user]);
+  }), [filters, dates, user]);
 
   /* ── Tab1 : 상품 상세 ── */
   const fetchGoods = useCallback(async () => {
     if (!validate()) return;
-    setLoadingGoods(true);
+    setLoading(true);
     try {
       const data = await apiFetch('/api/business/dtl-goods', buildParams({ shop_st: '' }));
-      if (!data) return; // aborted
+      if (!data) return;
       setGoodsData(data);
-    } catch (e) { showMsg('조회 중 오류: ' + e.message); setGoodsData([]); }
-    finally { setLoadingGoods(false); }
+      setSearched(true);
+    } catch (e) { showMsg('조회 중 오류: ' + e.message, 'error'); setGoodsData([]); }
+    finally { setLoading(false); }
   }, [validate, buildParams]);
 
   /* ── Tab2 : 할인 상세 ── */
   const fetchDiscount = useCallback(async () => {
     if (!validate()) return;
-    if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('할인 상세는 매장을 선택하세요.'); return; }
-    setLoadingDiscount(true);
+    if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('할인 상세는 매장을 선택하세요.', 'warning'); return; }
+    setLoading(true);
     try {
       const data = await apiFetch('/api/business/dtl-discount', buildParams());
-      if (!data) return; // aborted
+      if (!data) return;
       setDiscountData(data);
-    } catch (e) { showMsg('조회 중 오류: ' + e.message); setDiscountData([]); }
-    finally { setLoadingDiscount(false); }
+      setSearched(true);
+    } catch (e) { showMsg('조회 중 오류: ' + e.message, 'error'); setDiscountData([]); }
+    finally { setLoading(false); }
   }, [validate, buildParams, filters.shop_id]);
 
   /* ── Tab3 : 결제 상세 ── */
   const fetchCharge = useCallback(async () => {
     if (!validate()) return;
-    setLoadingCharge(true);
+    setLoading(true);
     try {
       const data = await apiFetch('/api/business/dtl-charge', buildParams());
-      if (!data) return; // aborted
+      if (!data) return;
       setChargeData(data);
-    } catch (e) { showMsg('조회 중 오류: ' + e.message); setChargeData([]); }
-    finally { setLoadingCharge(false); }
+      setSearched(true);
+    } catch (e) { showMsg('조회 중 오류: ' + e.message, 'error'); setChargeData([]); }
+    finally { setLoading(false); }
   }, [validate, buildParams]);
 
   /* ── 조회 버튼: 활성 탭만 조회 ── */
@@ -239,18 +242,13 @@ const BsnDtlDay = ({ user, onClose }) => {
   }));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       <PageToolbar
         user={user} filters={filters} onFilterChange={setFilters}
         buttons={{ new: false, search: true, delete: false, save: false, close: true }}
         onButton={onButton}
       >
-        <div className="toolbar-date">
-          <span>기간</span>
-          <input type="date" value={fmDt} onChange={e => setFmDt(e.target.value)} />
-          <span>~</span>
-          <input type="date" value={toDt} onChange={e => setToDt(e.target.value)} />
-        </div>
+        <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기간" />
       </PageToolbar>
 
       {/* ── 탭 헤더 ── */}
@@ -261,6 +259,7 @@ const BsnDtlDay = ({ user, onClose }) => {
           { id: 3, label: '결제 상세' },
         ].map(tab => (
           <button
+            type="button"
             key={tab.id}
             className={`tab-btn${activeTab === tab.id ? ' active' : ''}`}
             onClick={() => setActiveTab(tab.id)}
@@ -270,50 +269,53 @@ const BsnDtlDay = ({ user, onClose }) => {
         ))}
       </div>
 
-      {/* ── Tab1 : 상품 상세 ── */}
-      {activeTab === 1 && (
-        <DataGrid
-          menuId={MENU_ID}
-          gridId="dw_1"
-          columns={GOODS_COLUMNS}
-          data={goodsDisplayData}
-          loading={loadingGoods}
-          excelName={`일매출상세_상품_${fmDt}`}
-          sheetName="상품상세"
-          cancelField="_cancelled"
-          emptyMessage="조회 버튼을 눌러 데이터를 조회하세요."
-        />
-      )}
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {/* ── Tab1 : 상품 상세 ── */}
+        {activeTab === 1 && (
+          <DataGrid
+            menuId={MENU_ID}
+            gridId="dw_1"
+            columns={GOODS_COLUMNS}
+            data={goodsDisplayData}
+            showFooter
+            excelName={`일매출상세_상품_${dates.fromDate}`}
+            sheetName="상품상세"
+            cancelField="_cancelled"
+            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+          />
+        )}
 
-      {/* ── Tab2 : 할인 상세 ── */}
-      {activeTab === 2 && (
-        <DataGrid
-          menuId={MENU_ID}
-          gridId="dw_2"
-          columns={DISCOUNT_COLUMNS}
-          data={discountData}
-          loading={loadingDiscount}
-          excelName={`일매출상세_할인_${fmDt}`}
-          sheetName="할인상세"
-          cancelField="live_yn"
-          emptyMessage="매장을 선택 후 조회하세요."
-        />
-      )}
+        {/* ── Tab2 : 할인 상세 ── */}
+        {activeTab === 2 && (
+          <DataGrid
+            menuId={MENU_ID}
+            gridId="dw_2"
+            columns={DISCOUNT_COLUMNS}
+            data={discountData}
+            showFooter
+            excelName={`일매출상세_할인_${dates.fromDate}`}
+            sheetName="할인상세"
+            cancelField="live_yn"
+            emptyMessage={searched ? '조회 결과가 없습니다.' : '매장을 선택 후 조회하세요.'}
+          />
+        )}
 
-      {/* ── Tab3 : 결제 상세 ── */}
-      {activeTab === 3 && (
-        <DataGrid
-          menuId={MENU_ID}
-          gridId="dw_3"
-          columns={CHARGE_COLUMNS}
-          data={chargeData}
-          loading={loadingCharge}
-          excelName={`일매출상세_결제_${fmDt}`}
-          sheetName="결제상세"
-          emptyMessage="조회 버튼을 눌러 데이터를 조회하세요."
-        />
-      )}
-      <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />
+        {/* ── Tab3 : 결제 상세 ── */}
+        {activeTab === 3 && (
+          <DataGrid
+            menuId={MENU_ID}
+            gridId="dw_3"
+            columns={CHARGE_COLUMNS}
+            data={chargeData}
+            showFooter
+            excelName={`일매출상세_결제_${dates.fromDate}`}
+            sheetName="결제상세"
+            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+          />
+        )}
+      </div>
+      <LoadingOverlay show={loading} />
+      <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );
 };

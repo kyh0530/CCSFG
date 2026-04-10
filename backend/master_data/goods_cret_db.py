@@ -24,8 +24,9 @@ def _rows_to_dicts(cur):
     ]
 
 
-def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """상품 목록 조회 (d_goods_cret.srd 기반)"""
+def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                     bsn_yn: str = 'Y'):
+    """상품 목록 조회 (d_goods_cret.srd 기반, bsn_yn: 'Y'=판매만, 'N'=전체)"""
     sql = """
     SELECT
         'N' AS flag,
@@ -53,7 +54,7 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
         ISNULL(goods.gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
         goods.gd_kr_nm, goods.gd_barcode2, goods.gd_ref_id,
         goods.gd_eng_nm, goods.gd_dn_yn, goods.gd_dn_tm,
-        goods.gd_sorder_yn, goods.live_yn, goods.if_id,
+        goods.gd_sorder_yn, goods.gd_sorder_uc, goods.live_yn, goods.if_id,
         goods.memo, goods.info, goods.sort_no,
         goods.cret_usrid, goods.cret_dt, goods.mod_usrid, goods.mod_dt,
         goods.gd_bill_sort_no, goods.gd_kds_yn,
@@ -90,11 +91,11 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     WHERE goods.h_id = ?
         AND goods.s_id = ?
         AND goods.shop_id = ?
-        AND ISNULL(goods.gd_bsn_yn, 'Y') <> 'N'
+        AND ISNULL(goods.gd_bsn_yn, 'Y') = CASE ? WHEN 'Y' THEN 'Y' ELSE ISNULL(goods.gd_bsn_yn, 'Y') END
     ORDER BY goods.live_yn DESC, goods.gdmr_id, goods.sort_no, goods.gd_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id))
+    cur.execute(sql, (h_id, s_id, shop_id, bsn_yn))
     return _rows_to_dicts(cur)
 
 
@@ -196,15 +197,39 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         'gd_dp_color', 'gd_dp_color_text', 'gd_text_size',
         'gd_text_bold_yn', 'gd_kr_nm', 'gd_barcode', 'gd_barcode2',
         'gd_ref_id', 'gd_eng_nm', 'gd_dn_yn',
-        'gd_sorder_yn', 'live_yn', 'if_id', 'memo', 'info', 'sort_no',
+        'gd_sorder_yn', 'gd_sorder_uc', 'live_yn', 'if_id', 'memo', 'info', 'sort_no',
         'cret_usrid', 'cret_dt', 'mod_usrid', 'mod_dt',
         'gd_bill_sort_no', 'gd_kds_yn',
         'gd_svc_crg_st', 'gd_svc_crg_dval',
         'gd_env_crg_st', 'gd_env_crg_dval',
         'gd_stk_gd_id', 'gd_pcost', 'stk_qty',
+        'gd_prs_yn', 'gd_prs_uc',
         'gd_bsn_yn', 'gd_pdt_yn', 'gd_evt_prt_yn', 'gd_pnt_crg_yn',
         'gd_origin_nm', 'trd_id', 'gd_img_path', 'gd_img_file_no',
     ]
+
+    # 숫자형 컬럼 (DB: numeric/int/decimal) → 문자열로 넘어오면 변환 필요
+    _num_cols = {
+        'gd_unit_wgt', 'gd_uc', 'gd_pkg_uc', 'gd_dlr_uc', 'gd_cs_uc',
+        'gd_tax_per', 'gd_dp_color', 'gd_dp_color_text', 'gd_text_size',
+        'gd_vst_1st_cnt', 'gd_vst_2nd_cnt', 'gd_pnt',
+        'sort_no', 'gd_bill_sort_no',
+        'gd_svc_crg_dval', 'gd_env_crg_dval',
+        'gd_stk_gd_per', 'gd_pcost', 'stk_qty',
+        'gd_prs_uc', 'gd_sorder_uc', 'gd_uc_add',
+        'gd_bsn_min_qty', 'gd_bsn_first_qty', 'gd_img_file_no',
+    }
+
+    def _val(col, raw):
+        """컬럼 타입에 맞게 값 변환"""
+        if col in _num_cols:
+            if raw is None or raw == '':
+                return 0
+            try:
+                return float(raw) if '.' in str(raw) else int(raw)
+            except (ValueError, TypeError):
+                return 0
+        return raw
 
     saved_count = 0
 
@@ -226,69 +251,99 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
             raise ValueError("신규 상품 ID가 상한(C99999)을 초과합니다.")
         return f'C{next_num:05d}'
 
-    for shop_id in target_shop_ids:
-        for gd in goods_rows:
-            gd_id = gd.get('gd_id', '').strip() if gd.get('gd_id') else ''
-            if not gd_id:
-                gd_id = _next_gd_id()
+    # ── 공통 헬퍼: validation + gd_id 보정 ──
+    def _prepare(gd):
+        gd_id = gd.get('gd_id', '').strip() if gd.get('gd_id') else ''
+        if not gd_id:
+            gd_id = _next_gd_id()
+        gd_st = (gd.get('gd_st') or '').strip()
+        if gd_st != 'M' and not (gd.get('gd_prt_nm') or '').strip():
+            gd['gd_prt_nm'] = gd.get('gd_nm', '')
+        if not (gd.get('if_id') or '').strip():
+            gd['if_id'] = gd_id
+        return gd_id
 
-            # PB ue_dw_validation: gd_st가 'M'이 아니고 gd_prt_nm 비어있으면 gd_nm 복사
-            gd_st = (gd.get('gd_st') or '').strip()
-            if gd_st != 'M' and not (gd.get('gd_prt_nm') or '').strip():
-                gd['gd_prt_nm'] = gd.get('gd_nm', '')
-
-            # PB ue_dw_validation: if_id 비어있으면 gd_id로 설정
-            if not (gd.get('if_id') or '').strip():
-                gd['if_id'] = gd_id
-
-            cur.execute("""
-                SELECT shop_id FROM goods WITH(NOLOCK)
-                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
-            """, (h_id, s_id, shop_id, gd_id))
-            existing = cur.fetchone()
-
-            if existing is None:
-                bind_vals = []
-                parts = []
-                for c in insert_cols:
-                    if c in ('cret_dt', 'mod_dt'):
-                        parts.append('GETDATE()')
-                    else:
-                        parts.append('?')
-                        if c == 'shop_id':      bind_vals.append(shop_id)
-                        elif c == 'h_id':       bind_vals.append(h_id)
-                        elif c == 's_id':       bind_vals.append(s_id)
-                        elif c == 'gd_id':      bind_vals.append(gd_id)
-                        elif c in ('cret_usrid', 'mod_usrid'): bind_vals.append(username)
-                        elif c == 'stk_qty':    bind_vals.append(0)
-                        else:                   bind_vals.append(gd.get(c))
-
-                sql_insert = f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})"
-                cur.execute(sql_insert, bind_vals)
+    # ── INSERT 바인드 값 생성 ──
+    def _insert_bind(gd, gd_id, shop_id):
+        bind_vals = []
+        parts = []
+        for c in insert_cols:
+            if c in ('cret_dt', 'mod_dt'):
+                parts.append('GETDATE()')
             else:
-                update_cols = [c for c in insert_cols
-                               if c not in ('h_id', 's_id', 'shop_id', 'gd_id',
-                                            'cret_usrid', 'cret_dt', 'stk_qty')]
-                set_parts = []
-                bind_vals = []
-                for c in update_cols:
-                    if c == 'mod_dt':
-                        set_parts.append('mod_dt = GETDATE()')
-                    elif c == 'mod_usrid':
-                        set_parts.append('mod_usrid = ?')
-                        bind_vals.append(username)
-                    elif c == 'sort_no':
-                        set_parts.append('sort_no = CASE ISNULL(?, 0) WHEN 0 THEN sort_no ELSE ? END')
-                        v = gd.get('sort_no')
-                        bind_vals.extend([v, v])
-                    else:
-                        set_parts.append(f'{c} = ?')
-                        bind_vals.append(gd.get(c))
+                parts.append('?')
+                if c == 'shop_id':      bind_vals.append(shop_id)
+                elif c == 'h_id':       bind_vals.append(h_id)
+                elif c == 's_id':       bind_vals.append(s_id)
+                elif c == 'gd_id':      bind_vals.append(gd_id)
+                elif c in ('cret_usrid', 'mod_usrid'): bind_vals.append(username)
+                elif c == 'stk_qty':    bind_vals.append(0)
+                else:                   bind_vals.append(_val(c, gd.get(c)))
+        return parts, bind_vals
 
-                bind_vals.extend([h_id, s_id, shop_id, gd_id])
-                sql_update = f"""UPDATE goods SET {', '.join(set_parts)}
-                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?"""
-                cur.execute(sql_update, bind_vals)
+    # ── UPDATE 바인드 값 생성 ──
+    update_cols = [c for c in insert_cols
+                   if c not in ('h_id', 's_id', 'shop_id', 'gd_id',
+                                'cret_usrid', 'cret_dt', 'stk_qty')]
+
+    def _update_bind(gd, gd_id, shop_id):
+        set_parts = []
+        bind_vals = []
+        for c in update_cols:
+            if c == 'mod_dt':
+                set_parts.append('mod_dt = GETDATE()')
+            elif c == 'mod_usrid':
+                set_parts.append('mod_usrid = ?')
+                bind_vals.append(username)
+            elif c == 'sort_no':
+                set_parts.append('sort_no = CASE ISNULL(?, 0) WHEN 0 THEN sort_no ELSE ? END')
+                v = _val(c, gd.get('sort_no'))
+                bind_vals.extend([v, v])
+            else:
+                set_parts.append(f'{c} = ?')
+                bind_vals.append(_val(c, gd.get(c)))
+        bind_vals.extend([h_id, s_id, shop_id, gd_id])
+        return set_parts, bind_vals
+
+    # ── 현재 매장 저장: _isNew 플래그로 바로 INSERT/UPDATE (SELECT 없음) ──
+    for shop_id in target_shop_ids:
+        is_own_shop = (shop_id == goods_rows[0].get('shop_id'))
+
+        for gd in goods_rows:
+            gd_id = _prepare(gd)
+
+            if is_own_shop and gd.get('_isNew'):
+                # 신규 행 → INSERT
+                parts, bind_vals = _insert_bind(gd, gd_id, shop_id)
+                cur.execute(
+                    f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})",
+                    bind_vals)
+            elif is_own_shop:
+                # 기존 행 수정 → UPDATE (SELECT 불필요)
+                set_parts, bind_vals = _update_bind(gd, gd_id, shop_id)
+                cur.execute(
+                    f"UPDATE goods SET {', '.join(set_parts)} WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
+                    bind_vals)
+            else:
+                # 분배(다른 매장) → MERGE 1회로 INSERT/UPDATE
+                parts, ins_vals = _insert_bind(gd, gd_id, shop_id)
+                set_parts, upd_vals = _update_bind(gd, gd_id, shop_id)
+                merge_sql = f"""
+                    MERGE INTO goods WITH(HOLDLOCK) AS T
+                    USING (SELECT ? AS h_id, ? AS s_id, ? AS shop_id, ? AS gd_id) AS S
+                        ON T.h_id = S.h_id AND T.s_id = S.s_id
+                        AND T.shop_id = S.shop_id AND T.gd_id = S.gd_id
+                    WHEN MATCHED THEN
+                        UPDATE SET {', '.join(set_parts)}
+                    WHEN NOT MATCHED THEN
+                        INSERT ({', '.join(insert_cols)}) VALUES ({', '.join(parts)});
+                """
+                # MERGE 바인드: USING(4) + UPDATE bind + INSERT bind
+                merge_vals = [h_id, s_id, shop_id, gd_id]
+                # UPDATE bind (upd_vals에서 WHERE 4개 제거 - MERGE에서는 ON절이 대신함)
+                merge_vals.extend(upd_vals[:-4])
+                merge_vals.extend(ins_vals)
+                cur.execute(merge_sql, merge_vals)
 
             saved_count += 1
 

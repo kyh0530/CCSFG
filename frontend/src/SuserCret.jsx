@@ -47,7 +47,7 @@ const OPT_YN = [
   { value: 'N', label: 'N' },
 ];
 const OPT_LIVE = [
-  { value: 'all', label: '전체보기' },
+  { value: 'all', label: '전체' },
   { value: 'Y',   label: '재직중' },
   { value: 'N',   label: '퇴직자' },
 ];
@@ -65,15 +65,15 @@ export default function SuserCret({ user, onClose }) {
   const [selectedIdx, setSelectedIdx] = useState(-1);
   const [loading, setLoading]   = useState(false);
   const [searched, setSearched] = useState(false);
-  const [detailOpen, setDetailOpen] = useState(true);
-
   /* ── 드롭다운 옵션 (서버) ── */
   const [optStyle, setOptStyle] = useState([]);
   const [optAttb1, setOptAttb1] = useState([]);
   const [optAttb2, setOptAttb2] = useState([]);
   const [optAttb3, setOptAttb3] = useState([]);
   const [optAttb4, setOptAttb4] = useState([]);
-  const [optMgr,   setOptMgr]   = useState([]);
+  const [optMgr,      setOptMgr]      = useState([]);
+  const [optMinorBsn, setOptMinorBsn] = useState([]);
+  const [optMinorEmp, setOptMinorEmp] = useState([]);
 
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
@@ -149,6 +149,8 @@ export default function SuserCret({ user, onClose }) {
         setOptAttb3([...empty, ...(opt.attb3 || [])]);
         setOptAttb4([...empty, ...(opt.attb4 || [])]);
         setOptMgr([...empty, ...(opt.mgr || [])]);
+        setOptMinorBsn([...empty, ...(opt.minor_bsn || [])]);
+        setOptMinorEmp([...empty, ...(opt.minor_emp || [])]);
       } catch { /* abort */ }
     })();
     return () => ctrl.abort();
@@ -371,7 +373,7 @@ export default function SuserCret({ user, onClose }) {
                 <input type="radio" name="live_filter"
                   checked={liveFilter === o.value}
                   onChange={() => setLiveFilter(o.value)} />
-                {o.label}
+                <span>{o.label}</span>
               </label>
             ))}
           </div>
@@ -379,9 +381,9 @@ export default function SuserCret({ user, onClose }) {
       </div>
 
       {/* ── 메인 영역: 좌측 그리드 + 우측 상세 ── */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', gap: 6, padding: '0 6px 6px 0' }}>
         {/* 좌측: 직원 목록 */}
-        <div style={{ width: 330, flexShrink: 0, overflow: 'hidden' }}>
+        <div style={{ width: 280, flexShrink: 0, overflow: 'hidden' }}>
           <DataGrid
             menuId={MENU_ID}
             gridId="dw_1"
@@ -394,25 +396,13 @@ export default function SuserCret({ user, onClose }) {
           />
         </div>
 
-        {/* 구분선 토글 */}
-        <div
-          style={{
-            width: 8, cursor: 'pointer', background: '#e5e7eb',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 10, color: '#6b7280', userSelect: 'none', flexShrink: 0,
-          }}
-          onClick={() => setDetailOpen(p => !p)}
-          title={detailOpen ? '상세 패널 닫기' : '상세 패널 열기'}
-        >
-          {detailOpen ? '▶' : '◀'}
-        </div>
-
         {/* 우측: 상세 폼 */}
-        {detailOpen && (
-          <div className="suser-detail-panel" style={{
+        <div className="suser-detail-panel" style={{
             flex: 1, minWidth: 0, overflow: 'auto',
-            borderLeft: '1px solid #d1d5db', background: '#fafbfc',
-            padding: '8px 12px', fontSize: 12,
+            background: '#f0f2f5',
+            borderRadius: 10,
+            boxShadow: '0 2px 8px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.04)',
+            padding: '10px 14px', fontSize: 12,
           }}>
             {!selected ? (
               <div style={{ color: '#9ca3af', textAlign: 'center', marginTop: 40 }}>
@@ -420,30 +410,65 @@ export default function SuserCret({ user, onClose }) {
               </div>
             ) : (
               <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px 8px' }}>
+                  <div style={{ display: 'flex', gap: 12, fontSize: 10, color: '#94a3b8' }}>
+                    <span>본사 {selected.h_id || '-'}</span>
+                    <span>브랜드 {selected.s_id || '-'}</span>
+                    <span>매장 {selected.shop_id || '-'}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    {/* 마스터 체크 */}
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', fontSize: 12, fontWeight: 500, color: '#334155' }}>
+                      <input type="checkbox" checked={(selected?.suser_mst_yn ?? 'N') === 'Y'}
+                        onChange={e => handleDetailChange('suser_mst_yn', e.target.checked ? 'Y' : 'N')}
+                        style={{ width: 15, height: 15, accentColor: '#3b82f6' }} />
+                      마스터
+                    </label>
+                    {/* 재직여부 토글 */}
+                    <div
+                      onClick={() => handleDetailChange('live_yn', selected.live_yn === 'Y' ? 'N' : 'Y')}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}
+                    >
+                      <div style={{
+                        width: 36, height: 20, borderRadius: 10,
+                        background: (selected?.live_yn ?? 'N') === 'Y' ? '#3b82f6' : '#d1d5db',
+                        position: 'relative', transition: 'background .2s',
+                      }}>
+                        <div style={{
+                          width: 16, height: 16, borderRadius: '50%', background: '#fff',
+                          position: 'absolute', top: 2,
+                          left: (selected?.live_yn ?? 'N') === 'Y' ? 18 : 2,
+                          transition: 'left .2s',
+                          boxShadow: '0 1px 3px rgba(0,0,0,.2)',
+                        }} />
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 500, color: (selected?.live_yn ?? 'N') === 'Y' ? '#3b82f6' : '#94a3b8' }}>
+                        {(selected?.live_yn ?? 'N') === 'Y' ? '재직' : '퇴직'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
                 {/* ─── 기본 정보 ─── */}
                 <DetailSection title="기본 정보" defaultOpen>
                   <div className="detail-row">
-                    {renderInput('직원ID', 'suser_id', { disabled: true, inputStyle: { background: '#f3f4f6' } })}
+                    {renderInput('직원ID', 'suser_id', { disabled: true })}
                     {renderInput('직원명 *', 'suser_nm')}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('고용형태', 'suser_emp_st', OPT_EMP_ST)}
+                  </div>
+                  <div className="detail-row">
                     {renderSelect('성별', 'suser_sex', OPT_SEX)}
+                    {renderSelect('판매분류', 'susermr_bsn_id', optMinorBsn)}
+                    {renderSelect('근태분류', 'susermr_emp_id', optMinorEmp)}
                   </div>
                   <div className="detail-row">
-                    {renderSelect('재직여부', 'live_yn', OPT_YN)}
-                    {renderCheck('마스터', 'suser_mst_yn')}
+                    {renderInput('순서', 'sort_no', { type: 'number' })}
+                    {renderInput('연동ID (사번)', 'if_id')}
                   </div>
-                  <div className="detail-row">
-                    {renderCheck('배달담당', 'suser_dlr_yn')}
-                    {renderCheck('생산담당', 'suser_prd_yn')}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    {renderInput('메모', 'memo')}
+                    {renderInput('정보', 'info')}
                   </div>
-                  <div className="detail-row">
-                    {renderInput('정렬번호', 'sort_no', { type: 'number' })}
-                    {renderInput('연동ID (IF)', 'if_id')}
-                  </div>
-                  {renderInput('메모', 'memo', { style: { gridColumn: '1 / -1' } })}
-                  {renderInput('정보', 'info', { style: { gridColumn: '1 / -1' } })}
                 </DetailSection>
 
                 {/* ─── 보안 정보 ─── */}
@@ -451,57 +476,61 @@ export default function SuserCret({ user, onClose }) {
                   <div className="detail-row">
                     {renderSelect('보안방식', 'suser_sct_st', OPT_SCT_ST)}
                     {renderInput('비밀번호', 'suser_sct_pw', { type: 'password' })}
+                    {renderInput('카드번호', 'suser_card_nb')}
                   </div>
                   <div className="detail-row">
-                    {renderInput('카드번호', 'suser_card_nb')}
                     {renderInput('오픈금액', 'suser_open_amt', { type: 'number' })}
+                    {renderCheck('배달담당', 'suser_dlr_yn')}
+                    {renderCheck('생산담당', 'suser_prd_yn')}
                   </div>
                 </DetailSection>
 
                 {/* ─── 인사 정보 ─── */}
                 <DetailSection title="인사 정보">
                   <div className="detail-row">
-                    {renderInput('입사일', 'suser_fm_dt', { type: 'date',
-                      inputStyle: { width: '100%' },
-                      // datetime → date 변환
-                    })}
-                    {renderInput('퇴사일', 'suser_to_dt', { type: 'date',
-                      inputStyle: { width: '100%' },
-                    })}
+                    {renderInput('입사일', 'suser_fm_dt', { type: 'date' })}
+                    {renderInput('퇴사일', 'suser_to_dt', { type: 'date' })}
                   </div>
                   <div className="detail-row">
                     {renderInput('전화번호', 'suser_tel_nb')}
                     {renderInput('부전화번호', 'suser_tel_sub_nb')}
+                    {renderInput('주민번호', 'suser_rgst_nb')}
+                  </div>
+                  {/* 생년월일 그룹 */}
+                  <div className="birth-group">
+                    <label className="birth-group-label">생년월일</label>
+                    <div className="birth-group-fields">
+                      <input type="text" placeholder="YYYY" value={selected?.suser_bir_yr ?? ''}
+                        disabled={!selected} style={{ width: 60 }}
+                        onChange={e => handleDetailChange('suser_bir_yr', e.target.value)} />
+                      <span className="birth-sep">-</span>
+                      <input type="text" placeholder="MMDD" value={selected?.suser_bir_md ?? ''}
+                        disabled={!selected} style={{ width: 55 }}
+                        onChange={e => handleDetailChange('suser_bir_md', e.target.value)} />
+                      <select value={selected?.suser_bir_sl ?? 'S'} disabled={!selected}
+                        onChange={e => handleDetailChange('suser_bir_sl', e.target.value)}>
+                        {OPT_BIR_SL.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    </div>
                   </div>
                   {renderInput('주소', 'suser_ads', { style: { gridColumn: '1 / -1' } })}
                   <div className="detail-row">
-                    {renderInput('생년', 'suser_bir_yr', { inputStyle: { width: 70 } })}
-                    {renderInput('생월일(MMDD)', 'suser_bir_md', { inputStyle: { width: 70 } })}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('음/양력', 'suser_bir_sl', OPT_BIR_SL)}
-                    {renderInput('주민번호', 'suser_rgst_nb')}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('사원증번호', 'suser_hcard_nb')}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('사원증시작일', 'suser_hcard_fm_dt', { type: 'date' })}
-                    {renderInput('사원증종료일', 'suser_hcard_to_dt', { type: 'date' })}
+                    {renderInput('보건증번호', 'suser_hcard_nb')}
+                    {renderInput('보건증발급일', 'suser_hcard_fm_dt', { type: 'date' })}
+                    {renderInput('보건증만료일', 'suser_hcard_to_dt', { type: 'date' })}
                   </div>
                 </DetailSection>
 
-                {/* ─── 분류 / 속성 ─── */}
+                {/* ─── 분류 / 속성 (비활성 – 컬럼 용도 확인 필요) ─── */}
+                {/*
                 <DetailSection title="분류 / 속성">
                   <div className="detail-row">
                     {renderSelect('담당자(사업자)', 'susermr_bsn_id', optMgr)}
                     {renderSelect('담당자(직원)',  'susermr_emp_id', optMgr)}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('스타일', 'suser_style_id', optStyle)}
-                    {renderSelect('속성1',  'suser_attb_id1',  optAttb1)}
                   </div>
                   <div className="detail-row">
+                    {renderSelect('속성1',  'suser_attb_id1',  optAttb1)}
                     {renderSelect('속성2', 'suser_attb_id2', optAttb2)}
                     {renderSelect('속성3', 'suser_attb_id3', optAttb3)}
                   </div>
@@ -510,22 +539,16 @@ export default function SuserCret({ user, onClose }) {
                     {renderInput('외부연동ID', 'suser_otd_id')}
                   </div>
                 </DetailSection>
+                */}
 
-                {/* ─── 등록/수정 이력 ─── */}
-                <DetailSection title="이력">
-                  <div className="detail-row">
-                    {renderInput('등록자', 'cret_usrid', { disabled: true })}
-                    {renderInput('등록일시', 'cret_dt',  { disabled: true })}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('수정자', 'mod_usrid',  { disabled: true })}
-                    {renderInput('수정일시', 'mod_dt',   { disabled: true })}
-                  </div>
-                </DetailSection>
+                {/* ─── 등록/수정 정보 ─── */}
+                <div style={{ display: 'flex', gap: 16, padding: '8px 4px 4px', fontSize: 10, color: '#94a3b8' }}>
+                  <span>등록: {selected.cret_usrid || '-'} ({selected.cret_dt ? String(selected.cret_dt).slice(0, 16).replace('T', ' ') : '-'})</span>
+                  <span>수정: {selected.mod_usrid || '-'} ({selected.mod_dt ? String(selected.mod_dt).slice(0, 16).replace('T', ' ') : '-'})</span>
+                </div>
               </>
             )}
           </div>
-        )}
       </div>
 
       <LoadingOverlay show={loading} />
@@ -545,35 +568,128 @@ export default function SuserCret({ user, onClose }) {
       />
 
       <style>{`
-        .suser-detail-panel .detail-field {
-          display: flex; flex-direction: column; gap: 2px;
+        .suser-detail-panel .detail-section {
+          background: #fff;
+          border-radius: 8px;
+          margin-bottom: 10px;
+          box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+          overflow: hidden;
         }
-        .suser-detail-panel .detail-field label {
-          font-size: 11px; color: #6b7280; font-weight: 500;
+        .suser-detail-panel .detail-section-hdr {
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 12px;
+          background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+          border-bottom: 1px solid #e2e8f0;
+          font-weight: 700;
+          font-size: 12px;
+          color: #1e293b;
+          user-select: none;
+          letter-spacing: -0.3px;
+        }
+        .suser-detail-panel .detail-section-hdr:hover {
+          background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+        }
+        .suser-detail-panel .detail-section-hdr .hdr-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 20px; height: 20px;
+          border-radius: 5px;
+          background: #3b82f6;
+          color: #fff;
+          font-size: 10px;
+          flex-shrink: 0;
+        }
+        .suser-detail-panel .detail-section-hdr .hdr-arrow {
+          margin-left: auto;
+          font-size: 9px;
+          color: #94a3b8;
+          transition: transform .15s;
+        }
+        .suser-detail-panel .detail-section-body {
+          padding: 10px 12px 6px;
+        }
+        .suser-detail-panel .birth-group {
+          display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;
+        }
+        .suser-detail-panel .birth-group-label {
+          font-size: 10px; color: #64748b; font-weight: 600;
+          text-transform: uppercase; letter-spacing: 0.3px;
+        }
+        .suser-detail-panel .birth-group-fields {
+          display: flex; align-items: center; gap: 4px;
+        }
+        .suser-detail-panel .birth-group-fields input,
+        .suser-detail-panel .birth-group-fields select {
+          height: 28px; font-size: 12px;
+          border: 1px solid #e2e8f0; border-radius: 6px;
+          padding: 0 8px; background: #fff; box-sizing: border-box;
+          transition: border-color .15s, box-shadow .15s;
+          color: #1e293b;
+        }
+        .suser-detail-panel .birth-group-fields input:focus,
+        .suser-detail-panel .birth-group-fields select:focus {
+          outline: none; border-color: #3b82f6;
+          box-shadow: 0 0 0 3px rgba(59,130,246,.12);
+        }
+        .suser-detail-panel .birth-group-fields input:disabled,
+        .suser-detail-panel .birth-group-fields select:disabled {
+          background: #f8fafc; color: #94a3b8; border-color: #f1f5f9;
+        }
+        .suser-detail-panel .birth-sep {
+          color: #94a3b8; font-weight: 500;
+        }
+        .suser-detail-panel .birth-group-fields input::placeholder {
+          color: #cbd5e1;
+        }
+        .suser-detail-panel .detail-field {
+          display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;
+        }
+        .suser-detail-panel .detail-field > label {
+          font-size: 10px; color: #64748b; font-weight: 600; white-space: nowrap;
+          text-transform: uppercase; letter-spacing: 0.3px;
         }
         .suser-detail-panel .detail-field input,
         .suser-detail-panel .detail-field select {
-          height: 26px; font-size: 12px; padding: 0 6px;
-          border: 1px solid #d1d5db; border-radius: 3px;
-          background: #fff; width: 100%;
+          height: 28px; font-size: 12px;
+          border: 1px solid #e2e8f0; border-radius: 6px;
+          padding: 0 8px; background: #fff; width: 100%; box-sizing: border-box;
+          transition: border-color .15s, box-shadow .15s;
+          color: #1e293b;
+        }
+        .suser-detail-panel .detail-field input:focus,
+        .suser-detail-panel .detail-field select:focus {
+          outline: none;
+          border-color: #3b82f6;
+          box-shadow: 0 0 0 3px rgba(59,130,246,.12);
+        }
+        .suser-detail-panel .detail-field input:read-only {
+          background: #f8fafc; color: #64748b; border-color: #f1f5f9;
         }
         .suser-detail-panel .detail-field input:disabled,
         .suser-detail-panel .detail-field select:disabled {
-          background: #f3f4f6; color: #9ca3af;
+          background: #f8fafc; color: #94a3b8; border-color: #f1f5f9;
+        }
+        .suser-detail-panel .detail-field-check {
+          display: flex; align-items: center; min-height: 28px; margin-top: auto;
         }
         .suser-detail-panel .detail-field-check label {
-          display: flex; align-items: center; gap: 4px;
-          font-size: 12px; cursor: pointer;
+          display: flex; align-items: center; gap: 6px; font-size: 12px;
+          cursor: pointer; color: #334155; font-weight: 500;
+          padding: 4px 8px; border-radius: 6px;
+          transition: background .15s;
+        }
+        .suser-detail-panel .detail-field-check label:hover {
+          background: #f1f5f9;
         }
         .suser-detail-panel .detail-field-check input[type="checkbox"] {
-          width: 14px; height: 14px;
+          width: 15px; height: 15px; accent-color: #3b82f6; border-radius: 3px;
         }
         .suser-detail-panel .detail-row {
-          display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-          margin-bottom: 6px;
-        }
-        .suser-detail-panel .detail-field input[type="date"] {
-          padding: 0 4px;
+          display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
         }
       `}</style>
     </div>
@@ -581,24 +697,35 @@ export default function SuserCret({ user, onClose }) {
 }
 
 
+/* ── 섹션별 아이콘 매핑 ── */
+const SECTION_ICONS = {
+  '기본 정보': 'U',
+  '보안 정보': 'K',
+  '인사 정보': 'P',
+  '분류 / 속성': 'A',
+};
+const SECTION_COLORS = {
+  '기본 정보': '#3b82f6',
+  '보안 정보': '#ef4444',
+  '인사 정보': '#10b981',
+  '분류 / 속성': '#8b5cf6',
+};
+
 /* ── 접이식 섹션 컴포넌트 ── */
 function DetailSection({ title, defaultOpen = false, children }) {
   const [open, setOpen] = useState(defaultOpen);
+  const color = SECTION_COLORS[title] || '#3b82f6';
   return (
-    <div style={{ marginBottom: 6 }}>
-      <div
-        onClick={() => setOpen(p => !p)}
-        style={{
-          cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4,
-          padding: '4px 0', borderBottom: '1px solid #e5e7eb',
-          fontWeight: 600, fontSize: 12, color: '#374151', userSelect: 'none',
-        }}
-      >
-        <span style={{ fontSize: 10 }}>{open ? '▼' : '▶'}</span>
+    <div className="detail-section">
+      <div className="detail-section-hdr" onClick={() => setOpen(p => !p)}>
+        <span className="hdr-icon" style={{ background: color }}>
+          {SECTION_ICONS[title] || '#'}
+        </span>
         {title}
+        <span className="hdr-arrow" style={{ transform: open ? 'rotate(180deg)' : 'rotate(0)' }}>▼</span>
       </div>
       {open && (
-        <div style={{ padding: '6px 0' }}>
+        <div className="detail-section-body">
           {children}
         </div>
       )}

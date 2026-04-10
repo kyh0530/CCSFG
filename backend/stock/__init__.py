@@ -1,0 +1,22 @@
+"""
+stock – 재고관리(m_stock) 패키지
+새 화면 추가 시 여기에만 import + routers 리스트에 추가한다.
+"""
+
+from stock.stock_rtv_router import router as stock_rtv_router  # 재고현황 조회
+from stock.stock_term_rtv_router import router as stock_term_rtv_router  # 기간별 재고 조회
+from stock.prs_sorder_rtv_router import router as prs_sorder_rtv_router  # 매장 입고 조회
+from stock.stock_adjust_rtv_router import router as stock_adjust_rtv_router  # 재고조정/폐기 조회
+from stock.stock_adjust_id_cret_router import router as stock_adjust_id_cret_router  # 재고조정 원인 등록
+from stock.prs_sorder_cret_router import router as prs_sorder_cret_router  # 매장 입고 등록
+from stock.stock_adjust_entry_cret_router import router as stock_adjust_entry_cret_router  # 재고조정/폐기 등록
+
+routers = [
+    stock_rtv_router,
+    stock_term_rtv_router,
+    prs_sorder_rtv_router,
+    stock_adjust_rtv_router,
+    stock_adjust_id_cret_router,
+    prs_sorder_cret_router,
+    stock_adjust_entry_cret_router,
+]

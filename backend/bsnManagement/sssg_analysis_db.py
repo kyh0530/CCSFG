@@ -4,10 +4,16 @@ sssg_analysis_db.py  –  SSSG 동일점포 매출 성장률 DB 함수
 - SSSG = (당기매출 - 전기매출) / 전기매출 × 100
 - Traffic/Ticket 분해 = 객수 증감률 + 객단가 증감률
 - 사용 테이블: stt_bsn_mst (일별 매출), SHOP (매장 마스터)
+
+[성능 최적화]
+- 기존: 3 엔드포인트 × (same_stores 2번 + curr/prev 2번) = ~12번 stt_bsn_mst 스캔
+- 개선: 단일 쿼리로 점포×월별 데이터를 한 번에 가져와 Python에서 summary/monthly 집계
+        same_stores CTE 1회, IN → JOIN, UNION ALL로 curr/prev 한 번에 처리
 """
 
 import pyodbc
 from decimal import Decimal
+from datetime import datetime
 
 
 def _safe_num(val):
@@ -28,10 +34,11 @@ def _pct(curr, prev):
     return round((curr - prev) / prev * 100, 2)
 
 
-# ───────────────────────────────────────────
-# 공통 동일점포 CTE (기준·비교 양 기간 모두 매출 있는 매장)
-# ───────────────────────────────────────────
-_SAME_STORE_CTE = """
+# ───────────────────────────────────────────────────────────────────────────
+# 단일 쿼리: same_stores 1회 + UNION ALL로 curr/prev 한 번에 조회
+# Python에서 summary / monthly / shops 모두 집계
+# ───────────────────────────────────────────────────────────────────────────
+_SQL_ALL = """
 WITH same_stores AS (
     SELECT a.shop_id
     FROM (
@@ -55,327 +62,196 @@ WITH same_stores AS (
           AND sb_real_amt > 0
     ) b ON a.shop_id = b.shop_id
 )
+, raw AS (
+    SELECT
+        'curr' AS period,
+        LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6) AS ym,
+        t.shop_id,
+        SUM(t.sb_real_amt) AS amt,
+        SUM(t.sb_vst_cnt)  AS vst,
+        SUM(t.sb_ord_cnt)  AS ord
+    FROM stt_bsn_mst t WITH(NOLOCK)
+    INNER JOIN same_stores ss ON ss.shop_id = t.shop_id
+    WHERE t.h_id = ?
+      AND t.sb_dt BETWEEN ? AND ?
+    GROUP BY LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6), t.shop_id
+
+    UNION ALL
+
+    SELECT
+        'prev' AS period,
+        LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6) AS ym,
+        t.shop_id,
+        SUM(t.sb_real_amt) AS amt,
+        SUM(t.sb_vst_cnt)  AS vst,
+        SUM(t.sb_ord_cnt)  AS ord
+    FROM stt_bsn_mst t WITH(NOLOCK)
+    INNER JOIN same_stores ss ON ss.shop_id = t.shop_id
+    WHERE t.h_id = ?
+      AND t.sb_dt BETWEEN ? AND ?
+    GROUP BY LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6), t.shop_id
+)
+SELECT r.period, r.ym, r.shop_id, s.shop_nm,
+       r.amt, r.vst, r.ord
+FROM raw r
+LEFT JOIN SHOP s WITH(NOLOCK) ON s.shop_id = r.shop_id
+ORDER BY r.period, r.ym, r.shop_id
 """
 
 
-def _same_store_params(h_id, s_id, b_id, shop_id, fm_dt, to_dt, cmp_fm_dt, cmp_to_dt):
-    """동일점포 CTE에 필요한 파라미터 목록 (기준기간 7개 + 비교기간 7개 = 14개)"""
-    return [
-        # 기준기간 서브쿼리
+def fetch_sssg_all(conn: pyodbc.Connection,
+                   h_id, s_id, b_id, shop_id,
+                   fm_dt, to_dt, cmp_fm_dt, cmp_to_dt):
+    """
+    단일 쿼리로 same_stores + curr/prev 월별 점포 데이터 조회 후
+    Python에서 summary / monthly / shops 집계하여 반환.
+
+    반환: { summary: {...}, monthly: [...], shops: [...] }
+    """
+    params = [
+        # same_stores 기준기간 (9개)
         h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, fm_dt, to_dt,
-        # 비교기간 서브쿼리
+        # same_stores 비교기간 (9개)
         h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, cmp_fm_dt, cmp_to_dt,
+        # curr UNION 브랜치 (3개)
+        h_id, fm_dt, to_dt,
+        # prev UNION 브랜치 (3개)
+        h_id, cmp_fm_dt, cmp_to_dt,
     ]
 
-
-# ───────────────────────────────────────────
-# 1) KPI 요약 + SSSG 분해 (Traffic / Ticket)
-# ───────────────────────────────────────────
-def fetch_sssg_summary(conn: pyodbc.Connection,
-                       h_id, s_id, b_id, shop_id,
-                       fm_dt, to_dt, cmp_fm_dt, cmp_to_dt):
-    """
-    반환: {
-      same_store_cnt, total_store_cnt,
-      sssg, traffic_growth, ticket_growth,
-      curr_avg_amt, prev_avg_amt,
-      curr_total_amt, prev_total_amt,
-      curr_total_vst, prev_total_vst,
-      growth_shop_cnt, decline_shop_cnt,
-      growth_shop_avg, decline_shop_avg
-    }
-    """
-    sql = _SAME_STORE_CTE + """
-    , curr AS (
-        SELECT
-            shop_id,
-            SUM(sb_real_amt) AS amt,
-            SUM(sb_vst_cnt)  AS vst,
-            SUM(sb_ord_cnt)  AS ord
-        FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ? AND shop_id IN (SELECT shop_id FROM same_stores)
-          AND sb_dt BETWEEN ? AND ?
-        GROUP BY shop_id
-    )
-    , prev AS (
-        SELECT
-            shop_id,
-            SUM(sb_real_amt) AS amt,
-            SUM(sb_vst_cnt)  AS vst,
-            SUM(sb_ord_cnt)  AS ord
-        FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ? AND shop_id IN (SELECT shop_id FROM same_stores)
-          AND sb_dt BETWEEN ? AND ?
-        GROUP BY shop_id
-    )
-    , shop_sssg AS (
-        SELECT
-            c.shop_id,
-            c.amt  AS c_amt,
-            p.amt  AS p_amt,
-            CASE WHEN c.vst > 0 THEN c.vst ELSE c.ord END AS c_vst,
-            CASE WHEN p.vst > 0 THEN p.vst ELSE p.ord END AS p_vst,
-            CASE WHEN p.amt > 0
-                 THEN (CAST(c.amt AS FLOAT) - p.amt) / p.amt * 100
-                 ELSE NULL END AS sssg
-        FROM curr c
-        INNER JOIN prev p ON c.shop_id = p.shop_id
-    )
-    SELECT
-        COUNT(*)                                              AS same_store_cnt,
-        SUM(c_amt)                                            AS curr_total_amt,
-        SUM(p_amt)                                            AS prev_total_amt,
-        SUM(c_vst)                                            AS curr_total_vst,
-        SUM(p_vst)                                            AS prev_total_vst,
-        SUM(CASE WHEN sssg >= 0 THEN 1 ELSE 0 END)           AS growth_cnt,
-        SUM(CASE WHEN sssg <  0 THEN 1 ELSE 0 END)           AS decline_cnt,
-        AVG(CASE WHEN sssg >= 0 THEN sssg ELSE NULL END)      AS growth_avg,
-        AVG(CASE WHEN sssg <  0 THEN sssg ELSE NULL END)      AS decline_avg
-    FROM shop_sssg
-    """
-
-    params = _same_store_params(h_id, s_id, b_id, shop_id, fm_dt, to_dt, cmp_fm_dt, cmp_to_dt)
-    # curr 서브쿼리: h_id, fm_dt, to_dt
-    params += [h_id, fm_dt, to_dt]
-    # prev 서브쿼리: h_id, cmp_fm_dt, cmp_to_dt
-    params += [h_id, cmp_fm_dt, cmp_to_dt]
-
     cur = conn.cursor()
-    cur.execute(sql, params)
-    row = cur.fetchone()
+    cur.execute(_SQL_ALL, params)
+    rows = cur.fetchall()
 
-    if not row or not row[0]:
-        return {
-            "same_store_cnt": 0, "sssg": None,
-            "traffic_growth": None, "ticket_growth": None,
-            "curr_avg_amt": 0, "growth_shop_cnt": 0, "decline_shop_cnt": 0,
-            "growth_shop_avg": None, "decline_shop_avg": None,
-        }
+    # ── Python 집계 ─────────────────────────────────────────────────────────
+    # curr_shop[shop_id] = {amt, vst, ord, shop_nm}
+    # prev_shop[shop_id] = {amt, vst, ord}
+    # curr_month[ym] = {amt, vst, ord}
+    # prev_month[ym] = {amt, vst, ord}
 
-    cnt       = _safe_num(row[0])
-    c_amt     = _safe_num(row[1]) or 0
-    p_amt     = _safe_num(row[2]) or 0
-    c_vst     = _safe_num(row[3]) or 0
-    p_vst     = _safe_num(row[4]) or 0
-    g_cnt     = _safe_num(row[5])
-    d_cnt     = _safe_num(row[6])
-    g_avg     = _safe_num(row[7])
-    d_avg     = _safe_num(row[8])
+    curr_shop  = {}   # shop_id → {amt, vst, ord, shop_nm}
+    prev_shop  = {}
+    curr_month = {}   # ym      → {amt, vst, ord}
+    prev_month = {}
 
-    # 전체 SSSG
-    sssg = _pct(c_amt, p_amt)
+    for row in rows:
+        period, ym, sid, shop_nm, amt, vst, ord_ = (
+            row[0], row[1], row[2], row[3],
+            _safe_num(row[4]), _safe_num(row[5]), _safe_num(row[6])
+        )
+        vst_eff = vst if vst else ord_   # 객수 없으면 주문수 사용
 
-    # Traffic(객수) 성장률
-    traffic = _pct(c_vst, p_vst)
+        if period == 'curr':
+            s = curr_shop.setdefault(sid, {'amt': 0, 'vst': 0, 'shop_nm': shop_nm or sid})
+            s['amt'] += amt; s['vst'] += vst_eff
 
-    # Ticket(객단가) 성장률: 객단가 = 매출 / 객수
-    c_ticket = c_amt / c_vst if c_vst else 0
-    p_ticket = p_amt / p_vst if p_vst else 0
-    ticket = _pct(c_ticket, p_ticket)
+            m = curr_month.setdefault(ym, {'amt': 0, 'vst': 0})
+            m['amt'] += amt; m['vst'] += vst_eff
+        else:
+            s = prev_shop.setdefault(sid, {'amt': 0, 'vst': 0})
+            s['amt'] += amt; s['vst'] += vst_eff
 
-    # 점포당 월평균 매출 (기준기간)
-    # 기간 월수 계산: fm_dt ~ to_dt
-    from datetime import datetime
+            m = prev_month.setdefault(ym, {'amt': 0, 'vst': 0})
+            m['amt'] += amt; m['vst'] += vst_eff
+
+    # ── shops ────────────────────────────────────────────────────────────────
     d1 = datetime.strptime(fm_dt, "%Y-%m-%d")
     d2 = datetime.strptime(to_dt, "%Y-%m-%d")
     months = max(1, (d2.year - d1.year) * 12 + d2.month - d1.month + 1)
-    curr_avg = round(c_amt / cnt / months) if cnt else 0
+
+    shops_list = []
+    for sid, c in curr_shop.items():
+        p = prev_shop.get(sid, {'amt': 0, 'vst': 0})
+        c_amt = c['amt']; p_amt = p['amt']
+        c_vst = c['vst']; p_vst = p['vst']
+
+        sssg    = _pct(c_amt, p_amt)
+        traffic = _pct(c_vst, p_vst)
+        c_ticket = c_amt / c_vst if c_vst else 0
+        p_ticket = p_amt / p_vst if p_vst else 0
+        ticket  = _pct(c_ticket, p_ticket)
+
+        shops_list.append({
+            'shop_id':     sid,
+            'shop_nm':     c['shop_nm'],
+            'curr_amt':    c_amt,
+            'prev_amt':    p_amt,
+            'curr_vst':    c_vst,
+            'prev_vst':    p_vst,
+            'sssg':        sssg,
+            'traffic':     traffic,
+            'ticket':      ticket,
+            'monthly_avg': round(c_amt / months),
+        })
+
+    shops_list.sort(key=lambda x: (x['sssg'] or 0), reverse=True)
+
+    # ── summary ──────────────────────────────────────────────────────────────
+    total_c_amt = sum(s['curr_amt'] for s in shops_list)
+    total_p_amt = sum(s['prev_amt'] for s in shops_list)
+    total_c_vst = sum(s['curr_vst'] for s in shops_list)
+    total_p_vst = sum(s['prev_vst'] for s in shops_list)
+    cnt = len(shops_list)
+
+    sssg_total   = _pct(total_c_amt, total_p_amt)
+    traffic_total = _pct(total_c_vst, total_p_vst)
+    c_ticket_t = total_c_amt / total_c_vst if total_c_vst else 0
+    p_ticket_t = total_p_amt / total_p_vst if total_p_vst else 0
+    ticket_total = _pct(c_ticket_t, p_ticket_t)
+
+    g_shops  = [s for s in shops_list if s['sssg'] is not None and s['sssg'] >= 0]
+    d_shops  = [s for s in shops_list if s['sssg'] is not None and s['sssg'] <  0]
+    g_avg = round(sum(s['sssg'] for s in g_shops) / len(g_shops), 2) if g_shops else None
+    d_avg = round(sum(s['sssg'] for s in d_shops) / len(d_shops), 2) if d_shops else None
+
+    curr_avg = round(total_c_amt / cnt / months) if cnt else 0
+
+    summary = {
+        'same_store_cnt':   cnt,
+        'sssg':             sssg_total,
+        'traffic_growth':   traffic_total,
+        'ticket_growth':    ticket_total,
+        'curr_avg_amt':     curr_avg,
+        'curr_total_amt':   total_c_amt,
+        'prev_total_amt':   total_p_amt,
+        'growth_shop_cnt':  len(g_shops),
+        'decline_shop_cnt': len(d_shops),
+        'growth_shop_avg':  g_avg,
+        'decline_shop_avg': d_avg,
+    }
+
+    # ── monthly ──────────────────────────────────────────────────────────────
+    # 기준기간 월 순번 ↔ 비교기간 월 순번 매핑
+    curr_yms = sorted(curr_month.keys())
+    prev_yms = sorted(prev_month.keys())
+
+    monthly_list = []
+    for i, ym in enumerate(curr_yms):
+        c = curr_month[ym]
+        prev_ym = prev_yms[i] if i < len(prev_yms) else None
+        p = prev_month.get(prev_ym, {'amt': 0, 'vst': 0}) if prev_ym else {'amt': 0, 'vst': 0}
+
+        c_amt = c['amt']; p_amt = p['amt']
+        c_vst = c['vst']; p_vst = p['vst']
+
+        sssg_m   = _pct(c_amt, p_amt)
+        traffic_m = _pct(c_vst, p_vst)
+        c_t = c_amt / c_vst if c_vst else 0
+        p_t = p_amt / p_vst if p_vst else 0
+        ticket_m = _pct(c_t, p_t)
+
+        monthly_list.append({
+            'ym':       ym,
+            'prev_ym':  prev_ym or '',
+            'sssg':     sssg_m,
+            'traffic':  traffic_m,
+            'ticket':   ticket_m,
+            'curr_amt': c_amt,
+            'prev_amt': p_amt,
+        })
 
     return {
-        "same_store_cnt":   cnt,
-        "sssg":             sssg,
-        "traffic_growth":   traffic,
-        "ticket_growth":    ticket,
-        "curr_avg_amt":     curr_avg,
-        "curr_total_amt":   c_amt,
-        "prev_total_amt":   p_amt,
-        "growth_shop_cnt":  g_cnt,
-        "decline_shop_cnt": d_cnt,
-        "growth_shop_avg":  round(g_avg, 2) if g_avg else None,
-        "decline_shop_avg": round(d_avg, 2) if d_avg else None,
+        'summary': summary,
+        'monthly': monthly_list,
+        'shops':   shops_list,
     }
-
-
-# ───────────────────────────────────────────
-# 2) 월별 SSSG 추이
-# ───────────────────────────────────────────
-def fetch_sssg_monthly(conn: pyodbc.Connection,
-                       h_id, s_id, b_id, shop_id,
-                       fm_dt, to_dt, cmp_fm_dt, cmp_to_dt):
-    """
-    반환: [{ ym, curr_amt, prev_amt, curr_vst, prev_vst,
-             sssg, traffic, ticket }]
-    기준기간 각 월 vs 비교기간 동일 순번 월 비교
-    """
-    sql = _SAME_STORE_CTE + """
-    , curr_m AS (
-        SELECT
-            LEFT(CONVERT(VARCHAR, sb_dt, 112), 6) AS ym,
-            SUM(sb_real_amt) AS amt,
-            SUM(sb_vst_cnt)  AS vst,
-            SUM(sb_ord_cnt)  AS ord
-        FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ? AND shop_id IN (SELECT shop_id FROM same_stores)
-          AND sb_dt BETWEEN ? AND ?
-        GROUP BY LEFT(CONVERT(VARCHAR, sb_dt, 112), 6)
-    )
-    , prev_m AS (
-        SELECT
-            LEFT(CONVERT(VARCHAR, sb_dt, 112), 6) AS ym,
-            SUM(sb_real_amt) AS amt,
-            SUM(sb_vst_cnt)  AS vst,
-            SUM(sb_ord_cnt)  AS ord
-        FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ? AND shop_id IN (SELECT shop_id FROM same_stores)
-          AND sb_dt BETWEEN ? AND ?
-        GROUP BY LEFT(CONVERT(VARCHAR, sb_dt, 112), 6)
-    )
-    , curr_ranked AS (
-        SELECT ym, amt, vst, ord, ROW_NUMBER() OVER (ORDER BY ym) AS rn FROM curr_m
-    )
-    , prev_ranked AS (
-        SELECT ym, amt, vst, ord, ROW_NUMBER() OVER (ORDER BY ym) AS rn FROM prev_m
-    )
-    SELECT
-        c.ym   AS curr_ym,
-        p.ym   AS prev_ym,
-        c.amt  AS curr_amt,
-        p.amt  AS prev_amt,
-        CASE WHEN c.vst > 0 THEN c.vst ELSE c.ord END AS curr_vst,
-        CASE WHEN p.vst > 0 THEN p.vst ELSE p.ord END AS prev_vst
-    FROM curr_ranked c
-    LEFT JOIN prev_ranked p ON c.rn = p.rn
-    ORDER BY c.ym
-    """
-
-    params = _same_store_params(h_id, s_id, b_id, shop_id, fm_dt, to_dt, cmp_fm_dt, cmp_to_dt)
-    params += [h_id, fm_dt, to_dt]
-    params += [h_id, cmp_fm_dt, cmp_to_dt]
-
-    cur = conn.cursor()
-    cur.execute(sql, params)
-    columns = [desc[0] for desc in cur.description]
-    rows = cur.fetchall()
-
-    result = []
-    for row in rows:
-        d = {columns[i]: _safe_num(row[i]) for i in range(len(columns))}
-        c_amt = d.get("curr_amt", 0) or 0
-        p_amt = d.get("prev_amt", 0) or 0
-        c_vst = d.get("curr_vst", 0) or 0
-        p_vst = d.get("prev_vst", 0) or 0
-
-        sssg = _pct(c_amt, p_amt)
-        traffic = _pct(c_vst, p_vst)
-
-        c_ticket = c_amt / c_vst if c_vst else 0
-        p_ticket = p_amt / p_vst if p_vst else 0
-        ticket = _pct(c_ticket, p_ticket)
-
-        result.append({
-            "ym":       d.get("curr_ym", ""),
-            "prev_ym":  d.get("prev_ym", ""),
-            "sssg":     sssg,
-            "traffic":  traffic,
-            "ticket":   ticket,
-            "curr_amt": c_amt,
-            "prev_amt": p_amt,
-        })
-
-    return result
-
-
-# ───────────────────────────────────────────
-# 3) 점포별 상세 (랭킹 / 분포 / 매트릭스 공용)
-# ───────────────────────────────────────────
-def fetch_sssg_shops(conn: pyodbc.Connection,
-                     h_id, s_id, b_id, shop_id,
-                     fm_dt, to_dt, cmp_fm_dt, cmp_to_dt):
-    """
-    반환: [{ shop_id, shop_nm, curr_amt, prev_amt,
-             curr_vst, prev_vst, sssg, traffic, ticket,
-             monthly_avg }]
-    점포별 SSSG·Traffic·Ticket 계산 → 프론트에서 랭킹/분포/산점도 활용
-    """
-    sql = _SAME_STORE_CTE + """
-    , curr AS (
-        SELECT
-            shop_id,
-            SUM(sb_real_amt) AS amt,
-            SUM(sb_vst_cnt)  AS vst,
-            SUM(sb_ord_cnt)  AS ord
-        FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ? AND shop_id IN (SELECT shop_id FROM same_stores)
-          AND sb_dt BETWEEN ? AND ?
-        GROUP BY shop_id
-    )
-    , prev AS (
-        SELECT
-            shop_id,
-            SUM(sb_real_amt) AS amt,
-            SUM(sb_vst_cnt)  AS vst,
-            SUM(sb_ord_cnt)  AS ord
-        FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ? AND shop_id IN (SELECT shop_id FROM same_stores)
-          AND sb_dt BETWEEN ? AND ?
-        GROUP BY shop_id
-    )
-    SELECT
-        c.shop_id,
-        s.shop_nm,
-        c.amt  AS curr_amt,
-        p.amt  AS prev_amt,
-        CASE WHEN c.vst > 0 THEN c.vst ELSE c.ord END AS curr_vst,
-        CASE WHEN p.vst > 0 THEN p.vst ELSE p.ord END AS prev_vst
-    FROM curr c
-    INNER JOIN prev p ON c.shop_id = p.shop_id
-    LEFT JOIN SHOP s WITH(NOLOCK) ON s.shop_id = c.shop_id
-    ORDER BY
-        CASE WHEN p.amt > 0
-             THEN (CAST(c.amt AS FLOAT) - p.amt) / p.amt * 100
-             ELSE 0 END DESC
-    """
-
-    params = _same_store_params(h_id, s_id, b_id, shop_id, fm_dt, to_dt, cmp_fm_dt, cmp_to_dt)
-    params += [h_id, fm_dt, to_dt]
-    params += [h_id, cmp_fm_dt, cmp_to_dt]
-
-    cur = conn.cursor()
-    cur.execute(sql, params)
-    columns = [desc[0] for desc in cur.description]
-    rows = cur.fetchall()
-
-    # 기간 월수 계산
-    from datetime import datetime
-    d1 = datetime.strptime(fm_dt, "%Y-%m-%d")
-    d2 = datetime.strptime(to_dt, "%Y-%m-%d")
-    months = max(1, (d2.year - d1.year) * 12 + d2.month - d1.month + 1)
-
-    result = []
-    for row in rows:
-        d = {columns[i]: _safe_num(row[i]) for i in range(len(columns))}
-        c_amt = d.get("curr_amt", 0) or 0
-        p_amt = d.get("prev_amt", 0) or 0
-        c_vst = d.get("curr_vst", 0) or 0
-        p_vst = d.get("prev_vst", 0) or 0
-
-        sssg = _pct(c_amt, p_amt)
-        traffic = _pct(c_vst, p_vst)
-        c_ticket = c_amt / c_vst if c_vst else 0
-        p_ticket = p_amt / p_vst if p_vst else 0
-        ticket = _pct(c_ticket, p_ticket)
-
-        result.append({
-            "shop_id":     d.get("shop_id", ""),
-            "shop_nm":     d.get("shop_nm", "") or d.get("shop_id", ""),
-            "curr_amt":    c_amt,
-            "prev_amt":    p_amt,
-            "curr_vst":    c_vst,
-            "prev_vst":    p_vst,
-            "sssg":        sssg,
-            "traffic":     traffic,
-            "ticket":      ticket,
-            "monthly_avg": round(c_amt / months) if months else 0,
-        })
-
-    return result

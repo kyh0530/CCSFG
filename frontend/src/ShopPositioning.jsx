@@ -18,8 +18,8 @@ import './ShopPositioning.css';
 const MENU_ID = 'SHOP_POS';
 
 /* ── 헬퍼 ── */
-function getYM() {
-  const d = new Date(); d.setMonth(d.getMonth() - 1);
+function getYM(monthsBack = 1) {
+  const d = new Date(); d.setMonth(d.getMonth() - monthsBack);
   return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0');
 }
 function ymToInput(ym) { return ym.slice(0, 4) + '-' + ym.slice(4, 6); }
@@ -43,7 +43,7 @@ export default function ShopPositioning({ user, onClose }) {
   const { apiFetch } = useAbort();
 
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: user?.s_id || '', shop_id: user?.shop_id || '', ym: getYM(), prev_ym: '',
+    h_id: user?.h_id || '', s_id: user?.s_id || '', shop_id: user?.shop_id || '', ym: getYM(), prev_ym: getYM(2),
   });
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);

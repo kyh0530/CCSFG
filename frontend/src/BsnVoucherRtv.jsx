@@ -39,7 +39,7 @@ const COLS_TAB1 = [
   { key: 'vcr_nm',             label: '상품권명',     width: 130 },
   { key: 'bsn_crg_bc_drt_nb',  label: '회수 번호',   width: 120 },
   { key: 'bsn_crg_bc_qty',     label: '수량',         width: 60,  type: 'num' },
-  { key: 'bsn_crg_bc_uc',      label: '권종금액',     width: 90,  type: 'num' },
+  { key: 'bsn_crg_bc_uc',      label: '권종금액',     width: 100, align: 'right' },
 ];
 
 /* ── 탭2: 매장별 발행 합계 컬럼 (VOUCHER_SERIAL 기반) ── */

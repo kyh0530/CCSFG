@@ -38,12 +38,12 @@ def fetch_list(conn: pyodbc.Connection,
     FROM discount_minor WITH(NOLOCK)
     WHERE h_id = ?
         AND s_id = ?
-        AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
+        AND shop_id = ?
         AND live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END
     ORDER BY sort_no, dstmr_nm, dstmr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, live_yn))
+    cur.execute(sql, (h_id, s_id, shop_id, live_yn))
     return _rows_to_dicts(cur)
 
 

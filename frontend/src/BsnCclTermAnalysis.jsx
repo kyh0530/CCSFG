@@ -125,18 +125,21 @@ const COLS_ANALYSIS_DTL = [
 
 /* ── Tab 2: 상품취소 컬럼 ── */
 const COLS_GOODS = [
-  { key: 'bg_odr_st',        label: '상태',          width: 60,  align: 'center' },
-  { key: 'bg_st',            label: '형태',          width: 60,  align: 'center' },
+  { key: 'bg_odr_st',        label: '상태',          width: 60,  align: 'center',
+    format: v => ({ O: '주문', A: '추가', D: '취소' }[v] ?? v ?? '') },
+  { key: 'bg_st',            label: '형태',          width: 60,  align: 'center',
+    format: v => ({ H: '매장', D: '배달', P: '포장' }[v] ?? v ?? '') },
   { key: 'bsn_dt',           label: '일자',          width: 95,  align: 'center', format: dateFmt },
   { key: 'bsn_no',           label: '번호',          width: 60,  type: 'num' },
   { key: 'bg_no',            label: '주문',          width: 60,  type: 'num' },
-  { key: 'gd_id',            label: '상품코드',      width: 80 },
+  { key: 'gd_id',            label: '상품ID',        width: 80,  align: 'center' },
   { key: 'gd_nm',            label: '상품명',        width: 150 },
-  { key: 'bg_gd_st',         label: '유형',          width: 60,  align: 'center' },
+  { key: 'bg_gd_st',         label: '유형',          width: 60,  align: 'center',
+    format: v => ({ N: '정상' }[v] ?? v ?? '') },
   { key: 'bg_odr_dt',        label: '주문 시간',     width: 130, align: 'center', format: dateTimeFmt },
   { key: 'bg_stt_dt',        label: '계산 시간',     width: 130, align: 'center', format: dateTimeFmt },
   { key: 'bg_qty',           label: '수량',          width: 60,  type: 'num' },
-  { key: 'bg_uc',            label: '단가',          width: 80,  type: 'num' },
+  { key: 'bg_uc',            label: '단가',          width: 80,  type: 'num', footerType: 'avg' },
   { key: 'bg_amt',           label: '합계',          width: 90,  type: 'num' },
   { key: 'bg_gd_dst_amt',    label: '단품 할인',     width: 90,  type: 'num' },
   { key: 'dst_per',          label: '할인 비율',     width: 70,  type: 'num' },
@@ -223,15 +226,19 @@ const numFmtPrt = (v) => {
 const PrintReceipt = ({ data, loading, timeFilter, onTimeFilterChange, shopNm }) => {
   const printRef = useRef(null);
 
-  /* 시간 필터 적용 (PB ue_filter 로직 재현) */
+  /* 시간차 필터 적용: 주문~취소 시간차(분)가 입력값 이상인 것만 표시 */
   const filteredData = (() => {
-    if (!timeFilter || timeFilter === '00:00') return data;
+    if (!timeFilter || timeFilter <= 0) return data;
     return data.filter((row) => {
-      // cal_date가 '1900-01-01'이 아니면(= 날짜 차이가 있으면) 무조건 표시
+      let totalMin = 0;
+      // cal_date가 1900-01-01이 아니면 날짜 차이 있음 → 무조건 표시
       if (row.cal_date && row.cal_date !== '1900-01-01' && !row.cal_date.startsWith('1900-01-01')) return true;
-      // cal_time이 필터 시간보다 큰 것만 표시
-      if (row.cal_time && row.cal_time > timeFilter) return true;
-      return false;
+      // cal_time(HH:MM:SS) → 분 변환
+      if (row.cal_time) {
+        const parts = String(row.cal_time).split(':');
+        totalMin = (Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0);
+      }
+      return totalMin >= timeFilter;
     });
   })();
 
@@ -276,15 +283,17 @@ const PrintReceipt = ({ data, loading, timeFilter, onTimeFilterChange, shopNm })
         display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px',
         borderBottom: '1px solid #ddd', flexShrink: 0, background: '#fafafa',
       }}>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>주문시간 ~~ 취소시간 범위:</span>
+        <span style={{ fontSize: 13, fontWeight: 600 }}>주문~취소 시간차:</span>
         <input
-          type="time"
+          type="number"
+          min="0"
           value={timeFilter}
-          onChange={(e) => onTimeFilterChange(e.target.value)}
-          style={{ padding: '3px 6px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
+          onChange={(e) => onTimeFilterChange(Number(e.target.value) || 0)}
+          style={{ width: 70, padding: '3px 6px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3, textAlign: 'right' }}
         />
+        <span style={{ fontSize: 12, color: '#666' }}>분</span>
         <span style={{ fontSize: 12, color: '#D32F2F', fontWeight: 600 }}>
-          ※주문-취소시간이 입력한 시간 이상 자료만 조회합니다.
+          ※시간차가 입력한 분 이상인 자료만 표시됩니다.
         </span>
         <div style={{ flex: 1 }} />
         <button
@@ -446,7 +455,7 @@ const BsnCclTermAnalysis = ({ user = {}, onClose }) => {
   const [dtlData, setDtlData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
-  const [timeFilter, setTimeFilter] = useState('00:00'); // Tab4 시간 필터
+  const [timeFilter, setTimeFilter] = useState(0); // Tab4 시간차 필터 (분)
   const [alertMsg, setAlertMsg] = useState('');
   const showMsg = (msg) => setAlertMsg(msg);
 
@@ -597,7 +606,7 @@ const BsnCclTermAnalysis = ({ user = {}, onClose }) => {
               emptyMessage="조회 버튼을 눌러 취소 분석 데이터를 조회하세요."
               excelName="취소분석"
               sheetName="취소분석"
-              cancelField="live_yn"
+              cancelField=""
               showFooter={true}
               onRowClick={handleRowClick}
             />
@@ -613,6 +622,7 @@ const BsnCclTermAnalysis = ({ user = {}, onClose }) => {
                 emptyMessage="상단 행을 클릭하면 상세 상품이 표시됩니다."
                 excelName="취소분석_상세"
                 sheetName="상세"
+                cancelField=""
                 showFooter={false}
               />
             </div>
@@ -642,7 +652,7 @@ const BsnCclTermAnalysis = ({ user = {}, onClose }) => {
             emptyMessage="조회 버튼을 눌러 데이터를 조회하세요."
             excelName={TABS.find(t => t.key === activeTab)?.label || '취소분석'}
             sheetName={TABS.find(t => t.key === activeTab)?.label || '데이터'}
-            cancelField={activeTab === 'goods' ? 'live_yn' : undefined}
+            cancelField=""
             showFooter={showFooter}
           />
         </div>

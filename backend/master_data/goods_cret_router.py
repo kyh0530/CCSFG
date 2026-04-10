@@ -34,11 +34,12 @@ def get_goods_list(
     h_id:    str = Query(..., description="본사 ID"),
     s_id:    str = Query(..., description="브랜드 ID"),
     shop_id: str = Query(..., description="매장 ID"),
+    bsn_yn:  str = Query("Y", description="판매만 Y/전체 N"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_goods_list(conn, h_id, s_id, shop_id)
+        return fetch_goods_list(conn, h_id, s_id, shop_id, bsn_yn)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"상품 조회 오류: {e}") from e
 

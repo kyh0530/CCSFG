@@ -36,6 +36,9 @@ import ShopBenchmark from './ShopBenchmark';
 import StoreAuditReport from './StoreAuditReport';
 import ShopPnlSim from './ShopPnlSim';
 import ShopPositioning from './ShopPositioning';
+import CustRetentionAnalysis from './CustRetentionAnalysis';
+import AtvTrendAnalysis from './AtvTrendAnalysis';
+import PromoEffectAnalysis from './PromoEffectAnalysis';
 
 import CcUserCretRtv from './CcUserCretRtv';
 /*기타 조회*/
@@ -69,8 +72,26 @@ import VoucherCret from './VoucherCret';
 import ShopTmMinorCret from './ShopTmMinorCret';
 import GoodsImageCret from './GoodsImageCret';
 import PromotionCret from './PromotionCret';
+import GoodsExcelCret from './GoodsExcelCret';
 import BmTemplateConfig from './BmTemplateConfig';
 import SctDpCret from './SctDpCret';
+import BbsCret from './BbsCret';
+/*근태관리*/
+import SuserWorkRtv from './SuserWorkRtv';
+import SuserSalaryRtv from './SuserSalaryRtv';
+import SuserSalaryCret from './SuserSalaryCret';
+import SuserScheduleCret from './SuserScheduleCret';
+import SuserEnvCret from './SuserEnvCret';
+import SuserWorkSkdCret from './SuserWorkSkdCret';
+import SuserWorkMon from './SuserWorkMon';
+/*재고관리*/
+import StockRtv from './StockRtv';
+import StockTermRtv from './StockTermRtv';
+import PrsSorderRtv from './PrsSorderRtv';
+import StockAdjustRtv from './StockAdjustRtv';
+import StockAdjustIdCret from './StockAdjustIdCret';
+import PrsSorderCret from './PrsSorderCret';
+import StockAdjustEntryCret from './StockAdjustEntryCret';
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
 const CC_ONLY_MENUS = new Set(['m_delivery_templete']);
@@ -104,6 +125,9 @@ const PAGE_MAP = {
   m_shop_audit_entry_rtv: StoreAuditReport,
   m_shop_pnl_sim: ShopPnlSim,
   m_shop_positioning: ShopPositioning,
+  m_cust_retention: CustRetentionAnalysis,
+  m_atv_trend: AtvTrendAnalysis,
+  m_promo_effect: PromoEffectAnalysis,
   m_prepaid_card_rtv: PrepaidCardRtv,
   m_bsn_voucher_rtv: BsnVoucherRtv,
   m_bsn_mlt_rtv: BsnMltRtv,
@@ -135,6 +159,22 @@ const PAGE_MAP = {
   m_promotion_cret: PromotionCret,
   m_delivery_templete: BmTemplateConfig,
   m_sct_dp_cret: SctDpCret,
+  m_good_excel_cret: GoodsExcelCret,
+  m_bbs_cret: BbsCret,
+  m_suser_work_rtv: SuserWorkRtv,
+  m_suser_salary_rtv: SuserSalaryRtv,
+  m_suser_salary: SuserSalaryCret,
+  m_suser_schedule: SuserScheduleCret,
+  m_suser_env: SuserEnvCret,
+  m_suser_work_skd_cret: SuserWorkSkdCret,
+  m_suser_work_mon: SuserWorkMon,
+  m_stock_rtv: StockRtv,
+  m_stock_term_rtv: StockTermRtv,
+  m_prs_sorder_rtv: PrsSorderRtv,
+  m_stock_adjust_rtv: StockAdjustRtv,
+  m_stock_adjust_id_cret: StockAdjustIdCret,
+  m_prs_sorder_cret: PrsSorderCret,
+  m_stock_adjust_entry_cret: StockAdjustEntryCret,
 };
 
 /* ── 메뉴 ID → SVG 아이콘 매핑 ── */

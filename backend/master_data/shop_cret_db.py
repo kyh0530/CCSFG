@@ -114,13 +114,27 @@ def fetch_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str,
       FROM shop WITH(NOLOCK)
      WHERE shop.h_id = ?
        AND shop.s_id = ?
-       AND shop.b_id = CASE ISNULL(?, '') WHEN '' THEN shop.b_id ELSE ? END
-       AND shop.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop.shop_id ELSE ? END
-       AND shop.live_yn = CASE ? WHEN 'Y' THEN 'Y' ELSE shop.live_yn END
-     ORDER BY shop.sort_no, shop.shop_id
     """
+    params = [h_id, s_id]
+
+    # b_id: 비어있으면 필터 생략(NULL b_id 매장도 포함)
+    if b_id:
+        sql += " AND shop.b_id = ? "
+        params.append(b_id)
+
+    # shop_id: 'ALL'이면 필터 생략
+    if shop_id and shop_id != 'ALL':
+        sql += " AND shop.shop_id = ? "
+        params.append(shop_id)
+
+    # live_yn: 'Y'이면 활성만, 그 외엔 전체
+    if live_yn == 'Y':
+        sql += " AND shop.live_yn = 'Y' "
+
+    sql += " ORDER BY shop.sort_no, shop.shop_id"
+
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, b_id, b_id, shop_id, shop_id, live_yn))
+    cur.execute(sql, params)
     return _rows_to_dicts(cur)
 
 

@@ -19,15 +19,14 @@ import { numFmt } from './formatUtils';
 
 const MENU_ID = 'bsn_mlt_rtv';
 
-/* ── 탭1 컬럼: 식권사용내역(상세) - SRD d_bsn_mlt_gd_term x좌표 순 ── */
+/* ── 탭1 컬럼: 식권사용내역(상세) - 거래 단위 그룹핑 ── */
 const TAB1_COLUMNS = [
   { key: 'bsn_dt',        label: '일자',     width: 100, align: 'center', format: (v) => v ? String(v).substring(0, 10) : '' },
   { key: 'bg_odr_dt',     label: '시간',     width: 70,  align: 'center', format: (v) => v ? String(v).substring(11, 16) : '' },
   { key: 'shop_nm',       label: '매장명',    width: 130 },
-  { key: 'gd_nm',         label: '상품명',    width: 180 },
-  { key: 'bg_qty',        label: '수량',      width: 60,  type: 'num' },
-  { key: 'gd_uc',         label: '단가',      width: 80,  type: 'num' },
-  { key: 'bg_amt',        label: '금액',      width: 90,  type: 'num' },
+  { key: 'bsn_no',        label: '주문번호',  width: 80,  align: 'center' },
+  { key: 'gd_list',       label: '상품내역',  width: 320 },
+  { key: 'bc_amt',        label: '식권금액',   width: 90,  type: 'num' },
   { key: 'vcr_nm',        label: '명칭',      width: 90 },
   { key: 'memo',          label: '내역',      width: 250 },
 ];
@@ -121,6 +120,34 @@ const BsnMltRtv = ({ user, onClose }) => {
     }
   };
 
+  /* ── 탭1: 거래(bsn_no) 단위로 상품 그룹핑 ── */
+  const groupByTransaction = useCallback((rawData) => {
+    if (!rawData || rawData.length === 0) return [];
+    const groupMap = new Map();
+    rawData.forEach(row => {
+      const key = `${row.bsn_dt}|${row.shop_id}|${row.bsn_no}`;
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          bsn_dt: row.bsn_dt, bg_odr_dt: row.bg_odr_dt, shop_id: row.shop_id,
+          shop_nm: row.shop_nm, bsn_no: row.bsn_no, vcr_nm: row.vcr_nm,
+          memo: row.memo, s_nm: row.s_nm, bc_amt: Number(row.bc_amt) || 0, _goods: [],
+        });
+      }
+      const g = groupMap.get(key);
+      const qty = Number(row.bg_qty) || 0;
+      const amt = Number(row.bg_amt) || 0;
+      g._goods.push({ gd_nm: row.gd_nm || '(상품명없음)', qty, amt });
+    });
+    // 상품내역을 리스트 문자열로 변환
+    for (const g of groupMap.values()) {
+      g.gd_list = g._goods.map(item =>
+        `${item.gd_nm} x${item.qty} = ${numFmt(item.amt)}`
+      ).join(' / ');
+      delete g._goods;
+    }
+    return [...groupMap.values()];
+  }, []);
+
   /* ── 탭1,2: 매장별 소계행 삽입 ── */
   const buildSubtotalData = useCallback((rawData, amtKeys) => {
     if (!rawData || rawData.length === 0) return [];
@@ -155,8 +182,8 @@ const BsnMltRtv = ({ user, onClose }) => {
   }, []);
 
   const tab1Display = useMemo(() =>
-    buildSubtotalData(tab1Data, ['bg_qty', 'bg_amt']),
-    [tab1Data, buildSubtotalData]
+    buildSubtotalData(groupByTransaction(tab1Data), ['bc_amt']),
+    [tab1Data, groupByTransaction, buildSubtotalData]
   );
 
   const tab2Display = useMemo(() =>

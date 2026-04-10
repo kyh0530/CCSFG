@@ -36,9 +36,9 @@ def get_conn(conn_str: str, timeout: int = 10):
     - auth_db.py / fetch_cc_user_info 등 conn_str을 직접 다루는 곳에서 사용
     """
     conn = pyodbc.connect(conn_str, timeout=timeout)
-    conn.setdecoding(pyodbc.SQL_CHAR, encoding='utf-8')
-    conn.setdecoding(pyodbc.SQL_WCHAR, encoding='utf-8')
-    conn.setencoding(encoding='utf-8')
+    conn.setdecoding(pyodbc.SQL_CHAR, encoding='cp949')
+    conn.setdecoding(pyodbc.SQL_WCHAR, encoding='cp949')
+    conn.setencoding(encoding='cp949')
     return conn
 
 

@@ -2,9 +2,10 @@
 daypart_analysis_db.py  –  데이파트(시간대별) 매출 심층분석 DB 함수
 - stt_bsn_tm 테이블에서 시간대별 매출 집계
 - shop_tm / shop_tm_minor 테이블 JOIN (시간대 명칭)
-- sys_holiday LEFT JOIN (공휴일 분리)
+- sys_holiday LEFT JOIN (공휴일 분리) → NOT EXISTS 대신 LEFT JOIN + IS NULL 패턴 사용 (인덱스 Seek)
 - shop_tm.shop_id = 'ALL' 고정, tmmr_id FK로 shop_tm_minor 연결
 - 동적 WHERE: CASE ISNULL 패턴 제거 → 인덱스 Seek 가능
+- heatmap: UNION ALL 이중 스캔 → CASE 단일 스캔으로 최적화
 """
 
 import pyodbc
@@ -43,7 +44,10 @@ def _build_from_where(h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     - shop_id 지정: stt_bsn_tm 직접 필터
     - b_id만 지정 (shop_id=ALL): shop 테이블 JOIN
     - 둘 다 미지정: h_id, s_id, bsn_dt만 필터
-    반환: (from_clause, where_clause, params_list)
+    반환: (from_clause, where_clause, from_params, where_params)
+      ※ from_params: FROM/JOIN 절 전용 파라미터 (b_id 등)
+        where_params: WHERE 절 전용 파라미터
+        → 호출부에서 [from_params] + [join_params] + [where_params] 순서로 바인딩
     """
     where = [
         "a.h_id = ?",
@@ -51,25 +55,25 @@ def _build_from_where(h_id, s_id, b_id, shop_id, fm_dt, to_dt):
         "a.sbt_st = 'STS'",
         "a.bsn_dt BETWEEN ? AND ?",
     ]
-    params = [h_id, s_id, fm_dt, to_dt]
+    where_params = [h_id, s_id, fm_dt, to_dt]
     from_clause = "stt_bsn_tm a WITH(NOLOCK)"
+    from_params = []
 
     has_shop = shop_id and shop_id.strip() and shop_id != 'ALL'
     has_bid = b_id and b_id.strip()
 
     if has_shop:
         where.append("a.shop_id = ?")
-        params.append(shop_id)
+        where_params.append(shop_id)
     elif has_bid:
-        # b_id 파라미터는 FROM절 ?에 바인딩되므로 WHERE절 파라미터보다 앞에 위치
         from_clause = (
             "stt_bsn_tm a WITH(NOLOCK) "
             "INNER JOIN shop sh WITH(NOLOCK) "
-            "ON sh.h_id = a.h_id AND sh.shop_id = a.shop_id AND sh.b_id = ?"
+            "ON sh.h_id = a.h_id AND sh.s_id = a.s_id AND sh.shop_id = a.shop_id AND sh.b_id = ?"
         )
-        params.insert(0, b_id)
+        from_params = [b_id]
 
-    return from_clause, " AND ".join(where), params
+    return from_clause, " AND ".join(where), from_params, where_params
 
 
 # ─────────────────────────────────────────────
@@ -81,10 +85,10 @@ def fetch_hourly_sales(conn: pyodbc.Connection, h_id: str, s_id: str,
     시간대별(TM_ID) 매출·할인·주문건·취소건·객수 집계
     + shop_tm 이중 LEFT JOIN (브랜드 우선, ALL/ALL 폴백 — 행별)
     + shop_tm_minor JOIN (데이파트 구간)
-    공휴일 제외 (평일+주말만)
+    공휴일 제외: NOT EXISTS → LEFT JOIN + IS NULL (인덱스 Seek)
     """
     cur = conn.cursor()
-    from_clause, where_clause, params = _build_from_where(
+    from_clause, where_clause, from_params, where_params = _build_from_where(
         h_id, s_id, b_id, shop_id, fm_dt, to_dt)
 
     sql = f"""
@@ -116,11 +120,10 @@ def fetch_hourly_sales(conn: pyodbc.Connection, h_id: str, s_id: str,
             ON  m0.h_id = 'ALL' AND m0.s_id = 'ALL'
             AND m0.shop_id = 'ALL' AND m0.tmmr_id = t0.tmmr_id
             AND t1.tm_id IS NULL
+        LEFT JOIN sys_holiday hol WITH(NOLOCK)
+            ON  hol.holiday_date = a.bsn_dt
         WHERE {where_clause}
-          AND NOT EXISTS (
-              SELECT 1 FROM sys_holiday h WITH(NOLOCK)
-              WHERE h.holiday_date = a.bsn_dt
-          )
+          AND hol.holiday_date IS NULL
         GROUP BY a.tm_id,
                  COALESCE(t1.tm_nm, t0.tm_nm),
                  COALESCE(t1.sort_no, t0.sort_no),
@@ -130,7 +133,8 @@ def fetch_hourly_sales(conn: pyodbc.Connection, h_id: str, s_id: str,
         ORDER BY ISNULL(COALESCE(t1.sort_no, t0.sort_no), CAST(a.tm_id AS INT))
     """
 
-    cur.execute(sql, [h_id, s_id] + params)
+    # 파라미터 순서: FROM JOIN (b_id 등) → shop_tm t1 ON (h_id, s_id) → WHERE
+    cur.execute(sql, from_params + [h_id, s_id] + where_params)
     return _rows_to_dicts(cur)
 
 
@@ -142,10 +146,10 @@ def fetch_daypart_summary(conn: pyodbc.Connection, h_id: str, s_id: str,
     """
     데이파트(shop_tm_minor) 구간별 매출·할인·주문·취소·객수 집계
     + shop_tm.TM_FM_TM / TM_TO_TM 기반 시간범위 (fm_tm, to_tm)
-    공휴일 제외
+    공휴일 제외: NOT EXISTS → LEFT JOIN + IS NULL (인덱스 Seek)
     """
     cur = conn.cursor()
-    from_clause, where_clause, params = _build_from_where(
+    from_clause, where_clause, from_params, where_params = _build_from_where(
         h_id, s_id, b_id, shop_id, fm_dt, to_dt)
 
     sql = f"""
@@ -174,18 +178,18 @@ def fetch_daypart_summary(conn: pyodbc.Connection, h_id: str, s_id: str,
             ON  m0.h_id = 'ALL' AND m0.s_id = 'ALL'
             AND m0.shop_id = 'ALL' AND m0.tmmr_id = t0.tmmr_id
             AND t1.tm_id IS NULL
+        LEFT JOIN sys_holiday hol WITH(NOLOCK)
+            ON  hol.holiday_date = a.bsn_dt
         WHERE {where_clause}
-          AND NOT EXISTS (
-              SELECT 1 FROM sys_holiday h WITH(NOLOCK)
-              WHERE h.holiday_date = a.bsn_dt
-          )
+          AND hol.holiday_date IS NULL
         GROUP BY COALESCE(m1.tmmr_id, m0.tmmr_id),
                  COALESCE(m1.tmmr_nm, m0.tmmr_nm),
                  COALESCE(m1.sort_no, m0.sort_no)
         ORDER BY ISNULL(COALESCE(m1.sort_no, m0.sort_no), 9999)
     """
 
-    cur.execute(sql, [h_id, s_id] + params)
+    # 파라미터 순서: FROM JOIN (b_id 등) → shop_tm t1 ON (h_id, s_id) → WHERE
+    cur.execute(sql, from_params + [h_id, s_id] + where_params)
     return _rows_to_dicts(cur)
 
 
@@ -196,52 +200,33 @@ def fetch_heatmap(conn: pyodbc.Connection, h_id: str, s_id: str,
                   b_id: str, shop_id: str, fm_dt: str, to_dt: str):
     """
     요일(DATEPART(dw)) × 시간대(tm_id) 매출 히트맵
-    - 공휴일은 요일 통계에서 제외 → 별도 행으로 분리
+    - 공휴일은 요일 통계에서 제외 → dow=8 별도 행으로 분리
     - 결과: [{dow, tm_id, real_amt, is_holiday}, ...]
+    - 최적화: UNION ALL 이중 스캔 → CASE 단일 스캔 (stt_bsn_tm 1회만 읽음)
     """
     cur = conn.cursor()
-    from_clause, where_clause, params = _build_from_where(
+    from_clause, where_clause, from_params, where_params = _build_from_where(
         h_id, s_id, b_id, shop_id, fm_dt, to_dt)
 
-    # 요일별 (공휴일 제외)
-    sql_dow = f"""
+    sql = f"""
         SELECT
-            DATEPART(dw, a.bsn_dt) AS dow,
+            CASE WHEN hol.holiday_date IS NOT NULL THEN 8
+                 ELSE DATEPART(dw, a.bsn_dt) END AS dow,
             a.tm_id,
             ISNULL(SUM(a.sbt_real_amt), 0) AS real_amt,
-            0 AS is_holiday
+            CAST(CASE WHEN hol.holiday_date IS NOT NULL THEN 1 ELSE 0 END AS INT) AS is_holiday
         FROM {from_clause}
-        WHERE {where_clause}
-          AND NOT EXISTS (
-              SELECT 1 FROM sys_holiday h WITH(NOLOCK)
-              WHERE h.holiday_date = a.bsn_dt
-          )
-        GROUP BY DATEPART(dw, a.bsn_dt), a.tm_id
-    """
-
-    # 공휴일 (별도) — 동일한 FROM + WHERE 재사용
-    sql_hol = f"""
-        SELECT
-            8 AS dow,
-            a.tm_id,
-            ISNULL(SUM(a.sbt_real_amt), 0) AS real_amt,
-            1 AS is_holiday
-        FROM {from_clause}
-        INNER JOIN sys_holiday hol WITH(NOLOCK)
+        LEFT JOIN sys_holiday hol WITH(NOLOCK)
             ON hol.holiday_date = a.bsn_dt
         WHERE {where_clause}
-        GROUP BY a.tm_id
-    """
-
-    full_sql = f"""
-        {sql_dow}
-        UNION ALL
-        {sql_hol}
+        GROUP BY
+            CASE WHEN hol.holiday_date IS NOT NULL THEN 8 ELSE DATEPART(dw, a.bsn_dt) END,
+            a.tm_id,
+            CASE WHEN hol.holiday_date IS NOT NULL THEN 1 ELSE 0 END
         ORDER BY dow, tm_id
     """
 
-    # UNION ALL이므로 파라미터를 2세트 전달
-    cur.execute(full_sql, params + params)
+    cur.execute(sql, from_params + where_params)
     return _rows_to_dicts(cur)
 
 

@@ -1,6 +1,7 @@
 """
 테이블 등록 - FastAPI 라우터
 /api/stable-cret 경로
+매장 고유 데이터 → 분배 기능 없음
 """
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -9,8 +10,8 @@ from typing import List
 
 from common_db import get_db
 from master_data.stable_cret_db import (
-    fetch_list, fetch_stbmr_options, fetch_shop_sel_list,
-    save_list, delete_stable, distribute_to_shops,
+    fetch_list, fetch_stbmr_options,
+    save_list, delete_stable,
 )
 
 router = APIRouter(prefix="/api/stable-cret", tags=["테이블등록"])
@@ -56,22 +57,6 @@ def get_stbmr_options(
         return fetch_stbmr_options(conn, h_id, s_id, shop_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"분류 옵션 조회 오류: {e}") from e
-
-
-# ── 매장 선택 패널 ──
-@router.get("/shop-sel")
-def get_shop_sel(
-    request: Request,
-    h_id: str = Query(..., description="본사 ID"),
-    s_id: str = Query(..., description="브랜드 ID"),
-    b_id: str = Query("",  description="지사 ID"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
-    try:
-        return fetch_shop_sel_list(conn, h_id, s_id, b_id)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"매장 목록 조회 오류: {e}") from e
 
 
 # ── 저장 ──
@@ -120,28 +105,3 @@ def delete(
         return delete_stable(conn, h_id, s_id, shop_id, body.stb_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"삭제 오류: {e}") from e
-
-
-# ── 분배 ──
-class StableDistributeRequest(BaseModel):
-    target_shop_ids: List[str]
-    rows: List[dict]
-
-
-@router.post("/distribute")
-def distribute(
-    request: Request,
-    body: StableDistributeRequest,
-    h_id: str = Query(..., description="본사 ID"),
-    s_id: str = Query(..., description="브랜드 ID"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    username = _get_username(request)
-    if not body.target_shop_ids:
-        raise HTTPException(status_code=400, detail="대상 매장을 선택하세요.")
-    if not body.rows:
-        raise HTTPException(status_code=400, detail="분배할 데이터가 없습니다.")
-    try:
-        return distribute_to_shops(conn, h_id, s_id, body.target_shop_ids, body.rows, username)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"분배 오류: {e}") from e

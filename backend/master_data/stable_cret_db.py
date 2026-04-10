@@ -1,6 +1,7 @@
 """
 테이블 등록 - DB 함수
-stable 테이블 CRUD + stable_minor 드롭다운 + 매장 분배
+stable 테이블 CRUD + stable_minor 드롭다운
+매장 고유 데이터 → 분배 기능 없음
 """
 import pyodbc
 from decimal import Decimal
@@ -29,8 +30,7 @@ def fetch_list(conn: pyodbc.Connection,
                live_yn: str, stbmr_id: str):
     """테이블 목록 조회"""
     sql = """
-    SELECT 'N' AS flag,
-        h_id, s_id, shop_id, stb_id, stb_nm, stbmr_id,
+    SELECT h_id, s_id, shop_id, stb_id, stb_nm, stbmr_id,
         sort_no, live_yn, if_id, memo, info,
         cret_usrid, cret_dt, mod_usrid, mod_dt
     FROM stable WITH(NOLOCK)
@@ -60,23 +60,6 @@ def fetch_stbmr_options(conn: pyodbc.Connection,
     """
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, shop_id))
-    return _rows_to_dicts(cur)
-
-
-def fetch_shop_sel_list(conn: pyodbc.Connection,
-                        h_id: str, s_id: str, b_id: str):
-    """매장 선택 패널용 매장 목록"""
-    sql = """
-    SELECT shop.h_id, shop.s_id, shop.b_id, shop.shop_id, shop.shop_nm,
-        ISNULL(shop.sort_no, 888) AS sort_no, 'N' AS use_yn
-    FROM shop WITH(NOLOCK)
-    WHERE shop.h_id = ? AND shop.s_id = ?
-      AND shop.live_yn = 'Y'
-      AND shop.b_id = CASE ISNULL(?, '') WHEN '' THEN shop.b_id ELSE ? END
-    ORDER BY shop.s_id, ISNULL(shop.sort_no, 888), shop.shop_nm
-    """
-    cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, b_id, b_id))
     return _rows_to_dicts(cur)
 
 
@@ -155,54 +138,3 @@ def delete_stable(conn: pyodbc.Connection,
     """, (h_id, s_id, shop_id, stb_id))
     conn.commit()
     return {"deleted": cur.rowcount}
-
-
-def distribute_to_shops(conn: pyodbc.Connection,
-                        h_id: str, s_id: str,
-                        target_shop_ids: list, rows: list, username: str):
-    """flag='Y' 행을 선택된 매장들에 분배 (upsert)"""
-    cur = conn.cursor()
-    saved = 0
-    flagged_rows = [r for r in rows if r.get('flag') == 'Y']
-    if not flagged_rows:
-        return {"saved": 0}
-
-    for shop_id in target_shop_ids:
-        if shop_id == 'ALL':
-            continue
-        for r in flagged_rows:
-            stb_id = r.get('stb_id', '')
-            cur.execute("""
-                SELECT stb_id FROM stable WITH(NOLOCK)
-                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stb_id = ?
-            """, (h_id, s_id, shop_id, stb_id))
-            exists = cur.fetchone()
-
-            if exists is None:
-                cur.execute("""
-                    INSERT INTO stable (h_id, s_id, shop_id, stb_id,
-                        stb_nm, stbmr_id, sort_no, live_yn, if_id, memo, info,
-                        cret_usrid, cret_dt, mod_usrid, mod_dt)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, GETDATE(), ?, GETDATE())
-                """, (h_id, s_id, shop_id, stb_id,
-                      r.get('stb_nm', ''), r.get('stbmr_id', ''),
-                      r.get('sort_no', 0), r.get('live_yn', 'Y'),
-                      r.get('if_id', ''), r.get('memo', ''), r.get('info', ''),
-                      username, username))
-            else:
-                cur.execute("""
-                    UPDATE stable
-                    SET stb_nm = ?, stbmr_id = ?, sort_no = ?,
-                        live_yn = ?, if_id = ?, memo = ?, info = ?,
-                        mod_usrid = ?, mod_dt = GETDATE()
-                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stb_id = ?
-                """, (r.get('stb_nm', ''), r.get('stbmr_id', ''),
-                      r.get('sort_no', 0), r.get('live_yn', 'Y'),
-                      r.get('if_id', ''), r.get('memo', ''), r.get('info', ''),
-                      username,
-                      h_id, s_id, shop_id, stb_id))
-            saved += 1
-
-    conn.commit()
-    return {"saved": saved, "shops": len(target_shop_ids), "rows": len(flagged_rows)}

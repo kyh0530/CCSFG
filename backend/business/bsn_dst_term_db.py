@@ -91,7 +91,7 @@ def fetch_dst_term_shop(
                       AND BSN_MST.BSN_DT  = BSN_DST.BSN_DT
                       AND BSN_MST.BSN_NO  = BSN_DST.BSN_NO
                       AND BSN_DST.BD_AMT <> 0
-                      AND BSN_DST.BD_PER = CASE WHEN 'A' = 'A'
+                      AND BSN_DST.BD_PER = CASE WHEN ? = 'A'
                                                 THEN BSN_DST.BD_PER ELSE 100 END
                       AND BSN_MST.H_ID = ?
                       AND BSN_MST.S_ID = ?
@@ -121,8 +121,8 @@ def fetch_dst_term_shop(
     cur.execute(sql, (
         # UNION 상단 (상품할인): h_id, s_id, shop_id×2, fm_dt, to_dt, sbd_st
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st,
-        # UNION 하단 (주문할인): h_id, s_id, shop_id×2, fm_dt, to_dt
-        h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
+        # UNION 하단 (주문할인): sbd_st, h_id, s_id, shop_id×2, fm_dt, to_dt
+        sbd_st, h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
     ))
     return _rows_to_list(cur)
 
@@ -187,10 +187,10 @@ def fetch_dst_term_total(
     """
     cur = conn.cursor()
     cur.execute(sql, (
-        shop_id,                          # discount JOIN 조건
-        h_id, s_id, shop_id, shop_id,     # WHERE h_id, s_id, shop_id CASE
-        sbd_st,                   # WHERE sbd_st CASE
-        fm_dt, to_dt,                     # WHERE bsn_dt
+        shop_id,                              # discount JOIN 조건
+        h_id, s_id, shop_id, shop_id,         # WHERE h_id, s_id, shop_id CASE
+        sbd_st,                        # WHERE sbd_st CASE (WHEN 'A' THEN ... ELSE ?)
+        fm_dt, to_dt,                         # WHERE bsn_dt
     ))
     return _rows_to_list(cur)
 
@@ -236,12 +236,12 @@ def fetch_dst_term_day(
            AND SDD.s_id  = ?
            AND SDD.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SDD.shop_id ELSE ? END
            AND SDD.bsn_dt BETWEEN ? AND ?
-           AND SDD.sbd_st = CASE ISNULL(?, 'A') WHEN 'A' THEN SDD.sbd_st ELSE ? END
+           AND SDD.sbd_st = ?
          GROUP BY SDD.bsn_dt
          ORDER BY SDD.bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st, sbd_st))
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st))
     return _rows_to_list(cur)
 
 

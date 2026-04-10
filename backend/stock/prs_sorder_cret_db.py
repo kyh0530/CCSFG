@@ -1,0 +1,411 @@
+"""
+prs_sorder_cret_db.py - 매장 입고 등록
+- SORDER (Header) + SO_GOODS (Detail) CRUD
+- 재고 반영: stock_book + goods.stk_qty (f_stock_sorder 로직)
+"""
+
+from decimal import Decimal
+from datetime import datetime
+
+
+def _row_to_dict(cur, rows_or_one, single=False):
+    """커서 결과 → dict 변환"""
+    columns = [desc[0] for desc in cur.description]
+    def convert(row):
+        d = {}
+        for i, val in enumerate(row):
+            if isinstance(val, Decimal):
+                val = int(val) if val == int(val) else float(val)
+            if hasattr(val, 'isoformat'):
+                val = val.isoformat()
+            d[columns[i]] = val
+        return d
+    if single:
+        return convert(rows_or_one) if rows_or_one else None
+    return [convert(r) for r in rows_or_one]
+
+
+def fetch_sorder_header_list(conn, h_id, s_id, shop_id, so_dt):
+    """입고 헤더 목록 (날짜별)"""
+    cur = conn.cursor()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+    cur.execute("""
+        SELECT so_no, so_dt, so_st,
+               ISNULL(so_amt, 0) as so_amt,
+               ISNULL(so_vos_amt, 0) as so_vos_amt,
+               ISNULL(so_tax_amt, 0) as so_tax_amt,
+               ISNULL(so_taxf_amt, 0) as so_taxf_amt,
+               ISNULL(so_real_amt, 0) as so_real_amt,
+               ISNULL(memo, '') as memo
+        FROM sorder WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ?
+          AND ISNULL(live_yn, 'Y') = 'Y'
+        ORDER BY so_no
+    """, (h_id, s_id, shop_id, so_dt_str))
+    return _row_to_dict(cur, cur.fetchall())
+
+
+def fetch_sorder_detail_list(conn, h_id, s_id, shop_id, so_dt, so_no):
+    """입고 상세 목록"""
+    cur = conn.cursor()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+    cur.execute("""
+        SELECT sg.sog_no, sg.gd_id, g.gd_nm, ISNULL(g.gd_barcode, '') as gd_barcode,
+               g.unit_id, ISNULL(sg.sog_tax_st, g.gd_tax_st) as gd_tax_st,
+               sg.sog_qty, sg.sog_uc, sg.sog_amt,
+               ISNULL(sg.sog_si_qty, 0) as sog_si_qty,
+               ISNULL(sg.sog_vos_amt, 0) as sog_vos_amt,
+               ISNULL(sg.sog_tax_amt, 0) as sog_tax_amt,
+               ISNULL(sg.sog_taxf_amt, 0) as sog_taxf_amt,
+               ISNULL(sg.memo, '') as memo
+        FROM so_goods sg WITH(NOLOCK)
+        JOIN goods g WITH(NOLOCK) ON sg.h_id = g.h_id AND sg.s_id = g.s_id
+            AND sg.shop_id = g.shop_id AND sg.gd_id = g.gd_id
+        WHERE sg.h_id = ? AND sg.s_id = ? AND sg.shop_id = ?
+            AND sg.so_dt = ? AND sg.so_no = ? AND sg.live_yn = 'Y'
+        ORDER BY sg.sog_no
+    """, (h_id, s_id, shop_id, so_dt_str, so_no))
+    return _row_to_dict(cur, cur.fetchall())
+
+
+def fetch_goods_for_sorder(conn, h_id, s_id, shop_id):
+    """입고용 상품 목록 (재고관리 대상 포함 전체)"""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT gd_id, gd_nm, ISNULL(gd_barcode, '') as gd_barcode,
+               unit_id, ISNULL(gd_unit_std_nm, unit_id) as unit_nm,
+               ISNULL(stk_qty, 0) as stk_qty,
+               ISNULL(gd_sorder_uc, 0) as gd_sorder_uc,
+               ISNULL(gd_uc, 0) as gd_uc,
+               ISNULL(gd_tax_st, 'V') as gd_tax_st,
+               ISNULL(stk_st, 'N') as stk_st
+        FROM goods WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND live_yn = 'Y'
+          AND isnull(gd_sorder_yn , '') = 'Y'
+        ORDER BY gd_id
+    """, (h_id, s_id, shop_id))
+    return _row_to_dict(cur, cur.fetchall())
+
+
+def create_sorder_header(conn, h_id, s_id, shop_id, so_dt, username):
+    """입고 헤더 신규 생성"""
+    cur = conn.cursor()
+    now = datetime.now()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+
+    # SO_NO 채번
+    cur.execute("""
+        SELECT ISNULL(MAX(so_no), 0) + 1
+        FROM sorder WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ?
+    """, (h_id, s_id, shop_id, so_dt_str))
+    so_no = cur.fetchone()[0]
+
+    cur.execute("""
+        INSERT INTO sorder (h_id, s_id, shop_id, so_dt, so_no, so_st, so_amt,
+            cret_usrid, cret_dt, live_yn)
+        VALUES (?, ?, ?, ?, ?, 'I', 0, ?, ?, 'Y')
+    """, (h_id, s_id, shop_id, so_dt_str, so_no, username, now))
+    conn.commit()
+
+    return {"code": 0, "so_no": so_no, "so_dt": so_dt_str}
+
+
+def check_existing_sorder(conn, h_id, s_id, shop_id, so_dt):
+    """동일 날짜 기존 입고 존재 확인"""
+    cur = conn.cursor()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+    cur.execute("""
+        SELECT so_no FROM sorder WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ?
+          AND ISNULL(live_yn, 'Y') = 'Y'
+    """, (h_id, s_id, shop_id, so_dt_str))
+    rows = cur.fetchall()
+    return [r[0] for r in rows]
+
+
+def save_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, detail_list, username, memo=''):
+    """입고 상세 저장 (DELETE + INSERT)"""
+    cur = conn.cursor()
+    now = datetime.now()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+
+    # 기존 sog_no 목록 조회
+    cur.execute("""
+        SELECT sog_no, gd_id FROM so_goods WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ?
+    """, (h_id, s_id, shop_id, so_dt_str, so_no))
+    existing_map = {row[1]: row[0] for row in cur.fetchall()}  # gd_id → sog_no
+
+
+
+    # UPDATE 또는 INSERT
+    next_sog_no = max(existing_map.values()) + 1 if existing_map else 1
+    for item in detail_list:
+        gd_id = str(item.get('gd_id', '')).strip()
+        sog_qty = float(item.get('sog_qty', 0) or 0)
+        sog_uc = float(item.get('sog_uc', 0) or 0)
+        sog_si_qty = float(item.get('sog_si_qty', 0) or sog_qty)
+        sog_amt = sog_qty * sog_uc
+        gd_tax_st = str(item.get('gd_tax_st', 'V')).strip() or 'V'
+        memo = str(item.get('memo', '') or '')
+
+        if not gd_id:
+            continue
+
+        # VAT 계산
+        sog_vos_amt = 0
+        sog_tax_amt = 0
+        sog_taxf_amt = 0
+        if gd_tax_st == 'V':
+            sog_vos_amt = round(sog_amt / 1.1)
+            sog_tax_amt = round(sog_amt - sog_amt / 1.1)
+        elif gd_tax_st == 'N':
+            sog_vos_amt = sog_amt
+        elif gd_tax_st == 'F':
+            sog_taxf_amt = sog_amt
+        elif gd_tax_st == 'Y':
+            sog_vos_amt = sog_amt
+            sog_tax_amt = round(sog_amt * 0.1)
+        else:
+            sog_vos_amt = sog_amt
+        sog_real_amt = sog_vos_amt + sog_tax_amt + sog_taxf_amt
+
+        if gd_id in existing_map:
+            # UPDATE 기존 행
+            cur.execute("""
+                UPDATE so_goods SET
+                    sog_qty = ?, sog_si_qty = ?, sog_uc = ?, sog_amt = ?,
+                    sog_vos_amt = ?, sog_tax_amt = ?, sog_taxf_amt = ?, sog_real_amt = ?,
+                    sog_tax_st = ?, memo = ?, live_yn = 'Y', mod_usrid = ?, mod_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ? AND sog_no = ?
+            """, (sog_qty, sog_si_qty, sog_uc, sog_amt,
+                  sog_vos_amt, sog_tax_amt, sog_taxf_amt, sog_real_amt,
+                  gd_tax_st, memo, username, now,
+                  h_id, s_id, shop_id, so_dt_str, so_no, existing_map[gd_id]))
+            continue
+
+        # INSERT 신규 행
+        sog_no = next_sog_no
+        next_sog_no += 1
+        cur.execute("""
+            INSERT INTO so_goods (
+                h_id, s_id, shop_id, so_dt, so_no, sog_no,
+                gd_id, sog_qty, sog_si_qty, sog_uc, sog_amt,
+                sog_vos_amt, sog_tax_amt, sog_taxf_amt, sog_real_amt,
+                sog_ccl_amt, sog_pcost,
+                sog_tax_st, sog_jc_st, trd_id, memo,
+                cret_usrid, cret_dt, live_yn
+            )
+            VALUES (?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    0, 0,
+                    ?, '9', '', ?,
+                    ?, ?, 'Y')
+        """, (h_id, s_id, shop_id, so_dt_str, so_no, sog_no,
+              gd_id, sog_qty, sog_si_qty, sog_uc, sog_amt,
+              sog_vos_amt, sog_tax_amt, sog_taxf_amt, sog_real_amt,
+              gd_tax_st, memo,
+              username, now))
+
+    # sorder 합계 갱신
+    pk = (h_id, s_id, shop_id, so_dt_str, so_no)
+    cur.execute("""
+        UPDATE sorder SET
+            so_amt = (SELECT ISNULL(SUM(sog_amt), 0) FROM so_goods WITH(NOLOCK)
+                      WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_vos_amt = (SELECT ISNULL(SUM(sog_vos_amt), 0) FROM so_goods WITH(NOLOCK)
+                         WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_tax_amt = (SELECT ISNULL(SUM(sog_tax_amt), 0) FROM so_goods WITH(NOLOCK)
+                         WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_taxf_amt = (SELECT ISNULL(SUM(sog_taxf_amt), 0) FROM so_goods WITH(NOLOCK)
+                          WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_real_amt = (SELECT ISNULL(SUM(sog_real_amt), 0) FROM so_goods WITH(NOLOCK)
+                          WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            memo = ?, mod_usrid = ?, mod_dt = ?
+        WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=?
+    """, (*pk, *pk, *pk, *pk, *pk, memo, username, now, *pk))
+
+    conn.commit()
+    return {"code": 0, "message": "저장 완료"}
+
+
+def apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt, username):
+    """
+    재고 반영 (f_stock_sorder 로직)
+    so_goods 기준으로 stock_book + goods.stk_qty 갱신
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+
+    # 1단계: 기존 stock_book의 stk_prs_qty를 검증 대상으로 마킹
+    cur.execute("""
+        UPDATE stock_book SET stk_vrf_yn = 'Y'
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_prs_qty <> 0
+    """, (h_id, s_id, shop_id, so_dt_str))
+
+    # 2단계: 당일 입고 상품별 합산 (재고관리 대상만)
+    cur.execute("""
+        SELECT sg.gd_id, g.unit_id,
+               ISNULL(SUM(CASE WHEN sg.live_yn = 'N' THEN 0 ELSE sg.sog_qty END), 0) as qty
+        FROM so_goods sg WITH(NOLOCK)
+        JOIN goods g WITH(NOLOCK) ON sg.h_id = g.h_id AND sg.s_id = g.s_id
+            AND sg.shop_id = g.shop_id AND sg.gd_id = g.gd_id
+        WHERE sg.h_id = ? AND sg.s_id = ? AND sg.shop_id = ? AND sg.so_dt = ?
+          AND g.stk_st IN ('Y', 'P')
+        GROUP BY sg.gd_id, g.unit_id
+    """, (h_id, s_id, shop_id, so_dt_str))
+
+    stock_items = []
+    cols = [desc[0] for desc in cur.description]
+    for row in cur.fetchall():
+        stock_items.append({cols[i]: row[i] for i in range(len(cols))})
+
+    for item in stock_items:
+        gd_id = item['gd_id']
+        unit_id = item['unit_id']
+        stk_so_qty = round(float(item['qty'] or 0), 2)
+
+        # 전일 stock_book 날짜
+        cur.execute("""
+            SELECT MAX(stk_dt) FROM stock_book WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ? AND stk_dt < ?
+        """, (h_id, s_id, shop_id, gd_id, so_dt_str))
+        bf_row = cur.fetchone()
+        gd_bf_stk_dt = bf_row[0] if bf_row and bf_row[0] else None
+
+        # 당일 stock_book 존재 확인 + 기존 stk_prs_qty
+        cur.execute("""
+            SELECT ISNULL(stk_prs_qty, 0) FROM stock_book WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+        """, (h_id, s_id, shop_id, so_dt_str, gd_id))
+        existing = cur.fetchone()
+
+        if existing:
+            # 당일 행 존재 → UPDATE
+            pre_stk_so_qty = round(float(existing[0] or 0), 2)
+            stk_diff = stk_so_qty - pre_stk_so_qty
+
+            cur.execute("""
+                UPDATE stock_book SET
+                    stk_prs_qty = ?, stk_qty = ISNULL(stk_qty, 0) + ?,
+                    stk_apl_dt = ?, stk_vrf_yn = 'N', stk_bf_dt = ?,
+                    mod_dt = GETDATE(), mod_usrid = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+            """, (stk_so_qty, stk_diff, now, gd_bf_stk_dt,
+                  username, h_id, s_id, shop_id, so_dt_str, gd_id))
+        else:
+            # 당일 행 없음 → INSERT
+            stk_diff = stk_so_qty
+
+            # 전일 재고
+            stk_bf_qty = 0
+            if gd_bf_stk_dt:
+                cur.execute("""
+                    SELECT ISNULL(stk_qty, 0) FROM stock_book WITH(NOLOCK)
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                """, (h_id, s_id, shop_id, gd_bf_stk_dt, gd_id))
+                bf_qty_row = cur.fetchone()
+                stk_bf_qty = round(float(bf_qty_row[0] or 0), 2) if bf_qty_row else 0
+
+            bf_dt_str = gd_bf_stk_dt.isoformat() if hasattr(gd_bf_stk_dt, 'isoformat') else '2015-01-01' if not gd_bf_stk_dt else str(gd_bf_stk_dt)
+
+            cur.execute("""
+                INSERT INTO stock_book (
+                    h_id, s_id, shop_id, stk_dt, gd_id, unit_id,
+                    stk_bsn_qty, stk_stkae_qty, stk_pdt_qty, stk_move_out_qty,
+                    stk_calc_qty, stk_bsn_bs_qty, stk_bsn_bs_sub_qty,
+                    stk_etc_qty, stk_rst_qty, stk_mtr_qty,
+                    stk_bf_qty, stk_bf_dt, stk_qty, stk_apl_dt,
+                    stk_live_vrf_qty, memo, cret_usrid, cret_dt,
+                    stk_vrf_yn, stk_move_in_qty, stk_prs_qty, live_yn
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?,
+                    0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0,
+                    ?, ?, ?, ?,
+                    0, 'stk_so_cret', ?, GETDATE(),
+                    'N', 0, ?, 'Y'
+                )
+            """, (h_id, s_id, shop_id, so_dt_str, gd_id, unit_id,
+                  stk_bf_qty, bf_dt_str,
+                  round(stk_bf_qty + stk_diff, 2), now,
+                  username, stk_so_qty))
+
+        # goods.stk_qty 갱신
+        cur.execute("""
+            UPDATE goods SET stk_qty = ISNULL(stk_qty, 0) + ?, stk_dt = ?
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+        """, (stk_diff, now, h_id, s_id, shop_id, gd_id))
+
+        # 미래 stock_book 보정
+        cur.execute("""
+            UPDATE stock_book SET
+                stk_qty = ISNULL(stk_qty, 0) + ?,
+                stk_bf_qty = ISNULL(stk_bf_qty, 0) + ?
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt > ? AND gd_id = ?
+        """, (stk_diff, stk_diff, h_id, s_id, shop_id, so_dt_str, gd_id))
+
+    # 3단계: 삭제된 항목 처리 (stk_vrf_yn='Y'인데 위에서 처리 안 된 것)
+    cur.execute("""
+        SELECT gd_id, unit_id, stk_prs_qty FROM stock_book WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ?
+          AND stk_prs_qty <> 0 AND stk_vrf_yn = 'Y'
+    """, (h_id, s_id, shop_id, so_dt_str))
+
+    del_items = []
+    for row in cur.fetchall():
+        del_items.append({'gd_id': row[0], 'unit_id': row[1], 'stk_prs_qty': round(float(row[2] or 0), 2)})
+
+    for item in del_items:
+        gd_id = item['gd_id']
+        old_qty = item['stk_prs_qty']
+
+        # stock_book에서 기존 수량 제거
+        cur.execute("""
+            UPDATE stock_book SET
+                stk_prs_qty = 0, stk_qty = ISNULL(stk_qty, 0) - ?,
+                stk_apl_dt = ?, stk_vrf_yn = 'N',
+                mod_usrid = ?, mod_dt = GETDATE()
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+        """, (old_qty, now, username, h_id, s_id, shop_id, so_dt_str, gd_id))
+
+        # goods.stk_qty 차감
+        cur.execute("""
+            UPDATE goods SET stk_qty = ISNULL(stk_qty, 0) - ?, stk_dt = ?
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+        """, (old_qty, now, h_id, s_id, shop_id, gd_id))
+
+        # 미래 stock_book 보정
+        cur.execute("""
+            UPDATE stock_book SET
+                stk_qty = ISNULL(stk_qty, 0) - ?,
+                stk_bf_qty = ISNULL(stk_bf_qty, 0) - ?
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt > ? AND gd_id = ?
+        """, (old_qty, old_qty, h_id, s_id, shop_id, so_dt_str, gd_id))
+
+    conn.commit()
+    return 0
+
+
+def delete_sorder(conn, h_id, s_id, shop_id, so_dt, so_no, username):
+    """입고 삭제 (soft delete)"""
+    cur = conn.cursor()
+    now = datetime.now()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+
+    cur.execute("""
+        UPDATE sorder SET live_yn = 'N', mod_dt = ?, mod_usrid = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ?
+    """, (now, username, h_id, s_id, shop_id, so_dt_str, so_no))
+
+    cur.execute("""
+        UPDATE so_goods SET live_yn = 'N', mod_dt = ?, mod_usrid = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ?
+    """, (now, username, h_id, s_id, shop_id, so_dt_str, so_no))
+
+    conn.commit()
+    return {"code": 0, "message": "삭제 완료"}

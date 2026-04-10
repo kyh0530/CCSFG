@@ -47,28 +47,43 @@ def fetch_headquarters(conn: pyodbc.Connection, p_id: str = "") -> list:
 
 # ── 브랜드 목록 ──
 def fetch_subsidiaries(conn: pyodbc.Connection, h_id: str = "", p_id: str = "") -> list:
-    """브랜드 목록 조회 (s_id 드롭다운)"""
+    """브랜드 목록 조회 (s_id 드롭다운)
+    - h_id 빈 문자열 = 관리자/마스터 → 모든 본사의 모든 브랜드 반환
+    - PK가 (h_id, s_id) 복합키이므로 응답 value도 'h_id|s_id' 복합키로 반환해야
+      관리자 계정이 브랜드 선택 시 h_id가 정확히 매칭됨
+    """
     cur = conn.cursor()
-    conditions = ["ISNULL(live_yn, 'Y') = 'Y'"]
+    conditions = ["ISNULL(s.live_yn, 'Y') = 'Y'"]
     params = []
     if h_id:
-        conditions.append("h_id = ?")
+        conditions.append("s.h_id = ?")
         params.append(h_id)
     if p_id:
-        conditions.append("h_id IN (SELECT h_id FROM headquarters WITH(NOLOCK) WHERE p_id = ?)")
+        conditions.append("s.h_id IN (SELECT h_id FROM headquarters WITH(NOLOCK) WHERE p_id = ?)")
         params.append(p_id)
     where = " AND ".join(conditions)
     cur.execute(
         f"""
-        SELECT h_id, s_id, ISNULL(s_nm, s_id) AS s_nm
-          FROM subsidiary WITH(NOLOCK)
+        SELECT s.h_id, s.s_id, ISNULL(s.s_nm, s.s_id) AS s_nm,
+               ISNULL(h.h_nm, s.h_id) AS h_nm
+          FROM subsidiary s WITH(NOLOCK)
+          LEFT JOIN headquarters h WITH(NOLOCK) ON s.h_id = h.h_id
          WHERE {where}
-         ORDER BY h_id, s_id, sort_no
+         ORDER BY s.h_id, s.s_id, s.sort_no
         """,
         *params,
     )
     rows = cur.fetchall()
-    return [{"value": r[1].strip(), "label": r[2].strip(), "h_id": r[0].strip()} for r in rows]
+    return [
+        {
+            "value": f"{r[0].strip()}|{r[1].strip()}",  # 복합키 'h_id|s_id'
+            "label": r[2].strip(),
+            "h_id":  r[0].strip(),
+            "s_id":  r[1].strip(),
+            "h_nm":  r[3].strip(),
+        }
+        for r in rows
+    ]
 
 
 # ── 지사 목록 ──
@@ -103,7 +118,7 @@ def fetch_shops(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str = "") -
                AND s_id = ?
                AND b_id = ?
                AND ISNULL(live_yn, 'Y') = 'Y'
-             ORDER BY sort_no, shop_nm
+             ORDER BY sort_no, shop_nm, shop_id
             """,
             h_id, s_id, b_id,
         )
@@ -115,7 +130,7 @@ def fetch_shops(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str = "") -
              WHERE h_id = ?
                AND s_id = ?
                AND ISNULL(live_yn, 'Y') = 'Y'
-             ORDER BY sort_no, shop_nm
+             ORDER BY sort_no, shop_nm, shop_id
             """,
             h_id, s_id,
         )

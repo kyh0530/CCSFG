@@ -45,7 +45,10 @@
   background: #fff;
   outline: none;
   cursor: pointer;
-  min-width: 90px;
+  width: 140px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236B7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -242,6 +245,16 @@
   min-height: 0;
 }
 
+/* 흐린 텍스트 셀 */
+.text-muted { color: #b0b0b0 !important; }
+td.dg-muted, th.dg-muted { color: #b0b0b0 !important; }
+
+/* 라운드 카드 안의 그리드는 border/radius 제거 (containerClassName="card-grid") */
+.data-grid-container.card-grid {
+  border: none !important;
+  border-radius: 0 !important;
+}
+
 /* 스크롤 영역 (thead + tbody) */
 .data-grid-scroll {
   flex: 1;
@@ -350,6 +363,9 @@
 }
 .data-grid tbody tr.selected {
   background: #ecfdf5;
+}
+.no-row-select .data-grid tbody tr.selected {
+  background: inherit;
 }
 .data-grid tbody td.selected-cell {
   background: #dbeafe;
@@ -964,6 +980,7 @@
 /* ── iOS 스타일 토글 스위치 (Y/N 셀용) ── */
 .toggle-switch {
   position: relative;
+  z-index: 0;
   display: inline-flex;
   align-items: center;
   height: 24px;

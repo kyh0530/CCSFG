@@ -41,10 +41,14 @@ const PageToolbar = ({
   const [subList, setSubList] = useState([]);     // 브랜드 목록
   const [brList, setBrList] = useState([]);       // 지사 목록
   const [shopList, setShopList] = useState([]);   // 매장 목록
+  const [shopOpen, setShopOpen] = useState(false); // 매장 dddw 펼침 상태
 
   const ccu_st = user.ccu_st || '';
   const branch_yn = user.branch_yn || 'N';
-  const h_id = filters.h_id || user.h_id || '';
+  // CC 마스터 계정(master/admin/date_pw/bixdev): 모든 본사·브랜드를 자유롭게 전환 가능해야 함
+  // → user.h_id를 디폴트로 쓰지 않고 사용자가 선택한 brand의 h_id (filters.h_id)만 사용
+  const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const h_id = filters.h_id || (isCcUser ? '' : user.h_id) || '';
 
   /*
     ccu_st별 드롭다운 잠금:
@@ -78,13 +82,19 @@ const PageToolbar = ({
         const d = await apiFetchRaw('/api/business/subsidiaries', params, { signal: ctrl.signal });
         setSubList(d);
         // ★ 브랜드 목록 로드 완료 후 filters.s_id가 비어있으면 세션값(user.s_id)으로 자동 선택
-        if (!filters.s_id && user.s_id) {
-          const matched = d.find(item => item.value === user.s_id);
+        // 단, CC 마스터 계정은 자동 선택 안 함 (모든 본사를 자유롭게 선택해야 하므로)
+        if (!filters.s_id && user.s_id && !isCcUser) {
+          // 세션의 (h_id, s_id) 복합키로 매칭 (PK가 복합키이므로 정확히 매칭)
+          const matched = d.find(item =>
+            item.s_id === user.s_id && (!user.h_id || item.h_id === user.h_id)
+          );
           if (matched) {
-            const autoFilters = { ...filters, s_id: user.s_id, shop_id: filters.shop_id || 'ALL' };
-            // 해당 브랜드의 h_id도 함께 설정
-            if (matched.h_id) autoFilters.h_id = matched.h_id;
-            onFilterChange?.(autoFilters);
+            onFilterChange?.({
+              ...filters,
+              h_id: matched.h_id,
+              s_id: matched.s_id,
+              shop_id: filters.shop_id || 'ALL',
+            });
           }
         }
       } catch (e) {
@@ -132,22 +142,32 @@ const PageToolbar = ({
 
   // ── 캐스케이드 변경 처리 ──
   const handleChange = useCallback((name, value) => {
-    const next = { ...filters, [name]: value };
-
-    if (name === 's_id') {
-      // 브랜드 변경 → 지사/매장 초기화
-      next.b_id = '';
-      next.shop_id = 'ALL';
-      // 선택한 브랜드의 h_id를 filters에 반영 (매장 조회 등에 필요)
+    if (name === 's_key') {
+      // 브랜드 변경 (복합키 'h_id|s_id') → 지사/매장 초기화
       const matched = subList.find(s => s.value === value);
-      if (matched?.h_id) next.h_id = matched.h_id;
-    } else if (name === 'b_id') {
+      const next = {
+        ...filters,
+        h_id: matched?.h_id || '',
+        s_id: matched?.s_id || '',
+        b_id: '',
+        shop_id: 'ALL',
+      };
+      onFilterChange?.(next);
+      return;
+    }
+
+    const next = { ...filters, [name]: value };
+    if (name === 'b_id') {
       // 지사 변경 → 매장 초기화
       next.shop_id = 'ALL';
     }
-
     onFilterChange?.(next);
-  }, [filters, onFilterChange]);
+  }, [filters, onFilterChange, subList]);
+
+  // 현재 select에 표시할 복합키 (filters의 h_id, s_id 조합)
+  const currentSubKey = (filters.h_id && filters.s_id)
+    ? `${filters.h_id}|${filters.s_id}`
+    : '';
 
   const btnConfig = [
     { key: 'new',    label: '신규', icon: 'M12 4v16m-8-8h16' },
@@ -162,18 +182,20 @@ const PageToolbar = ({
       {/* 좌측: 필터 영역 */}
       <div className="toolbar-left">
         <div className="toolbar-filters">
-          {/* 브랜드 (s_id) */}
+          {/* 브랜드 (s_id) - value는 'h_id|s_id' 복합키 (PK 복합키 매칭) */}
           <label className="filter-label">
             <span>브랜드</span>
             <select
               className="filter-select"
-              value={filters.s_id || ''}
-              onChange={(e) => handleChange('s_id', e.target.value)}
+              value={currentSubKey}
+              onChange={(e) => handleChange('s_key', e.target.value)}
               disabled={locked.s_id}
             >
               <option value="">{locked.s_id ? (user.s_nm || user.s_id || '') : '선택'}</option>
               {subList.map(s => (
-                <option key={s.value} value={s.value}>{s.label}</option>
+                <option key={s.value} value={s.value}>
+                  {isCcUser && s.h_nm ? `[${s.h_nm}] ${s.label}` : s.label}
+                </option>
               ))}
             </select>
           </label>
@@ -196,18 +218,23 @@ const PageToolbar = ({
             </label>
           )}
 
-          {/* 매장 (shop_id) */}
+          {/* 매장 (shop_id) - 펼침 시 ID-매장명, 선택 후 매장명만 표시 */}
           <label className="filter-label">
             <span>매장</span>
             <select
               className="filter-select"
               value={filters.shop_id || 'ALL'}
-              onChange={(e) => handleChange('shop_id', e.target.value)}
+              onChange={(e) => { setShopOpen(false); handleChange('shop_id', e.target.value); }}
+              onFocus={() => setShopOpen(true)}
+              onBlur={() => setShopOpen(false)}
+              onMouseDown={() => setShopOpen(true)}
               disabled={locked.shop_id}
             >
               <option value="ALL">{locked.shop_id ? (user.shop_nm || user.shop_id || '') : '전체'}</option>
               {shopList.map(s => (
-                <option key={s.value} value={s.value}>{s.label}</option>
+                <option key={s.value} value={s.value}>
+                  {shopOpen ? `${s.label} - ${s.value}` : s.label}
+                </option>
               ))}
             </select>
           </label>
@@ -220,7 +247,7 @@ const PageToolbar = ({
       {/* 우측: 버튼 영역 */}
       <div className="toolbar-right">
         {btnConfig.map(({ key, label, icon }) => {
-          const enabled = buttons[key] !== false;
+          const enabled = buttons[key] === true;
           return (
             <button
               type="button"

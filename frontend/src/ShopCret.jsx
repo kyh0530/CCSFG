@@ -185,7 +185,6 @@ export default function ShopCret({ user, onClose }) {
   const [searched, setSearched] = useState(false);
   const [shopptList, setShopptList] = useState([]);
   const [brandList, setBrandList] = useState([]);
-  const [detailOpen, setDetailOpen] = useState(true);
 
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
@@ -495,6 +494,25 @@ export default function ShopCret({ user, onClose }) {
     </div>
   );
 
+  /* ── 다운로드 라디오 렌더 헬퍼 ── */
+  const renderDnRadio = (label, key, opts) => {
+    const options = opts || [{ value: 'N', label: '안함' }, { value: 'B', label: '본사' }, { value: 'S', label: '매장' }];
+    return (
+      <div className="dn-radio-field">
+        <span className="dn-radio-label">{label}</span>
+        <div className="dn-radio-group">
+          {options.map(o => (
+            <label key={o.value} className={`dn-radio-opt${(selected?.[key] ?? 'N') === o.value ? ' active' : ''}`}>
+              <input type="radio" name={key} value={o.value} checked={(selected?.[key] ?? 'N') === o.value}
+                disabled={!selected} onChange={() => handleDetailChange(key, o.value)} />
+              {o.label}
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   /* ── 렌더 ── */
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
@@ -519,7 +537,7 @@ export default function ShopCret({ user, onClose }) {
       </div>
 
       {/* ── 메인 영역: 좌측 그리드 + 우측 상세 ── */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', gap: 6, padding: '0 6px 6px 0' }}>
         {/* 좌측: 매장 목록 그리드 */}
         <div style={{ width: 180, flexShrink: 0, overflow: 'hidden' }}>
           <DataGrid
@@ -533,25 +551,13 @@ export default function ShopCret({ user, onClose }) {
           />
         </div>
 
-        {/* 구분선 + 토글 */}
-        <div
-          style={{
-            width: 8, cursor: 'pointer', background: '#e5e7eb',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 10, color: '#6b7280', userSelect: 'none', flexShrink: 0,
-          }}
-          onClick={() => setDetailOpen(p => !p)}
-          title={detailOpen ? '상세 패널 닫기' : '상세 패널 열기'}
-        >
-          {detailOpen ? '▶' : '◀'}
-        </div>
-
         {/* 우측: 상세 폼 */}
-        {detailOpen && (
-          <div className="shop-detail-panel" style={{
+        <div className="shop-detail-panel" style={{
             flex: 1, minWidth: 0, overflow: 'auto',
-            borderLeft: '1px solid #d1d5db', background: '#fafbfc',
-            padding: '8px 12px', fontSize: 12,
+            background: '#f0f2f5',
+            borderRadius: 10,
+            boxShadow: '0 2px 8px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.04)',
+            padding: '10px 14px', fontSize: 12,
           }}>
             {!selected ? (
               <div style={{ color: '#9ca3af', textAlign: 'center', marginTop: 40 }}>
@@ -559,38 +565,50 @@ export default function ShopCret({ user, onClose }) {
               </div>
             ) : (
               <>
+                <div style={{ display: 'flex', gap: 12, padding: '0 4px 6px', fontSize: 10, color: '#94a3b8' }}>
+                  <span>본사 {selected.h_id || '-'}</span>
+                  <span>브랜드 {selected.s_id || '-'}</span>
+                </div>
+
                 {/* ─── 기본 정보 ─── */}
                 <DetailSection title="기본 정보" defaultOpen>
                   <div className="detail-row">
                     {renderInput('매장ID', 'shop_id', { disabled: !selected._isNew })}
                     {renderInput('매장명', 'shop_nm')}
+                    {user.branch_yn === 'Y' ? renderSelect('지사', 'b_id', [{ value: '', label: '(없음)' }, ...brandList.map(b => ({ value: b.b_id, label: b.b_nm }))]) : renderInput('사업자번호', 'shop_biz_no')}
                   </div>
+                  <div className="detail-row">
+                    {user.branch_yn === 'Y' && renderInput('사업자번호', 'shop_biz_no')}
+                    {renderInput('대표자명', 'shop_onr_nm')}
+                    {renderInput('대표전화', 'shop_key_tel')}
+                    {user.branch_yn !== 'Y' && renderInput('업태', 'shop_bctr')}
+                  </div>
+                  <div className="detail-row">
+                    {user.branch_yn === 'Y' && renderInput('업태', 'shop_bctr')}
+                    {renderInput('업종', 'shop_bcdt')}
+                    {renderInput('매장개점일', 'shop_open_dt')}
+                    {user.branch_yn !== 'Y' && renderInput('매장폐점일', 'shop_close_dt')}
+                  </div>
+                  {user.branch_yn === 'Y' && <div className="detail-row">
+                    {renderInput('매장폐점일', 'shop_close_dt')}
+                  </div>}
+                  {renderInput('주소', 'shop_ads_info', { style: { gridColumn: '1 / -1' } })}
+                </DetailSection>
+
+                {/* ─── 부가 정보 ─── */}
+                <DetailSection title="부가 정보">
                   <div className="detail-row">
                     {renderInput('CC ID', 'shop_cc_id')}
-                    {renderInput('대표자', 'shop_onr_nm')}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('사업자번호', 'shop_biz_no')}
-                    {renderSelect('지사', 'b_id', [{ value: '', label: '(없음)' }, ...brandList.map(b => ({ value: b.b_id, label: b.b_nm }))])}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('대표전화', 'shop_key_tel')}
-                    {renderInput('부전화', 'shop_sub_tel')}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('FAX', 'shop_fax_tel')}
                     {renderInput('우편번호', 'shop_zip_id')}
-                  </div>
-                  {renderInput('주소', 'shop_ads_info', { style: { gridColumn: '1 / -1' } })}
-                  <div className="detail-row">
-                    {renderInput('계약일', 'shop_bcdt')}
-                    {renderInput('계약자', 'shop_bctr')}
+                    {renderInput('순서', 'sort_no', { type: 'number' })}
                   </div>
                   <div className="detail-row">
+                    {renderInput('부전화', 'shop_sub_tel')}
+                    {renderInput('FAX', 'shop_fax_tel')}
                     {renderInput('e-Tax 매장명', 'etax_shop_nm')}
-                    {renderInput('ERP 연동ID', 'shop_erp_if_id')}
                   </div>
                   <div className="detail-row">
+                    {renderInput('ERP 연동ID', 'shop_erp_if_id')}
                     {renderInput('발주 연동ID', 'shop_sorder_if_id')}
                     {renderInput('IF ID', 'if_id')}
                   </div>
@@ -599,7 +617,6 @@ export default function ShopCret({ user, onClose }) {
                       { value: '', label: '(없음)' },
                       ...shopptList.map(s => ({ value: s.shoppt_id, label: s.shoppt_nm })),
                     ])}
-                    {renderInput('순서', 'sort_no', { type: 'number' })}
                   </div>
                   {renderInput('메모', 'memo', { style: { gridColumn: '1 / -1' } })}
                   {renderInput('정보', 'info', { style: { gridColumn: '1 / -1' } })}
@@ -610,36 +627,30 @@ export default function ShopCret({ user, onClose }) {
                   <div className="detail-row">
                     {renderSelect('영업형태', 'shop_bsn_st', OPT_BSN_ST)}
                     {renderSelect('매장구분', 'shop_crc_st', OPT_CRC_ST)}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('매장유형', 'shop_st', OPT_SHOP_ST)}
-                    {renderInput('P ID', 'p_id')}
                   </div>
                   <div className="detail-row">
+                    {renderInput('P ID', 'p_id')}
                     {renderCheck('마스터매장', 'shop_mst_yn')}
                     {renderSelect('자동전송', 'shop_auto_trs_st', OPT_AUTO_TRS)}
                   </div>
                   <div className="detail-row">
                     {renderCheck('정산전송', 'shop_stt_trs_yn')}
                     {renderSelect('정산전송방식', 'shop_stt_trs_st', OPT_STT_TRS_ST)}
-                  </div>
-                  <div className="detail-row">
                     {renderInput('정산서버', 'shop_stt_trs_svr')}
-                    {renderInput('정산서버코드', 'shop_stt_trs_svr_kd', { readOnly: true })}
                   </div>
                   <div className="detail-row">
+                    {renderInput('정산서버코드', 'shop_stt_trs_svr_kd', { readOnly: true })}
                     {renderInput('보증금', 'shop_bs_amt', { type: 'number' })}
                     {renderInput('정산금', 'shop_stt_amt', { type: 'number' })}
                   </div>
                   <div className="detail-row">
                     {renderCheck('안정재고관리', 'shop_stbmr_st')}
                     {renderCheck('본사 일괄매장', 'shop_hq_yn')}
-                  </div>
-                  <div className="detail-row">
                     {renderInput('창고 ID', 'shop_suw_id')}
-                    {renderSelect('재고관리방식', 'cc_stk_st', OPT_CC_STK_ST)}
                   </div>
                   <div className="detail-row">
+                    {renderSelect('재고관리방식', 'cc_stk_st', OPT_CC_STK_ST)}
                     {renderInput('SOE 우쿠 ID', 'shop_soe_uc_kd_id')}
                     {renderSelect('사용여부', 'live_yn', OPT_YN)}
                   </div>
@@ -654,21 +665,19 @@ export default function ShopCret({ user, onClose }) {
                   <div className="detail-row">
                     {renderSelect('부가세방식', 'shop_tax_st', OPT_TAX_ST)}
                     {renderInput('부가세율(%)', 'shop_tax_per', { type: 'number' })}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('부가세절사', 'shop_tax_apl_st', OPT_TAX_APL_ST)}
-                    {renderInput('절사단위', 'shop_tax_dec_ist', { type: 'number' })}
                   </div>
                   <div className="detail-row">
+                    {renderInput('절사단위', 'shop_tax_dec_ist', { type: 'number' })}
                     {renderSelect('절사단위방식', 'shop_tax_dec_ist_st', OPT_TAX_APL_ST)}
                     {renderSelect('기본단가절사', 'shop_tax_dec_bs_st', OPT_TAX_APL_ST)}
                   </div>
                   <div className="detail-row">
                     {renderCheck('봉사료', 'shop_svc_yn')}
                     {renderInput('봉사료율(%)', 'shop_svc_per', { type: 'number' })}
+                    {renderSelect('봉사료기준', 'shop_svc_st', OPT_SVC_ST)}
                   </div>
                   <div className="detail-row">
-                    {renderSelect('봉사료기준', 'shop_svc_st', OPT_SVC_ST)}
                     {renderSelect('봉사료적용', 'shop_svc_apl_st', OPT_SVC_APL_ST)}
                   </div>
                 </DetailSection>
@@ -678,60 +687,50 @@ export default function ShopCret({ user, onClose }) {
                   <div className="detail-row">
                     {renderSelect('할인방식', 'shop_dst_st', OPT_DST_ST)}
                     {renderCheck('재고관리', 'shop_stc_st')}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('재고초과메시지', 'shop_stc_msg_st', OPT_STC_MSG_ST)}
-                    {renderCheck('단가표시', 'shop_uc_dp_st')}
                   </div>
                   <div className="detail-row">
+                    {renderCheck('단가표시', 'shop_uc_dp_st')}
                     {renderSelect('영수증 발행', 'shop_rct_pbs_st', OPT_RCT_PBS_ST)}
                     {renderSelect('현금영수증', 'shop_cash_rct_st', OPT_CASH_RCT_ST)}
                   </div>
                   <div className="detail-row">
                     {renderCheck('주문취소허용', 'shop_sct_odr_ccl_yn')}
                     {renderCheck('상품취소허용', 'shop_sct_gds_ccl_yn')}
-                  </div>
-                  <div className="detail-row">
                     {renderCheck('할인적용', 'shop_sct_dst_apl_yn')}
-                    {renderCheck('정산적용', 'shop_sct_stt_apl_yn')}
                   </div>
                   <div className="detail-row">
+                    {renderCheck('정산적용', 'shop_sct_stt_apl_yn')}
                     {renderSelect('자동발급', 'shop_sct_odr_st', OPT_SCT_ODR_ST)}
                     {renderSelect('발급기준', 'shop_sct_odr_st_bs', OPT_SCT_ODR_ST_BS)}
                   </div>
                   <div className="detail-row">
                     {renderSelect('소액처리', 'shop_sm_amt_st', OPT_SM_AMT_ST)}
                     {renderSelect('소액단위', 'shop_sm_amt_st_ist', OPT_SM_AMT_IST)}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('테이블이동출력', 'shop_tb_mv_prt_st', OPT_TB_MV_PRT_ST)}
-                    {renderCheck('예약관리', 'shop_crv_yn')}
                   </div>
                   <div className="detail-row">
+                    {renderCheck('예약관리', 'shop_crv_yn')}
                     {renderSelect('정산사원설정', 'shop_stt_usrid_st', OPT_STT_USRID_ST)}
                     {renderCheck('카드단말체크', 'shop_tml_card_chk_st')}
                   </div>
                   <div className="detail-row">
                     {renderInput('방문1 명칭', 'shop_vst_1st_nm')}
                     {renderInput('방문2 명칭', 'shop_vst_2nd_nm')}
-                  </div>
-                  <div className="detail-row">
                     {renderSelect('적립방식', 'shop_vst_jc_st', OPT_VST_JC_ST)}
-                    {renderSelect('적립영업기준', 'shop_vst_jc_bsn_st', OPT_VST_JC_BSN_ST)}
                   </div>
                   <div className="detail-row">
+                    {renderSelect('적립영업기준', 'shop_vst_jc_bsn_st', OPT_VST_JC_BSN_ST)}
                     {renderSelect('현금관리', 'shop_cash_mng_st', OPT_CASH_MNG_ST)}
                     {renderCheck('주문종료번호출력', 'shop_odr_end_no_prt_yn')}
                   </div>
                   <div className="detail-row">
                     {renderSelect('선불방식', 'shop_ppc_st', OPT_PPC_ST)}
                     {renderSelect('선불충전방식', 'shop_ppc_crg_st', OPT_PPC_CRG_ST)}
-                  </div>
-                  <div className="detail-row">
                     {renderInput('선불추가율(%)', 'shop_ppc_m_add_per', { type: 'number' })}
-                    {renderSelect('상품레포트', 'goods_report_st', OPT_GOODS_REPORT)}
                   </div>
                   <div className="detail-row">
+                    {renderSelect('상품레포트', 'goods_report_st', OPT_GOODS_REPORT)}
                     {renderCheck('CC 재고 강제', 'shop_cc_stock_force_yn')}
                     {renderCheck('프로모션', 'shop_promotion_yn')}
                   </div>
@@ -739,53 +738,31 @@ export default function ShopCret({ user, onClose }) {
 
                 {/* ─── 다운로드 설정 ─── */}
                 <DetailSection title="다운로드 설정">
-                  <div className="detail-row">
-                    {renderSelect('다운플래그', 'download_flag', OPT_DN)}
-                    {renderSelect('상품대분류', 'dn_goods_higher', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('상품중분류', 'dn_goods_major', OPT_DN)}
-                    {renderSelect('상품소분류', 'dn_goods_minor', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('상품', 'dn_goods', OPT_DN)}
-                    {renderSelect('상품변환', 'dn_goods_transform', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('매장', 'dn_shop', OPT_DN)}
-                    {renderSelect('상품권', 'dn_voucher', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('할인소분류', 'dn_discount_minor', OPT_DN)}
-                    {renderSelect('할인', 'dn_discount', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('할인상품', 'dn_discount_goods', OPT_DN)}
-                    {renderSelect('인쇄양식', 'dn_print_form', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('고객사용형태', 'dn_customer_use_style', OPT_DN)}
-                    {renderSelect('사원스케줄', 'dn_suser_schedule', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('사원소분류', 'dn_suser_minor', OPT_DN)}
-                    {renderSelect('구성품', 'dn_component', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('POS', 'dn_pos', OPT_DN_POS)}
-                    {renderSelect('프린터상품', 'dn_pos_printer_gd', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('특수소분류', 'dn_goods_special_minor', OPT_DN)}
-                    {renderSelect('특수상품', 'dn_goods_special', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('재고조정', 'dn_stock_adjust', OPT_DN)}
-                    {renderSelect('파일', 'dn_file', OPT_DN)}
-                  </div>
-                  <div className="detail-row">
-                    {renderSelect('거래처', 'dn_trader', OPT_DN)}
-                    {renderSelect('배달선불소분류', 'dn_del_pps_minor', OPT_DN)}
+                  <div className="dn-radio-grid">
+                    {renderDnRadio('다운플래그', 'download_flag')}
+                    {renderDnRadio('상품대분류', 'dn_goods_higher')}
+                    {renderDnRadio('상품중분류', 'dn_goods_major')}
+                    {renderDnRadio('상품소분류', 'dn_goods_minor')}
+                    {renderDnRadio('상품', 'dn_goods')}
+                    {renderDnRadio('상품변환', 'dn_goods_transform')}
+                    {renderDnRadio('매장', 'dn_shop')}
+                    {renderDnRadio('상품권', 'dn_voucher')}
+                    {renderDnRadio('할인소분류', 'dn_discount_minor')}
+                    {renderDnRadio('할인', 'dn_discount')}
+                    {renderDnRadio('할인상품', 'dn_discount_goods')}
+                    {renderDnRadio('인쇄양식', 'dn_print_form')}
+                    {renderDnRadio('고객사용형태', 'dn_customer_use_style')}
+                    {renderDnRadio('사원스케줄', 'dn_suser_schedule')}
+                    {renderDnRadio('사원소분류', 'dn_suser_minor')}
+                    {renderDnRadio('구성품', 'dn_component')}
+                    {renderDnRadio('POS', 'dn_pos', [{ value: 'N', label: '안함' }, { value: 'Y', label: '매장' }])}
+                    {renderDnRadio('프린터상품', 'dn_pos_printer_gd')}
+                    {renderDnRadio('특수소분류', 'dn_goods_special_minor')}
+                    {renderDnRadio('특수상품', 'dn_goods_special')}
+                    {renderDnRadio('재고조정', 'dn_stock_adjust')}
+                    {renderDnRadio('파일', 'dn_file')}
+                    {renderDnRadio('거래처', 'dn_trader')}
+                    {renderDnRadio('배달선불소분류', 'dn_del_pps_minor')}
                   </div>
                 </DetailSection>
 
@@ -794,12 +771,10 @@ export default function ShopCret({ user, onClose }) {
                   <div className="detail-row">
                     {renderCheck('모바일 조회', 'mobile_rtv_yn')}
                     {renderCheck('선불온라인', 'ppce_oln_use_yn')}
-                  </div>
-                  <div className="detail-row">
                     {renderCheck('단말사용', 'tml_use_yn')}
-                    {renderCheck('태블릿', 'tablet_use_yn')}
                   </div>
                   <div className="detail-row">
+                    {renderCheck('태블릿', 'tablet_use_yn')}
                     {renderCheck('CS백업', 'shop_cs_backup_yn')}
                     {renderCheck('식권매장', 'cs_tick_mng_shop_yn')}
                   </div>
@@ -811,20 +786,13 @@ export default function ShopCret({ user, onClose }) {
                 </DetailSection>
 
                 {/* ─── 등록/수정 정보 ─── */}
-                <DetailSection title="등록/수정 정보">
-                  <div className="detail-row">
-                    {renderInput('등록자', 'cret_usrid', { readOnly: true })}
-                    {renderInput('등록일', 'cret_dt', { readOnly: true, inputStyle: { fontSize: 11 } })}
-                  </div>
-                  <div className="detail-row">
-                    {renderInput('수정자', 'mod_usrid', { readOnly: true })}
-                    {renderInput('수정일', 'mod_dt', { readOnly: true, inputStyle: { fontSize: 11 } })}
-                  </div>
-                </DetailSection>
+                <div style={{ display: 'flex', gap: 16, padding: '8px 4px 4px', fontSize: 10, color: '#94a3b8' }}>
+                  <span>등록: {selected.cret_usrid || '-'} ({selected.cret_dt ? String(selected.cret_dt).slice(0, 16).replace('T', ' ') : '-'})</span>
+                  <span>수정: {selected.mod_usrid || '-'} ({selected.mod_dt ? String(selected.mod_dt).slice(0, 16).replace('T', ' ') : '-'})</span>
+                </div>
               </>
             )}
           </div>
-        )}
       </div>
 
       <LoadingOverlay show={loading} />
@@ -836,32 +804,122 @@ export default function ShopCret({ user, onClose }) {
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
 
       <style>{`
+        .shop-detail-panel .detail-section {
+          background: #fff;
+          border-radius: 8px;
+          margin-bottom: 10px;
+          box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+          overflow: hidden;
+        }
+        .shop-detail-panel .detail-section-hdr {
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 12px;
+          background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+          border-bottom: 1px solid #e2e8f0;
+          font-weight: 700;
+          font-size: 12px;
+          color: #1e293b;
+          user-select: none;
+          letter-spacing: -0.3px;
+        }
+        .shop-detail-panel .detail-section-hdr:hover {
+          background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+        }
+        .shop-detail-panel .detail-section-hdr .hdr-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 20px; height: 20px;
+          border-radius: 5px;
+          background: #3b82f6;
+          color: #fff;
+          font-size: 10px;
+          flex-shrink: 0;
+        }
+        .shop-detail-panel .detail-section-hdr .hdr-arrow {
+          margin-left: auto;
+          font-size: 9px;
+          color: #94a3b8;
+          transition: transform .15s;
+        }
+        .shop-detail-panel .detail-section-body {
+          padding: 10px 12px 6px;
+        }
         .shop-detail-panel .detail-field {
-          display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px;
+          display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;
         }
         .shop-detail-panel .detail-field > label {
-          font-size: 11px; color: #6b7280; font-weight: 500; white-space: nowrap;
+          font-size: 10px; color: #64748b; font-weight: 600; white-space: nowrap;
+          text-transform: uppercase; letter-spacing: 0.3px;
         }
         .shop-detail-panel .detail-field input,
         .shop-detail-panel .detail-field select {
-          height: 26px; font-size: 12px; border: 1px solid #d1d5db; border-radius: 3px;
-          padding: 0 6px; background: #fff; width: 100%; box-sizing: border-box;
+          height: 28px; font-size: 12px;
+          border: 1px solid #e2e8f0; border-radius: 6px;
+          padding: 0 8px; background: #fff; width: 100%; box-sizing: border-box;
+          transition: border-color .15s, box-shadow .15s;
+          color: #1e293b;
+        }
+        .shop-detail-panel .detail-field input:focus,
+        .shop-detail-panel .detail-field select:focus {
+          outline: none;
+          border-color: #3b82f6;
+          box-shadow: 0 0 0 3px rgba(59,130,246,.12);
         }
         .shop-detail-panel .detail-field input:read-only {
-          background: #f3f4f6; color: #6b7280;
+          background: #f8fafc; color: #64748b; border-color: #f1f5f9;
         }
         .shop-detail-panel .detail-field input:disabled,
         .shop-detail-panel .detail-field select:disabled {
-          background: #f3f4f6; color: #9ca3af;
+          background: #f8fafc; color: #94a3b8; border-color: #f1f5f9;
+        }
+        .shop-detail-panel .detail-field-check {
+          display: flex; align-items: center; min-height: 28px; margin-top: auto;
         }
         .shop-detail-panel .detail-field-check label {
-          display: flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer;
+          display: flex; align-items: center; gap: 6px; font-size: 12px;
+          cursor: pointer; color: #334155; font-weight: 500;
+          padding: 4px 8px; border-radius: 6px;
+          transition: background .15s;
+        }
+        .shop-detail-panel .detail-field-check label:hover {
+          background: #f1f5f9;
         }
         .shop-detail-panel .detail-field-check input[type="checkbox"] {
-          width: 14px; height: 14px;
+          width: 15px; height: 15px; accent-color: #3b82f6; border-radius: 3px;
         }
         .shop-detail-panel .detail-row {
-          display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+          display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+        }
+        /* ── 다운로드 라디오 ── */
+        .shop-detail-panel .dn-radio-grid {
+          display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px;
+        }
+        .shop-detail-panel .dn-radio-field {
+          display: flex; align-items: center; gap: 6px; padding: 3px 0;
+        }
+        .shop-detail-panel .dn-radio-label {
+          font-size: 11px; color: #475569; font-weight: 500;
+          min-width: 80px; flex-shrink: 0;
+        }
+        .shop-detail-panel .dn-radio-group {
+          display: flex; gap: 2px;
+        }
+        .shop-detail-panel .dn-radio-opt {
+          display: flex; align-items: center; gap: 2px;
+          font-size: 11px; color: #64748b; cursor: pointer;
+          padding: 2px 7px; border-radius: 4px;
+          transition: background .12s, color .12s;
+        }
+        .shop-detail-panel .dn-radio-opt:hover { background: #f1f5f9; }
+        .shop-detail-panel .dn-radio-opt.active {
+          background: #eff6ff; color: #2563eb; font-weight: 600;
+        }
+        .shop-detail-panel .dn-radio-opt input[type="radio"] {
+          width: 12px; height: 12px; accent-color: #3b82f6; margin: 0;
         }
       `}</style>
     </div>
@@ -869,24 +927,43 @@ export default function ShopCret({ user, onClose }) {
 }
 
 
+/* ── 섹션별 아이콘 매핑 ── */
+const SECTION_ICONS = {
+  '기본 정보': 'S',
+  '부가 정보': '+',
+  '영업 설정': 'B',
+  '세금 / 봉사료': 'T',
+  'POS 설정': 'P',
+  '다운로드 설정': 'D',
+  '기타 설정': 'E',
+  '등록/수정 정보': 'H',
+};
+const SECTION_COLORS = {
+  '기본 정보': '#3b82f6',
+  '부가 정보': '#8b5cf6',
+  '영업 설정': '#10b981',
+  '세금 / 봉사료': '#f59e0b',
+  'POS 설정': '#ef4444',
+  '다운로드 설정': '#06b6d4',
+  '기타 설정': '#6366f1',
+  '등록/수정 정보': '#64748b',
+};
+
 /* ── 접이식 섹션 컴포넌트 ── */
 function DetailSection({ title, defaultOpen = false, children }) {
   const [open, setOpen] = useState(defaultOpen);
+  const color = SECTION_COLORS[title] || '#3b82f6';
   return (
-    <div style={{ marginBottom: 6 }}>
-      <div
-        onClick={() => setOpen(p => !p)}
-        style={{
-          cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4,
-          padding: '4px 0', borderBottom: '1px solid #e5e7eb',
-          fontWeight: 600, fontSize: 12, color: '#374151', userSelect: 'none',
-        }}
-      >
-        <span style={{ fontSize: 10 }}>{open ? '▼' : '▶'}</span>
+    <div className="detail-section">
+      <div className="detail-section-hdr" onClick={() => setOpen(p => !p)}>
+        <span className="hdr-icon" style={{ background: color }}>
+          {SECTION_ICONS[title] || '#'}
+        </span>
         {title}
+        <span className="hdr-arrow" style={{ transform: open ? 'rotate(180deg)' : 'rotate(0)' }}>▼</span>
       </div>
       {open && (
-        <div style={{ padding: '6px 0' }}>
+        <div className="detail-section-body">
           {children}
         </div>
       )}

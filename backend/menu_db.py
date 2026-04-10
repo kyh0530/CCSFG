@@ -6,11 +6,17 @@ menu_db.py  –  SYS_MENU 테이블 DB 접근 계층
 """
 
 
-def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "P", ccu_st: str = "") -> list:
+def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "P", ccu_st: str = "",
+                current_h_id: str = "", current_s_id: str = "") -> list:
     """
     SYS_MENU 에서 대분류 + 소분류를 조회하여 트리 구조로 반환.
     - db_conn: FastAPI Depends(get_db)를 통해 주입된 연결 객체
+    - h_id, s_id: SYS_MENU 템플릿 키 (보통 'ALL'/'ALL')
     - ccu_st: 사용자 권한 ('S'=매장 → SHOP_RTV_YN='N'인 메뉴 제외)
+    - current_h_id, current_s_id: 로그인 사용자의 본사·기본 브랜드
+        · 둘 다 있으면 → SUBSIDIARY 옵션 기반으로 메뉴 필터링
+        · 하나라도 비면 → 필터 우회 (관리자/마스터 등 전체 메뉴 노출)
+        · 브랜드 컬럼 NULL → ISNULL로 FOOD/N/N/N 디폴트 적용
 
     Returns:
         [
@@ -32,7 +38,51 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
     """
 
     cur = db_conn.cursor()
-    cur.execute(
+    has_brand = bool((current_h_id or "").strip() and (current_s_id or "").strip())
+
+    if has_brand:
+        # 브랜드 옵션 기반 필터링 (BSN_TYPES + QR/Tablet/Kiosk)
+        cur.execute(
+            """
+            SELECT m.MENU_ID, m.MENU_NM, m.PARENT_YN, m.PARENT_ID, m.PGM_ID, m.SORT_NO,
+                   ISNULL(m.MENU_GROUP, 0) AS MENU_GROUP,
+                   ISNULL(m.SHOP_RTV_YN, 'Y') AS SHOP_RTV_YN
+              FROM SYS_MENU m WITH(NOLOCK)
+              OUTER APPLY (
+                  SELECT TOP 1
+                         ISNULL(s.BSN_TYPE,    'FOOD') AS BSN_TYPE,
+                         ISNULL(s.QR_ORDER_YN, 'N')    AS QR_ORDER_YN,
+                         ISNULL(s.TABLET_YN,   'N')    AS TABLET_YN,
+                         ISNULL(s.KIOSK_YN,    'N')    AS KIOSK_YN
+                    FROM SUBSIDIARY s WITH(NOLOCK)
+                   WHERE s.H_ID = ? AND s.S_ID = ?
+              ) b
+             WHERE m.H_ID = ?
+               AND m.S_ID = ?
+               AND m.PLATFORM_ST = ?
+               AND ISNULL(m.LIVE_YN, 'Y') = 'Y'
+               -- 업종 매칭: ALL 메뉴는 모두 노출, 그 외는 브랜드 업종과 일치해야 함
+               AND (ISNULL(m.BSN_TYPES, 'ALL') = 'ALL'
+                    OR m.BSN_TYPES = ISNULL(b.BSN_TYPE, 'FOOD'))
+               -- 옵션 매칭 (OR 패턴):
+               --   ① 메뉴가 옵션을 하나도 마킹하지 않으면 → 옵션 필터 없음 (모든 브랜드 노출)
+               --   ② 메뉴가 어느 옵션이라도 'Y' 마킹했으면 → 그 중 하나라도 브랜드 'Y'와 일치하면 노출
+               AND (
+                    (ISNULL(m.QR_ORDER_YN,'N') <> 'Y'
+                     AND ISNULL(m.TABLET_YN,'N') <> 'Y'
+                     AND ISNULL(m.KIOSK_YN, 'N') <> 'Y')
+                 OR (m.QR_ORDER_YN = 'Y' AND ISNULL(b.QR_ORDER_YN,'N') = 'Y')
+                 OR (m.TABLET_YN   = 'Y' AND ISNULL(b.TABLET_YN,  'N') = 'Y')
+                 OR (m.KIOSK_YN    = 'Y' AND ISNULL(b.KIOSK_YN,   'N') = 'Y')
+               )
+             ORDER BY m.SORT_NO, m.MENU_ID
+            """,
+            current_h_id, current_s_id,
+            h_id, s_id, platform,
+        )
+    else:
+        # 필터 우회: 세션에 브랜드 정보 없는 사용자(관리자·마스터 등) → 모든 메뉴 노출
+        cur.execute(
             """
             SELECT MENU_ID, MENU_NM, PARENT_YN, PARENT_ID, PGM_ID, SORT_NO,
                    ISNULL(MENU_GROUP, 0) AS MENU_GROUP,
@@ -47,7 +97,7 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
             h_id,
             s_id,
             platform,
-    )
+        )
     rows = cur.fetchall()
 
     is_shop = ccu_st in ('S', 'U')

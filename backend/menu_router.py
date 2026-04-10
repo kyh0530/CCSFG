@@ -12,18 +12,34 @@ from menu_db import fetch_menus, fetch_favorites, toggle_favorite, update_favori
 router = APIRouter(prefix="/api/menu", tags=["menu"])
 
 @router.get("")
-def get_menu(platform: str = "P", ccu_st: str = "", db = Depends(get_db)):
+def get_menu(request: Request, platform: str = "P", ccu_st: str = "", db = Depends(get_db)):
     """
     좌측 메뉴 트리 조회 API
     - platform: 'P'=PC, 'M'=모바일 (프론트에서 자동 판별하여 전달)
     - ccu_st: 사용자 권한 ('S'=매장 → SHOP_RTV_YN='N' 메뉴 제외)
+    - 세션에서 사용자의 본사(h_id)·기본 브랜드(s_id)를 꺼내 SUBSIDIARY 옵션 기반 필터링
+    - 세션에 브랜드 정보 없으면(관리자·마스터 등) 필터 우회 → 전체 메뉴 노출
     """
     platform = (platform or "P").upper()
     if platform not in ("P", "M"):
         platform = "P"
 
+    # 세션에서 현재 사용자의 본사·기본 브랜드 조회 (인증 누락 시에도 메뉴는 보여줘야 하므로 401 안 던짐)
+    from main import _get_current_session
+    session = _get_current_session(request) or {}
+    current_h_id = (session.get("h_id") or "").strip()
+    current_s_id = (session.get("s_id") or "").strip()
+
     try:
-        menus = fetch_menus(db_conn=db, h_id="ALL", s_id="ALL", platform=platform, ccu_st=ccu_st)
+        menus = fetch_menus(
+            db_conn=db,
+            h_id="ALL",
+            s_id="ALL",
+            platform=platform,
+            ccu_st=ccu_st,
+            current_h_id=current_h_id,
+            current_s_id=current_s_id,
+        )
         return menus
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e

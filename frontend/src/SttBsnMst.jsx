@@ -29,6 +29,14 @@ const timeFmt = (v) => {
   return m ? `${m[1]}:${m[2]}` : v;
 };
 
+/* ── datetime 포맷 (datetime → YYYY-MM-DD HH:MM:SS) ── */
+const dtFmt = (v) => {
+  if (!v) return '';
+  const s = String(v).replace('T', ' ');
+  const m = s.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+  return m ? `${m[1]} ${m[2]}` : s.slice(0, 19);
+};
+
 /* ── 날짜 포맷 (datetime → YYYY-MM-DD) ── */
 const dateFmt = (v) => {
   if (!v) return '';
@@ -40,6 +48,7 @@ const COLUMNS = [
   // ── 기본 정보 ──
   { key: 'shop_nm',          label: '매장명',        width: 120, align: 'left' },
   { key: 'bsn_dt',           label: '일자',          width: 90,  align: 'center', format: dateFmt },
+  { key: '_day_nm',           label: '요일',          width: 50,  align: 'center', noSum: true, cellStyle: (row) => row._day_nm === '일' ? { color: '#e53e3e' } : row._day_nm === '토' ? { color: '#3182ce' } : undefined },
 
   // ── 매출 금액 ──
   { key: 'sb_amt',           label: '총 금액',       width: 100, type: 'num' },
@@ -90,13 +99,13 @@ const COLUMNS = [
 
   // ── 기타 ──
   { key: 'sb_epse_amt',      label: '입출금 비용',   width: 100, type: 'num' },
-  { key: 'cret_dt',          label: '개점 시간',     width: 80,  align: 'center', format: timeFmt },
-  { key: 'sb_dt',            label: '마감 시간',     width: 80,  align: 'center', format: timeFmt },
+  { key: 'cret_dt',          label: '개점 시간',     width: 140, align: 'center', format: dtFmt },
+  { key: 'sb_dt',            label: '마감 시간',     width: 140, align: 'center', format: dtFmt },
   { key: 'sb_mod_yn',        label: '마감 후 수정',  width: 80,  align: 'center' },
-  { key: 'sb_fm_cash_amt',   label: '개점 시재',     width: 90,  type: 'num' },
-  { key: 'sb_to_cash_amt',   label: '마감 시재',     width: 90,  type: 'num' },
-  { key: 'sb_fm_dt',         label: '첫 주문 시간',  width: 100, align: 'center', format: timeFmt },
-  { key: 'sb_to_dt',         label: '최종 주문시간', width: 100, align: 'center', format: timeFmt },
+  { key: 'sb_fm_cash_amt',   label: '개점 시재',     width: 90,  type: 'num', noSum: true },
+  { key: 'sb_to_cash_amt',   label: '마감 시재',     width: 90,  type: 'num', noSum: true },
+  { key: 'sb_fm_dt',         label: '첫 주문 시간',  width: 140, align: 'center', format: dtFmt },
+  { key: 'sb_to_dt',         label: '최종 주문시간', width: 140, align: 'center', format: dtFmt },
 ];
 
 const SttBsnMst = ({ user = {}, onClose }) => {
@@ -138,8 +147,11 @@ const SttBsnMst = ({ user = {}, onClose }) => {
                          - (Number(row.sb_dst_amt) || 0)
                          + (Number(row.sb_trd_amt) || 0);
         const ordCnt = Number(row.sb_ord_cnt) || 0;
+        const dayNames = ['일','월','화','수','목','금','토'];
+        const _day_nm = row.bsn_dt ? dayNames[new Date(String(row.bsn_dt).slice(0,10)).getDay()] : '';
         return {
           ...row,
+          _day_nm,
           cal_real_amt: calRealAmt,
           cal_bill_avg: ordCnt > 0 ? Math.round(calRealAmt / ordCnt) : 0,
         };

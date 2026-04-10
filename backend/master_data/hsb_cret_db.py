@@ -227,6 +227,10 @@ def fetch_sub_list(conn: pyodbc.Connection, h_id: str, live_yn: str) -> list:
            ISNULL(S_PPC_M_ADD_PER, 0)   AS s_ppc_m_add_per,
            ISNULL(S_GOODS_ST, 'S')       AS s_goods_st,
            ISNULL(S_STOCK_MOVE_JC, 'Y') AS s_stock_move_jc,
+           ISNULL(BSN_TYPE,    'FOOD')   AS bsn_type,
+           ISNULL(QR_ORDER_YN, 'N')      AS qr_order_yn,
+           ISNULL(TABLET_YN,   'N')      AS tablet_yn,
+           ISNULL(KIOSK_YN,    'N')      AS kiosk_yn,
            SORT_NO, IF_ID, MEMO, INFO,
            CRET_USRID, CRET_DT, MOD_USRID, MOD_DT
     FROM subsidiary WITH(NOLOCK)
@@ -277,8 +281,9 @@ def save_sub_rows(conn: pyodbc.Connection, rows: list, username: str) -> int:
                 S_ONR_NM, S_BIZ_NO, S_FAX_TEL, LIVE_YN, IF_ID, MEMO, INFO,
                 SORT_NO, S_STOCK_MOVE_JC,
                 S_PPC_TEL_SCT_YN, S_PPC_M_ADD_YN, S_PPC_M_ADD_PER, S_GOODS_ST,
+                BSN_TYPE, QR_ORDER_YN, TABLET_YN, KIOSK_YN,
                 CRET_USRID, CRET_DT
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
                 h_id, s_id,
                 row.get('s_nm', ''),
@@ -297,6 +302,10 @@ def save_sub_rows(conn: pyodbc.Connection, rows: list, username: str) -> int:
                 row.get('s_stock_move_jc', 'Y'),
                 ppc_tel, ppc_add, ppc_per,
                 row.get('s_goods_st', 'S'),
+                row.get('bsn_type',    'FOOD'),
+                row.get('qr_order_yn', 'N'),
+                row.get('tablet_yn',   'N'),
+                row.get('kiosk_yn',    'N'),
                 username, now,
             )
             saved += 1
@@ -308,6 +317,7 @@ def save_sub_rows(conn: pyodbc.Connection, rows: list, username: str) -> int:
                 S_ONR_NM=?, S_BIZ_NO=?, S_FAX_TEL=?, LIVE_YN=?, IF_ID=?, MEMO=?, INFO=?,
                 SORT_NO=?, S_STOCK_MOVE_JC=?,
                 S_PPC_TEL_SCT_YN=?, S_PPC_M_ADD_YN=?, S_PPC_M_ADD_PER=?, S_GOODS_ST=?,
+                BSN_TYPE=?, QR_ORDER_YN=?, TABLET_YN=?, KIOSK_YN=?,
                 MOD_USRID=?, MOD_DT=?
             WHERE H_ID=? AND S_ID=?
             """,
@@ -327,6 +337,10 @@ def save_sub_rows(conn: pyodbc.Connection, rows: list, username: str) -> int:
                 row.get('s_stock_move_jc', 'Y'),
                 ppc_tel, ppc_add, ppc_per,
                 row.get('s_goods_st', 'S'),
+                row.get('bsn_type',    'FOOD'),
+                row.get('qr_order_yn', 'N'),
+                row.get('tablet_yn',   'N'),
+                row.get('kiosk_yn',    'N'),
                 username, now,
                 h_id, s_id,
             )

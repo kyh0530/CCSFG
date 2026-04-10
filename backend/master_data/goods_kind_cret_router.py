@@ -72,11 +72,12 @@ def get_minor_list(
     shop_id: str = Query(..., description="매장 ID"),
     live_yn: str = Query("N", description="전체조회 Y/N"),
     gdmj_id: str = Query("",  description="중분류 ID (빈값=전체)"),
+    bsn_yn:  str = Query("Y", description="판매만 Y/전체 N"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_minor_list(conn, h_id, s_id, shop_id, live_yn, gdmj_id)
+        return fetch_minor_list(conn, h_id, s_id, shop_id, live_yn, gdmj_id, bsn_yn)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"소분류 조회 오류: {e}") from e
 

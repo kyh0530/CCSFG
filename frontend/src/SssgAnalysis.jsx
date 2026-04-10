@@ -183,15 +183,12 @@ const SssgAnalysis = ({ user, onClose }) => {
 
       const opts = { signal: ctrl.signal };
 
-      const [summaryData, monthlyData, shopsData] = await Promise.all([
-        apiFetchRaw('/api/sssg_analysis/summary', params, opts),
-        apiFetchRaw('/api/sssg_analysis/monthly', params, opts),
-        apiFetchRaw('/api/sssg_analysis/shops', params, opts),
-      ]);
+      const result = await apiFetchRaw('/api/sssg_analysis/all', params, opts);
+      if (!result) return;
 
-      setSummary(summaryData);
-      setMonthly(monthlyData);
-      setShops(shopsData);
+      setSummary(result.summary);
+      setMonthly(result.monthly);
+      setShops(result.shops);
     } catch (e) {
       if (e.name === 'AbortError') return;
       showMsg('조회 오류: ' + e.message);

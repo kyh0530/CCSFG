@@ -26,12 +26,12 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     SELECT dstmr_id, dstmr_nm
     FROM discount_minor WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ?
-      AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
+      AND shop_id = ?
       AND live_yn = 'Y'
     ORDER BY sort_no, dstmr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id)
+    cur.execute(sql, h_id, s_id, shop_id)
     return _rows(cur)
 
 
@@ -90,13 +90,13 @@ def fetch_discount_list(
           AND d.shop_id = m.shop_id AND d.dstmr_id = m.dstmr_id
     WHERE d.h_id = ?
       AND d.s_id = ?
-      AND d.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN d.shop_id ELSE ? END
+      AND d.shop_id = ?
       AND (? = 'N' OR d.live_yn = 'Y')
       AND (? = '' OR d.dstmr_id = ?)
     ORDER BY d.sort_no, d.dst_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, live_yn, dstmr_id, dstmr_id)
+    cur.execute(sql, h_id, s_id, shop_id, live_yn, dstmr_id, dstmr_id)
     return _rows(cur)
 
 
@@ -204,7 +204,7 @@ def save_discount_rows(
             )
             saved += 1
 
-        elif row.get('_dirty'):
+        else:
             cur.execute("""
             UPDATE discount SET
                 dst_nm=?, dst_prt_nm=?, dstmr_id=?,
@@ -279,6 +279,24 @@ def delete_discount(
     return cur.rowcount
 
 
+# ── 상품 전체 목록 (좌측 패널 dw_2_ts) ──────────────────────
+
+def fetch_goods_all_for_discount(conn: pyodbc.Connection,
+                                  h_id: str, s_id: str, shop_id: str):
+    """할인 상품 등록용 상품 전체 목록"""
+    sql = """
+    SELECT gd_id, gd_nm, ISNULL(gd_barcode, '') AS gd_barcode,
+           ISNULL(gd_uc, 0) AS gd_uc
+    FROM goods WITH(NOLOCK)
+    WHERE h_id = ? AND s_id = ? AND shop_id = ?
+        AND live_yn = 'Y'
+    ORDER BY sort_no, gd_nm
+    """
+    cur = conn.cursor()
+    cur.execute(sql, h_id, s_id, shop_id)
+    return _rows(cur)
+
+
 # ── 할인 상품 목록 조회 ──────────────────────────────────────
 
 def fetch_discount_goods(
@@ -290,8 +308,12 @@ def fetch_discount_goods(
     SELECT
         dg.h_id, dg.s_id, dg.shop_id, dg.dst_id, dg.gd_id,
         ISNULL(g.gd_nm, '') AS gd_nm,
+        ISNULL(dg.dstg_st, 'P')   AS dstg_st,
+        ISNULL(dg.dstg_per, 0)    AS dstg_per,
+        ISNULL(dg.dstg_amt, 0)    AS dstg_amt,
         ISNULL(dg.live_yn, 'Y')   AS live_yn,
         ISNULL(dg.sort_no, 0)     AS sort_no,
+        ISNULL(dg.if_id, '')      AS if_id,
         ISNULL(dg.memo, '')       AS memo,
         dg.cret_usrid, dg.cret_dt, dg.mod_usrid, dg.mod_dt
     FROM discount_goods dg WITH(NOLOCK)
@@ -300,13 +322,13 @@ def fetch_discount_goods(
           AND dg.shop_id = g.shop_id AND dg.gd_id = g.gd_id
     WHERE dg.h_id = ?
       AND dg.s_id = ?
-      AND dg.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN dg.shop_id ELSE ? END
+      AND dg.shop_id = ?
       AND dg.dst_id = ?
       AND (? = 'N' OR dg.live_yn = 'Y')
     ORDER BY dg.sort_no, dg.gd_id
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, dst_id, live_yn)
+    cur.execute(sql, h_id, s_id, shop_id, dst_id, live_yn)
     return _rows(cur)
 
 
@@ -328,25 +350,35 @@ def save_discount_goods_rows(
             cur.execute("""
             INSERT INTO discount_goods (
                 h_id, s_id, shop_id, dst_id, gd_id,
-                live_yn, sort_no, memo, cret_usrid, cret_dt
-            ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                dstg_st, dstg_per, dstg_amt,
+                live_yn, sort_no, if_id, memo, cret_usrid, cret_dt
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
                 h_id, s_id, shop_id, dst_id, gd_id,
+                row.get('dstg_st', 'P'),
+                row.get('dstg_per') or 0,
+                row.get('dstg_amt') or 0,
                 row.get('live_yn', 'Y'),
                 row.get('sort_no') or 0,
+                row.get('if_id', ''),
                 row.get('memo', ''),
                 username, now,
             )
             saved += 1
 
-        elif row.get('_dirty'):
+        else:
             cur.execute("""
             UPDATE discount_goods SET
-                live_yn=?, sort_no=?, memo=?, mod_usrid=?, mod_dt=?
+                dstg_st=?, dstg_per=?, dstg_amt=?,
+                live_yn=?, sort_no=?, if_id=?, memo=?, mod_usrid=?, mod_dt=?
             WHERE h_id=? AND s_id=? AND shop_id=? AND dst_id=? AND gd_id=?
             """,
+                row.get('dstg_st', 'P'),
+                row.get('dstg_per') or 0,
+                row.get('dstg_amt') or 0,
                 row.get('live_yn', 'Y'),
                 row.get('sort_no') or 0,
+                row.get('if_id', ''),
                 row.get('memo', ''),
                 username, now,
                 h_id, s_id, shop_id, dst_id, gd_id,

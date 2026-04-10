@@ -43,6 +43,7 @@ def fetch_mlt_gd_term(conn: pyodbc.Connection,
         SHOP.SHOP_NM, BSN_MST.BSN_NO,
         BSN_GD.GD_ID, BSN_GD.BG_ODR_DT, BSN_GD.BG_NO,
         GOODS.GD_NM, BSN_GD.BG_QTY, GOODS.GD_UC, BSN_GD.BG_AMT,
+        BSN_CRG.BC_AMT,
         VOUCHER.VCR_NM AS vcr_nm,
         BSN_CRG.VCR_ID AS vcr_id,
         ISNULL(BSN_CRG.MEMO, '내역없음') AS memo,
@@ -196,7 +197,7 @@ def fetch_mlt_term_month(conn: pyodbc.Connection,
         ON SHOP.H_ID = STT_BSN_MST.H_ID
         AND SHOP.S_ID = STT_BSN_MST.S_ID
         AND SHOP.SHOP_ID = STT_BSN_MST.SHOP_ID
-        AND SYS_NUMBER.NUM = SUBSTRING(CAST(STT_BSN_MST.BSN_DT AS VARCHAR(10)), 9, 2)
+        AND SYS_NUMBER.NUM = SUBSTRING(CAST(STT_BSN_MST.BSN_DT AS VARCHAR(10)), 4, 2)
         AND STT_BSN_MST.BSN_DT BETWEEN ? AND ?
     WHERE SYS_NUMBER.NUM BETWEEN '01' AND SUBSTRING(?, 9, 2)
     ORDER BY SUBSIDIARY.SORT_NO, SUBSIDIARY.S_NM,

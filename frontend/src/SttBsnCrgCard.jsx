@@ -29,7 +29,7 @@ const cancelChkFmt = (v) => v === 'N' ? '✓' : '';
 const COLS_SUM_ALL = [
   { key: 'card_nm',             label: '카드사명',    width: 130 },
   { key: 'sdc_day',             label: '영업 일수',   width: 72,  type: 'num' },
-  { key: 'sbc_gnr_amt',         label: '총 금액',     width: 110, type: 'num' },
+  { key: 'sbc_gnr_amt',         label: '전체 금액',   width: 110, type: 'num' },
   { key: 'sbc_ccl_amt',         label: '취소 금액',   width: 100, type: 'num' },
   { key: 'sbc_real_amt',        label: '실결제 금액', width: 110, type: 'num' },
   { key: 'sbc_apv_amt',         label: 'POS 금액',    width: 110, type: 'num' },
@@ -38,11 +38,6 @@ const COLS_SUM_ALL = [
   { key: 'sbc_apv_cnt',         label: 'POS 횟수',    width: 72,  type: 'num' },
   { key: 'sbc_apv_mkr_cnt',     label: '단말기 횟수', width: 80,  type: 'num' },
   { key: 'sbc_ccl_cnt',         label: '취소 횟수',   width: 72,  type: 'num' },
-  { key: 'sbc_odr_apv_cnt',     label: 'POS 주문',    width: 72,  type: 'num' },
-  { key: 'sbc_odr_apv_mkr_cnt', label: '단말기 주문', width: 82,  type: 'num' },
-  { key: 'sbc_odr_gnr_cnt',     label: '전체 주문',   width: 72,  type: 'num' },
-  { key: 'sbc_odr_ccl_cnt',     label: '취소 주문',   width: 72,  type: 'num' },
-  { key: 'sbc_no',              label: '매입사 ID',   width: 90,  align: 'center' },
 ];
 
 const COLS_ACQ_SUM = [
@@ -151,8 +146,8 @@ const TABS = [
 ];
 
 const TAB1_RADIOS = [
-  { value: 'all', label: '전체 카드',          endpoint: 'tab1-all', cols: COLS_SUM_ALL,    needSid: false },
-  { value: 'acq', label: '매출',               endpoint: 'tab1-acq', cols: COLS_ACQ_SUM,    needSid: true  },
+  { value: 'all', label: '전체 카드',          endpoint: 'tab1-all', cols: COLS_SUM_ALL,    needSid: true  },
+  { value: 'acq', label: '매출',               endpoint: 'tab1-acq', cols: COLS_ACQ_SUM,    needSid: false },
   { value: 'ppc', label: '선불카드 구매',      endpoint: 'tab1-ppc', cols: COLS_ACQ_DETAIL, needSid: true  },
   { value: 'bec', label: '상품권 판매',        endpoint: 'tab1-bec', cols: COLS_ACQ_DETAIL, needSid: true  },
   { value: 'bct', label: '미/선수금 카드입금', endpoint: 'tab1-bct', cols: COLS_ACQ_DETAIL, needSid: true  },
