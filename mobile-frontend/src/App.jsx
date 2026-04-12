@@ -15,12 +15,17 @@ import BsnMstHqRtvMobile from './BsnMstHqRtvMobile';
 import BsnMstShopTermMobile from './BsnMstShopTermMobile';
 import StoreAuditMobile from './StoreAuditMobile';
 import GoodsCretMobile from './GoodsCretMobile';
+import GoodsRetailCretMobile from './GoodsRetailCretMobile';
 import GoodsKindCretMobile from './GoodsKindCretMobile';
 import DaypartAnalysisMobile from './DaypartAnalysisMobile';
 import GoodsSoldoutMngMobile from './GoodsSoldoutMngMobile';
 import PrsSorderCretMobile from './PrsSorderCretMobile';
 import StockRtvMobile from './StockRtvMobile';
 import StockHistoryRtvMobile from './StockHistoryRtvMobile';
+import StockAdjustEntryCretMobile from './StockAdjustEntryCretMobile';
+import StockBookDayVrfMobile from './StockBookDayVrfMobile';
+import StockBookUserMobile from './StockBookUserMobile';
+import NotifySettingMobile from './NotifySettingMobile';
 import FavoriteMenuSection from './FavoriteMenuSection';
 import LoginMobile from './LoginMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
@@ -55,12 +60,17 @@ const PAGE_MAP = {
   m_bsn_mst_shop_term_rtv: BsnMstShopTermMobile,
   m_StoreAudit_cret: StoreAuditMobile,
   m_good_cret: GoodsCretMobile,
+  m_good_retail_cret: GoodsRetailCretMobile,
   m_goods_kind_cret: GoodsKindCretMobile,
   m_daypart_analysis: DaypartAnalysisMobile,
   m_goods_soldout_mng: GoodsSoldoutMngMobile,
   m_prs_sorder_cret: PrsSorderCretMobile,
   m_stock_rtv: StockRtvMobile,
   m_stock_history_rtv: StockHistoryRtvMobile,
+  m_stock_book_day_vrf: StockBookDayVrfMobile,
+  m_stock_book_user_cret: StockBookUserMobile,
+  m_stock_adjust_entry_cret: StockAdjustEntryCretMobile,
+  _notify_setting: NotifySettingMobile,
 };
 
 /* ── 대분류별 아이콘 ── */
@@ -328,6 +338,12 @@ const App = () => {
         <div style={st.panelHomeBtn} onClick={goHome}>
           <span style={{ fontSize: 18 }}>🏠</span>
           <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>홈 (대시보드)</span>
+        </div>
+
+        {/* 알림 설정 */}
+        <div style={st.panelHomeBtn} onClick={() => openMenu({ id: '_notify_setting', name: '알림 설정' })}>
+          <span style={{ fontSize: 18 }}>🔔</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>알림 설정</span>
         </div>
         <div style={st.panelDivider} />
 

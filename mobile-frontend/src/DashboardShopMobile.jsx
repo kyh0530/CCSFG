@@ -236,7 +236,7 @@ const DashboardShopMobile = ({ user, onMenuOpen }) => {
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
           {onMenuOpen && <div style={{ ...s.hamburgerBtn, background:'#f3f4f6' }} />}
           <div>
-            <div style={s.headerShopName}>{user?.shop_nm||'매장'}</div>
+            <div style={s.headerShopName}>{user?.ccu_nm || user?.shop_nm || '매장'}</div>
             <div style={s.headerSub}>매출 대시보드</div>
           </div>
         </div>
@@ -315,7 +315,7 @@ const DashboardShopMobile = ({ user, onMenuOpen }) => {
             </button>
           )}
           <div>
-            <div style={s.headerShopName}>{user?.shop_nm||'매장'}</div>
+            <div style={s.headerShopName}>{user?.ccu_nm || user?.shop_nm || '매장'}</div>
             <div style={s.headerSub}>매출 대시보드</div>
           </div>
         </div>

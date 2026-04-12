@@ -67,10 +67,11 @@ def fetch_promotions(conn: pyodbc.Connection, h_id: str, s_id: str):
     return _rows_to_dicts(cur)
 
 
-def fetch_shop_sel_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str):
+def fetch_shop_sel_list(conn: pyodbc.Connection, h_id: str, s_id: str,
+                        b_id: str, shop_id: str = "ALL"):
     """매장 선택 패널용 매장 목록"""
     cur = conn.cursor()
-    cur.execute("""
+    sql = """
         SELECT shop.h_id, shop.s_id, shop.b_id,
             shop.shop_id, shop.shop_nm,
             ISNULL(shop.sort_no, 888) AS sort_no,
@@ -78,9 +79,16 @@ def fetch_shop_sel_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str
         FROM shop WITH(NOLOCK)
         WHERE shop.h_id = ? AND shop.s_id = ?
             AND shop.live_yn = 'Y'
-            AND shop.b_id = CASE ISNULL(?, '') WHEN '' THEN shop.b_id ELSE ? END
-        ORDER BY shop.s_id, ISNULL(shop.sort_no, 888), shop.shop_nm
-    """, (h_id, s_id, b_id, b_id))
+    """
+    params = [h_id, s_id]
+    if b_id:
+        sql += " AND shop.b_id = ? "
+        params.append(b_id)
+    if shop_id and shop_id != 'ALL':
+        sql += " AND shop.shop_id = ? "
+        params.append(shop_id)
+    sql += " ORDER BY shop.s_id, ISNULL(shop.sort_no, 888), shop.shop_nm"
+    cur.execute(sql, params)
     return _rows_to_dicts(cur)
 
 

@@ -62,7 +62,7 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
         goods.gd_env_crg_st, goods.gd_env_crg_dval,
         goods.gd_stk_gd_id, goods.gd_stk_gd_per,
         goods.gd_pcost, goods.gd_bsn_yn,
-        goods.stk_qty, goods.stk_dt,
+        goods.stk_qty, ISNULL(goods.gd_safety_stk_qty, 0) AS gd_safety_stk_qty, goods.stk_dt,
         goods.gd_scale_yn, goods.gd_uc_add,
         goods.trd_id,
         ISNULL(goods.gd_evt_prt_yn, 'N') AS gd_evt_prt_yn,
@@ -97,6 +97,41 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, shop_id, bsn_yn))
     return _rows_to_dicts(cur)
+
+
+def fetch_goods_by_barcode(conn: pyodbc.Connection, h_id: str, s_id: str,
+                           shop_id: str, gd_barcode: str):
+    """바코드로 기존 상품 1건 조회 (없으면 None).
+    유통형 모바일 상품 등록 화면에서 스캔 시 중복 확인용."""
+    if not (gd_barcode or '').strip():
+        return None
+    sql = """
+    SELECT TOP 1
+        goods.h_id, goods.s_id, goods.shop_id, goods.gd_id, goods.gd_nm,
+        goods.gdmr_id, goods.gd_uc, goods.gd_barcode, goods.gd_barcode2,
+        goods.gd_prs_yn, goods.gd_prs_uc,
+        goods.gd_sorder_yn, goods.gd_sorder_uc,
+        ISNULL(goods.unit_id, 'EA') as unit_id,
+        ISNULL(goods.stk_st, 'N') as stk_st,
+        ISNULL(goods.gd_tax_st, 'V') as gd_tax_st,
+        ISNULL(goods.gd_tax_per, 10) as gd_tax_per,
+        goods.live_yn, goods.sort_no,
+        ISNULL(goods.gd_safety_stk_qty, 0) AS gd_safety_stk_qty
+    FROM goods WITH(NOLOCK)
+    WHERE goods.h_id = ?
+      AND goods.s_id = ?
+      AND goods.shop_id = ?
+      AND goods.gd_barcode IS NOT NULL
+      AND goods.gd_barcode <> ''
+      AND goods.gd_barcode = ?
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, gd_barcode.strip()))
+    columns = [desc[0] for desc in cur.description]
+    row = cur.fetchone()
+    if not row:
+        return None
+    return {col: _convert_value(val) for col, val in zip(columns, row)}
 
 
 def fetch_shop_sel_list(conn: pyodbc.Connection, h_id: str, s_id: str):
@@ -193,6 +228,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         'gd_mon_yn', 'gd_tue_yn', 'gd_wed_yn', 'gd_thu_yn', 'gd_fri_yn',
         'gd_sat_yn', 'gd_sun_yn', 'gd_hday_yn',
         'gd_bsn_fm_tm', 'gd_bsn_to_tm',
+        'gd_bsn_fm_dt', 'gd_bsn_to_dt',
         'gd_pnt_yn', 'gd_pnt', 'gd_cms_yn', 'gdc_id',
         'gd_dp_color', 'gd_dp_color_text', 'gd_text_size',
         'gd_text_bold_yn', 'gd_kr_nm', 'gd_barcode', 'gd_barcode2',
@@ -202,7 +238,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         'gd_bill_sort_no', 'gd_kds_yn',
         'gd_svc_crg_st', 'gd_svc_crg_dval',
         'gd_env_crg_st', 'gd_env_crg_dval',
-        'gd_stk_gd_id', 'gd_pcost', 'stk_qty',
+        'gd_stk_gd_id', 'gd_pcost', 'stk_qty', 'gd_safety_stk_qty',
         'gd_prs_yn', 'gd_prs_uc',
         'gd_bsn_yn', 'gd_pdt_yn', 'gd_evt_prt_yn', 'gd_pnt_crg_yn',
         'gd_origin_nm', 'trd_id', 'gd_img_path', 'gd_img_file_no',
@@ -215,7 +251,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         'gd_vst_1st_cnt', 'gd_vst_2nd_cnt', 'gd_pnt',
         'sort_no', 'gd_bill_sort_no',
         'gd_svc_crg_dval', 'gd_env_crg_dval',
-        'gd_stk_gd_per', 'gd_pcost', 'stk_qty',
+        'gd_stk_gd_per', 'gd_pcost', 'stk_qty', 'gd_safety_stk_qty',
         'gd_prs_uc', 'gd_sorder_uc', 'gd_uc_add',
         'gd_bsn_min_qty', 'gd_bsn_first_qty', 'gd_img_file_no',
     }

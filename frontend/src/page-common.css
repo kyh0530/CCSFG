@@ -284,6 +284,17 @@ td.dg-muted, th.dg-muted { color: #b0b0b0 !important; }
   border-collapse: collapse;
   font-size: 12px;
   table-layout: fixed;
+  user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+}
+
+/* 셀 편집 중에는 텍스트 선택 허용 (input/textarea) */
+.data-grid input,
+.data-grid textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -ms-user-select: text;
 }
 
 .data-grid thead {
@@ -387,6 +398,17 @@ td.dg-muted, th.dg-muted { color: #b0b0b0 !important; }
   text-overflow: ellipsis;
   line-height: 16px;      /* ★ 행 높이 일정하게 유지 */
   box-sizing: border-box;
+}
+
+/* ── 편집 가능 셀만 크림톤 강조 ── */
+.data-grid tbody td.editable-cell {
+  background: #fefdfa;
+}
+.data-grid tbody tr:hover td.editable-cell {
+  background: #fdfbf3;
+}
+.data-grid tbody tr.selected td.editable-cell {
+  background: #fbf7e8;
 }
 
 /* 숫자 우측 정렬 */

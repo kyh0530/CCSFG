@@ -264,7 +264,7 @@ export default function SuserWorkSkdCret({ user, onClose }) {
       message: '기본 마스터 데이터를 불러오시겠습니까?\n현재 목록에 추가됩니다.',
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('마스터 데이터 불러오는 중...');
         try {
           const masterRows = await apiFetch('/api/suser-work-skd/master');
           if (!masterRows || !masterRows.length) {
@@ -335,7 +335,7 @@ export default function SuserWorkSkdCret({ user, onClose }) {
       message: `${dirty.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const rows = dirty.map(({ _uid, _dirty, _isNew, ...rest }) => rest);
           const res = await apiFetch('/api/suser-work-skd/save', null, {
@@ -376,7 +376,7 @@ export default function SuserWorkSkdCret({ user, onClose }) {
       message: `"${target.SUWS_NM}" (${target.SUWS_ID})을(를) 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           await apiFetch('/api/suser-work-skd/delete', null, {
             method: 'POST',

@@ -9,16 +9,8 @@ import { BRAND, numFmt, today } from './mobileUtils';
 import { apiFetchRaw } from './fetchUtils';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
-
-/* ── 바코드 스캐너 (동적 import, 미사용 시 번들 제외) ── */
-let Html5Qrcode = null;
-const loadScanner = async () => {
-  if (!Html5Qrcode) {
-    const mod = await import('html5-qrcode');
-    Html5Qrcode = mod.Html5Qrcode;
-  }
-  return Html5Qrcode;
-};
+import BarcodeScanner from './BarcodeScanner';
+import GoodsRetailCretMobile from './GoodsRetailCretMobile';
 
 const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
   /* ── 공통 상태 ── */
@@ -39,19 +31,28 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
   const [selectedHeader, setSelectedHeader] = useState(null);
   const [details, setDetails] = useState([]);        // 입고 상세
   const uidRef = useRef(0);
+  const headerUidRef = useRef(0);  // 신규 헤더 임시 so_no 카운터
 
   /* ── 검색 ── */
   const [searchText, setSearchText] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const searchInputRef = useRef(null);
 
-  /* ── 바코드 스캐너 ── */
-  const [scanning, setScanning] = useState(false);
-  const scannerRef = useRef(null);
-  const scannerDivId = 'barcode-reader';
+  /* ── 바코드 스캐너 (공통 컴포넌트) ── */
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  /* ── 상품 등록 팝업 (유통형 상품 등록 embedded 마운트) ── */
+  const [goodsPopup, setGoodsPopup] = useState(null);  // { barcode } 또는 null
 
   const ctrlRef = useRef(null);
-  useEffect(() => () => { ctrlRef.current?.abort(); stopScanner(); }, []);
+  useEffect(() => () => { ctrlRef.current?.abort(); }, []);
+
+  /* ── 응답 언랩 헬퍼: 백엔드가 {code, data}로 감싸서 반환 ── */
+  const unwrap = (res) => {
+    if (Array.isArray(res)) return res;
+    if (res && Array.isArray(res.data)) return res.data;
+    return [];
+  };
 
   /* ── 조회 ── */
   const doSearch = useCallback(async () => {
@@ -69,13 +70,14 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
     setLoading(true);
     setSelectedHeader(null);
     setDetails([]);
+    headerUidRef.current = 0;
     try {
       const [gRes, hRes] = await Promise.all([
         apiFetchRaw('/api/prs-sorder-cret/goods-list', { h_id, s_id, shop_id }, opts),
         apiFetchRaw('/api/prs-sorder-cret/header-list', { h_id, s_id, shop_id, so_dt: dates.date }, opts),
       ]);
-      setGoodsRaw(Array.isArray(gRes) ? gRes : []);
-      const hList = Array.isArray(hRes) ? hRes : [];
+      setGoodsRaw(unwrap(gRes));
+      const hList = unwrap(hRes);
       setHeaders(hList);
       // 첫 번째 헤더 자동 선택
       if (hList.length > 0) {
@@ -95,10 +97,12 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
     try {
       const res = await apiFetchRaw('/api/prs-sorder-cret/detail-list',
         { h_id, s_id, shop_id, so_dt, so_no }, opts);
-      const rows = (Array.isArray(res) ? res : []).map(r => ({
+      const rows = unwrap(res).map(r => ({
         ...r,
         sog_amt: (r.sog_si_qty || r.sog_qty || 0) * (r.sog_uc || 0),
+        live_yn: 'Y',
         _uid: ++uidRef.current,
+        _existing: true,  // DB에 이미 있는 행 (삭제 시 soft delete 필요)
       }));
       setDetails(rows);
     } catch (e) {
@@ -107,9 +111,17 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
     }
   };
 
+  /* ── 화면 표시용: live_yn='Y'만 ── */
+  const visibleDetails = useMemo(
+    () => details.filter(d => (d.live_yn || 'Y') !== 'N'),
+    [details],
+  );
+
   /* ── 헤더 선택 ── */
   const selectHeader = useCallback(async (h) => {
     setSelectedHeader(h);
+    // 신규(_isNew)는 DB에 아직 없으므로 상세 로드 스킵, 빈 배열만
+    if (h._isNew) { setDetails([]); return; }
     setLoading(true);
     try {
       await loadDetail(filters.h_id, filters.s_id, filters.shop_id, dates.date, h.so_no);
@@ -118,30 +130,36 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
     }
   }, [filters, dates]);
 
-  /* ── 신규 헤더 ── */
-  const doNewHeader = useCallback(async () => {
-    const h_id = filters.h_id || user?.h_id || '';
+  /* ── 신규 헤더 (프론트 state에만 추가, 저장 시 DB INSERT) ── */
+  const doNewHeader = useCallback(() => {
     const s_id = filters.s_id || '';
     const shop_id = filters.shop_id || 'ALL';
-    if (!s_id || !shop_id || shop_id === 'ALL') { showMsg('브랜드/매장을 선택하세요.', 'warning'); return; }
+    if (!s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    if (!shop_id || shop_id === 'ALL') { showMsg('매장을 선택하세요.', 'warning'); return; }
 
-    setLoading(true);
-    try {
-      const res = await apiFetchRaw('/api/prs-sorder-cret/create-header',
-        { h_id, s_id, shop_id, so_dt: dates.date }, { method: 'POST' });
-      if (res && res.so_no) {
-        const newH = { so_no: res.so_no, so_st: 'I', so_amt: 0, memo: '' };
-        setHeaders(prev => [...prev, newH]);
-        setSelectedHeader(newH);
-        setDetails([]);
-        showMsg(`입고 No.${res.so_no} 생성`, 'success');
-      }
-    } catch (e) {
-      showMsg('생성 오류: ' + e.message, 'error');
-    } finally {
-      setLoading(false);
+    const doCreate = () => {
+      const tempNo = -(++headerUidRef.current);  // 음수 임시 번호
+      const newHeader = {
+        so_no: tempNo, so_dt: dates.date, so_st: 'I',
+        so_amt: 0, memo: '', _isNew: true,
+      };
+      setHeaders(prev => [...prev, newHeader]);
+      setSelectedHeader(newHeader);
+      setDetails([]);
+    };
+
+    // 기존 입고장이 있으면 확인
+    const existingNos = headers.filter(h => !h._isNew).map(h => h.so_no);
+    if (existingNos.length > 0) {
+      setConfirmDlg({
+        show: true,
+        message: `${dates.date} 기존 입고(${existingNos.join(',')})가 있습니다.\n신규 입고장을 추가하시겠습니까?`,
+        onOk: () => { setConfirmDlg(p => ({ ...p, show: false })); doCreate(); },
+      });
+    } else {
+      doCreate();
     }
-  }, [filters, dates, user]);
+  }, [filters, dates, headers]);
 
   /* ── 상품 검색 필터 ── */
   const filteredGoods = useMemo(() => {
@@ -156,72 +174,103 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
 
   /* ── 상품 추가 ── */
   const addGoods = useCallback((gd, qty = 1) => {
-    const existing = details.find(d => d.gd_id === gd.gd_id);
+    // live_yn='Y' 행 중에서만 중복 체크 (soft delete된 행은 별개로 취급)
+    const existing = details.find(d => d.gd_id === gd.gd_id && (d.live_yn || 'Y') !== 'N');
     if (existing) {
-      // 이미 있으면 수량 +1
-      setDetails(prev => prev.map(d =>
-        d.gd_id === gd.gd_id
-          ? { ...d, sog_si_qty: (d.sog_si_qty || 0) + qty, sog_amt: ((d.sog_si_qty || 0) + qty) * (d.sog_uc || 0), _dirty: true }
-          : d
-      ));
-      showMsg(`${gd.gd_nm} 수량 +${qty}`, 'info');
+      showMsg(`${gd.gd_nm} - 이미 등록된 상품입니다.`, 'warning');
+      return;
     } else {
       const newRow = {
         gd_id: gd.gd_id, gd_nm: gd.gd_nm, unit_id: gd.unit_nm || gd.unit_id,
+        gd_barcode: gd.gd_barcode || '',
+        gd_uc: gd.gd_uc || 0,  // 판매단가 (표시용)
+        stk_qty: gd.stk_qty ?? 0,  // 현재고 (표시용)
         sog_si_qty: qty, sog_uc: gd.gd_sorder_uc || 0,
         sog_amt: qty * (gd.gd_sorder_uc || 0),
         gd_tax_st: gd.gd_tax_st || 'V', memo: '',
+        live_yn: 'Y',
         _uid: ++uidRef.current, _dirty: true,
       };
-      setDetails(prev => [...prev, newRow]);
+      setDetails(prev => [newRow, ...prev]);
     }
     setSearchText('');
     setShowSearch(false);
   }, [details]);
 
-  /* ── 바코드로 상품 찾기 ── */
-  const findByBarcode = useCallback((barcode) => {
-    const gd = goodsRaw.find(g => g.gd_barcode === barcode);
-    if (gd) {
-      addGoods(gd, 1);
-    } else {
-      showMsg(`바코드 ${barcode}에 해당하는 상품이 없습니다.`, 'warning');
+  /* ── 바코드 스캔 결과 처리 (공통 BarcodeScanner 콜백)
+     - goods-list 전체 로드 없이 백엔드 /goods-by-barcode로 1건만 조회
+     - 입고장만 생성되어 있으면 바로 스캔 가능 (goods-list 조회 불필요) ── */
+  const handleScanResult = useCallback(async (barcode) => {
+    setScannerOpen(false);
+    const bc = (barcode || '').trim();
+    if (!bc) return;
+    if (!selectedHeader) {
+      showMsg('입고장을 먼저 선택하거나 신규 생성하세요.', 'warning');
+      return;
     }
-  }, [goodsRaw, addGoods]);
 
-  /* ── 바코드 스캐너 시작/중지 ── */
-  const startScanner = useCallback(async () => {
+    const h_id = filters.h_id || user?.h_id || '';
+    const s_id = filters.s_id || '';
+    const shop_id = filters.shop_id || 'ALL';
+
+    setLoading(true);
     try {
-      const Cls = await loadScanner();
-      const scanner = new Cls(scannerDivId);
-      scannerRef.current = scanner;
-      setScanning(true);
-
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 100 }, aspectRatio: 1.0 },
-        (decodedText) => {
-          findByBarcode(decodedText.trim());
-          // 연속 스캔: 스캐너 유지
-        },
-        () => {} // 무시
-      );
-    } catch (e) {
-      setScanning(false);
-      showMsg('카메라 접근 오류: ' + e.message, 'error');
-    }
-  }, [findByBarcode]);
-
-  const stopScanner = useCallback(async () => {
-    try {
-      if (scannerRef.current) {
-        await scannerRef.current.stop();
-        scannerRef.current.clear();
-        scannerRef.current = null;
+      const res = await apiFetchRaw('/api/prs-sorder-cret/goods-by-barcode',
+        { h_id, s_id, shop_id, gd_barcode: bc });
+      const gd = res && (res.data ?? res);
+      if (gd && gd.gd_id) {
+        addGoods(gd, 1);
+      } else {
+        // 상품 마스터에 없음 → 신규 등록 안내 후 팝업 오픈
+        setConfirmDlg({
+          show: true,
+          type: 'warning',
+          message: `바코드 ${bc}\n\n등록되지 않은 상품입니다.\n지금 상품을 등록하시겠습니까?`,
+          onOk: () => {
+            setConfirmDlg(prev => ({ ...prev, show: false }));
+            setGoodsPopup({ barcode: bc });
+          },
+        });
       }
-    } catch (e) { /* ignore */ }
-    setScanning(false);
-  }, []);
+    } catch (e) {
+      showMsg('바코드 조회 오류: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, user, selectedHeader, addGoods]);
+
+  /* ── 상품 등록 팝업 저장 완료 콜백
+     - /goods-by-barcode로 방금 저장한 1건만 조회해 바로 addGoods
+     - goods-list 전체 reload 불필요 (인덱스 시킹 1건만) ── */
+  const handleGoodsSaved = useCallback(async (gd_id, row) => {
+    setGoodsPopup(null);
+    if (!selectedHeader) return;
+    const h_id = filters.h_id || user?.h_id || '';
+    const s_id = filters.s_id || '';
+    const shop_id = filters.shop_id || 'ALL';
+    const barcode = (row?.gd_barcode || '').trim();
+    if (!barcode) {
+      showMsg('상품 등록 완료', 'success');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await apiFetchRaw('/api/prs-sorder-cret/goods-by-barcode',
+        { h_id, s_id, shop_id, gd_barcode: barcode });
+      const gd = res && (res.data ?? res);
+      if (gd && gd.gd_id) {
+        addGoods(gd, 1);
+        showMsg(`${gd.gd_nm} 추가 완료`, 'success');
+      } else {
+        showMsg('상품 등록 완료', 'success');
+      }
+    } catch (e) {
+      showMsg('상품 조회 오류: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, user, selectedHeader, addGoods]);
 
   /* ── 수량 변경 ── */
   const changeQty = useCallback((uid, delta) => {
@@ -241,31 +290,73 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
     }));
   }, []);
 
-  /* ── 행 삭제 ── */
-  const removeRow = useCallback((uid) => {
-    setDetails(prev => prev.filter(d => d._uid !== uid));
+  /* ── 입고단가 직접 입력 ── */
+  const setUc = useCallback((uid, val) => {
+    const uc = Math.max(0, Number(val) || 0);
+    setDetails(prev => prev.map(d => {
+      if (d._uid !== uid) return d;
+      return { ...d, sog_uc: uc, sog_amt: (d.sog_si_qty || 0) * uc, _dirty: true };
+    }));
   }, []);
 
-  /* ── 저장 ── */
-  const doSave = useCallback(async () => {
-    if (!selectedHeader) { showMsg('입고 헤더를 선택하세요.', 'warning'); return; }
-    if (details.length === 0) { showMsg('입고 상품이 없습니다.', 'warning'); return; }
+  /* ── 행 삭제 (soft delete)
+     - 기존 행(_existing): live_yn='N' + _dirty 마킹 → 화면에서 숨김, 저장 시 백엔드 UPDATE로 soft delete
+     - 신규 추가 행: 바로 배열에서 제거 (DB에 없음) */
+  const removeRow = useCallback((uid) => {
+    setDetails(prev => {
+      const row = prev.find(d => d._uid === uid);
+      if (!row) return prev;
+      if (row._existing) {
+        return prev.map(d =>
+          d._uid === uid ? { ...d, live_yn: 'N', _dirty: true } : d
+        );
+      }
+      return prev.filter(d => d._uid !== uid);
+    });
+  }, []);
 
-    const zeroQty = details.find(d => (d.sog_si_qty || 0) <= 0);
+  /* ── 저장 (신규 헤더면 create-header 먼저 → save + 재고 반영) ── */
+  const doSave = useCallback(async () => {
+    if (!selectedHeader) { showMsg('입고장을 선택하세요.', 'warning'); return; }
+
+    // 변경된 행 (_dirty) 카운트
+    const dirtyDetails = details.filter(d => d._dirty && d.gd_id);
+    if (dirtyDetails.length === 0) { showMsg('변경 사항이 없습니다.', 'warning'); return; }
+
+    // 활성 행 중 수량 0인 건 체크
+    const zeroQty = details.find(d => d._dirty && (d.live_yn || 'Y') !== 'N' && (d.sog_si_qty || 0) <= 0);
     if (zeroQty) { showMsg(`${zeroQty.gd_nm} - 수량을 입력하세요.`, 'warning'); return; }
+
+    // 전송 대상: dirty 행만 (신규+수정+soft delete)
+    const sendDetails = dirtyDetails;
 
     setConfirmDlg({
       show: true,
-      message: `${details.length}건을 저장하시겠습니까?`,
+      message: `${dirtyDetails.length}건 저장 + 재고 반영하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading(true);
         try {
+          let soNo = selectedHeader.so_no;
+
+          // 신규 헤더면 DB에 먼저 생성 (PC PrsSorderCret.jsx 동일 로직)
+          if (selectedHeader._isNew) {
+            const createRes = await apiFetchRaw('/api/prs-sorder-cret/create-header',
+              { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id, so_dt: dates.date },
+              { method: 'POST' });
+            if (!createRes || !createRes.so_no) {
+              showMsg('입고장 생성 실패', 'error'); return;
+            }
+            soNo = createRes.so_no;
+          }
+
+          // 상세 저장 (백엔드가 내부에서 재고 반영까지 처리)
           const body = {
-            so_dt: dates.date, so_no: selectedHeader.so_no, memo: '',
-            detail_list: details.map(d => ({
-              gd_id: d.gd_id, sog_qty: d.sog_si_qty, sog_si_qty: d.sog_si_qty,
-              sog_uc: d.sog_uc, gd_tax_st: d.gd_tax_st || 'V', memo: d.memo || '',
+            so_dt: dates.date, so_no: soNo, memo: '',
+            detail_list: sendDetails.map(d => ({
+              gd_id: d.gd_id, sog_qty: d.sog_si_qty || 0, sog_si_qty: d.sog_si_qty || 0,
+              sog_uc: d.sog_uc || 0, gd_tax_st: d.gd_tax_st || 'V', memo: d.memo || '',
+              live_yn: d.live_yn || 'Y',
             })),
           };
           const res = await fetch(
@@ -277,7 +368,7 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
             const err = await res.json().catch(() => ({}));
             showMsg(err.detail || '저장 실패', 'error'); return;
           }
-          showMsg('저장 완료', 'success');
+          showMsg('저장 + 재고 반영 완료', 'success');
           doSearch();
         } catch (e) {
           showMsg('저장 오류: ' + e.message, 'error');
@@ -288,9 +379,9 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
     });
   }, [selectedHeader, details, dates, filters, doSearch]);
 
-  /* ── 합계 ── */
-  const totalAmt = useMemo(() => details.reduce((s, d) => s + (d.sog_amt || 0), 0), [details]);
-  const totalQty = useMemo(() => details.reduce((s, d) => s + (d.sog_si_qty || 0), 0), [details]);
+  /* ── 합계 (live_yn='Y'만) ── */
+  const totalAmt = useMemo(() => visibleDetails.reduce((s, d) => s + (d.sog_amt || 0), 0), [visibleDetails]);
+  const totalQty = useMemo(() => visibleDetails.reduce((s, d) => s + (d.sog_si_qty || 0), 0), [visibleDetails]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%',
@@ -306,29 +397,25 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
         onSave={doSave} onNew={doNewHeader}
       />
 
-      {/* ── 바코드 스캐너 영역 ── */}
-      {scanning && (
-        <div style={st.scannerWrap}>
-          <div id={scannerDivId} style={{ width: '100%' }} />
-          <button type="button" onClick={stopScanner} style={st.scannerCloseBtn}>
-            스캔 닫기
-          </button>
-        </div>
-      )}
-
       {/* ── 액션 바: 바코드 + 검색 ── */}
       <div style={st.actionBar}>
-        <button type="button" onClick={scanning ? stopScanner : startScanner}
-          style={{ ...st.actionBtn, background: scanning ? '#ef4444' : BRAND, color: '#fff' }}>
-          {scanning ? '■ 스캔중지' : '📷 바코드'}
+        <button type="button" onClick={() => {
+          if (!selectedHeader) {
+            showMsg('입고장을 먼저 선택하거나 [신규] 버튼으로 생성하세요.', 'warning');
+            return;
+          }
+          setScannerOpen(true);
+        }}
+          style={{ ...st.actionBtn, background: BRAND, color: '#fff' }}>
+          📷 바코드
         </button>
         <button type="button" onClick={() => { setShowSearch(!showSearch); setTimeout(() => searchInputRef.current?.focus(), 100); }}
           style={{ ...st.actionBtn, background: '#2563eb', color: '#fff' }}>
           🔍 검색
         </button>
         {selectedHeader && (
-          <div style={{ fontSize: 12, color: '#6b7280', marginLeft: 'auto' }}>
-            No.{selectedHeader.so_no}
+          <div style={{ fontSize: 12, color: selectedHeader._isNew ? '#f59e0b' : '#6b7280', marginLeft: 'auto', fontWeight: 600 }}>
+            {selectedHeader._isNew ? '신규 입고장' : `No.${selectedHeader.so_no}`}
           </div>
         )}
       </div>
@@ -336,14 +423,22 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
       {/* ── 상품 검색 패널 ── */}
       {showSearch && (
         <div style={st.searchPanel}>
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchText}
-            onChange={e => setSearchText(e.target.value)}
-            placeholder="상품ID / 상품명 / 바코드"
-            style={st.searchInput}
-          />
+          <div style={{ position: 'relative' }}>
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchText}
+              onChange={e => setSearchText(e.target.value)}
+              placeholder="상품ID / 상품명 / 바코드"
+              style={{ ...st.searchInput, paddingRight: 32 }}
+            />
+            {searchText && (
+              <button type="button" onClick={() => setSearchText('')}
+                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
+                         background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                         fontSize: 16, color: '#9ca3af', lineHeight: 1 }}>✕</button>
+            )}
+          </div>
           {filteredGoods.length > 0 && (
             <div style={st.searchResults}>
               {filteredGoods.map(gd => (
@@ -366,7 +461,7 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
             <button type="button" key={h.so_no}
               onClick={() => selectHeader(h)}
               style={{ ...st.headerChip, ...(selectedHeader?.so_no === h.so_no ? st.headerChipActive : {}) }}>
-              No.{h.so_no}
+              {h._isNew ? '신규' : `No.${h.so_no}`}
             </button>
           ))}
         </div>
@@ -378,30 +473,46 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
           <div style={st.emptyMsg}>
             {headers.length === 0 ? '조회 후 [신규] 버튼으로 입고를 시작하세요.' : '입고 헤더를 선택하세요.'}
           </div>
-        ) : details.length === 0 ? (
+        ) : visibleDetails.length === 0 ? (
           <div style={st.emptyMsg}>바코드 스캔 또는 검색으로 상품을 추가하세요.</div>
         ) : (
-          details.map(d => (
+          visibleDetails.map(d => (
             <div key={d._uid} style={st.card}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14, color: '#1f2937' }}>{d.gd_nm}</div>
-                  <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
-                    {d.gd_id} · {d.unit_id} · @{numFmt(d.sog_uc)}
+                  <div style={{ fontSize: 11, lineHeight: '16px', color: '#6b7280', marginTop: 2, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                    <span>{d.gd_id}</span>
+                    {d.gd_barcode && <span style={{ color: '#2563eb', fontFamily: 'monospace' }}>{d.gd_barcode}</span>}
+                    <span>{d.unit_id}</span>
+                    <span>판매 {numFmt(d.gd_uc || 0)}원</span>
+                    <span style={{ color: '#f59e0b', fontWeight: 600 }}>재고 {numFmt(d.stk_qty ?? 0)}</span>
                   </div>
                 </div>
                 <button type="button" onClick={() => removeRow(d._uid)} style={st.removeBtn}>✕</button>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', marginTop: 10, gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', marginTop: 10, gap: 6 }}>
                 <button type="button" onClick={() => changeQty(d._uid, -1)} style={st.qtyBtn}>−</button>
                 <input
                   type="number"
+                  inputMode="numeric"
                   value={d.sog_si_qty || 0}
                   onChange={e => setQty(d._uid, e.target.value)}
+                  onFocus={e => e.target.select()}
                   style={st.qtyInput}
                 />
                 <button type="button" onClick={() => changeQty(d._uid, 1)} style={{ ...st.qtyBtn, background: BRAND, color: '#fff' }}>+</button>
-                <div style={{ marginLeft: 'auto', fontWeight: 700, fontSize: 15, color: '#1f2937' }}>
+                <span style={st.ucLabel}>단가</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={numFmt(d.sog_uc || 0)}
+                  onChange={e => setUc(d._uid, e.target.value.replace(/[^0-9]/g, ''))}
+                  onFocus={e => e.target.select()}
+                  style={st.ucInput}
+                />
+                <div style={{ marginLeft: 'auto', fontWeight: 700, fontSize: 15, color: '#1f2937', whiteSpace: 'nowrap' }}>
                   {numFmt(d.sog_amt)}원
                 </div>
               </div>
@@ -412,10 +523,10 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
       </div>
 
       {/* ── 하단 합계 바 ── */}
-      {details.length > 0 && (
+      {visibleDetails.length > 0 && (
         <div style={st.summaryBar}>
           <div style={{ fontSize: 13, color: '#6b7280' }}>
-            {details.length}품목 · 수량 {numFmt(totalQty)}
+            {visibleDetails.length}품목 · 수량 {numFmt(totalQty)}
           </div>
           <div style={{ fontWeight: 800, fontSize: 18, color: '#1f2937' }}>
             {numFmt(totalAmt)}원
@@ -427,6 +538,25 @@ const PrsSorderCretMobile = ({ user, onBack, onMenuOpen }) => {
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
       <ConfirmDialog show={confirmDlg.show} message={confirmDlg.message}
         onConfirm={confirmDlg.onOk} onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))} />
+      <BarcodeScanner show={scannerOpen} onScan={handleScanResult} onClose={() => setScannerOpen(false)} title="입고 바코드 스캔" />
+
+      {/* ── 상품 등록 팝업 (embedded GoodsRetailCretMobile) ── */}
+      {goodsPopup && (
+        <div style={st.popupOverlay}>
+          <GoodsRetailCretMobile
+            user={user}
+            embedded
+            initialBarcode={goodsPopup.barcode}
+            initialFilters={{
+              h_id: filters.h_id || user?.h_id || '',
+              s_id: filters.s_id || '',
+              shop_id: filters.shop_id || 'ALL',
+            }}
+            onSaved={handleGoodsSaved}
+            onClose={() => setGoodsPopup(null)}
+          />
+        </div>
+      )}
     </div>
   );
 };
@@ -440,15 +570,6 @@ const st = {
   actionBtn: {
     padding: '8px 14px', borderRadius: 8, border: 'none',
     fontSize: 13, fontWeight: 600, cursor: 'pointer',
-  },
-  scannerWrap: {
-    position: 'relative', background: '#000',
-  },
-  scannerCloseBtn: {
-    position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)',
-    padding: '8px 24px', borderRadius: 20, background: 'rgba(0,0,0,0.7)',
-    color: '#fff', border: 'none', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-    zIndex: 10,
   },
   searchPanel: {
     padding: '8px 12px', background: '#fff', borderBottom: '1px solid #e5e7eb',
@@ -492,6 +613,17 @@ const st = {
   qtyInput: {
     width: 60, height: 36, textAlign: 'center', fontSize: 16, fontWeight: 700,
     border: '1px solid #d1d5db', borderRadius: 8,
+    background: '#fefdfa',  // PC DataGrid editable-cell 동일 크림톤
+  },
+  ucLabel: {
+    fontSize: 11, color: '#9ca3af', marginLeft: 6, flexShrink: 0,
+  },
+  ucInput: {
+    width: 80, flexShrink: 0, height: 36, textAlign: 'right',
+    fontSize: 14, fontWeight: 600, color: '#1f2937',
+    border: '1px solid #d1d5db', borderRadius: 8, padding: '0 8px',
+    boxSizing: 'border-box',
+    background: '#fefdfa',  // PC DataGrid editable-cell 동일 크림톤
   },
   summaryBar: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -509,6 +641,11 @@ const st = {
   spinner: {
     width: 32, height: 32, border: '3px solid #e5e7eb', borderTop: `3px solid ${BRAND}`,
     borderRadius: '50%', animation: 'spin 0.8s linear infinite',
+  },
+  /* 상품 등록 팝업 오버레이 (전체화면) */
+  popupOverlay: {
+    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+    background: '#f4f6f9', zIndex: 500,
   },
 };
 

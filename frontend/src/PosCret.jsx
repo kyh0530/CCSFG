@@ -277,7 +277,7 @@ export default function PosCret({ user, onClose }) {
       message: `[${selectedRow.pos_id}] ${selectedRow.pos_nm}\n삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           await apiFetchRaw('/api/pos-cret/delete', null, {
             method: 'POST',
@@ -322,7 +322,7 @@ export default function PosCret({ user, onClose }) {
       message: `${saveRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetchRaw('/api/pos-cret/save', null, {
             method: 'POST',

@@ -24,6 +24,7 @@ const ADJUST_COLUMNS = [
   { key: 'stka_id',    label: 'ID',       width: 90,  align: 'center', editable: true },
   { key: 'stka_nm',    label: '원인명',    width: 200, editable: true },
   { key: 'stkamr_id',  label: '분류',      width: 160, type: 'select', editable: true, _dddw: true },
+  { key: 'sort_no',    label: '순서',      width: 70,  type: 'num', editable: true, noSum: true },
   { key: 'live_yn',    label: '사용',      width: 70,  align: 'center', type: 'checkbox' },
   { key: 'cret_usrid', label: '등록자',    width: 80,  cellStyle: grayStyle },
   { key: 'cret_dt',    label: '등록일',    width: 130, align: 'center', format: dtFmt, cellStyle: grayStyle },
@@ -118,7 +119,7 @@ const StockAdjustIdCret = ({ user, onClose }) => {
         // Tab1: 원인 목록 + 분류 DDDW 병렬 조회
         const [data, ddwData] = await Promise.all([
           apiFetchRaw('/api/stock-adjust-id-cret/adjust', params, opts),
-          apiFetchRaw('/api/stock-adjust-id-cret/stkamr-options', { h_id: params.h_id, s_id: params.s_id }, opts),
+          apiFetchRaw('/api/stock-adjust-id-cret/stkamr-options', { h_id: params.h_id, s_id: params.s_id, shop_id: params.shop_id }, opts),
         ]);
         setAdjustData(withUid(data));
         setStkamrOptions((ddwData || []).map(d => ({ value: d.stkamr_id, label: d.stkamr_nm })));
@@ -231,7 +232,7 @@ const StockAdjustIdCret = ({ user, onClose }) => {
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const saveRows = dirtyRows.map(r => {
             const row = { ...r };
@@ -280,7 +281,7 @@ const StockAdjustIdCret = ({ user, onClose }) => {
       message: `[${idVal}] 행을 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch(
             `/api/stock-adjust-id-cret/delete?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id || 'ALL')}`,
@@ -339,7 +340,7 @@ const StockAdjustIdCret = ({ user, onClose }) => {
         user={user}
         filters={filters}
         onFilterChange={setFilters}
-        buttons={['new', 'search', 'delete', 'save', 'close']}
+        buttons={{ new: true, search: true, delete: true, save: true, close: true }}
         onButton={handleButton}
       />
 

@@ -92,6 +92,8 @@ import StockAdjustRtv from './StockAdjustRtv';
 import StockAdjustIdCret from './StockAdjustIdCret';
 import PrsSorderCret from './PrsSorderCret';
 import StockAdjustEntryCret from './StockAdjustEntryCret';
+import StockBookDayVrfCret from './StockBookDayVrfCret';
+import StockBookUserCret from './StockBookUserCret';
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
 const CC_ONLY_MENUS = new Set(['m_delivery_templete']);
@@ -175,6 +177,8 @@ const PAGE_MAP = {
   m_stock_adjust_id_cret: StockAdjustIdCret,
   m_prs_sorder_cret: PrsSorderCret,
   m_stock_adjust_entry_cret: StockAdjustEntryCret,
+  m_stock_book_day_vrf: StockBookDayVrfCret,
+  m_stock_book_user_cret: StockBookUserCret,
 };
 
 /* ── 메뉴 ID → SVG 아이콘 매핑 ── */

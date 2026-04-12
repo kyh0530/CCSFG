@@ -389,7 +389,7 @@ export default function DiscountCret({ user, onClose }) {
         message: `할인 [${selRow.dst_id}] ${selRow.dst_nm}을(를) 삭제하시겠습니까?`,
         onOk: async () => {
           setConfirmDlg(p => ({ ...p, show: false }));
-          setLoading(true);
+          setLoading('삭제 중입니다. 잠시만 기다려주세요...');
           try {
             await apiFetch('/api/discount-cret/delete', null, {
               method: 'POST',
@@ -461,7 +461,7 @@ export default function DiscountCret({ user, onClose }) {
         show: true, message: `${dirty.length}건을 저장하시겠습니까?`,
         onOk: async () => {
           setConfirmDlg(p => ({ ...p, show: false }));
-          setLoading(true);
+          setLoading('저장 중입니다. 잠시만 기다려주세요...');
           try {
             const rows = dirty.map(({ _uid, _dirty, ...rest }) => rest);
             const result = await apiFetch('/api/discount-cret/save', null, {

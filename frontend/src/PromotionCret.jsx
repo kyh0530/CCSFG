@@ -32,11 +32,11 @@ const OPT_PMT_ST = [
 
 /* ── 프로모션 그리드 컬럼 ── */
 const COLUMNS = [
-  { key: 'pmt_id',             label: 'ID',         width: 65 },
+  { key: 'pmt_id',             label: 'ID',         width: 65, align: 'center' },
   { key: 'pmt_nm',             label: '프로모션명', width: 180, editable: true },
   { key: 'pmt_st',             label: '유형',       width: 65,  editable: true, type: 'select', options: OPT_PMT_ST },
-  { key: 'pmt_fm_dt',          label: '시작일',     width: 95,  editable: true },
-  { key: 'pmt_to_dt',          label: '종료일',     width: 95,  editable: true },
+  { key: 'pmt_fm_dt',          label: '시작일',     width: 120, editable: true, type: 'date' },
+  { key: 'pmt_to_dt',          label: '종료일',     width: 120, editable: true, type: 'date' },
   { key: 'pmt_mon_yn',         label: '월', width: 33, align: 'center', type: 'checkbox' },
   { key: 'pmt_tue_yn',         label: '화', width: 33, align: 'center', type: 'checkbox' },
   { key: 'pmt_wed_yn',         label: '수', width: 33, align: 'center', type: 'checkbox' },
@@ -44,8 +44,8 @@ const COLUMNS = [
   { key: 'pmt_fri_yn',         label: '금', width: 33, align: 'center', type: 'checkbox' },
   { key: 'pmt_sat_yn',         label: '토', width: 33, align: 'center', type: 'checkbox' },
   { key: 'pmt_sun_yn',         label: '일', width: 33, align: 'center', type: 'checkbox' },
-  { key: 'pmt_fm_tm',          label: '시작시간',   width: 65,  editable: true },
-  { key: 'pmt_to_tm',          label: '종료시간',   width: 65,  editable: true },
+  { key: 'pmt_fm_tm',          label: '시작시간',   width: 65,  editable: true, align: 'center' },
+  { key: 'pmt_to_tm',          label: '종료시간',   width: 65,  editable: true, align: 'center' },
   { key: 'pmt_bundle_qty',     label: '묶음수량',   width: 70,  type: 'num', align: 'right', editable: true, noSum: true },
   { key: 'pmt_bundle_dst_amt', label: '묶음할인',   width: 80,  type: 'num', align: 'right', editable: true, noSum: true },
   { key: 'pmt_cs_yn',          label: '적립', width: 40, align: 'center', type: 'checkbox' },
@@ -147,7 +147,8 @@ const PromotionCret = ({ user, onClose }) => {
         apiFetchRaw('/api/promotion-cret/list',
           { h_id: filters.h_id, s_id: filters.s_id }, opts),
         apiFetchRaw('/api/promotion-cret/shop-sel',
-          { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id }, opts),
+          { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id,
+            shop_id: filters.shop_id || 'ALL' }, opts),
         apiFetchRaw('/api/promotion-cret/pmt-shops',
           { h_id: filters.h_id, s_id: filters.s_id }, opts),
       ]);
@@ -384,7 +385,7 @@ const PromotionCret = ({ user, onClose }) => {
       message: `프로모션 ${dirtyRows.length}건${hasDirtyShops ? `, 매장배정 ${dirtyPmtShopsRef.current.size}건` : ''}\n저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch(
             `/api/promotion-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}`,

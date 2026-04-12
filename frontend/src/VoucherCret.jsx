@@ -345,7 +345,7 @@ export default function VoucherCret({ user, onClose }) {
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         const setLoading = activeTab === 0 ? setLoading1 : setLoading3;
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetch(endpoint, null, {
             method: 'POST',

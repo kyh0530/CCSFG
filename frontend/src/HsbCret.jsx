@@ -17,6 +17,7 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
+import ToggleSwitch from './ToggleSwitch';
 import { useAbort } from './fetchUtils';
 
 const MENU_ID = 'm_hsb_cret';
@@ -53,7 +54,19 @@ const OPT_BSN_TYPE = [
   { value: 'RETAIL', label: '유통업' },
 ];
 
-// ── 컬럼 정의: 본사 ──────────────────────────────────────────
+// ── 컬럼 정의: 본사 — 좌측 간소화 그리드 (상세는 우측 패널에서 편집) ──
+const HQ_LIST_COLS = [
+  { key: 'h_id',       label: 'ID',       width: 90,  editable: true },
+  { key: 'h_nm',       label: '명칭',     width: 160, editable: true },
+  { key: 'h_tel',      label: '전화번호', width: 110, editable: true },
+  { key: 'live_yn',    label: '사용',     width: 58,  editable: true, type: 'checkbox' },
+  { key: 'sort_no',    label: '순서',     width: 52,  editable: true, type: 'num', noSum: true },
+  { key: 'branch_yn',  label: '지사관리', width: 68,  editable: true, type: 'checkbox' },
+  { key: 'p_id',       label: '대리점ID', width: 80 },
+  { key: 'cret_dt',    label: '등록일',   width: 130 },
+];
+
+// ── 컬럼 정의: 본사 (전체) ────────────────────────────────────
 const HQ_COLUMNS = [
   { key: 'h_id',                label: 'ID',           width: 82,  editable: true },
   { key: 'h_nm',                label: '명칭',         width: 130, editable: true },
@@ -141,15 +154,16 @@ const BRANCH_COLUMNS = [
   { key: 'mod_dt',     label: '수정일',   width: 130 },
 ];
 
-// ── 탭 스트립 스타일 ──────────────────────────────────────────
+// ── 탭 버튼 스타일 (GoodsVrf/SctDpCret 패턴과 통일) ─────────────
 const tabStyle = (active) => ({
-  padding: '4px 14px', fontSize: 12, cursor: 'pointer',
-  border: 'none', borderBottom: active ? '2px solid #1d4ed8' : '2px solid transparent',
-  background: 'none',
+  padding: '8px 20px',
+  fontSize: 13, fontWeight: active ? 700 : 400,
   color: active ? '#1d4ed8' : '#6b7280',
-  fontWeight: active ? 700 : 400,
+  background: active ? '#fff' : 'transparent',
+  border: 'none',
+  borderBottom: active ? '2px solid #1d4ed8' : '2px solid transparent',
+  cursor: 'pointer',
   marginBottom: -2,
-  whiteSpace: 'nowrap',
 });
 
 
@@ -164,6 +178,14 @@ export default function HsbCret({ user, onClose }) {
   const [activeTab, setActiveTab] = useState(canManageHq ? 'hq' : 'branch');
   const [liveOnly, setLiveOnly]   = useState(false);
 
+  // ── PageToolbar 공용 필터 (브랜드 선택 → h_id/s_id 동시 세팅) ──
+  const [filters, setFilters] = useState({
+    h_id: user?.h_id || '',
+    s_id: user?.s_id || '',
+    b_id: user?.b_id || '',
+    shop_id: user?.shop_id || 'ALL',
+  });
+
   // ── 본사 탭 상태 ──
   const [hqData, setHqData]         = useState([]);
   const [hqLoading, setHqLoading]   = useState(false);
@@ -173,7 +195,8 @@ export default function HsbCret({ user, onClose }) {
   const hqFilteredRef               = useRef([]);
 
   // ── 브랜드 탭 상태 ──
-  const [hqList, setHqList]         = useState([]);   // 본사 드롭다운 (Tab2/3 공유)
+  // Tab2 전용 본사 드롭다운 (신규 등록한 h_id는 PageToolbar 브랜드 목록에 없으므로 별도 조회)
+  const [hqList, setHqList]         = useState([]);
   const [selHqId, setSelHqId]       = useState('');
   const [subData, setSubData]       = useState([]);
   const [subLoading, setSubLoading] = useState(false);
@@ -181,9 +204,6 @@ export default function HsbCret({ user, onClose }) {
   const subFilteredRef              = useRef([]);
 
   // ── 지사 탭 상태 ──
-  const [selHqId3, setSelHqId3]           = useState(user?.h_id || '');
-  const [subList, setSubList]             = useState([]);
-  const [selSubId, setSelSubId]           = useState('');
   const [branchData, setBranchData]       = useState([]);
   const [branchLoading, setBranchLoading] = useState(false);
   const [branchSel, setBranchSel]         = useState(null);
@@ -198,9 +218,8 @@ export default function HsbCret({ user, onClose }) {
   // 접근 차단: A/P도 아니고 shop_admin_yn도 'Y'가 아닌 경우
   const [noAccess, setNoAccess] = useState(!canManageHq && shop_admin_yn !== 'Y');
 
-  const uidRef          = useRef(0);
-  const hqListLoadedRef = useRef(false);
-  const { apiFetch }    = useAbort();
+  const uidRef       = useRef(0);
+  const { apiFetch } = useAbort();
 
   // 대리점(P) 사용자: h_id, p_id 편집 불가
   const hqColumns = useMemo(() => {
@@ -209,28 +228,20 @@ export default function HsbCret({ user, onClose }) {
       c.key === 'h_id' || c.key === 'p_id' ? { ...c, editable: false } : c
     );
   }, [isPartner]);
+  const hqListCols = useMemo(() => {
+    if (!isPartner) return HQ_LIST_COLS;
+    return HQ_LIST_COLS.map(c =>
+      c.key === 'h_id' || c.key === 'p_id' ? { ...c, editable: false } : c
+    );
+  }, [isPartner]);
 
-  // ── 본사 드롭다운 로드 (Tab2/3 공유, 중복 방지) ─────────────
+  // ── Tab2 전용 본사 드롭다운 로드 (신규 h_id 포함) ──────────
   const loadHqList = useCallback(async () => {
-    if (hqListLoadedRef.current) return;
     const result = await apiFetch('/api/hsb-cret/hq-select', { p_id });
     if (!result) return;
-    hqListLoadedRef.current = true;
     setHqList(result);
-    if (result.length > 0) {
-      setSelHqId(prev => prev || result[0].h_id);
-      setSelHqId3(prev => prev || result[0].h_id);
-    }
+    setSelHqId(prev => prev || (result.length > 0 ? result[0].h_id : ''));
   }, [apiFetch, p_id]);
-
-  // ── 브랜드 드롭다운 로드 (Tab3) ─────────────────────────────
-  const loadSubList = useCallback(async (h_id) => {
-    if (!h_id) { setSubList([]); setSelSubId(''); return; }
-    const result = await apiFetch('/api/hsb-cret/sub-select', { h_id });
-    if (!result) return;
-    setSubList(result);
-    setSelSubId(result.length > 0 ? result[0].s_id : '');
-  }, [apiFetch]);
 
   // ── 본사 조회 ───────────────────────────────────────────────
   const doSearchHq = useCallback(async () => {
@@ -280,22 +291,22 @@ export default function HsbCret({ user, onClose }) {
     }
   }, [apiFetch, liveOnly]);
 
-  // ── 탭 전환 시 자동 로드 ────────────────────────────────────
+  // ── 탭 전환 시 Tab2 본사 드롭다운 로드 ──────────────────────
   useEffect(() => {
-    if (activeTab === 'sub' || activeTab === 'branch') loadHqList();
+    if (activeTab === 'sub') loadHqList();
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Tab2: 본사 선택 시 자동 조회 ────────────────────────────
   useEffect(() => {
     if (activeTab === 'sub' && selHqId) doSearchSub(selHqId);
-  }, [selHqId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeTab, selHqId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Tab3: 상단 브랜드(h_id+s_id) 변경 시 자동 조회 ─────────
   useEffect(() => {
-    if (activeTab === 'branch') loadSubList(selHqId3);
-  }, [selHqId3, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (activeTab === 'branch' && selHqId3 && selSubId) doSearchBranch(selHqId3, selSubId);
-  }, [selSubId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (activeTab === 'branch' && filters.h_id && filters.s_id) {
+      doSearchBranch(filters.h_id, filters.s_id);
+    }
+  }, [activeTab, filters.h_id, filters.s_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── 클라이언트 필터 (Tab1 검색어) ───────────────────────────
   const hqFiltered = useMemo(() => {
@@ -317,6 +328,21 @@ export default function HsbCret({ user, onClose }) {
     if (!t || t[key] === value) return;
     setHqData(prev => prev.map(r => r._uid === t._uid ? { ...r, [key]: value, _dirty: true } : r));
   }, []);
+
+  // ── 우측 상세 패널: 선택 행 (hqData 최신 상태 참조) ─────────
+  const currentHqSel = useMemo(() => {
+    if (!hqSel) return null;
+    return hqData.find(r => r._uid === hqSel._uid) || null;
+  }, [hqSel, hqData]);
+
+  // ── 우측 상세 패널: 필드 변경 ───────────────────────────────
+  const handleHqDetailChange = useCallback((keyOrPatch, value) => {
+    if (!hqSel) return;
+    const patch = typeof keyOrPatch === 'object' ? keyOrPatch : { [keyOrPatch]: value };
+    setHqData(prev => prev.map(r =>
+      r._uid === hqSel._uid ? { ...r, ...patch, _dirty: true } : r
+    ));
+  }, [hqSel]);
 
   const handleSubCellChange = useCallback((rowIdx, key, value) => {
     const t = subFilteredRef.current?.[rowIdx];
@@ -345,19 +371,19 @@ export default function HsbCret({ user, onClose }) {
       };
       setHqData(prev => [newRow, ...prev]);
       setHqSearched(true);
+      setHqSel(newRow); // 신규 행 자동 선택 → 상세 패널 열림
     } else if (activeTab === 'sub') {
       if (!selHqId) { showMsg('본사를 선택하세요.', 'warning'); return; }
       const newRow = { h_id: selHqId, s_id: '', s_nm: '', live_yn: 'Y', sort_no: 0,
         s_goods_st: 'S', s_stock_move_jc: 'Y', _uid: ++uidRef.current, _is_new: true };
       setSubData(prev => [newRow, ...prev]);
     } else {
-      if (!selHqId3) { showMsg('본사를 선택하세요.', 'warning'); return; }
-      if (!selSubId) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-      const newRow = { h_id: selHqId3, s_id: selSubId, b_id: '', b_nm: '', live_yn: 'Y', sort_no: 0,
+      if (!filters.h_id || !filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+      const newRow = { h_id: filters.h_id, s_id: filters.s_id, b_id: '', b_nm: '', live_yn: 'Y', sort_no: 0,
         _uid: ++uidRef.current, _is_new: true };
       setBranchData(prev => [newRow, ...prev]);
     }
-  }, [activeTab, selHqId, selHqId3, selSubId, p_id]);
+  }, [activeTab, selHqId, filters.h_id, filters.s_id, p_id]);
 
   // ── 삭제 ─────────────────────────────────────────────────────
   const doDelete = useCallback(() => {
@@ -398,13 +424,13 @@ export default function HsbCret({ user, onClose }) {
           setConfirmDlg(p => ({ ...p, show: false })); setBranchLoading(true);
           try {
             await apiFetch('/api/hsb-cret/branch/delete', null, { method: 'POST', body: JSON.stringify({ h_id: branchSel.h_id, s_id: branchSel.s_id, b_id: branchSel.b_id }) });
-            showMsg('삭제 완료', 'success'); doSearchBranch(selHqId3, selSubId);
+            showMsg('삭제 완료', 'success'); doSearchBranch(filters.h_id, filters.s_id);
           } catch (e) { showMsg('삭제 오류: ' + e.message, 'error'); }
           finally { setBranchLoading(false); }
         },
       });
     }
-  }, [activeTab, hqSel, subSel, branchSel, selHqId, selHqId3, selSubId, apiFetch, doSearchHq, doSearchSub, doSearchBranch]);
+  }, [activeTab, hqSel, subSel, branchSel, selHqId, filters.h_id, filters.s_id, apiFetch, doSearchHq, doSearchSub, doSearchBranch]);
 
   // ── 저장 ─────────────────────────────────────────────────────
   const doSave = useCallback(() => {
@@ -417,7 +443,7 @@ export default function HsbCret({ user, onClose }) {
         onOk: async () => {
           setConfirmDlg(p => ({ ...p, show: false })); setHqLoading(true);
           try {
-            const rows = dirty.map(({ _uid, _dirty, ...rest }) => rest);
+            const rows = dirty.map(({ _uid, ...rest }) => rest);
             const result = await apiFetch('/api/hsb-cret/hq/save', null, { method: 'POST', body: JSON.stringify({ rows, p_id }) });
             if (!result) return;
             showMsg(`${result.saved}건 저장 완료`, 'success'); doSearchHq();
@@ -436,7 +462,7 @@ export default function HsbCret({ user, onClose }) {
         onOk: async () => {
           setConfirmDlg(p => ({ ...p, show: false })); setSubLoading(true);
           try {
-            const rows = dirty.map(({ _uid, _dirty, ...rest }) => rest);
+            const rows = dirty.map(({ _uid, ...rest }) => rest);
             const result = await apiFetch('/api/hsb-cret/sub/save', null, { method: 'POST', body: JSON.stringify({ rows }) });
             if (!result) return;
             showMsg(`${result.saved}건 저장 완료`, 'success'); doSearchSub(selHqId);
@@ -455,23 +481,23 @@ export default function HsbCret({ user, onClose }) {
         onOk: async () => {
           setConfirmDlg(p => ({ ...p, show: false })); setBranchLoading(true);
           try {
-            const rows = dirty.map(({ _uid, _dirty, ...rest }) => rest);
+            const rows = dirty.map(({ _uid, ...rest }) => rest);
             const result = await apiFetch('/api/hsb-cret/branch/save', null, { method: 'POST', body: JSON.stringify({ rows }) });
             if (!result) return;
-            showMsg(`${result.saved}건 저장 완료`, 'success'); doSearchBranch(selHqId3, selSubId);
+            showMsg(`${result.saved}건 저장 완료`, 'success'); doSearchBranch(filters.h_id, filters.s_id);
           } catch (e) { showMsg('저장 오류: ' + e.message, 'error'); }
           finally { setBranchLoading(false); }
         },
       });
     }
-  }, [activeTab, hqData, subData, branchData, selHqId, selHqId3, selSubId, apiFetch, p_id, doSearchHq, doSearchSub, doSearchBranch]);
+  }, [activeTab, hqData, subData, branchData, selHqId, filters.h_id, filters.s_id, apiFetch, p_id, doSearchHq, doSearchSub, doSearchBranch]);
 
   // ── 조회 ─────────────────────────────────────────────────────
   const doSearch = useCallback(() => {
     if (activeTab === 'hq')     doSearchHq();
     else if (activeTab === 'sub')    doSearchSub(selHqId);
-    else doSearchBranch(selHqId3, selSubId);
-  }, [activeTab, selHqId, selHqId3, selSubId, doSearchHq, doSearchSub, doSearchBranch]);
+    else doSearchBranch(filters.h_id, filters.s_id);
+  }, [activeTab, selHqId, filters.h_id, filters.s_id, doSearchHq, doSearchSub, doSearchBranch]);
 
   const handleButton = useCallback((action) => {
     if (action === 'new')    doNew();
@@ -489,24 +515,15 @@ export default function HsbCret({ user, onClose }) {
       <div className="toolbar-dates-below">
         <PageToolbar
           user={user}
+          filters={filters}
+          onFilterChange={setFilters}
           buttons={{ new: true, search: true, delete: true, save: true, close: true }}
           onButton={handleButton}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-
-            {/* 탭 스트립 (밑줄 스타일, 파란 버튼 아님) */}
-            <div style={{ display: 'flex', borderBottom: '2px solid #e5e7eb', marginRight: 8 }}>
-              {canManageHq && (
-                <>
-                  <button type="button" style={tabStyle(activeTab === 'hq')}    onClick={() => setActiveTab('hq')}>본사 등록</button>
-                  <button type="button" style={tabStyle(activeTab === 'sub')}   onClick={() => setActiveTab('sub')}>브랜드 등록</button>
-                </>
-              )}
-              <button type="button" style={tabStyle(activeTab === 'branch')} onClick={() => setActiveTab('branch')}>지사 등록</button>
-            </div>
-
-            {/* 본사 탭: 검색어 */}
-            {activeTab === 'hq' && (
+          {/* 본사 탭: ID/명칭 검색어 */}
+          {activeTab === 'hq' && (
+            <>
+              <span className="filter-label">검색</span>
               <input
                 type="text"
                 value={hqFilter}
@@ -515,51 +532,72 @@ export default function HsbCret({ user, onClose }) {
                 placeholder="ID / 명칭 검색"
                 style={{ width: 150 }}
               />
-            )}
+            </>
+          )}
 
-            {/* 브랜드 탭: 본사 선택 */}
-            {activeTab === 'sub' && (
-              <>
-                <label className="filter-label">본사</label>
-                <select value={selHqId} onChange={e => setSelHqId(e.target.value)} className="toolbar-date" style={{ width: 190 }}>
-                  <option value="">-- 선택 --</option>
-                  {hqList.map(h => <option key={h.h_id} value={h.h_id}>{h.h_id} {h.h_nm}</option>)}
-                </select>
-              </>
-            )}
+          {/* 브랜드 탭: 본사 선택 (신규 h_id 포함) */}
+          {activeTab === 'sub' && (
+            <>
+              <span className="filter-label">본사</span>
+              <select
+                value={selHqId}
+                onChange={e => setSelHqId(e.target.value)}
+                className="toolbar-date"
+                style={{ width: 200 }}
+              >
+                <option value="">-- 선택 --</option>
+                {hqList.map(h => (
+                  <option key={h.h_id} value={h.h_id}>{h.h_id} {h.h_nm}</option>
+                ))}
+              </select>
+            </>
+          )}
 
-            {/* 지사 탭: 본사 + 브랜드 선택 */}
-            {activeTab === 'branch' && (
-              <>
-                <label className="filter-label">본사</label>
-                <select value={selHqId3} onChange={e => { setSelHqId3(e.target.value); setSelSubId(''); }} className="toolbar-date" style={{ width: 170 }}>
-                  <option value="">-- 선택 --</option>
-                  {hqList.map(h => <option key={h.h_id} value={h.h_id}>{h.h_id} {h.h_nm}</option>)}
-                </select>
-                <label className="filter-label">브랜드</label>
-                <select value={selSubId} onChange={e => setSelSubId(e.target.value)} className="toolbar-date" style={{ width: 170 }}>
-                  <option value="">-- 선택 --</option>
-                  {subList.map(s => <option key={s.s_id} value={s.s_id}>{s.s_id} {s.s_nm}</option>)}
-                </select>
-              </>
-            )}
-
-            {/* 사용만 */}
-            <label className="filter-label" style={{ cursor: 'pointer', userSelect: 'none' }}>
-              <input type="checkbox" checked={liveOnly} onChange={e => setLiveOnly(e.target.checked)} style={{ marginRight: 3 }} />
-              사용만
-            </label>
-          </div>
+          {/* 사용만 */}
+          <label className="filter-label" style={{ cursor: 'pointer', userSelect: 'none' }}>
+            <input type="checkbox" checked={liveOnly} onChange={e => setLiveOnly(e.target.checked)} style={{ marginRight: 3 }} />
+            사용만
+          </label>
         </PageToolbar>
+      </div>
+
+      {/* 탭 바 (PageToolbar 아래 별도 행) */}
+      <div style={{
+        display: 'flex', borderBottom: '2px solid #e5e7eb', background: '#f9fafb',
+        padding: '0 12px', flexShrink: 0,
+      }}>
+        {canManageHq && (
+          <>
+            <button type="button" style={tabStyle(activeTab === 'hq')}  onClick={() => setActiveTab('hq')}>본사 등록</button>
+            <button type="button" style={tabStyle(activeTab === 'sub')} onClick={() => setActiveTab('sub')}>브랜드 등록</button>
+          </>
+        )}
+        <button type="button" style={tabStyle(activeTab === 'branch')} onClick={() => setActiveTab('branch')}>지사 등록</button>
       </div>
 
       {/* 그리드 */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {activeTab === 'hq' && (
-          <DataGrid menuId={MENU_ID} gridId="dw_1" columns={hqColumns} data={hqFiltered}
-            onRowClick={row => setHqSel(row)} onCellChange={handleHqCellChange}
-            emptyMessage={hqSearched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-            excelName="본사등록" />
+          <div style={{ display: 'flex', width: '100%', height: '100%', overflow: 'hidden' }}>
+            {/* 좌측: 간소화 그리드 */}
+            <div style={{ width: '42%', minWidth: 480, flexShrink: 0, overflow: 'hidden' }}>
+              <DataGrid menuId={MENU_ID} gridId="dw_1" columns={hqListCols} data={hqFiltered}
+                onRowClick={row => setHqSel(row)} onCellChange={handleHqCellChange}
+                emptyMessage={hqSearched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+                excelName="본사등록" showFooter={false} />
+            </div>
+            {/* 우측: 상세 편집 패널 */}
+            <div style={{ flex: 1, overflow: 'auto', padding: '10px 12px',
+                          background: '#f9fafb', borderLeft: '1px solid #e5e7eb' }}>
+              {currentHqSel ? (
+                <HqDetailPanel row={currentHqSel} onChange={handleHqDetailChange} isPartner={isPartner} />
+              ) : (
+                <div style={{ textAlign: 'center', color: '#9ca3af', marginTop: 80, fontSize: 13 }}>
+                  좌측에서 본사를 선택하거나 <b>[신규]</b> 버튼을 누르세요.
+                </div>
+              )}
+            </div>
+          </div>
         )}
         {activeTab === 'sub' && (
           <DataGrid menuId={MENU_ID} gridId="dw_2" columns={SUB_COLUMNS} data={subData}
@@ -570,7 +608,7 @@ export default function HsbCret({ user, onClose }) {
         {activeTab === 'branch' && (
           <DataGrid menuId={MENU_ID} gridId="dw_3" columns={BRANCH_COLUMNS} data={branchData}
             onRowClick={row => setBranchSel(row)} onCellChange={handleBranchCellChange}
-            emptyMessage={selSubId ? '조회 결과가 없습니다.' : '브랜드를 선택하세요.'}
+            emptyMessage={filters.s_id ? '조회 결과가 없습니다.' : '브랜드를 선택하세요.'}
             excelName="지사등록" />
         )}
       </div>
@@ -593,3 +631,191 @@ export default function HsbCret({ user, onClose }) {
     </div>
   );
 }
+
+
+/* ═══════════════════════════════════════════════════════
+ *  우측 본사 상세 편집 패널 (PB: dw_hq_detail)
+ * ═══════════════════════════════════════════════════════ */
+const _inp   = { width: '100%', height: 26, border: '1px solid #d1d5db', borderRadius: 3, fontSize: 12, padding: '0 8px' };
+const _inpRo = { ..._inp, background: '#f3f4f6', color: '#6b7280' };
+const _sel   = { ..._inp, padding: '0 4px' };
+
+const Field = ({ label, children, bg }) => (
+  <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4, minHeight: 28 }}>
+    <div style={{
+      width: 92, fontSize: 11, fontWeight: 600, color: '#374151', flexShrink: 0,
+      background: bg || '#eef2ff', padding: '4px 8px', borderRadius: 3,
+    }}>
+      {label}
+    </div>
+    <div style={{ flex: 1, marginLeft: 6 }}>{children}</div>
+  </div>
+);
+
+const Section = ({ title, color, children }) => (
+  <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 6, padding: 10, marginBottom: 8 }}>
+    <div style={{
+      fontSize: 12, fontWeight: 800, color: color || '#1d4ed8',
+      marginBottom: 8, paddingBottom: 5,
+      borderBottom: `2px solid ${color || '#1d4ed8'}22`,
+    }}>
+      {title}
+    </div>
+    {children}
+  </div>
+);
+
+const Chk = ({ row, onChange, k, label }) => (
+  <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer', padding: '3px 0' }}>
+    <input
+      type="checkbox"
+      checked={(row[k] || 'N') === 'Y'}
+      onChange={e => onChange(k, e.target.checked ? 'Y' : 'N')}
+      style={{ width: 15, height: 15 }}
+    />
+    <span>{label}</span>
+  </label>
+);
+
+const HqDetailPanel = ({ row, onChange, isPartner }) => {
+  const isNew = !!row._is_new;
+  const inp   = _inp;
+  const inpRo = _inpRo;
+  const sel   = _sel;
+
+  const txt = (k) => (
+    <input
+      style={inp}
+      value={row[k] ?? ''}
+      onChange={e => onChange(k, e.target.value)}
+    />
+  );
+  const num = (k) => (
+    <input
+      type="number"
+      style={inp}
+      value={row[k] ?? 0}
+      onChange={e => onChange(k, parseInt(e.target.value) || 0)}
+    />
+  );
+
+  return (
+    <div>
+      {/* ── 기본 정보 ── */}
+      <Section title="기본 정보" color="#1d4ed8">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="본사 ID">
+            <input
+              style={isNew && !isPartner ? inp : inpRo}
+              readOnly={!isNew || isPartner}
+              value={row.h_id ?? ''}
+              onChange={e => onChange('h_id', e.target.value.toUpperCase())}
+            />
+          </Field>
+          <Field label="명칭">{txt('h_nm')}</Field>
+          <Field label="전화번호">{txt('h_tel')}</Field>
+          <Field label="사용">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26 }}>
+              <ToggleSwitch
+                checked={(row.live_yn || 'Y') === 'Y'}
+                onChange={v => onChange('live_yn', v ? 'Y' : 'N')}
+                compact
+              />
+              <span style={{ fontSize: 12, fontWeight: 600, color: (row.live_yn || 'Y') === 'Y' ? '#16a34a' : '#9ca3af' }}>
+                {(row.live_yn || 'Y') === 'Y' ? '사용' : '미사용'}
+              </span>
+            </div>
+          </Field>
+          <Field label="순서">{num('sort_no')}</Field>
+          <Field label="대리점 ID">
+            <input
+              style={isPartner ? inpRo : inp}
+              readOnly={isPartner}
+              value={row.p_id ?? ''}
+              onChange={e => onChange('p_id', e.target.value)}
+            />
+          </Field>
+          <Field label="대리점명">{txt('dealer_id')}</Field>
+        </div>
+      </Section>
+
+      {/* ── 운영 옵션 ── */}
+      <Section title="운영 옵션" color="#16a34a">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px', marginBottom: 6 }}>
+          <Field label="수발주환경" bg="#f0fdf4">
+            <select style={sel} value={row.sorder_env_st || 'B'} onChange={e => onChange('sorder_env_st', e.target.value)}>
+              {OPT_SORDER.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="재고관리" bg="#f0fdf4">
+            <select style={sel} value={row.stock_env_st || 'N'} onChange={e => onChange('stock_env_st', e.target.value)}>
+              {OPT_STOCK.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0 8px' }}>
+          <Chk row={row} onChange={onChange} k="branch_yn"         label="지사관리" />
+          <Chk row={row} onChange={onChange} k="bsn_close_yn"      label="마감관리" />
+          <Chk row={row} onChange={onChange} k="bbs_yn"            label="게시판" />
+          <Chk row={row} onChange={onChange} k="erp_if_yn"         label="ERP연동" />
+          <Chk row={row} onChange={onChange} k="vacs_yn"           label="가상계좌" />
+          <Chk row={row} onChange={onChange} k="voucher_serial_yn" label="상품권발행" />
+          <Chk row={row} onChange={onChange} k="bbs_download_yn"   label="공지수신" />
+          <Chk row={row} onChange={onChange} k="mobile_bbs_yn"     label="모바일공지" />
+          <Chk row={row} onChange={onChange} k="suser_breaktime_yn" label="근태휴식" />
+        </div>
+      </Section>
+
+      {/* ── 고객/선불 ── */}
+      <Section title="고객 / 선불" color="#a16207">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0 8px', marginBottom: 6 }}>
+          <Chk row={row} onChange={onChange} k="cs_pnt_mng_yn"       label="포인트소멸" />
+          <Chk row={row} onChange={onChange} k="cs_tel_dup_check_yn" label="전화중복체크" />
+          <Chk row={row} onChange={onChange} k="ppc_use_shop_yn"     label="매장별선불" />
+          <Chk row={row} onChange={onChange} k="h_ppc_tel_sct_yn"    label="선불전화보안" />
+          <Chk row={row} onChange={onChange} k="h_ppc_m_add_yn"      label="선불마일리지" />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="선불자릿수" bg="#fefce8">{num('h_ppc_len')}</Field>
+          <Field label="마일리지율" bg="#fefce8">{num('h_ppc_m_add_per')}</Field>
+        </div>
+      </Section>
+
+      {/* ── 외부 연동 ── */}
+      <Section title="외부 연동" color="#7c3aed">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="SMS ID" bg="#f5f3ff">{txt('sms_id')}</Field>
+          <Field label="SMS 발신번호" bg="#f5f3ff">{txt('sms_tel_nb')}</Field>
+        </div>
+        <Field label="카카오 ID" bg="#f5f3ff">{txt('kakao_id')}</Field>
+      </Section>
+
+      {/* ── 메모 / 시스템 ── */}
+      <Section title="메모 / 시스템" color="#6b7280">
+        <Field label="IF ID" bg="#f3f4f6">{txt('if_id')}</Field>
+        <Field label="Memo" bg="#f3f4f6">
+          <textarea
+            style={{ ...inp, height: 44, resize: 'vertical', padding: '4px 8px' }}
+            value={row.memo || ''}
+            onChange={e => onChange('memo', e.target.value)}
+          />
+        </Field>
+        <Field label="Info" bg="#f3f4f6">
+          <textarea
+            style={{ ...inp, height: 44, resize: 'vertical', padding: '4px 8px' }}
+            value={row.info || ''}
+            onChange={e => onChange('info', e.target.value)}
+          />
+        </Field>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="등록" bg="#f3f4f6">
+            <span style={{ fontSize: 11, color: '#9ca3af' }}>{row.cret_usrid || ''} / {(row.cret_dt || '').slice(0, 19)}</span>
+          </Field>
+          <Field label="수정" bg="#f3f4f6">
+            <span style={{ fontSize: 11, color: '#9ca3af' }}>{row.mod_usrid || ''} / {(row.mod_dt || '').slice(0, 19)}</span>
+          </Field>
+        </div>
+      </Section>
+    </div>
+  );
+};

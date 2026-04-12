@@ -65,18 +65,19 @@ def fetch_adjust_minor_list(conn: pyodbc.Connection,
 
 # ────────────────── 드롭다운 ──────────────────
 
-def fetch_stkamr_options(conn: pyodbc.Connection, h_id: str, s_id: str):
+def fetch_stkamr_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str = 'ALL'):
     """분류 드롭다운 (Tab1의 stkamr_id DDDW - d_stock_adjust_minor_dddw_list)"""
     sql = """
     SELECT stkamr_id, stkamr_nm
     FROM stock_adjust_minor WITH(NOLOCK)
     WHERE h_id = ?
         AND s_id = ?
+        AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
         AND live_yn = 'Y'
     ORDER BY stkamr_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id))
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
     return _rows_to_dicts(cur)
 
 

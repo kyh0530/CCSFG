@@ -22,6 +22,7 @@ from suser_work import routers as suser_work_routers # 직원 근태/급여
 from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용자 등록 등)
 from bm_template_config_router import router as bm_template_router  # 배달 영수증 템플릿
 from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
+from notify_setting_router import router as notify_setting_router  # 푸시 알림 구독
 
 from datetime import date
 from typing import Any, Dict, Optional
@@ -43,6 +44,7 @@ app.include_router(dashboard_router_inst)  # 대시보드 API 라우터
 app.include_router(shop_mng_router)  # 매장관리
 app.include_router(bm_template_router)  # 배달 영수증 템플릿
 app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
+app.include_router(notify_setting_router)  # 푸시 알림 구독
 @app.on_event("shutdown")
 def on_shutdown():
     shutdown_pool()

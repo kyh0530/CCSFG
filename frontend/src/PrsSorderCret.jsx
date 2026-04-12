@@ -18,6 +18,7 @@ const GOODS_COLUMNS = [
   { key: 'gd_sorder_uc',  label: '단가',     width: 70,  align: 'right', type: 'num', noSum: true },
   { key: 'unit_nm',       label: '규격',     width: 50,  align: 'center' },
   { key: 'stk_qty',       label: '현재고',   width: 50,  align: 'right', type: 'num' },
+  { key: 'gd_uc',         label: '판매단가', width: 70,  align: 'right', type: 'num', noSum: true },
   { key: 'gd_id',         label: 'ID',       width: 60,  align: 'center' },
 ];
 
@@ -76,10 +77,42 @@ const PrsSorderCret = ({ user, onClose }) => {
 
   // 우측 하단: 상세
   const [details, setDetails] = useState([]);
+  const [selectedDetailUid, setSelectedDetailUid] = useState(null);
   const detailUidRef = useRef(0);
   const detailFilteredRef = useRef([]);
 
   const [loading, setLoading] = useState(false);
+
+  // 좌측 패널 리사이즈
+  const [goodsWidth, setGoodsWidth] = useState(420);
+  const resizingRef = useRef(false);
+  const startXRef = useRef(0);
+  const startWidthRef = useRef(420);
+
+  const onResizeStart = useCallback((e) => {
+    e.preventDefault();
+    resizingRef.current = true;
+    startXRef.current = e.clientX;
+    startWidthRef.current = goodsWidth;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev) => {
+      if (!resizingRef.current) return;
+      const diff = ev.clientX - startXRef.current;
+      const next = Math.min(800, Math.max(200, startWidthRef.current + diff));
+      setGoodsWidth(next);
+    };
+    const onUp = () => {
+      resizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }, [goodsWidth]);
 
   // 상품 필터링
   const filteredGoods = useMemo(() => {
@@ -118,6 +151,7 @@ const PrsSorderCret = ({ user, onClose }) => {
 
     setLoading(true);
     setSelectedHeader(null);
+    setSelectedDetailUid(null);
     setDetails([]);
     setHeaders([]);
     headerUidRef.current = 0;
@@ -143,6 +177,7 @@ const PrsSorderCret = ({ user, onClose }) => {
   /* ── 헤더 클릭 → 상세 로드 ── */
   const handleHeaderClick = useCallback(async (row) => {
     setSelectedHeader(row);
+    setSelectedDetailUid(null);
     setLoading(true);
     try {
       const res = await apiFetch('/api/prs-sorder-cret/detail-list', {
@@ -271,6 +306,66 @@ const PrsSorderCret = ({ user, onClose }) => {
 
   useEffect(() => { detailFilteredRef.current = details; }, [details]);
 
+  /* ── 상세 행 클릭 (취소 대상 추적) ── */
+  const handleDetailRowClick = useCallback((row) => {
+    setSelectedDetailUid(row?._uid ?? null);
+  }, []);
+
+  const selectedDetailIdx = useMemo(
+    () => details.findIndex(d => d._uid === selectedDetailUid),
+    [details, selectedDetailUid],
+  );
+
+  /* ── 입고내역 상품 취소 (live_yn='N') ── */
+  const doCancelDetail = useCallback(() => {
+    if (!selectedHeader) { showMsg('입고장을 선택하세요.', 'warning'); return; }
+    if (selectedDetailUid == null) { showMsg('취소할 상품을 선택하세요.', 'warning'); return; }
+    const target = details.find(d => d._uid === selectedDetailUid);
+    if (!target) { showMsg('취소할 상품을 선택하세요.', 'warning'); return; }
+
+    // 아직 저장되지 않은 신규 행 → 로컬 state에서만 제거
+    if (selectedHeader._isNew || target.sog_no == null) {
+      setDetails(prev => prev.filter(d => d._uid !== selectedDetailUid));
+      setSelectedDetailUid(null);
+      return;
+    }
+
+    setConfirmDlg({
+      show: true, type: 'error',
+      message: `${target.gd_nm} - 취소하시겠습니까?\n재고가 역반영됩니다.`,
+      onOk: async () => {
+        setConfirmDlg(p => ({ ...p, show: false }));
+        setLoading('취소 중입니다. 잠시만 기다려주세요...');
+        try {
+          const res = await apiFetch('/api/prs-sorder-cret/cancel-detail', {
+            h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+            so_dt: soDt, so_no: selectedHeader.so_no, sog_no: target.sog_no,
+          }, { method: 'POST' });
+          if (!res) return;
+          showMsg('취소 완료', 'success');
+          setSelectedDetailUid(null);
+
+          // 헤더 + 상세 리로드
+          const hRes = await apiFetch('/api/prs-sorder-cret/header-list', {
+            h_id: filters.h_id, s_id: filters.s_id,
+            shop_id: filters.shop_id, so_dt: soDt,
+          });
+          if (hRes) {
+            const list = (hRes.data ?? hRes) || [];
+            setHeaders(list);
+            const saved = list.find(h => h.so_no === selectedHeader.so_no);
+            if (saved) { setSelectedHeader(saved); handleHeaderClick(saved); }
+            else { setSelectedHeader(null); setDetails([]); }
+          }
+        } catch (e) {
+          showMsg(`취소 오류: ${e.message}`, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [selectedHeader, selectedDetailUid, details, filters, soDt, apiFetch, handleHeaderClick]);
+
   /* ── 신규 (프론트 state에만 추가, 저장 시 DB INSERT) ── */
   const headerUidRef = useRef(0);
   const doNew = useCallback(() => {
@@ -290,6 +385,7 @@ const PrsSorderCret = ({ user, onClose }) => {
       };
       setHeaders(prev => [...prev, newHeader]);
       setSelectedHeader(newHeader);
+      setSelectedDetailUid(null);
       setDetails([]);
       setHeaderMemo('');
     };
@@ -316,7 +412,7 @@ const PrsSorderCret = ({ user, onClose }) => {
       show: true, message: `${validDetails.length}건 저장 + 재고 반영하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(p => ({ ...p, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           let soNo = selectedHeader.so_no;
 
@@ -375,7 +471,7 @@ const PrsSorderCret = ({ user, onClose }) => {
       message: `입고장 No.${selectedHeader.so_no}를 삭제하시겠습니까?\n재고가 역반영됩니다.`,
       onOk: async () => {
         setConfirmDlg(p => ({ ...p, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           await apiFetch('/api/prs-sorder-cret/delete', {
             h_id: filters.h_id, s_id: filters.s_id,
@@ -421,7 +517,7 @@ const PrsSorderCret = ({ user, onClose }) => {
       {/* 메인 영역 */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', position: 'relative' }}>
         {/* 좌측: 상품 검색 + 목록 */}
-        <div style={{ width: 420, padding: 8, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ width: goodsWidth, minWidth: 200, maxWidth: 800, padding: 8, display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
           <div className="card-grid" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
             border: '1px solid #d1d5db', borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
             <div style={{ padding: '7px 10px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb',
@@ -441,6 +537,14 @@ const PrsSorderCret = ({ user, onClose }) => {
               상품수: <b style={{ color: '#1f2937' }}>{filteredGoods.length.toLocaleString()}</b>
             </div>
           </div>
+        </div>
+
+        {/* 리사이즈 핸들 */}
+        <div onMouseDown={onResizeStart}
+          style={{ width: 7, cursor: 'col-resize', flexShrink: 0,
+            background: 'transparent', position: 'relative', zIndex: 2 }}
+          title="드래그하여 너비 조절">
+          <div style={{ position: 'absolute', top: 0, bottom: 0, left: 2, width: 3, borderRadius: 2, background: '#93c5fd' }} />
         </div>
 
         {/* 우측 */}
@@ -469,8 +573,8 @@ const PrsSorderCret = ({ user, onClose }) => {
                     {headers.map(h => {
                       const isSel = selectedHeader?.so_no === h.so_no;
                       const live = isSel && headerLiveSummary ? headerLiveSummary : h;
-                      const gdCnt = isSel && headerLiveSummary ? headerLiveSummary.gd_cnt : '';
-                      const totQty = isSel && headerLiveSummary ? headerLiveSummary.total_qty : '';
+                      const gdCnt = isSel && headerLiveSummary ? headerLiveSummary.gd_cnt : (h.gd_cnt ?? '');
+                      const totQty = isSel && headerLiveSummary ? headerLiveSummary.total_qty : (h.total_qty ?? '');
                       return (
                         <tr key={h.so_no}
                           onClick={() => handleHeaderClick(h)}
@@ -508,15 +612,28 @@ const PrsSorderCret = ({ user, onClose }) => {
           <div className="card-grid" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
             border: '1px solid #d1d5db', borderRadius: 10, overflow: 'hidden', background: '#fff' }}
             onKeyDown={handleDetailKeyDown} data-grid-id="prs_cret_detail">
-            <div style={{ fontSize: 12, fontWeight: 600, padding: '7px 10px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
-              {selectedHeader
-                ? `입고내역 - No.${selectedHeader.so_no} (${details.length}건)`
-                : '입고내역'}
+            <div style={{ fontSize: 12, fontWeight: 600, padding: '7px 10px', background: '#f9fafb',
+              borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ flex: 1 }}>
+                {selectedHeader
+                  ? `입고내역 - No.${selectedHeader.so_no} (${details.length}건)`
+                  : '입고내역'}
+              </span>
+              <button type="button" onClick={doCancelDetail}
+                disabled={!selectedHeader || selectedDetailUid == null}
+                style={{ fontSize: 11, padding: '3px 10px', border: '1px solid #fca5a5',
+                  borderRadius: 4, background: (!selectedHeader || selectedDetailUid == null) ? '#f3f4f6' : '#fee2e2',
+                  color: (!selectedHeader || selectedDetailUid == null) ? '#9ca3af' : '#b91c1c',
+                  fontWeight: 600, cursor: (!selectedHeader || selectedDetailUid == null) ? 'not-allowed' : 'pointer' }}>
+                취소
+              </button>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <DataGrid menuId={MENU_ID} gridId="prs_cret_detail"
                 columns={DETAIL_COLUMNS} data={details}
                 showFooter={true} onCellChange={handleDetailCellChange}
+                onRowClick={handleDetailRowClick}
+                selectedRowIndex={selectedDetailIdx >= 0 ? selectedDetailIdx : null}
                 emptyMessage={selectedHeader ? '좌측에서 상품을 클릭하여 추가하세요.' : '입고장을 선택하세요.'} />
             </div>
           </div>

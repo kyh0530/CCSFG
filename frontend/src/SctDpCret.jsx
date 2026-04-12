@@ -30,6 +30,9 @@ const SCT_COLUMNS = [
 ];
 
 export default function SctDpCret({ user, onClose }) {
+  /* ── 매장 권한 차단 ── */
+  const isShopUser = user?.ccu_st === 'S' || user?.ccu_st === 'U';
+
   /* ── 공통 상태 ── */
   const [filters, setFilters] = useState({
     h_id: user?.h_id || '', s_id: user?.s_id || '',
@@ -139,11 +142,12 @@ export default function SctDpCret({ user, onClose }) {
         : '모든 메뉴가 보임 상태입니다. 기존 제한을 초기화하시겠습니까?',
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
-          const res = await apiFetch('/api/sct-dp/menu-match/save', {
-            h_id: filters.h_id, sct_id: selectedSct, rows: allRows,
-          }, { method: 'POST' });
+          const res = await apiFetch('/api/sct-dp/menu-match/save', null, {
+            method: 'POST',
+            body: JSON.stringify({ h_id: filters.h_id, sct_id: selectedSct, rows: allRows }),
+          });
           if (res) showMsg(`메뉴 매칭 저장 완료: ${res.count}건`, 'success');
         } catch (e) {
           showMsg('저장 오류: ' + e.message, 'error');
@@ -216,11 +220,12 @@ export default function SctDpCret({ user, onClose }) {
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
-          const res = await apiFetch('/api/sct-dp/sct-list/save', {
-            h_id: filters.h_id, rows: dirtyRows,
-          }, { method: 'POST' });
+          const res = await apiFetch('/api/sct-dp/sct-list/save', null, {
+            method: 'POST',
+            body: JSON.stringify({ h_id: filters.h_id, rows: dirtyRows }),
+          });
           if (res) {
             showMsg(`저장 완료 (신규: ${res.inserted}, 수정: ${res.updated})`, 'success');
             doSearchSct();
@@ -247,11 +252,12 @@ export default function SctDpCret({ user, onClose }) {
       message: `[${row.sct_id}] ${row.sct_nm}을(를) 삭제하시겠습니까?\n관련 메뉴 매칭(SECURITY_DISPLAY)도 함께 삭제됩니다.`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
-          const res = await apiFetch('/api/sct-dp/sct-list/delete', {
-            h_id: filters.h_id, sct_id: row.sct_id,
-          }, { method: 'POST' });
+          const res = await apiFetch('/api/sct-dp/sct-list/delete', null, {
+            method: 'POST',
+            body: JSON.stringify({ h_id: filters.h_id, sct_id: row.sct_id }),
+          });
           if (res) {
             showMsg('삭제 완료', 'success');
             doSearchSct();

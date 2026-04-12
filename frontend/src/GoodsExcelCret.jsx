@@ -263,7 +263,7 @@ export default function GoodsExcelCret({ user, onClose }) {
       message: msg,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const cleanRows = validRows.map(r => {
             const o = {};

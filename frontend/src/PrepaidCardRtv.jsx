@@ -356,7 +356,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
         message: `${modifiedTab4.size}건을 저장하시겠습니까?`,
         onOk: async () => {
           setConfirmDlg(prev => ({ ...prev, show: false }));
-          setLoading(true);
+          setLoading('저장 중입니다. 잠시만 기다려주세요...');
           try {
             const rows = rawTab4
               .filter((_, idx) => modifiedTab4.has(idx))
@@ -390,7 +390,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
         message: `${modifiedTab5.size}건을 저장하시겠습니까?`,
         onOk: async () => {
           setConfirmDlg(prev => ({ ...prev, show: false }));
-          setLoading(true);
+          setLoading('저장 중입니다. 잠시만 기다려주세요...');
           try {
             const rows = dataTab5
               .filter((_, idx) => modifiedTab5.has(idx))

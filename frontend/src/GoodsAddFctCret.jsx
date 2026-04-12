@@ -98,6 +98,72 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const [alertType, setAlertType] = useState('info');
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
+  // 좌측 패널 리사이즈
+  const [goodsWidth, setGoodsWidth] = useState(280);
+  const resizingRef = useRef(false);
+  const startXRef = useRef(0);
+  const startWidthRef = useRef(280);
+
+  const onResizeStart = useCallback((e) => {
+    e.preventDefault();
+    resizingRef.current = true;
+    startXRef.current = e.clientX;
+    startWidthRef.current = goodsWidth;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev) => {
+      if (!resizingRef.current) return;
+      const diff = ev.clientX - startXRef.current;
+      const next = Math.min(600, Math.max(180, startWidthRef.current + diff));
+      setGoodsWidth(next);
+    };
+    const onUp = () => {
+      resizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }, [goodsWidth]);
+
+  // 우측 상하 패널 리사이즈
+  const [masterPct, setMasterPct] = useState(35);
+  const vResizingRef = useRef(false);
+  const startYRef = useRef(0);
+  const startPctRef = useRef(35);
+  const rightPanelRef = useRef(null);
+
+  const onVResizeStart = useCallback((e) => {
+    e.preventDefault();
+    vResizingRef.current = true;
+    startYRef.current = e.clientY;
+    startPctRef.current = masterPct;
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev) => {
+      if (!vResizingRef.current || !rightPanelRef.current) return;
+      const totalH = rightPanelRef.current.offsetHeight;
+      if (!totalH) return;
+      const diffPx = ev.clientY - startYRef.current;
+      const diffPct = (diffPx / totalH) * 100;
+      const next = Math.min(80, Math.max(15, startPctRef.current + diffPct));
+      setMasterPct(next);
+    };
+    const onUp = () => {
+      vResizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }, [masterPct]);
+
   const [mode, setMode] = useState('set'); // 'set'=rb_1(세트상품), 'etc'=rb_2(기타)
   const [showLiveOnly, setShowLiveOnly] = useState(true);
   const [selectedMinorIdx, setSelectedMinorIdx] = useState(-1);
@@ -418,7 +484,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const doSave = async () => {
     const p = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
     try {
-      setLoading(true);
+      setLoading('저장 중입니다. 잠시만 기다려주세요...');
       if (mode === 'set') {
         if (!selectedSplMaster) { showMsg('세트상품을 선택하세요.', 'warning'); return; }
         const dirtyRows = filteredSplDetail.filter(r => r._dirty);
@@ -453,7 +519,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     // 모든 행에 memo = 현재 제목
     const rows = bookmarkData.map(r => ({ ...r, memo: bookmarkTitle }));
     try {
-      setLoading(true);
+      setLoading('저장 중입니다. 잠시만 기다려주세요...');
       const res = await apiFetch(`${API}/spl/bookmark/save`, null, {
         method: 'POST', body: JSON.stringify({ ...p, gdsb_no: bookmarkNo, rows }),
       });
@@ -515,7 +581,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         onOk: async () => {
           setConfirmDlg(prev => ({ ...prev, show: false }));
           try {
-            setLoading(true);
+            setLoading('삭제 중입니다. 잠시만 기다려주세요...');
             const res = await apiFetch(`${API}/spl/detail/delete`, null, {
               method: 'POST', body: JSON.stringify({
                 h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
@@ -658,8 +724,8 @@ const GoodsAddFctCret = ({ user, onClose }) => {
           <>
             {/* 좌측: 상품 목록 */}
             <div style={{
-              width: 280, minWidth: 280, maxWidth: 280,
-              borderRight: '1px solid #ddd',
+              width: goodsWidth, minWidth: 180, maxWidth: 600, flexShrink: 0,
+              borderRight: 'none',
               display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
             }}>
               <div style={{ padding: '4px 6px', fontWeight: 700, fontSize: 12, borderBottom: '1px solid #ddd', background: '#e8eaf6' }}>
@@ -693,10 +759,18 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               </div>
             </div>
 
+            {/* 리사이즈 핸들 */}
+            <div onMouseDown={onResizeStart}
+              style={{ width: 7, cursor: 'col-resize', flexShrink: 0,
+                background: 'transparent', position: 'relative', zIndex: 2 }}
+              title="드래그하여 너비 조절">
+              <div style={{ position: 'absolute', top: 0, bottom: 0, left: 2, width: 3, borderRadius: 2, background: '#93c5fd' }} />
+            </div>
+
             {/* 우측: 마스터 + 상세 */}
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+            <div ref={rightPanelRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
               {/* 마스터 그리드 (드롭 존) */}
-              <div style={{ height: '35%', minHeight: 80, overflow: 'hidden', borderBottom: '2px solid #1976d2' }}
+              <div style={{ height: `${masterPct}%`, minHeight: 80, overflow: 'hidden' }}
                 onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleMasterDrop}>
                 <DataGrid menuId={MENU_ID} gridId="dw_1" columns={SPL_MASTER_COLS}
                   data={filteredMaster}
@@ -706,11 +780,20 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                   excelName="세트상품마스터" />
               </div>
 
+              {/* 상하 리사이즈 핸들 */}
+              <div onMouseDown={onVResizeStart}
+                style={{ height: 7, cursor: 'row-resize', flexShrink: 0,
+                  background: 'transparent', position: 'relative', zIndex: 2 }}
+                title="드래그하여 높이 조절">
+                <div style={{ position: 'absolute', left: 0, right: 0, top: 2, height: 3, borderRadius: 2, background: '#93c5fd' }} />
+              </div>
+
               {/* 세트 구성 (드롭 존) */}
-              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                border: '1px solid #d1d5db', borderRadius: 10, background: '#fff' }}
                 onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDetailDrop}>
-                <div style={{ padding: '2px 8px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0',
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ padding: '4px 10px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0',
+                  borderRadius: '10px 10px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span>
                     {selectedSplMaster
                       ? `[${selectedSplMaster.gd_nm}] 세트 구성 — ${selectedSplMaster.gd_spl_st === 'S' ? '세트' : '코스'}`

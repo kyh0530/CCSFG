@@ -50,9 +50,12 @@ def get_cc_user_list(
     """PB: d_cc_user_cret_list.Retrieve()"""
     session = _get_login_info(request)
 
-    # 권한 체크: A(관리자), P(협력사), H(본사) 만 접근 가능
+    # 권한 체크: CC 마스터 계정(master/admin/bixdev/date_pw) 또는
+    #          A(관리자), P(협력사), H(본사) 만 접근 가능
+    auth_type = session.get("auth_type", "")
     user_st = session.get("ccu_st", "")
-    if user_st not in ("A", "P", "H"):
+    is_cc_admin = auth_type in ("master", "admin", "bixdev", "date_pw")
+    if not is_cc_admin and user_st not in ("A", "P", "H"):
         raise HTTPException(status_code=403, detail="사용 권한이 없습니다.")
 
     from shop_mng_db import fetch_cc_user_list
@@ -98,12 +101,16 @@ def save_cc_user_api(
 ):
     """PB: ue_save 이벤트 — cc_user + CCA_USER 동시 저장"""
     session = _get_login_info(request)
+    auth_type = session.get("auth_type", "")
     user_st = session.get("ccu_st", "")
-    if user_st not in ("A", "P", "H"):
+    is_cc_admin = auth_type in ("master", "admin", "bixdev", "date_pw")
+    if not is_cc_admin and user_st not in ("A", "P", "H"):
         raise HTTPException(status_code=403, detail="저장 권한이 없습니다.")
 
     login_user = session.get("username", "")
-    cc_id = os.getenv("WEBCC_CC_ID", "CC1")
+    # PB: CCA_USER.CC_ID = gs_cc_id (로그인한 서버 ID)
+    # 세션의 cc_id 는 login 시점에 _auth_rule_based / authenticate_db 에서 이미 결정됨
+    cc_id = session.get("cc_id", "") or os.getenv("WEBCC_CC_ID", "CC1")
 
     from shop_mng_db import save_cc_user
     try:

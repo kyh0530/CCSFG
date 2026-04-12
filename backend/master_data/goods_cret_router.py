@@ -13,6 +13,7 @@ from master_data.goods_cret_db import (
     fetch_goods_list, fetch_shop_sel_list,
     fetch_gdh_list, fetch_gdmj_list, fetch_gdmr_list,
     fetch_gdspt_list, save_goods_to_shops,
+    fetch_goods_by_barcode,
 )
 
 router = APIRouter(prefix="/api/goods-cret", tags=["상품등록"])
@@ -42,6 +43,23 @@ def get_goods_list(
         return fetch_goods_list(conn, h_id, s_id, shop_id, bsn_yn)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"상품 조회 오류: {e}") from e
+
+
+# ── 바코드로 기존 상품 조회 (모바일 스캔용) ──
+@router.get("/by-barcode")
+def get_goods_by_barcode(
+    request: Request,
+    h_id:       str = Query(..., description="본사 ID"),
+    s_id:       str = Query(..., description="브랜드 ID"),
+    shop_id:    str = Query(..., description="매장 ID"),
+    gd_barcode: str = Query(..., description="바코드"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_goods_by_barcode(conn, h_id, s_id, shop_id, gd_barcode)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"바코드 조회 오류: {e}") from e
 
 
 # ── 매장 선택 패널 목록 ──

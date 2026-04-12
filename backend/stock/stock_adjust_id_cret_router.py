@@ -63,13 +63,14 @@ def get_adjust_minor_list(
 @router.get("/stkamr-options")
 def get_stkamr_options(
     request: Request,
-    h_id: str = Query(..., description="본사 ID"),
-    s_id: str = Query(..., description="브랜드 ID"),
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_stkamr_options(conn, h_id, s_id)
+        return fetch_stkamr_options(conn, h_id, s_id, shop_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"분류 옵션 조회 오류: {e}") from e
 

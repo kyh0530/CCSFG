@@ -164,7 +164,7 @@ const DiscountMinorCret = ({ user, onClose }) => {
       message: `[${idVal}] ${target.dstmr_nm || ''} 행을 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch(
             `/api/discount-minor-cret/delete?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id || 'ALL')}`,
@@ -197,7 +197,7 @@ const DiscountMinorCret = ({ user, onClose }) => {
       message: `${dirtyRows.length}건을\n${shopLabel} 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch(
             `/api/discount-minor-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(shopId)}`,
@@ -230,7 +230,7 @@ const DiscountMinorCret = ({ user, onClose }) => {
       message: `분배 선택한 ${flagged.length}건을\n${realShopCount}개 매장에 분배하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('분배 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch(
             `/api/discount-minor-cret/distribute?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}`,

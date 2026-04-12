@@ -215,7 +215,7 @@ export default function BbsCret({ user, onClose }) {
       show: true, message: '저장하시겠습니까?',
       onOk: async () => {
         setConfirmDlg(p => ({ ...p, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const content = editorRef.current ? editorRef.current.innerHTML : '';
           const payload = {
@@ -267,7 +267,7 @@ export default function BbsCret({ user, onClose }) {
       show: true, type: 'error', message: `"${target.bbs_nm}" 을(를) 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(p => ({ ...p, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           await apiFetch('/api/bbs-cret/delete', {
             bbs_dt: target.bbs_dt, bbs_no: target.bbs_no,

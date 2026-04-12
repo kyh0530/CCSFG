@@ -223,7 +223,7 @@ const PrinterGdCret = ({ user, onClose }) => {
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetch('/api/printer-gd-cret/save', {
             h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
@@ -262,7 +262,7 @@ const PrinterGdCret = ({ user, onClose }) => {
       message: '선택한 행을 삭제하시겠습니까?',
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetch('/api/printer-gd-cret/delete', {
             h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,

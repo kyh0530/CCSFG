@@ -26,21 +26,30 @@ def _row_to_dict(cur, rows_or_one, single=False):
 
 
 def fetch_sorder_header_list(conn, h_id, s_id, shop_id, so_dt):
-    """입고 헤더 목록 (날짜별)"""
+    """입고 헤더 목록 (날짜별) + so_goods 기준 품목수/수량 집계 (live_yn='Y'만)"""
     cur = conn.cursor()
     so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
     cur.execute("""
-        SELECT so_no, so_dt, so_st,
-               ISNULL(so_amt, 0) as so_amt,
-               ISNULL(so_vos_amt, 0) as so_vos_amt,
-               ISNULL(so_tax_amt, 0) as so_tax_amt,
-               ISNULL(so_taxf_amt, 0) as so_taxf_amt,
-               ISNULL(so_real_amt, 0) as so_real_amt,
-               ISNULL(memo, '') as memo
-        FROM sorder WITH(NOLOCK)
-        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ?
-          AND ISNULL(live_yn, 'Y') = 'Y'
-        ORDER BY so_no
+        SELECT s.so_no, s.so_dt, s.so_st,
+               ISNULL(s.so_amt, 0) as so_amt,
+               ISNULL(s.so_vos_amt, 0) as so_vos_amt,
+               ISNULL(s.so_tax_amt, 0) as so_tax_amt,
+               ISNULL(s.so_taxf_amt, 0) as so_taxf_amt,
+               ISNULL(s.so_real_amt, 0) as so_real_amt,
+               ISNULL(s.memo, '') as memo,
+               ISNULL(g.gd_cnt, 0) as gd_cnt,
+               ISNULL(g.total_qty, 0) as total_qty
+        FROM sorder s WITH(NOLOCK)
+        OUTER APPLY (
+            SELECT COUNT(*) as gd_cnt,
+                   SUM(ISNULL(sog_si_qty, 0)) as total_qty
+            FROM so_goods WITH(NOLOCK)
+            WHERE h_id = s.h_id AND s_id = s.s_id AND shop_id = s.shop_id
+              AND so_dt = s.so_dt AND so_no = s.so_no AND live_yn = 'Y'
+        ) g
+        WHERE s.h_id = ? AND s.s_id = ? AND s.shop_id = ? AND s.so_dt = ?
+          AND ISNULL(s.live_yn, 'Y') = 'Y'
+        ORDER BY s.so_no
     """, (h_id, s_id, shop_id, so_dt_str))
     return _row_to_dict(cur, cur.fetchall())
 
@@ -52,6 +61,8 @@ def fetch_sorder_detail_list(conn, h_id, s_id, shop_id, so_dt, so_no):
     cur.execute("""
         SELECT sg.sog_no, sg.gd_id, g.gd_nm, ISNULL(g.gd_barcode, '') as gd_barcode,
                g.unit_id, ISNULL(sg.sog_tax_st, g.gd_tax_st) as gd_tax_st,
+               ISNULL(g.gd_uc, 0) as gd_uc,
+               ISNULL(g.stk_qty, 0) as stk_qty,
                sg.sog_qty, sg.sog_uc, sg.sog_amt,
                ISNULL(sg.sog_si_qty, 0) as sog_si_qty,
                ISNULL(sg.sog_vos_amt, 0) as sog_vos_amt,
@@ -63,9 +74,40 @@ def fetch_sorder_detail_list(conn, h_id, s_id, shop_id, so_dt, so_no):
             AND sg.shop_id = g.shop_id AND sg.gd_id = g.gd_id
         WHERE sg.h_id = ? AND sg.s_id = ? AND sg.shop_id = ?
             AND sg.so_dt = ? AND sg.so_no = ? AND sg.live_yn = 'Y'
-        ORDER BY sg.sog_no
+        ORDER BY sg.sog_no DESC
     """, (h_id, s_id, shop_id, so_dt_str, so_no))
     return _row_to_dict(cur, cur.fetchall())
+
+
+def fetch_goods_for_sorder_by_barcode(conn, h_id, s_id, shop_id, gd_barcode):
+    """바코드로 입고용 상품 1건 조회 (없으면 None).
+
+    인덱스 활용: PK(h_id, s_id, shop_id, gd_id)로 먼저 시킹되도록 WHERE를
+    PK 순서대로 배치. gd_barcode는 필터 조건으로만 사용.
+    NULL/빈문자 제외는 인덱스 스캔 최소화를 위해 명시적으로 체크.
+    """
+    if not (gd_barcode or '').strip():
+        return None
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT TOP 1
+               gd_id, gd_nm, ISNULL(gd_barcode, '') as gd_barcode,
+               unit_id, ISNULL(gd_unit_std_nm, unit_id) as unit_nm,
+               ISNULL(stk_qty, 0) as stk_qty,
+               ISNULL(gd_sorder_uc, 0) as gd_sorder_uc,
+               ISNULL(gd_uc, 0) as gd_uc,
+               ISNULL(gd_tax_st, 'V') as gd_tax_st,
+               ISNULL(stk_st, 'N') as stk_st
+        FROM goods WITH(NOLOCK)
+        WHERE h_id = ?
+          AND s_id = ?
+          AND shop_id = ?
+          AND gd_barcode IS NOT NULL
+          AND gd_barcode <> ''
+          AND gd_barcode = ?
+          AND live_yn = 'Y'
+    """, (h_id, s_id, shop_id, gd_barcode.strip()))
+    return _row_to_dict(cur, cur.fetchone(), single=True)
 
 
 def fetch_goods_for_sorder(conn, h_id, s_id, shop_id):
@@ -150,8 +192,15 @@ def save_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, detail_list, use
         sog_amt = sog_qty * sog_uc
         gd_tax_st = str(item.get('gd_tax_st', 'V')).strip() or 'V'
         memo = str(item.get('memo', '') or '')
+        live_yn = str(item.get('live_yn', 'Y') or 'Y').strip().upper()
+        if live_yn not in ('Y', 'N'):
+            live_yn = 'Y'
 
         if not gd_id:
+            continue
+
+        # 신규(DB에 없음) + live_yn='N' → 저장 스킵 (추가 후 바로 삭제한 경우)
+        if live_yn == 'N' and gd_id not in existing_map:
             continue
 
         # VAT 계산
@@ -173,20 +222,20 @@ def save_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, detail_list, use
         sog_real_amt = sog_vos_amt + sog_tax_amt + sog_taxf_amt
 
         if gd_id in existing_map:
-            # UPDATE 기존 행
+            # UPDATE 기존 행 (live_yn='N'이면 soft delete)
             cur.execute("""
                 UPDATE so_goods SET
                     sog_qty = ?, sog_si_qty = ?, sog_uc = ?, sog_amt = ?,
                     sog_vos_amt = ?, sog_tax_amt = ?, sog_taxf_amt = ?, sog_real_amt = ?,
-                    sog_tax_st = ?, memo = ?, live_yn = 'Y', mod_usrid = ?, mod_dt = ?
+                    sog_tax_st = ?, memo = ?, live_yn = ?, mod_usrid = ?, mod_dt = ?
                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ? AND sog_no = ?
             """, (sog_qty, sog_si_qty, sog_uc, sog_amt,
                   sog_vos_amt, sog_tax_amt, sog_taxf_amt, sog_real_amt,
-                  gd_tax_st, memo, username, now,
+                  gd_tax_st, memo, live_yn, username, now,
                   h_id, s_id, shop_id, so_dt_str, so_no, existing_map[gd_id]))
             continue
 
-        # INSERT 신규 행
+        # INSERT 신규 행 (live_yn='N'은 위에서 이미 스킵됨)
         sog_no = next_sog_no
         next_sog_no += 1
         cur.execute("""
@@ -389,6 +438,46 @@ def apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt, username):
 
     conn.commit()
     return 0
+
+
+def cancel_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, sog_no, username):
+    """입고 상세 1건 취소 (soft delete) + 헤더 합계 재계산
+
+    - 해당 sog_no의 live_yn을 'N'으로 변경
+    - so_goods 기준으로 sorder 합계 재계산 (live_yn='Y'만)
+    - 재고 반영은 호출자가 apply_stock_sorder로 이어서 수행
+      (apply_stock_sorder는 CASE WHEN sg.live_yn='N' THEN 0 로 집계하여
+       취소된 수량을 재고에서 역반영함)
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+
+    cur.execute("""
+        UPDATE so_goods SET live_yn = 'N', mod_dt = ?, mod_usrid = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ? AND sog_no = ?
+    """, (now, username, h_id, s_id, shop_id, so_dt_str, so_no, sog_no))
+
+    # sorder 합계 갱신 (live_yn='Y' 행만)
+    pk = (h_id, s_id, shop_id, so_dt_str, so_no)
+    cur.execute("""
+        UPDATE sorder SET
+            so_amt = (SELECT ISNULL(SUM(sog_amt), 0) FROM so_goods WITH(NOLOCK)
+                      WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_vos_amt = (SELECT ISNULL(SUM(sog_vos_amt), 0) FROM so_goods WITH(NOLOCK)
+                         WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_tax_amt = (SELECT ISNULL(SUM(sog_tax_amt), 0) FROM so_goods WITH(NOLOCK)
+                         WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_taxf_amt = (SELECT ISNULL(SUM(sog_taxf_amt), 0) FROM so_goods WITH(NOLOCK)
+                          WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            so_real_amt = (SELECT ISNULL(SUM(sog_real_amt), 0) FROM so_goods WITH(NOLOCK)
+                          WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=? AND live_yn='Y'),
+            mod_usrid = ?, mod_dt = ?
+        WHERE h_id=? AND s_id=? AND shop_id=? AND so_dt=? AND so_no=?
+    """, (*pk, *pk, *pk, *pk, *pk, username, now, *pk))
+
+    conn.commit()
+    return {"code": 0, "message": "취소 완료"}
 
 
 def delete_sorder(conn, h_id, s_id, shop_id, so_dt, so_no, username):

@@ -230,7 +230,7 @@ export default function BmTemplateConfig({ user, onClose }) {
       return;
     }
 
-    setLoading(true);
+    setLoading('저장 중입니다. 잠시만 기다려주세요...');
     try {
       const payload = {
         tpl_id: editData._new ? '' : editData.tpl_id,
@@ -289,7 +289,7 @@ export default function BmTemplateConfig({ user, onClose }) {
       message: `"${target.tpl_nm}" 템플릿을 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           await apiFetch('/api/bm-template/delete', null, { method: 'POST', body: JSON.stringify({ tpl_id: target.tpl_id }) });
           showMsg('삭제되었습니다.', 'success');

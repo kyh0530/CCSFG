@@ -9,6 +9,7 @@ from datetime import datetime
 from common_db import get_db
 from stock.stock_adjust_entry_cret_db import (
     fetch_adjust_list, fetch_stka_list, fetch_goods_for_adjust,
+    fetch_goods_for_adjust_by_barcode,
     save_adjust_entries, apply_stock_adjust_entry, delete_adjust_entry,
 )
 
@@ -46,12 +47,13 @@ def get_list(
 def get_stka_list(
     request: Request,
     h_id: str = Query(...), s_id: str = Query(...),
+    shop_id: str = Query("ALL", description="매장 ID"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """조정원인 목록"""
     try:
         _get_username(request)
-        data = fetch_stka_list(conn, h_id, s_id)
+        data = fetch_stka_list(conn, h_id, s_id, shop_id)
         return {"code": 0, "data": data}
     except HTTPException:
         raise
@@ -75,6 +77,25 @@ def get_goods_list(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
+
+
+@router.get("/goods-by-barcode")
+def get_goods_by_barcode(
+    request: Request,
+    h_id: str = Query(...), s_id: str = Query(...),
+    shop_id: str = Query(...),
+    gd_barcode: str = Query(..., description="바코드"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """바코드로 조정용 상품 1건 조회"""
+    try:
+        _get_username(request)
+        data = fetch_goods_for_adjust_by_barcode(conn, h_id, s_id, shop_id, gd_barcode)
+        return {"code": 0, "data": data}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"바코드 조회 오류: {e}") from e
 
 
 class AdjustDetailItem(BaseModel):

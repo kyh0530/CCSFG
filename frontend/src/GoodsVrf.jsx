@@ -330,7 +330,7 @@ export default function GoodsVrf({ user, onClose }) {
         filters={filters}
         onFilterChange={setFilters}
         showShop={activeTab === 'hist'}
-        buttons={{ new: false, delete: false, save: false }}
+        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
         onButton={(action) => {
           if (action === 'search') doSearch();
           if (action === 'close') onClose?.();

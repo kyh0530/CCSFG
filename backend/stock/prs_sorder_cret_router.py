@@ -11,6 +11,7 @@ from stock.prs_sorder_cret_db import (
     fetch_sorder_header_list, fetch_sorder_detail_list,
     fetch_goods_for_sorder, create_sorder_header, check_existing_sorder,
     save_sorder_detail, apply_stock_sorder, delete_sorder,
+    cancel_sorder_detail, fetch_goods_for_sorder_by_barcode,
 )
 
 router = APIRouter(prefix="/api/prs-sorder-cret", tags=["매장입고등록"])
@@ -81,6 +82,27 @@ def get_goods_list(
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 
 
+@router.get("/goods-by-barcode")
+def get_goods_by_barcode(
+    request: Request,
+    h_id: str = Query(...),
+    s_id: str = Query(...),
+    shop_id: str = Query(...),
+    gd_barcode: str = Query(..., description="바코드"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """바코드로 입고용 상품 1건 조회 (없으면 data=null).
+    입고등록 모바일의 스캔 기능 전용 — goods-list 전체 로드 없이 1건만 가져옴."""
+    try:
+        _get_username(request)
+        data = fetch_goods_for_sorder_by_barcode(conn, h_id, s_id, shop_id, gd_barcode)
+        return {"code": 0, "data": data}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"바코드 조회 오류: {e}") from e
+
+
 @router.get("/check-existing")
 def get_check_existing(
     request: Request,
@@ -107,6 +129,7 @@ class SoDetailItem(BaseModel):
     sog_uc: float = 0
     gd_tax_st: str = 'V'
     memo: str = ''
+    live_yn: str = 'Y'
 
 class SoSavePayload(BaseModel):
     so_dt: str
@@ -173,6 +196,38 @@ def post_save(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e
+
+
+@router.post("/cancel-detail")
+def post_cancel_detail(
+    request: Request,
+    h_id: str = Query(...), s_id: str = Query(...),
+    shop_id: str = Query(...), so_dt: str = Query(...),
+    so_no: int = Query(...), sog_no: int = Query(...),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """입고 상세 1건 취소 (live_yn='N') + 재고 역반영"""
+    try:
+        username = _get_username(request)
+        if not shop_id or shop_id == 'ALL':
+            raise HTTPException(status_code=400, detail="매장을 선택하세요.")
+        so_dt_obj = datetime.strptime(so_dt, "%Y-%m-%d").date()
+
+        result = cancel_sorder_detail(conn, h_id, s_id, shop_id, so_dt_obj, so_no, sog_no, username)
+        if result["code"] != 0:
+            raise HTTPException(status_code=500, detail=result["message"])
+
+        # 재고 역반영 (live_yn='N' 행은 0으로 집계되어 차감 처리됨)
+        ret = apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt_obj, username)
+        if ret != 0:
+            raise HTTPException(status_code=500, detail="재고 역반영 실패")
+
+        return {"code": 0, "message": "취소 완료"}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"취소 오류: {e}") from e
 
 
 @router.post("/delete")

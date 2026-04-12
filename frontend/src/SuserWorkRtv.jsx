@@ -195,7 +195,7 @@ const SuserWorkRtv = ({ user, onClose }) => {
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch('/api/suser-work/save', null, {
             method: 'POST',
@@ -235,7 +235,7 @@ const SuserWorkRtv = ({ user, onClose }) => {
           showMsg('삭제 완료', 'success');
           return;
         }
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           await apiFetch('/api/suser-work/delete', null, {
             method: 'POST',

@@ -8,10 +8,9 @@ from decimal import Decimal
 from datetime import datetime
 
 
-def _row_to_dict(cur, rows):
+def _row_to_dict(cur, rows_or_one, single=False):
     columns = [desc[0] for desc in cur.description]
-    result = []
-    for row in rows:
+    def convert(row):
         d = {}
         for i, val in enumerate(row):
             if isinstance(val, Decimal):
@@ -19,8 +18,10 @@ def _row_to_dict(cur, rows):
             if hasattr(val, 'isoformat'):
                 val = val.isoformat()
             d[columns[i]] = val
-        result.append(d)
-    return result
+        return d
+    if single:
+        return convert(rows_or_one) if rows_or_one else None
+    return [convert(r) for r in rows_or_one]
 
 
 def fetch_adjust_list(conn, h_id, s_id, shop_id, stkae_dt):
@@ -31,6 +32,8 @@ def fetch_adjust_list(conn, h_id, s_id, shop_id, stkae_dt):
         SELECT sae.stkae_no, sae.stkae_mr_no, sae.gd_id, g.gd_nm,
                ISNULL(g.gd_barcode, '') as gd_barcode,
                g.unit_id, ISNULL(g.gd_unit_std_nm, g.unit_id) as unit_nm,
+               ISNULL(g.gd_uc, 0) as gd_uc,
+               ISNULL(g.stk_qty, 0) as stk_qty,
                sae.stka_id, ISNULL(sa.stka_nm, '') as stka_nm,
                sae.stkae_qty, sae.stkae_uc, sae.stkae_amt,
                ISNULL(sae.memo, '') as memo,
@@ -44,20 +47,48 @@ def fetch_adjust_list(conn, h_id, s_id, shop_id, stkae_dt):
             AND sa.shop_id = 'ALL'
         WHERE sae.h_id = ? AND sae.s_id = ? AND sae.shop_id = ?
             AND sae.stkae_dt = ? AND sae.live_yn = 'Y'
-        ORDER BY sae.stkae_no
+        ORDER BY sae.stkae_no DESC
     """, (h_id, s_id, shop_id, dt_str))
     return _row_to_dict(cur, cur.fetchall())
 
 
-def fetch_stka_list(conn, h_id, s_id):
-    """조정원인 목록 (드롭다운용)"""
+def fetch_stka_list(conn, h_id, s_id, shop_id='ALL'):
+    """조정원인 목록 (드롭다운용) - ALL 공통 + 해당 매장 데이터 함께 조회"""
     cur = conn.cursor()
     cur.execute("""
         SELECT stka_id, stka_nm FROM stock_adjust WITH(NOLOCK)
-        WHERE h_id = ? AND s_id = ? AND shop_id = 'ALL' AND live_yn = 'Y'
+        WHERE h_id = ? AND s_id = ?
+          AND shop_id IN ('ALL', ?)
+          AND live_yn = 'Y'
         ORDER BY stka_id
-    """, (h_id, s_id))
+    """, (h_id, s_id, shop_id))
     return _row_to_dict(cur, cur.fetchall())
+
+
+def fetch_goods_for_adjust_by_barcode(conn, h_id, s_id, shop_id, gd_barcode):
+    """바코드로 조정용 상품 1건 조회 (없으면 None)."""
+    if not (gd_barcode or '').strip():
+        return None
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT TOP 1
+               gd_id, gd_nm, ISNULL(gd_barcode, '') as gd_barcode,
+               unit_id, ISNULL(gd_unit_std_nm, unit_id) as unit_nm,
+               ISNULL(gd_prs_uc, 0) as gd_prs_uc,
+               ISNULL(gd_uc, 0) as gd_uc,
+               ISNULL(stk_qty, 0) as stk_qty,
+               ISNULL(stk_st, 'N') as stk_st
+        FROM goods WITH(NOLOCK)
+        WHERE h_id = ?
+          AND s_id = ?
+          AND shop_id = ?
+          AND gd_barcode IS NOT NULL
+          AND gd_barcode <> ''
+          AND gd_barcode = ?
+          AND live_yn = 'Y'
+          AND ISNULL(stk_st, 'N') <> 'N'
+    """, (h_id, s_id, shop_id, gd_barcode.strip()))
+    return _row_to_dict(cur, cur.fetchone(), single=True)
 
 
 def fetch_goods_for_adjust(conn, h_id, s_id, shop_id):

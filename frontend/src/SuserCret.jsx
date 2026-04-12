@@ -244,7 +244,7 @@ export default function SuserCret({ user, onClose }) {
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetchRaw('/api/suser-cret/save', null, {
             method: 'POST',
@@ -281,7 +281,7 @@ export default function SuserCret({ user, onClose }) {
       message: `[${selected.suser_id}] ${selected.suser_nm}\n삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetchRaw('/api/suser-cret/delete', null, {
             method: 'POST',

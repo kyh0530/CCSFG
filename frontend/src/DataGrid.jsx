@@ -103,6 +103,29 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
     );
   }
 
+  // 날짜: date picker
+  if (col.type === 'date') {
+    return (
+      <input ref={inputRef} type="date"
+        value={value ?? ''}
+        onFocus={() => onCellClick?.(realIdx, colIdx)}
+        onChange={(e) => { e.stopPropagation(); onCellChange(realIdx, col.key, e.target.value); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Tab' || e.key === 'Enter') {
+            e.preventDefault();
+            onAutoEdit?.();
+            e.target.blur();
+            onCellClick?.(realIdx, colIdx + (e.shiftKey ? -1 : 1));
+          }
+        }}
+        style={{
+          width: '100%', height: '100%', border: 'none', fontSize: 12,
+          background: 'transparent', outline: 'none', cursor: 'pointer',
+          textAlign: 'center',
+        }} />
+    );
+  }
+
   // 텍스트/숫자: 클릭으로 편집
   if (editing) {
     return (
@@ -186,7 +209,7 @@ const VirtualBody = memo(({
             const isEditable = (_colEditable || col.type === 'checkbox') && onCellChange;
             return (
               <td key={col.key}
-                className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${col.cellClassName ? col.cellClassName(row, col) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''}`}
+                className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${col.cellClassName ? col.cellClassName(row, col) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''} ${isEditable ? 'editable-cell' : ''}`}
                 style={merged}
                 onClick={(e) => {
                   e.stopPropagation(); handleRowClick(row, realIdx); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx);
@@ -415,6 +438,21 @@ const DataGrid = ({
   const triggerAutoEdit = useCallback(() => { autoEditRef.current = true; }, []);
   const handleGridKeyDown = useCallback((e) => {
     const tag = e.target.tagName;
+    // Ctrl+C: 선택된 셀 값 클립보드 복사
+    if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selectedCell && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      const row = sortedData[selectedCell.row];
+      const col = cols[selectedCell.col];
+      if (row && col) {
+        const v = row[col.key];
+        const text = col.format ? col.format(v, row, selectedCell.row)
+          : col.dateFmt ? applyDateFmt(v, col.dateFmt)
+          : col.type === 'num' ? (v === null || v === undefined || v === '' ? '' : isNaN(Number(v)) ? String(v) : Math.round(Number(v)).toLocaleString())
+          : isDtCol(col) ? autoDtFmt(v)
+          : String(v ?? '');
+        navigator.clipboard.writeText(String(text)).catch(() => {});
+      }
+      return;
+    }
     // 드롭다운(SELECT)은 모든 방향키를 드롭다운 자체에서 처리하도록 차단
     if (tag === 'SELECT' || tag === 'TEXTAREA') return;
     // INPUT 편집 중: 좌우는 텍스트 커서 이동이므로 차단, 상하만 셀 이동 허용
@@ -443,7 +481,7 @@ const DataGrid = ({
       setSelectedCell({ row: nextRow, col: nextCol });
       setSelectedRow(nextRow);
     }
-  }, [selectedCell, sortedData.length, cols.length]);
+  }, [selectedCell, sortedData, cols]);
 
   // 상하 이동 후 자동 편집 진입
   useEffect(() => {
@@ -527,7 +565,7 @@ const DataGrid = ({
   if (loading) {
     return (
       <div className="data-grid-wrap" style={{ height: '100%' }}>
-        <div className="grid-loading"><div className="spinner" /><span>조회 중...</span></div>
+        <div className="grid-loading"><div className="spinner" /><span>{typeof loading === 'string' ? loading : '조회 중...'}</span></div>
       </div>
     );
   }

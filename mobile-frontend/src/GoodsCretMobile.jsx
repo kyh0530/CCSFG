@@ -274,9 +274,17 @@ const GoodsCretMobile = ({ user, onBack, onMenuOpen }) => {
         </div>
         <div style={fs.row}>
           <span style={fs.label}>상품명</span>
-          <input type="text" value={searchText} onChange={e => setSearchText(e.target.value)}
-            placeholder="상품명 검색"
-            style={{ flex: 1, padding: '7px 8px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 12, minWidth: 0 }} />
+          <div style={{ flex: 1, position: 'relative', minWidth: 0 }}>
+            <input type="text" value={searchText} onChange={e => setSearchText(e.target.value)}
+              placeholder="상품명 검색"
+              style={{ width: '100%', padding: '7px 28px 7px 8px', border: '1px solid #d1d5db', borderRadius: 8, fontSize: 12, boxSizing: 'border-box' }} />
+            {searchText && (
+              <button type="button" onClick={() => setSearchText('')}
+                style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)',
+                         background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                         fontSize: 16, color: '#9ca3af', lineHeight: 1 }}>✕</button>
+            )}
+          </div>
         </div>
       </MobileToolbar>
 

@@ -305,7 +305,7 @@ const GoodsCret = ({ user, onClose }) => {
       message: `${dirtyGoods.length}개 상품을\n${shopLabel} 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch('/api/goods-cret/save', null, {
             method: 'POST',
@@ -335,7 +335,7 @@ const GoodsCret = ({ user, onClose }) => {
       message: `분배 선택한 ${flaggedGoods.length}개 상품을\n${targetShops.length}개 매장에 분배하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('분배 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch('/api/goods-cret/save', null, {
             method: 'POST',

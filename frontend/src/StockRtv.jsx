@@ -27,6 +27,8 @@ const CURRENT_COLUMNS = [
   { key: 'stk_bsn_qty',  label: '판매',        width: 55,  align: 'right', type: 'num' },
   { key: 'stk_prs_qty',  label: '구매',        width: 55,  align: 'right', type: 'num' },
   { key: 'stk_stkae_qty', label: '조정',       width: 55,  align: 'right', type: 'num' },
+  { key: 'stk_live_vrf_qty',  label: '실사',  width: 55,  align: 'right', type: 'num' },
+  { key: 'stk_live_vrf_diff', label: '실사보정', width: 60, align: 'right', type: 'num' },
 ];
 
 const HISTORY_COLUMNS = [
@@ -36,6 +38,9 @@ const HISTORY_COLUMNS = [
   { key: 'stk_bsn_qty',  label: '판매',      width: 80,  align: 'right', type: 'num' },
   { key: 'stk_prs_qty',  label: '구매',      width: 80,  align: 'right', type: 'num' },
   { key: 'stk_stkae_qty', label: '조정',     width: 80,  align: 'right', type: 'num' },
+  { key: 'stk_live_vrf_qty',  label: '실사',      width: 70,  align: 'right', type: 'num' },
+  { key: 'stk_live_vrf_diff', label: '실사보정',  width: 70,  align: 'right', type: 'num' },
+  { key: 'stk_live_vrf_dt',   label: '실사일시',  width: 135, align: 'center', dateFmt: 'YYYY-MM-DD HH:mm' },
   { key: 'stk_apl_dt',   label: '적용일시',  width: 135, align: 'center', dateFmt: 'YYYY-MM-DD HH:mm' },
 ];
 

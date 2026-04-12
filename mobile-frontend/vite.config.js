@@ -39,6 +39,7 @@ export default defineConfig({
       workbox: {
         // API 응답은 캐시하지 않음 (항상 최신 데이터)
         navigateFallback: '/webcc-mobile/index.html',
+        importScripts: ['sw-push.js'],   // Web Push 이벤트 핸들러
         runtimeCaching: [
           {
             urlPattern: /^\/api\//,

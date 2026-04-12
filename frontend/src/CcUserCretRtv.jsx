@@ -3,7 +3,7 @@ import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
 import './page-common.css';
 
 /**
@@ -216,19 +216,26 @@ const CcUserCretRtv = ({ user, onClose }) => {
   const displayDataRef = useRef(displayData);
   displayDataRef.current = displayData;
 
-  /* ────────────────── 셀 변경 (DetailPanel에서 호출) ────────────────── */
-  const handleCellChange = useCallback((colKey, value) => {
+  /* ────────────────── 셀 변경 (DetailPanel에서 호출) ──────────────────
+   * 인자 형태:
+   *  - (colKey, value)           : 단일 필드 수정
+   *  - ({ k1: v1, k2: v2, ... }) : 여러 필드 한 번에 수정 (캐스케이드 클리어용)
+   */
+  const handleCellChange = useCallback((colKeyOrPatch, value) => {
     if (selectedIdx === null) return;
     const row = displayDataRef.current[selectedIdx];
     if (!row) return;
     const ccu_id = row.ccu_id;
+    const patch = (colKeyOrPatch && typeof colKeyOrPatch === 'object')
+      ? colKeyOrPatch
+      : { [colKeyOrPatch]: value };
 
     if (row._status === 'new') {
-      setNewRows(prev => prev.map(r => r.ccu_id === ccu_id ? { ...r, [colKey]: value } : r));
+      setNewRows(prev => prev.map(r => r.ccu_id === ccu_id ? { ...r, ...patch } : r));
     } else {
       setModifiedRows(prev => ({
         ...prev,
-        [ccu_id]: { ...(prev[ccu_id] || {}), [colKey]: value },
+        [ccu_id]: { ...(prev[ccu_id] || {}), ...patch },
       }));
     }
   }, [selectedIdx]);
@@ -248,7 +255,9 @@ const CcUserCretRtv = ({ user, onClose }) => {
       sct_id: '', dpt_id: '', trd_id: '',
       memo: '', info: '', sort_no: 0,
       dpte_admin_yn: 'N', suw_admin_yn: 'N', epse_admin_yn: 'N',
-      ccu_so_odr_yn: 'N', stock_admin_yn: 'N', shop_asset_yn: 'N',
+      sorder_admin_yn: 'N', ppcard_admin_yn: 'N', shop_admin_yn: 'N',
+      ccu_so_odr_yn: 'N', ccu_so_rcv_yn: 'N',
+      stock_admin_yn: 'N', shop_asset_yn: 'N',
       ccu_bbs_write_yn: 'N', ccu_mobile_rtv_yn: 'Y',
       ccu_storeaudit_yn: 'N', ccu_goods_cret_yn: 'N', ccu_stable_rtv_yn: 'N',
     };
@@ -282,6 +291,51 @@ const CcUserCretRtv = ({ user, onClose }) => {
   }, [displayData, selectedIdx, apiFetch]);
 
 
+  /* ────────────────── 선택된 행 상세 (상단에 선언 – 이후 useEffect에서 사용) ────────────────── */
+  const selRowData = selectedIdx !== null ? displayData[selectedIdx] : null;
+
+  /* ────────────────── 우측 상세 패널 – 소속 드롭다운 (브랜드/지사/매장) ────────────────── */
+  const [brandOpts, setBrandOpts]   = useState([]);
+  const [branchOpts, setBranchOpts] = useState([]);
+  const [shopOpts, setShopOpts]     = useState([]);
+
+  // 드롭다운 로드 전용 AbortController (useAbort의 apiFetch가 다른 호출을 abort하지 않도록 분리)
+  const detailCtrlRef = useRef(null);
+  useEffect(() => () => detailCtrlRef.current?.abort(), []);
+
+  const selH = selRowData?.h_id || '';
+  const selS = selRowData?.s_id || '';
+  const selB = selRowData?.b_id || '';
+  const userPid = user?.p_id || '';
+
+  useEffect(() => {
+    if (!selH) {
+      setBrandOpts([]); setBranchOpts([]); setShopOpts([]);
+      return;
+    }
+
+    detailCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    detailCtrlRef.current = ctrl;
+    const opts = { signal: ctrl.signal };
+
+    (async () => {
+      try {
+        const [brands, branches, shops] = await Promise.all([
+          apiFetchRaw('/api/business/subsidiaries', { h_id: selH, p_id: userPid }, opts),
+          selS ? apiFetchRaw('/api/business/branches', { h_id: selH, s_id: selS }, opts) : Promise.resolve([]),
+          selS ? apiFetchRaw('/api/business/shops',    { h_id: selH, s_id: selS, b_id: selB || '' }, opts) : Promise.resolve([]),
+        ]);
+        setBrandOpts(Array.isArray(brands) ? brands : []);
+        setBranchOpts(Array.isArray(branches) ? branches : []);
+        setShopOpts(Array.isArray(shops) ? shops : []);
+      } catch (e) {
+        if (e.name !== 'AbortError') console.error('소속 드롭다운 로드 오류:', e);
+      }
+    })();
+  }, [selH, selS, selB, userPid]);
+
+
   /* ────────────────── 저장 ────────────────── */
   const doSave = useCallback(async () => {
     const saveRows = [];
@@ -310,7 +364,7 @@ const CcUserCretRtv = ({ user, onClose }) => {
       message: `${saveRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetch('/api/shop-mng/cc-user/save', null, {
             method: 'POST',
@@ -368,9 +422,6 @@ const CcUserCretRtv = ({ user, onClose }) => {
     setSelectedIdx(idx);
   }, []);
 
-
-  /* ────────────────── 선택된 행 상세 ────────────────── */
-  const selRowData = selectedIdx !== null ? displayData[selectedIdx] : null;
 
   /* ────────────────── 상태 요약 텍스트 (extraContextMenus 활용) ────────────────── */
   const statusSummary = useMemo(() => {
@@ -526,6 +577,9 @@ const CcUserCretRtv = ({ user, onClose }) => {
               dptList={dptList}
               sctList={sctList}
               ccuStOptions={CCU_ST_OPTIONS}
+              brandOpts={brandOpts}
+              branchOpts={branchOpts}
+              shopOpts={shopOpts}
               isNew={selRowData._status === 'new'}
               onChange={handleCellChange}
               onCheckId={checkId}
@@ -566,12 +620,41 @@ const Field = ({ label, children, bg }) => (
   </div>
 );
 
-const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onCheckId }) => {
+const DetailPanel = ({ row, dptList, sctList, ccuStOptions, brandOpts, branchOpts, shopOpts, isNew, onChange, onCheckId }) => {
   if (!row) return null;
 
   const inp = _inp;
   const inpRo = _inpRo;
   const sel = _sel;
+
+  // 캐스케이드 변경 핸들러 (브랜드 → 지사·매장 초기화, 지사 → 매장 초기화)
+  const handleBrandChange = (newSid) => {
+    const b = (brandOpts || []).find(x => x.s_id === newSid);
+    onChange({
+      s_id: newSid,
+      s_nm: b?.label || '',
+      b_id: '',
+      b_nm: '',
+      shop_id: '',
+      shop_nm: '',
+    });
+  };
+  const handleBranchChange = (newBid) => {
+    const br = (branchOpts || []).find(x => x.value === newBid);
+    onChange({
+      b_id: newBid,
+      b_nm: br?.label || '',
+      shop_id: '',
+      shop_nm: '',
+    });
+  };
+  const handleShopChange = (newShopId) => {
+    const sh = (shopOpts || []).find(x => x.value === newShopId);
+    onChange({
+      shop_id: newShopId,
+      shop_nm: sh?.label || '',
+    });
+  };
 
   return (
     <div style={{ fontSize: 11, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -622,9 +705,30 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
       <div style={{ background: '#f0fdf4', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#16a34a', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>소속 정보</div>
         <Field label="본사" bg="#e8f5e9"><input style={inpRo} readOnly value={`${row.h_id || ''} ${row.h_nm || ''}`} /></Field>
-        <Field label="브랜드" bg="#e8f5e9"><input style={inpRo} readOnly value={`${row.s_id || ''} ${row.s_nm || ''}`} /></Field>
-        <Field label="지사" bg="#e8f5e9"><input style={inpRo} readOnly value={`${row.b_id || ''} ${row.b_nm || ''}`} /></Field>
-        <Field label="매장" bg="#e8f5e9"><input style={inpRo} readOnly value={`${row.shop_id || ''} ${row.shop_nm || ''}`} /></Field>
+        <Field label="브랜드" bg="#e8f5e9">
+          <select style={sel} value={row.s_id || ''} onChange={e => handleBrandChange(e.target.value)}>
+            <option value="">선택</option>
+            {(brandOpts || []).map(b => (
+              <option key={b.s_id} value={b.s_id}>{b.s_id} {b.label}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="지사" bg="#e8f5e9">
+          <select style={sel} value={row.b_id || ''} onChange={e => handleBranchChange(e.target.value)} disabled={!row.s_id}>
+            <option value="">전체</option>
+            {(branchOpts || []).map(b => (
+              <option key={b.value} value={b.value}>{b.value} {b.label}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="매장" bg="#e8f5e9">
+          <select style={sel} value={row.shop_id || ''} onChange={e => handleShopChange(e.target.value)} disabled={!row.s_id}>
+            <option value="">선택</option>
+            {(shopOpts || []).map(s => (
+              <option key={s.value} value={s.value}>{s.value} {s.label}</option>
+            ))}
+          </select>
+        </Field>
         <Field label="파트너 ID" bg="#e8f5e9"><input style={inp} value={row.p_id || ''} onChange={e => onChange('p_id', e.target.value)} /></Field>
         <Field label="화면보안" bg="#e8f5e9">
           <select style={sel} value={row.sct_id || ''} onChange={e => onChange('sct_id', e.target.value)}>
@@ -646,19 +750,17 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
         </Field>
       </div>
 
-      {/* ── 좌 하단: 권한 설정 ── */}
+      {/* ── 좌 하단: 권한 설정 (PB: d_cc_user_cret_dtl – 큐브모바일 / 큐브센터 ASP) ── */}
       <div style={{ background: '#fefce8', border: '1px solid #d1d5db', borderRadius: 4, padding: 8 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: '#a16207', marginBottom: 6, borderBottom: '1px solid #e5e7eb', paddingBottom: 3 }}>권한 설정</div>
+
+        {/* ─── 큐브모바일 ─── */}
+        <div style={{ fontSize: 10, fontWeight: 700, color: '#6b7280', marginBottom: 3, marginTop: 2 }}>큐브모바일</div>
         {[
-          ['ccu_bbs_write_yn', '글쓰기'],
-          ['dpte_admin_yn', '기안관리자'],
-          ['suw_admin_yn', '근태관리자'],
-          ['epse_admin_yn', '입출금관리자'],
-          ['ccu_so_odr_yn', '모바일발주'],
-          ['stock_admin_yn', '재고관리자'],
-          ['shop_asset_yn', '매장시설관리자'],
-          ['ccu_mobile_rtv_yn', '모바일 조회 권한'],
+          ['ccu_mobile_rtv_yn', '접속 권한'],
           ['ccu_storeaudit_yn', '매장 체크리스트'],
+          ['ccu_so_odr_yn',     '발주 기능'],
+          ['ccu_so_rcv_yn',     '수주 기능'],
           ['ccu_goods_cret_yn', '상품 등록'],
           ['ccu_stable_rtv_yn', '실시간 테이블 현황'],
         ].map(([key, label]) => (
@@ -666,6 +768,28 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, isNew, onChange, onC
             <input type="checkbox" checked={(row[key] || 'N') === 'Y'} onChange={e => onChange(key, e.target.checked ? 'Y' : 'N')} />
             <span>{label}</span>
           </label>
+        ))}
+
+        {/* ─── 큐브센터(ASP) ─── */}
+        <div style={{ fontSize: 10, fontWeight: 700, color: '#6b7280', marginBottom: 3, marginTop: 8, borderTop: '1px dashed #e5e7eb', paddingTop: 6 }}>큐브센터(ASP)</div>
+        {[
+          ['ccu_bbs_write_yn', '게시판 글쓰기 권한', '※ 공지사항 글쓰기를 할 수 있습니다.'],
+          ['dpte_admin_yn',    '기안 | 고객 관리자', '※ 기안 확정 기능, 고객 관리 기능을 사용할 수 있습니다.'],
+          ['suw_admin_yn',     '근태관리자',         '※ 출퇴근 시간을 수정할 수 있습니다.'],
+          ['epse_admin_yn',    '입출금 | 목표 관리자', '※ 입출금 확정, 목표 등록, 통장 관리 기능을 사용할 수 있습니다.'],
+          ['sorder_admin_yn',  '수발주 관리자',       '※ 발주품목, 물류박스 관리를 할 수 있습니다.'],
+          ['ppcard_admin_yn',  '선불카드 관리자',     '※ 선불카드 사용, 중지 등록을 할 수 있습니다.'],
+          ['shop_admin_yn',    '매장운영 관리자',     '※ 매장 정보 송수신, 개점담당 설정을 할 수 있습니다.'],
+          ['stock_admin_yn',   '재고관리 관리자',     '※ 재고관리 마스터 등록을 할 수 있습니다.'],
+          ['shop_asset_yn',    '매장시설 관리자',     '※ 구매 | 수선 작업 알림톡(문자)을 수신 합니다.'],
+        ].map(([key, label, desc]) => (
+          <div key={key} style={{ marginBottom: 4 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+              <input type="checkbox" checked={(row[key] || 'N') === 'Y'} onChange={e => onChange(key, e.target.checked ? 'Y' : 'N')} />
+              <span style={{ fontWeight: 600 }}>{label}</span>
+            </label>
+            <div style={{ fontSize: 10, color: '#9a3412', marginLeft: 22, marginTop: 1, lineHeight: 1.3 }}>{desc}</div>
+          </div>
         ))}
       </div>
 

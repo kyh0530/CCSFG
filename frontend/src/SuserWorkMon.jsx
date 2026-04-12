@@ -286,7 +286,7 @@ export default function SuserWorkMon({ user, onClose }) {
       message: `${pendingChanges.size}건의 변경사항을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           for (const [, change] of pendingChanges) {
             const suwDt = `${year}-${String(month).padStart(2,'0')}-${String(change.day).padStart(2,'0')}`;

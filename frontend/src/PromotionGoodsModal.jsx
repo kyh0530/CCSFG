@@ -15,33 +15,17 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { apiFetchRaw } from './fetchUtils';
 
-/* ── 드롭다운 옵션 ── */
-const OPT_GD_ST = [
-  { value: '', label: '-' },
-  { value: 'D', label: '할인' },
-  { value: 'I', label: '증가' },
-];
-const OPT_GD_ST_VAL_ST = [
-  { value: '', label: '-' },
-  { value: 'R', label: '비율' },
-  { value: 'A', label: '금액' },
-  { value: 'C', label: '변경' },
-];
-
 /* ── 상품 그리드 컬럼 (d_promotion_goods_cret) ── */
 const GOODS_COLUMNS = [
-  { key: 'flag',              label: '상태',     width: 45 },
+  { key: 'flag',              label: '상태',     width: 75, align: 'center',
+    format: (v) => ({ R: '조회', N: '신규', D: '타행사 중복', M: '수정' }[v] || v) },
   { key: 'pmtg_gd_id',       label: '상품ID',   width: 80 },
   { key: 'goods_gd_nm',      label: '상품명',   width: 180 },
   { key: 'goods_gd_uc',      label: '판매가',   width: 80, type: 'num', noSum: true },
   { key: 'pmtg_gd_nm',       label: '행사상품명', width: 150, editable: true },
   { key: 'pmtg_gd_uc',       label: '행사단가', width: 80, type: 'num', editable: true, noSum: true },
-  { key: 'pmtg_gd_st',       label: '할인/증가', width: 70, editable: true, type: 'select', options: OPT_GD_ST },
-  { key: 'pmtg_gd_st_val_st',label: '값유형',   width: 65, editable: true, type: 'select', options: OPT_GD_ST_VAL_ST },
-  { key: 'pmtg_gd_st_val',   label: '값',       width: 65, type: 'num', editable: true, noSum: true },
   { key: 'pmtg_cse_add_yn',  label: '적립', width: 40, align: 'center', type: 'checkbox' },
   { key: 'live_yn',          label: '사용', width: 40, align: 'center', type: 'checkbox' },
-  { key: 'sort_no',          label: '순번', width: 50, type: 'num', editable: true, noSum: true },
   { key: 'memo',             label: '메모', width: 150, editable: true },
   { key: 'goods_gd_barcode', label: '바코드',   width: 120 },
 ];
@@ -172,7 +156,7 @@ const PromotionGoodsModal = ({ show, h_id, s_id, pmtId, pmtNm, direction, pmtDst
       message: `${dirtyRows.length}건 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const result = await apiFetchRaw(
             `/api/promotion-cret/goods-save?h_id=${encodeURIComponent(h_id)}&s_id=${encodeURIComponent(s_id)}`,

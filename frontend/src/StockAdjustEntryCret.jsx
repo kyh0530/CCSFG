@@ -62,6 +62,37 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
 
+  // 좌측 패널 리사이즈
+  const [goodsWidth, setGoodsWidth] = useState(420);
+  const resizingRef = useRef(false);
+  const startXRef = useRef(0);
+  const startWidthRef = useRef(420);
+
+  const onResizeStart = useCallback((e) => {
+    e.preventDefault();
+    resizingRef.current = true;
+    startXRef.current = e.clientX;
+    startWidthRef.current = goodsWidth;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev) => {
+      if (!resizingRef.current) return;
+      const diff = ev.clientX - startXRef.current;
+      const next = Math.min(800, Math.max(200, startWidthRef.current + diff));
+      setGoodsWidth(next);
+    };
+    const onUp = () => {
+      resizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }, [goodsWidth]);
+
   // 상품 필터링
   const filteredGoods = useMemo(() => {
     if (!searchGd.trim()) return goodsRaw;
@@ -153,7 +184,7 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
     try {
       // 조정원인
       const sRes = await apiFetch('/api/stock-adjust-entry-cret/stka-list', {
-        h_id, s_id: filters.s_id,
+        h_id, s_id: filters.s_id, shop_id: filters.shop_id,
       });
       if (sRes) {
         const opts = ((sRes.data ?? sRes) || []).map(r => ({ value: r.stka_id, label: r.stka_nm }));
@@ -221,7 +252,7 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
       show: true, message: `${validDetails.length}건 저장 + 재고 반영하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(p => ({ ...p, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetch('/api/stock-adjust-entry-cret/save', {
             h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
@@ -282,7 +313,7 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       <div className="toolbar-dates-below">
         <PageToolbar user={user} filters={filters} onFilterChange={setFilters}
-          buttons={{ new: true, search: true, delete: true, save: true, close: true }}
+          buttons={{ new: false, search: true, delete: true, save: true, close: true }}
           onButton={handleButton}
         >
           <span className="filter-label">조정일</span>
@@ -293,7 +324,7 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', position: 'relative' }}>
         {/* 좌측: 상품 검색 */}
-        <div style={{ width: 420, padding: 8, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ width: goodsWidth, minWidth: 200, maxWidth: 800, padding: 8, display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
           <div className="card-grid" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
             border: '1px solid #d1d5db', borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
             <div style={{ padding: '7px 10px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb',
@@ -315,8 +346,16 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
           </div>
         </div>
 
+        {/* 리사이즈 핸들 */}
+        <div onMouseDown={onResizeStart}
+          style={{ width: 7, cursor: 'col-resize', flexShrink: 0,
+            background: 'transparent', position: 'relative', zIndex: 2 }}
+          title="드래그하여 너비 조절">
+          <div style={{ position: 'absolute', top: 0, bottom: 0, left: 2, width: 3, borderRadius: 2, background: '#93c5fd' }} />
+        </div>
+
         {/* 우측: 조정 내역 */}
-        <div style={{ flex: 1, padding: '8px 8px 8px 0', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column' }}>
           <div className="card-grid" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
             border: '1px solid #d1d5db', borderRadius: 10, overflow: 'hidden', background: '#fff' }}
             onKeyDown={handleDetailKeyDown} data-grid-id="stk_adj_detail">

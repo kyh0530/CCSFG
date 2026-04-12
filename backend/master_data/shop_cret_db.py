@@ -231,7 +231,18 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             'cs_tick_mng_shop_yn', 'cs_tick_mng_memo_yn',
             'highorder_callback_url', 'highorder_use_yn',
             'dn_del_pps_minor',
+            'shop_open_dt', 'shop_close_dt',
         ]
+
+        # 날짜 컬럼은 빈 문자열이 오면 None으로 변환
+        DATE_COLS = {'shop_open_dt', 'shop_close_dt'}
+        def _norm(col, v):
+            if col in DATE_COLS:
+                if v is None or v == '':
+                    return None
+                # 'YYYY-MM-DD' 또는 ISO 문자열 → datetime 처리 (SQL Server가 자동 파싱)
+                return str(v)[:10]
+            return v
 
         if exists:
             # UPDATE
@@ -240,7 +251,7 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             for col in update_cols:
                 if col in row:
                     set_parts.append(f"{col} = ?")
-                    vals.append(row[col])
+                    vals.append(_norm(col, row[col]))
             set_parts.append("mod_usrid = ?")
             vals.append(username)
             set_parts.append("mod_dt = GETDATE()")
@@ -255,7 +266,7 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             for col in update_cols:
                 if col in row:
                     ins_cols.append(col)
-                    ins_vals.append(row[col])
+                    ins_vals.append(_norm(col, row[col]))
             ins_cols.extend(['cret_usrid', 'cret_dt'])
             ins_vals.extend([username, None])  # cret_dt = GETDATE()
 

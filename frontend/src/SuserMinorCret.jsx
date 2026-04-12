@@ -139,7 +139,7 @@ export default function SuserMinorCret({ user, onClose }) {
       message: `${dirtyRows.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading(true);
+        setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
           const res = await apiFetchRaw('/api/suser-minor-cret/save', null, {
             method:  'POST',

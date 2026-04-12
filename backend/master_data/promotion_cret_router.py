@@ -48,11 +48,12 @@ def get_shop_sel(
     h_id: str = Query(..., description="본사 ID"),
     s_id: str = Query(..., description="브랜드 ID"),
     b_id: str = Query("", description="지사 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_shop_sel_list(conn, h_id, s_id, b_id)
+        return fetch_shop_sel_list(conn, h_id, s_id, b_id, shop_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"매장 목록 조회 오류: {e}") from e
 

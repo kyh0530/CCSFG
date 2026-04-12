@@ -21,15 +21,19 @@ def fetch_stock_list(conn, h_id, s_id, shop_id):
             g.unit_id,
             ISNULL(g.gd_barcode, '') as gd_barcode,
             ISNULL(g.gd_uc, 0) as gd_uc,
+            ISNULL(g.gd_safety_stk_qty, 0) as gd_safety_stk_qty,
             ISNULL(g.stk_qty, 0) as stk_qty,
             g.stk_dt as goods_stk_dt,
             ISNULL(sb.stk_bf_qty, 0) as stk_bf_qty,
             ISNULL(sb.stk_bsn_qty, 0) as stk_bsn_qty,
             ISNULL(sb.stk_prs_qty, 0) as stk_prs_qty,
-            ISNULL(sb.stk_stkae_qty, 0) as stk_stkae_qty
+            ISNULL(sb.stk_stkae_qty, 0) as stk_stkae_qty,
+            ISNULL(sb.stk_live_vrf_qty, 0) as stk_live_vrf_qty,
+            ISNULL(sb.stk_live_vrf_diff, 0) as stk_live_vrf_diff
         FROM goods g WITH(NOLOCK)
         OUTER APPLY (
-            SELECT TOP 1 stk_bf_qty, stk_bsn_qty, stk_prs_qty, stk_stkae_qty
+            SELECT TOP 1 stk_bf_qty, stk_bsn_qty, stk_prs_qty, stk_stkae_qty,
+                         stk_live_vrf_qty, stk_live_vrf_diff
             FROM stock_book WITH(NOLOCK)
             WHERE h_id = g.h_id AND s_id = g.s_id AND shop_id = g.shop_id
               AND gd_id = g.gd_id
@@ -87,6 +91,9 @@ def fetch_stock_history(conn, h_id, s_id, shop_id, gd_id, from_dt, to_dt):
             sb.stk_bsn_qty,
             sb.stk_prs_qty,
             sb.stk_stkae_qty,
+            ISNULL(sb.stk_live_vrf_qty, 0) as stk_live_vrf_qty,
+            ISNULL(sb.stk_live_vrf_diff, 0) as stk_live_vrf_diff,
+            sb.stk_live_vrf_dt,
             sb.stk_apl_dt
         FROM stock_book sb WITH(NOLOCK)
         WHERE sb.h_id = ? AND sb.s_id = ? AND sb.shop_id = ?

@@ -411,9 +411,9 @@ const st = {
     fontSize: 14, fontWeight: 600, cursor: 'pointer',
   },
   btnSub: {
-    padding: '10px 16px',
+    flex: 1, padding: '10px 0',
     background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 10,
-    fontSize: 13, fontWeight: 600, cursor: 'pointer',
+    fontSize: 14, fontWeight: 600, cursor: 'pointer',
   },
 };
 
