@@ -140,8 +140,16 @@ const MobileToolbar = ({
         const d = await apiFetchRaw('/api/business/subsidiaries', params, { signal: ctrl.signal });
         setSubList(d);
         // ★ 브랜드 목록 로드 후 filters.s_id가 비어있으면 세션값(user.s_id)으로 자동 선택
-        if (!filters.s_id && user.s_id && d.some(item => item.value === user.s_id)) {
-          onFilterChange?.({ ...filters, s_id: user.s_id, shop_id: filters.shop_id || 'ALL' });
+        if (!filters.s_id && user.s_id) {
+          const matched = d.find(item => item.s_id === user.s_id && (!user.h_id || item.h_id === user.h_id));
+          if (matched) {
+            onFilterChange?.({
+              ...filters,
+              h_id: matched.h_id,
+              s_id: matched.s_id,
+              shop_id: filters.shop_id || 'ALL',
+            });
+          }
         }
       } catch (e) {
         if (e.name === 'AbortError') return;
@@ -188,11 +196,22 @@ const MobileToolbar = ({
 
   /* ── 캐스케이드 ── */
   const handleChange = useCallback((name, value) => {
+    if (name === 's_key') {
+      // 브랜드 변경 (복합키 'h_id|s_id') → h_id + s_id 동시 반영
+      const matched = subList.find(s => s.value === value);
+      onFilterChange?.({
+        ...filters,
+        h_id: matched?.h_id || '',
+        s_id: matched?.s_id || '',
+        b_id: '',
+        shop_id: 'ALL',
+      });
+      return;
+    }
     const next = { ...filters, [name]: value };
-    if (name === 's_id')  { next.b_id = ''; next.shop_id = 'ALL'; }
     if (name === 'b_id')  { next.shop_id = 'ALL'; }
     onFilterChange?.(next);
-  }, [filters, onFilterChange]);
+  }, [filters, onFilterChange, subList]);
 
   /* ── 조회 (유효성 검사) ── */
   const handleSearch = useCallback(() => {
@@ -288,8 +307,8 @@ const MobileToolbar = ({
           {/* 1줄: 브랜드 + (지사) + 매장 */}
           <div style={st.filterLine}>
             <select style={st.filterSelect}
-              value={filters.s_id || ''}
-              onChange={e => handleChange('s_id', e.target.value)}
+              value={(filters.h_id && filters.s_id) ? `${filters.h_id}|${filters.s_id}` : ''}
+              onChange={e => handleChange('s_key', e.target.value)}
               disabled={locked.s_id}>
               <option value="">{locked.s_id ? (user.s_nm || user.s_id || '') : '브랜드'}</option>
               {subList.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}

@@ -17,6 +17,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import InfoTip from './InfoTip';
 import PromotionGoodsModal from './PromotionGoodsModal';
 
 const MENU_ID = 'm_promotion_cret';
@@ -47,7 +48,7 @@ const COLUMNS = [
   { key: 'pmt_fm_tm',          label: '시작시간',   width: 65,  editable: true, align: 'center' },
   { key: 'pmt_to_tm',          label: '종료시간',   width: 65,  editable: true, align: 'center' },
   { key: 'pmt_bundle_qty',     label: '묶음수량',   width: 70,  type: 'num', align: 'right', editable: true, noSum: true },
-  { key: 'pmt_bundle_dst_amt', label: '묶음할인',   width: 80,  type: 'num', align: 'right', editable: true, noSum: true },
+  { key: 'pmt_bundle_dst_amt', label: '묶음최종금액',   width: 80,  type: 'num', align: 'right', editable: true, noSum: true },
   { key: 'pmt_cs_yn',          label: '적립', width: 40, align: 'center', type: 'checkbox' },
   { key: 'live_yn',            label: '사용', width: 40, align: 'center', type: 'checkbox' },
   { key: 'sort_no',            label: '순번', width: 50, type: 'num', align: 'right', editable: true, noSum: true },
@@ -86,6 +87,7 @@ const PromotionCret = ({ user, onClose }) => {
 
   /* ── 필터 상태 (클라이언트 사이드 필터) ── */
   const [filterType, setFilterType] = useState('');       // '' = 전체, G, B, M
+  const [filterLive, setFilterLive] = useState('Y');     // 'Y' = 사용, 'N' = 미사용, '' = 전체
   const [useDateFilter, setUseDateFilter] = useState(false);
   const [dates, setDates] = useState(getDefaultDates());
 
@@ -239,6 +241,9 @@ const PromotionCret = ({ user, onClose }) => {
     if (filterType) {
       result = result.filter(r => r.pmt_st === filterType);
     }
+    if (filterLive) {
+      result = result.filter(r => (r.live_yn || 'Y') === filterLive);
+    }
     if (useDateFilter && dates.fromDate && dates.toDate) {
       result = result.filter(r => {
         const fm = (r.pmt_fm_dt || '').slice(0, 10);
@@ -248,7 +253,7 @@ const PromotionCret = ({ user, onClose }) => {
       });
     }
     return result;
-  }, [data, filterType, useDateFilter, dates]);
+  }, [data, filterType, filterLive, useDateFilter, dates]);
 
   useMemo(() => { filteredRef.current = filteredData; }, [filteredData]);
 
@@ -297,7 +302,7 @@ const PromotionCret = ({ user, onClose }) => {
     }
     const newPmtId = `P${String(maxNum + 1).padStart(3, '0')}`;
 
-    setData(prev => [...prev, {
+    const newRow = {
       _uid: ++uidRef.current, _isNew: true, _dirty: true,
       h_id: filters.h_id, s_id: filters.s_id, shop_id: 'ALL',
       pmt_id: newPmtId, pmt_nm: '', pmt_st: '',
@@ -309,7 +314,23 @@ const PromotionCret = ({ user, onClose }) => {
       pmt_bundle_qty: 0, pmt_bundle_dst_amt: 0,
       pmt_cs_yn: 'Y', live_yn: 'Y',
       if_id: '', memo: '', info: '', sort_no: 1,
-    }]);
+    };
+    setData(prev => [...prev, newRow]);
+
+    // 신규 행 선택 + 매장 전체 체크
+    selectedPmtIdRef.current = newPmtId;
+    // filteredData 기준으로 마지막 행이 될 것이므로, 다음 렌더 후 인덱스 설정
+    setTimeout(() => {
+      const filtered = filteredRef.current;
+      const idx = filtered.findIndex(r => r.pmt_id === newPmtId);
+      if (idx >= 0) setSelectedIdx(idx);
+    }, 0);
+
+    // 매장 전체 체크
+    const allShopIds = new Set(shopData.map(s => s.shop_id));
+    pmtShopsRef.current[newPmtId] = allShopIds;
+    dirtyPmtShopsRef.current.add(newPmtId);
+    setShopData(prev => prev.map(s => ({ ...s, use_yn: 'Y' })));
   };
 
   /* ── 삭제 (PB ue_delete: 신규 행만 삭제 가능) ── */
@@ -367,7 +388,7 @@ const PromotionCret = ({ user, onClose }) => {
           return;
         }
         if (amt % qty !== 0) {
-          showMsg(`[${r.pmt_nm}] 묶음할인액(${amt})은 묶음수량(${qty})으로 나누어떨어져야 합니다.`, 'warning');
+          showMsg(`[${r.pmt_nm}] 묶음최종금액(${amt})은 묶음수량(${qty})으로 나누어떨어져야 합니다.`, 'warning');
           return;
         }
       }
@@ -450,14 +471,26 @@ const PromotionCret = ({ user, onClose }) => {
     });
   };
 
-  /* ── 도움말 (PB p_4: help) ── */
-  const showHelp = () => {
-    showMsg(
-      '프로모션 순서는 반드시 입력이 필요합니다.\n' +
-      '만약에 행사 대상 상품이 여러 프로모션에 등록되어 있는 경우 순위가 적은 프로모션에만 적용됩니다.\n\n' +
-      '※행사 상품이 여러 프로모션에 등록되어도 하나의 프로모션만 적용되니 주의바랍니다.'
-    );
-  };
+  /* ── 도움말 텍스트 (InfoTip 마크업) ── */
+  const HELP_TEXT =
+    '[프로모션 3가지 유형]\n' +
+    '▸ {#4ade80}**증정행사**{/}: 수량 조건 충족 시 **상품을 증정**\n' +
+    '▸ {#60a5fa}**마스터행사**{/}: 지정한 기간 동안 **상품명, 상품단가를 변경**\n' +
+    '   → 할인처리가 아닌 {#fbbf24}마스터 변경{/}으로 판매됨\n' +
+    '▸ {#f87171}**묶음행사**{/}: 수량 조건 충족 시 **할인된 금액**으로 판매\n' +
+    '   → 단품할인으로 적용되어 {#fbbf24}다른 단품할인과 중복 불가{/}\n' +
+    '\n' +
+    '[필수 입력 필드]\n' +
+    '▸ **묶음 수량**: 묶음행사 충족 수량\n' +
+    '   증정행사에서는 {#60a5fa}증정 충족수량{/}으로 사용\n' +
+    '▸ **묶음 최종 금액**: 묶음할인 조건 달성 시 **실판매금액**\n' +
+    '   증정행사에서는 {#60a5fa}증정품 수량{/}을 입력\n' +
+    '\n' +
+    '[순서 주의사항]\n' +
+    '▸ **순번은 반드시 입력** 필요\n' +
+    '▸ 동일 상품이 여러 프로모션에 등록된 경우\n' +
+    '   → {#4ade80}순번이 작은 프로모션{/}에만 적용\n' +
+    '▸ ⚠ {#f87171}하나의 프로모션만 적용{/}되므로 주의';
 
   const onButton = (action) => {
     if (action === 'new') doNew();
@@ -495,6 +528,21 @@ const PromotionCret = ({ user, onClose }) => {
               </label>
             ))}
           </div>
+          <div className="toolbar-radio-group">
+            <span className="filter-label">사용여부</span>
+            {[
+              { value: 'Y', label: '사용' },
+              { value: 'N', label: '미사용' },
+              { value: '', label: '전체' },
+            ].map(opt => (
+              <label key={opt.value}>
+                <input type="radio" name="liveFilter"
+                  checked={filterLive === opt.value}
+                  onChange={() => setFilterLive(opt.value)} />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
           <div className="toolbar-date" style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'nowrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', flexShrink: 0 }}>
               <input type="checkbox" checked={useDateFilter}
@@ -517,7 +565,9 @@ const PromotionCret = ({ user, onClose }) => {
       }}>
         <button type="button" className="toolbar-btn search" onClick={openTargetGoods}>행사대상 상품</button>
         <button type="button" className="toolbar-btn delete" onClick={openGiftGoods}>증정 상품</button>
-        <button type="button" className="toolbar-btn" onClick={showHelp}>?</button>
+        <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 11, color: '#6b7280', marginLeft: 6 }}>
+          도움말<InfoTip text={HELP_TEXT} width={420} />
+        </span>
       </div>
 
       {/* ── 본문: 좌측 매장 배정 + 우측 그리드 ── */}
@@ -587,6 +637,7 @@ const PromotionCret = ({ user, onClose }) => {
         show={goodsModal.show}
         h_id={filters.h_id}
         s_id={filters.s_id}
+        shop_id={filters.shop_id}
         pmtId={goodsModal.pmtId}
         pmtNm={goodsModal.pmtNm}
         direction={goodsModal.direction}

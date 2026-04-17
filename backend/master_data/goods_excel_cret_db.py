@@ -74,7 +74,7 @@ def validate_s_id(conn: pyodbc.Connection, h_id: str, s_id: str) -> bool:
     """브랜드 ID 유효성 검증"""
     cur = conn.cursor()
     cur.execute(
-        "SELECT TOP 1 1 FROM subsidiaries WITH(NOLOCK) WHERE H_ID = ? AND S_ID = ?",
+        "SELECT TOP 1 1 FROM SUBSIDIARY WITH(NOLOCK) WHERE H_ID = ? AND S_ID = ?",
         h_id, s_id,
     )
     return cur.fetchone() is not None

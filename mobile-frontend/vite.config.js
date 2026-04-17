@@ -69,11 +69,20 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-recharts': ['recharts'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          // react-smooth, react-transition-group은 recharts 의존성이라 같이 묶음
+          if (id.includes('recharts') ||
+              id.includes('react-smooth') ||
+              id.includes('react-transition-group') ||
+              id.includes('d3-') ||
+              id.includes('victory-vendor')) return 'vendor-recharts';
+          // React 본체만 엄밀히 매칭 (react-* 파생 패키지 제외)
+          if (id.match(/node_modules\/(react|react-dom|scheduler)\//)) return 'vendor-react';
+          return 'vendor';
         },
       },
     },

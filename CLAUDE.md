@@ -107,7 +107,7 @@ columns = [desc[0] for desc in cur.description]
 row = cur.fetchone()
 ```
 
-### shop_id 'ALL' 처리
+### shop_id 'ALL' 처리. 상황에 따라 다름. 사용자에게 질문
 ```sql
 AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
 ```
@@ -637,3 +637,106 @@ AND (
 - 새 메뉴 INSERT → 4개 컬럼 값 명시 (전용 메뉴는 해당 컬럼만 'Y'/'FOOD'/'RETAIL')
 - 메뉴가 안 보인다는 버그 → ① 세션 `s_id` 확인 ② SUBSIDIARY 옵션 확인 ③ SYS_MENU 컬럼값 확인
 - 브랜드 등록/수정 화면(`HsbCret.jsx`의 SUB_COLUMNS)에서 4개 컬럼 편집 가능
+
+---
+
+## 18. 상품 바코드 자동생성 규칙
+
+상품 등록 시 `gd_barcode`가 비어 있으면 **ID_ENV** 테이블의 규칙에 따라 자동 생성한다. 규칙 관리 화면은 **바코드 라벨출력 관리(m_barcode_label_mng)**의 2번째 탭(`BarcodeRuleEditor.jsx`).
+
+### 적용 대상 화면 (추후 구현 시)
+
+자동 부여 로직이 필요한 곳:
+- 유통형 상품등록 (`GoodsCret.jsx` 외 유통 전용 화면)
+- 모바일 상품등록 (유통형 모바일 등록 화면)
+- 기타 바코드 빈 값으로 신규 상품을 만드는 모든 경로
+
+### 규칙 저장 위치 (ID_ENV)
+
+PK: `(H_ID, S_ID, SHOP_ID, IDE_NO)` / **IDE_NO = 1** (자동바코드 고정값)
+
+| UI 필드 | ID_ENV 컬럼 |
+|---|---|
+| 자동생성 시작값 (예: 38) | `IDE_FM_AMT` (smallint) |
+| 바코드 자릿수 (순번 자릿수, 5~10) | `IDE_TO_AMT` (smallint) |
+| 난수 자릿수 (0~6) | `IDE_CP` (decimal(2,0)) |
+| 생산연도 포맷 (`''` / `'YYYYMMDD'` / `'YYMMDD'` / `'YMMDD'` 등) | `IDE_AVB_ID` (varchar(100)) |
+| 명칭 고정값 `'바코드 자동 생성'` | `IDE_NM` |
+
+### 조회 규칙
+
+```sql
+SELECT TOP 1 ...
+  FROM ID_ENV WITH(NOLOCK)
+ WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND IDE_NO = 1
+```
+- **Row 없으면 WebCC 기본값**: 시작값 `38`, 바코드 자릿수 `6`, 난수 자릿수 `3`, 생산연도 **사용안함**
+- 본사/브랜드/매장 단위로 0~1 row. 대부분 row 없음 → 기본값 사용 가정
+
+### 바코드 구성
+
+```
+[시작값] + [생산연도(선택)] + [순번 N자리 zero-pad] + [난수 M자리]
+```
+예: 시작값=38, 순번 6자, 난수 3자 → `38 000001 472` (총 11자리)
+생산연도 YYYYMMDD 포함 시 → `38 20260418 000001 472` (총 19자리)
+
+### 생산연도 포맷 토큰 치환
+
+`renderYearFormat(fmt, date)` 유틸 재사용 (현재 `BarcodeRuleEditor.jsx` 안에 선언).
+토큰은 **긴 순서로 치환**(YYYY→YY→Y, MM, DD). 지원 포맷:
+- `''` 사용안함
+- `'YYYYMMDD'` (8) / `'YYMMDD'` (6) / `'YMMDD'` (5) / `'YDDMM'` (5)
+- `'YYYYMM'` (6) / `'YYMM'` (4) / `'YYYY'` (4) / `'YY'` (2) / `'MMDD'` (4)
+
+필요하면 `frontend/src/BarcodeRuleEditor.jsx`의 `renderYearFormat` 함수를 공용 util(`formatUtils.js` 등)로 추출해 재사용.
+
+### 순번 산출 (다음 번호)
+
+ID_ENV에는 카운터 컬럼이 없다. 발급 시점에 `goods.gd_barcode`에서 접두사·년도 부분이 일치하는 값의 **순번 자리만 잘라 MAX(int) + 1**로 계산한다.
+
+```sql
+-- 예: 시작값='38', year_format='YYYYMMDD'(= '20260418'), 순번 6자리
+SELECT ISNULL(MAX(CAST(SUBSTRING(gd_barcode, ?, ?) AS INT)), 0) + 1
+  FROM goods WITH(NOLOCK)
+ WHERE h_id = ? AND s_id = ? AND shop_id = ?
+   AND gd_barcode LIKE ? + ? + '%'   -- 시작값 + 년도 prefix
+   AND LEN(gd_barcode) = ?           -- 규칙 총 자릿수
+```
+
+- `gd_barcode` 인덱스가 있으면 LIKE prefix(`시작값+년도%`)가 인덱스를 탄다. 인덱스 미비 시 풀스캔 주의.
+- 년도 포맷이 빈 값이면 `gd_barcode LIKE '시작값%'`로 단순화.
+
+### 부여 로직 흐름 (의사코드)
+
+```python
+def assign_barcode_if_empty(conn, h_id, s_id, shop_id, goods_row):
+    if (goods_row.gd_barcode or '').strip():
+        return goods_row.gd_barcode          # 이미 있으면 유지
+
+    rule = fetch_rule(conn, h_id, s_id, shop_id) or DEFAULT_RULE_CONST
+    year = render_year_format(rule['year_format'] or '', today)
+    serial_len = int(rule['barcode_length'])
+    prefix = f"{rule['start_value']}{year}"
+    total_len = len(prefix) + serial_len + int(rule['random_length'])
+
+    # 다음 순번 (MAX + 1)
+    next_serial = query_next_serial(conn, h_id, s_id, shop_id, prefix, serial_len, total_len)
+    rand = gen_random_digits(int(rule['random_length']))
+
+    return f"{prefix}{str(next_serial).zfill(serial_len)}{rand}"
+```
+
+### 기존 API 재사용
+
+- 조회:   `GET /api/barcode-rule/get?h_id=&s_id=&shop_id=`
+- 저장:   `POST /api/barcode-rule/save` (규칙 수정 전용 — 상품 등록 화면에서 호출할 일은 없음)
+- 백엔드 헬퍼: `backend/label_print/barcode_rule_db.py`의 `fetch_rule()`, `DEFAULT_*` 상수 **그대로 재사용**
+
+### 작업 시 체크리스트
+
+- 바코드 빈 값인 상품만 대상. 이미 채워진 값은 **절대 덮어쓰지 말 것**.
+- `ID_ENV` row 없는 경우가 대부분이므로 반드시 기본값(`38 / 6 / 3 / 사용안함`) fallback 경로 확인.
+- `gd_barcode` 인덱스 점검 (MAX 계산 풀스캔 방지).
+- 엑셀 일괄 등록(`goods_excel_cret_db.py`) 같은 대량 INSERT 시, 순번 중복 방지를 위해 **트랜잭션 내 순번 산출 + INSERT**를 한 행씩 순차 처리하거나 `OUTPUT` 패턴 사용.
+- 같은 규칙 레코드가 매장별로 다를 수 있으므로 항상 `(h_id, s_id, shop_id)` 스코프로 조회.

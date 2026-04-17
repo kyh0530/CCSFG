@@ -70,6 +70,9 @@ export default function ShopCret({ user, onClose }) {
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
 
+  /* 기타 다운로드 항목 키 (신규 시 'N', 일괄 설정에서 제외) */
+  const DN_ETC_KEYS = ['dn_print_form','dn_component','dn_pos','dn_file','dn_trader','dn_shop'];
+
   /* ── AlertDialog / ConfirmDialog ── */
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
@@ -168,13 +171,15 @@ export default function ShopCret({ user, onClose }) {
       sort_no: (data.length + 1) * 10,
       shop_erp_if_id: '',
     };
-    // 이전 행에서 다운로드 설정 복사 (download_flag 는 마스터 토글이므로 제외)
+    // 이전 행에서 다운로드 설정 복사 (기타 항목은 항상 'N', 마스터 토글 제외)
     if (data.length > 0) {
       const prev = data[data.length - 1];
       Object.keys(prev)
         .filter(k => k.startsWith('dn_'))
         .forEach(k => { newRow[k] = prev[k]; });
     }
+    // 기타 항목은 무조건 안함('N')으로 초기화
+    DN_ETC_KEYS.forEach(k => { newRow[k] = 'N'; });
     setData(prev => [...prev, newRow]);
     setSelectedIdx(data.length);
   }, [data, filters]);
@@ -396,12 +401,13 @@ export default function ShopCret({ user, onClose }) {
   };
 
   /* ── 다운로드 유형 일괄 변경 (마스터 토글, DB 저장 안됨) ── */
+  /* 기타 항목은 일괄 설정에서 제외 (수동으로만 변경) ── doNew에서도 참조 */
   const DN_KEYS = [
     'dn_goods_higher','dn_goods_major','dn_goods_minor','dn_goods','dn_goods_transform',
-    'dn_shop','dn_voucher','dn_discount_minor','dn_discount','dn_discount_goods',
-    'dn_print_form','dn_customer_use_style','dn_suser_minor','dn_component',
+    'dn_voucher','dn_discount_minor','dn_discount','dn_discount_goods',
+    'dn_customer_use_style','dn_suser_minor',
     'dn_pos_printer_gd','dn_goods_special_minor','dn_goods_special',
-    'dn_stock_adjust','dn_file','dn_trader','dn_del_pps_minor',
+    'dn_stock_adjust','dn_del_pps_minor',
   ];
   const applyDnBulk = (value) => {
     if (selectedIdx < 0) return;
@@ -409,8 +415,7 @@ export default function ShopCret({ user, onClose }) {
       if (i !== selectedIdx) return r;
       const next = { ...r, _dirty: true };
       DN_KEYS.forEach(k => { next[k] = value; });
-      // dn_pos 는 N/Y 만 존재 → B/S → Y, N → N
-      next.dn_pos = value === 'N' ? 'N' : 'Y';
+      // 기타 항목(DN_ETC_KEYS)은 변경하지 않음
       return next;
     }));
   };
@@ -629,14 +634,14 @@ export default function ShopCret({ user, onClose }) {
                     </div>
                   </fieldset>
                   <fieldset className="dn-group">
-                    <legend>기타</legend>
+                    <legend>기타 <span style={{ fontSize: 10, fontWeight: 400, color: '#94a3b8' }}>— 수동으로만 설정 가능합니다</span></legend>
                     <div className="dn-radio-grid">
                       {renderDnRadio('영수증 이벤트', 'dn_print_form')}
                       {renderDnRadio('POS화면 버튼 배치', 'dn_component')}
                       {renderDnRadio('POS', 'dn_pos', [{ value: 'N', label: '안함' }, { value: 'Y', label: '매장' }])}
                       {renderDnRadio('파일', 'dn_file')}
                       {renderDnRadio('거래처', 'dn_trader')}
-                      {renderDnRadio('매장', 'dn_shop')}
+                      {renderDnRadio('매장옵션(고객, 옵션 등)', 'dn_shop')}
                     </div>
                   </fieldset>
                 </DetailSection>

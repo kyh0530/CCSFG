@@ -69,7 +69,7 @@ def fetch_subsidiaries(conn: pyodbc.Connection, h_id: str = "", p_id: str = "") 
           FROM subsidiary s WITH(NOLOCK)
           LEFT JOIN headquarters h WITH(NOLOCK) ON s.h_id = h.h_id
          WHERE {where}
-         ORDER BY s.h_id, s.s_id, s.sort_no
+         ORDER BY h.sort_no, h.h_nm, h.h_id, s.sort_no, s.s_id
         """,
         *params,
     )

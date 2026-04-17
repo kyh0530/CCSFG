@@ -1,5 +1,39 @@
 /* ── DateRangePicker 커스텀 스타일 (react-datepicker 오버라이드) ── */
 
+/* ── 프리셋 + 날짜 입력 세트 래퍼 (한 묶음처럼 보이게) ── */
+.date-range-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+/* 프리셋 드롭다운 – 높이/보더를 날짜 입력 박스와 동일하게 맞춤 */
+.date-range-preset {
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 22px 0 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  background: #fff;
+  font-size: 12px;
+  color: #1f2937;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.date-range-preset:focus,
+.date-range-preset:hover {
+  border-color: #00c896;
+}
+.date-range-preset:focus {
+  box-shadow: 0 0 0 2px rgba(0, 200, 150, 0.15);
+}
+.date-range-preset:disabled {
+  background: #f3f4f6;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
 /* 커스텀 input 박스 내 날짜 텍스트 (레거시, 혹시 참조용) */
 .toolbar-date-value {
   padding: 4px 6px;

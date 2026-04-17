@@ -270,10 +270,10 @@ export default function GoodsExcelCret({ user, onClose }) {
             for (const [k, v] of Object.entries(r)) { if (!k.startsWith('_')) o[k] = v; }
             return o;
           });
-          const res = await apiFetch('/api/goods-excel-cret/save', {
-            s_id: filters.s_id,
-            rows: cleanRows,
-          }, { method: 'POST' });
+          const res = await apiFetch('/api/goods-excel-cret/save', null, {
+            method: 'POST',
+            body: JSON.stringify({ s_id: filters.s_id, rows: cleanRows }),
+          });
           if (!res) return;
           const errList = res.errors || [];
           if (errList.length > 0) {

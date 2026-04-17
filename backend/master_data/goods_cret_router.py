@@ -167,5 +167,8 @@ def save_goods(
 
     try:
         return save_goods_to_shops(conn, h_id, s_id, body.target_shop_ids, body.goods_rows, username)
+    except ValueError as ve:
+        # 바코드 중복 등 검증 실패는 400으로 사용자에게 그대로 전달
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e

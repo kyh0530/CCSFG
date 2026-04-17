@@ -170,7 +170,7 @@ def save_sent_today(sent_set):
 # ── 4. 푸시 발송 ──
 
 def send_push(endpoint: str, p256dh: str, auth_key: str, payload: dict):
-    """Web Push 알림 1건 발송"""
+    """Web Push 알림 1건 발송, 응답 코드 반환"""
     vapid_private = os.getenv('VAPID_PRIVATE_KEY', '')
     vapid_claims = {
         'sub': os.getenv('VAPID_SUBJECT', 'mailto:admin@cube-tech.co.kr'),
@@ -184,12 +184,15 @@ def send_push(endpoint: str, p256dh: str, auth_key: str, payload: dict):
         }
     }
 
-    webpush(
+    resp = webpush(
         subscription_info=subscription_info,
         data=json.dumps(payload, ensure_ascii=False),
         vapid_private_key=vapid_private,
         vapid_claims=vapid_claims,
+        ttl=86400,  # 24시간 유지 (FCM이 전달될 때까지 보관)
+        headers={'Urgency': 'high'},
     )
+    return resp
 
 
 # ── 메인 실행 ──
@@ -309,9 +312,10 @@ def main():
                         }
 
                         try:
-                            send_push(sub['endpoint'], sub['p256dh'], sub['auth'], payload)
+                            resp = send_push(sub['endpoint'], sub['p256dh'], sub['auth'], payload)
+                            status_code = getattr(resp, 'status_code', 'N/A')
                             total_sent += 1
-                            logger.info(f'  발송: {sub["usrid"]} ← [{shop_nm}] {len(items)}건')
+                            logger.info(f'  발송: {sub["usrid"]} ← [{shop_nm}] {len(items)}건 (HTTP {status_code})')
                             for it in items:
                                 stk = int(it['stk_qty']) if it['stk_qty'] else 0
                                 safe = int(it['gd_safety_stk_qty']) if it['gd_safety_stk_qty'] else 0

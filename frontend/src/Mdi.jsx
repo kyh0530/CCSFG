@@ -51,6 +51,7 @@ import KakaoGiftRtv from './KakaoGiftRtv';
 import FoodcourtSttRtv from './FoodcourtSttRtv';
 /*기준정보*/
 import GoodsCret from './GoodsCret';
+import GoodsRetailCret from './GoodsRetailCret';
 import GoodsKindCret from './GoodsKindCret';
 import GoodsEasyCret from './GoodsEasyCret';
 import GoodsVrf from './GoodsVrf';
@@ -73,6 +74,7 @@ import ShopTmMinorCret from './ShopTmMinorCret';
 import GoodsImageCret from './GoodsImageCret';
 import PromotionCret from './PromotionCret';
 import GoodsExcelCret from './GoodsExcelCret';
+import LabelPrint from './LabelPrint';
 import BmTemplateConfig from './BmTemplateConfig';
 import SctDpCret from './SctDpCret';
 import BbsCret from './BbsCret';
@@ -138,6 +140,7 @@ const PAGE_MAP = {
   m_kakao_pay_bsn_crg_rtv: KakaoBsnCrgRtv,
   m_foodcourt_stt_rtv: FoodcourtSttRtv,
   m_good_cret: GoodsCret,
+  m_good_retail_cret: GoodsRetailCret,
   m_goods_kind_cret: GoodsKindCret,
   m_goods_easy_cret: GoodsEasyCret,
   m_goods_vrf: GoodsVrf,
@@ -162,6 +165,7 @@ const PAGE_MAP = {
   m_delivery_templete: BmTemplateConfig,
   m_sct_dp_cret: SctDpCret,
   m_good_excel_cret: GoodsExcelCret,
+  m_barcode_label_mng: LabelPrint,
   m_bbs_cret: BbsCret,
   m_suser_work_rtv: SuserWorkRtv,
   m_suser_salary_rtv: SuserSalaryRtv,

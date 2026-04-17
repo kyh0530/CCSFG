@@ -267,7 +267,7 @@ const DateRangePicker = ({
   fromDate,
   toDate,
   onChange,
-  label = '조회',
+  label = '',
   presets = DEFAULT_PRESETS,
   showPreset = true,
   hideToDate = false,
@@ -349,44 +349,43 @@ const DateRangePicker = ({
 
   return (
     <>
-      {showPreset && (
-        <label className="filter-label">
+      <div className="date-range-group">
+        {showPreset && (
           <select
-            className="filter-select"
+            className="date-range-preset"
             value={presetIdx}
             onChange={handlePresetChange}
-            style={{ minWidth: 80 }}
+            style={{ minWidth: 60, maxWidth: 90 }}
           >
             {presets.map((p, i) => (
               <option key={i} value={i}>{p.label}</option>
             ))}
           </select>
-        </label>
-      )}
+        )}
 
-      <div className="toolbar-date">
-        <span className="toolbar-date-label">{label}</span>
-        <DatePicker
-          ref={dpRef}
-          locale={ko}
-          selected={startDate}
-          onChange={handleChange}
-          startDate={startDate}
-          endDate={hideToDate ? undefined : endDate}
-          selectsRange={!hideToDate}
-          dateFormat="yyyy-MM-dd"
-          customInput={
-            <CustomInput
-              fromDate={fromDate}
-              toDate={toDate}
-              hideToDate={hideToDate}
-              onDirectChange={handleDirectChange}
-              isPicking={!!picking}
-            />
-          }
-          monthsShown={hideToDate ? 1 : 2}
-          popperPlacement="bottom-start"
-        />
+        <div className="toolbar-date">
+          <DatePicker
+            ref={dpRef}
+            locale={ko}
+            selected={startDate}
+            onChange={handleChange}
+            startDate={startDate}
+            endDate={hideToDate ? undefined : endDate}
+            selectsRange={!hideToDate}
+            dateFormat="yyyy-MM-dd"
+            customInput={
+              <CustomInput
+                fromDate={fromDate}
+                toDate={toDate}
+                hideToDate={hideToDate}
+                onDirectChange={handleDirectChange}
+                isPicking={!!picking}
+              />
+            }
+            monthsShown={hideToDate ? 1 : 2}
+            popperPlacement="bottom-start"
+          />
+        </div>
       </div>
 
       <AlertDialog

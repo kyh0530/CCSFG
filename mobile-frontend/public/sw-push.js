@@ -20,8 +20,10 @@ self.addEventListener('push', (event) => {
   const options = {
     body: payload.body || '',
     icon: '/webcc-mobile/icons/icon-192.png',
-    badge: '/webcc-mobile/icons/icon-192.png',
+    badge: '/webcc-mobile/icons/badge-72.png',
     tag: payload.tag || 'default',
+    renotify: true,   // 같은 tag여도 재알림 (소리/진동)
+    vibrate: [200, 100, 200],
     data: {
       url: payload.url || '/webcc-mobile/',
     },

@@ -1,5 +1,6 @@
 import os
 import secrets
+import time
 
 from menu_router import router as menu_router # 메뉴 관련 API 라우터 등록
 from common_router import router as common_router  # 공통 API 라우터 (그리드 설정 등)
@@ -19,6 +20,7 @@ from etcRtv import routers as etcRtv_routers # 기타조회
 from master_data import routers as master_data_routers # 기준정보
 from stock import routers as stock_routers # 재고관리
 from suser_work import routers as suser_work_routers # 직원 근태/급여
+from label_print import routers as label_print_routers # 라벨 인쇄
 from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용자 등록 등)
 from bm_template_config_router import router as bm_template_router  # 배달 영수증 템플릿
 from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
@@ -63,6 +65,8 @@ for r in stock_routers:
     app.include_router(r)
 for r in suser_work_routers:
     app.include_router(r)
+for r in label_print_routers:
+    app.include_router(r)
 
 # CORS: 개발 서버 + 실서버(nginx :81)에서 API 호출 허용
 app.add_middleware(
@@ -82,6 +86,10 @@ app.add_middleware(
 )
 
 SESSION_COOKIE_NAME = "webcc_session"
+
+# 세션 무활동 만료 시간(초) — 롤링 방식: 요청이 들어올 때마다 갱신
+# PC/모바일 공통 1시간. 환경변수 WEBCC_SESSION_TIMEOUT_SEC 로 조정 가능.
+SESSION_TIMEOUT_SEC = int((os.getenv("WEBCC_SESSION_TIMEOUT_SEC", "3600") or "3600").strip() or "3600")
 
 # NOTE: 최소 동작용(개발/전환 초기) 임시 세션 저장소입니다.
 # 서버 재시작 시 세션이 사라집니다. 추후 DB/Redis/SSO 등으로 교체하세요.
@@ -188,19 +196,30 @@ def _auth_rule_based(username: str, password: str) -> Optional[Dict[str, Any]]:
     return None
 
 def _get_current_user(request: Request) -> Optional[str]:
+    session = _get_current_session(request)
+    if not session:
+        return None
+    return session.get("username")
+
+def _get_current_session(request: Request) -> Optional[Dict[str, Any]]:
+    """
+    세션 조회 + 롤링 만료 체크.
+    - 마지막 활동 시각으로부터 SESSION_TIMEOUT_SEC 경과 시 제거
+    - 유효하면 _last_activity 를 현재 시각으로 갱신 (롤링)
+    """
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if not token:
         return None
     session = _sessions.get(token)
     if not session:
         return None
-    return session.get("username")
-
-def _get_current_session(request: Request) -> Optional[Dict[str, Any]]:
-    token = request.cookies.get(SESSION_COOKIE_NAME)
-    if not token:
+    now = time.time()
+    last = session.get("_last_activity", 0) or 0
+    if now - last > SESSION_TIMEOUT_SEC:
+        _sessions.pop(token, None)
         return None
-    return _sessions.get(token)
+    session["_last_activity"] = now
+    return session
 
 @app.get("/")
 def root():
@@ -304,6 +323,8 @@ def login(payload: LoginRequest, response: Response, request: Request):
     except Exception as e:
         print(f"[WARN] cc_user 정보 조회 실패: {type(e).__name__}: {e}")
 
+    # 롤링 세션: 마지막 활동 시각 기록 (이후 요청마다 갱신)
+    session_user["_last_activity"] = time.time()
     _sessions[token] = session_user
 
     # HTTP only 쿠키로 세션 전달 (현재 HTTP 환경이라 secure=False)

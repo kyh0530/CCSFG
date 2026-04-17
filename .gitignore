@@ -11,3 +11,4 @@ pb.export/
 *.bak
 dist_bak/
 외부적용/
+temp/

@@ -166,9 +166,9 @@ def fetch_gdh_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
 
 
 def fetch_gdmj_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdh_id: str):
-    """중분류 (goods_major) — gdh_id 선택시 필터"""
+    """중분류 (goods_major) — gdh_id 선택시 필터. 상위 gdh_id 동반 반환."""
     sql = """
-    SELECT gdmj_id, gdmj_nm, sort_no
+    SELECT gdh_id, gdmj_id, gdmj_nm, sort_no
     FROM goods_major WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ?
         AND shop_id = ISNULL(?, 'ALL')
@@ -182,9 +182,9 @@ def fetch_gdmj_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
 
 
 def fetch_gdmr_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdmj_id: str):
-    """소분류 (goods_minor) — gdmj_id 선택시 필터"""
+    """소분류 (goods_minor) — gdmj_id 선택시 필터. 상위 gdmj_id 동반 반환."""
     sql = """
-    SELECT gdmr_id, gdmr_nm, sort_no
+    SELECT gdmj_id, gdmr_id, gdmr_nm, sort_no
     FROM goods_minor WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ? AND shop_id = ?
         AND gdmj_id = CASE ISNULL(?, '') WHEN '' THEN gdmj_id ELSE ? END
@@ -210,10 +210,72 @@ def fetch_gdspt_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     return _rows_to_dicts(cur)
 
 
+def _check_barcode_conflicts(cur, h_id: str, s_id: str,
+                             target_shop_ids: list, goods_rows: list):
+    """저장 대상 rows의 gd_barcode가 매장 내 다른 상품과 겹치는지 확인.
+    충돌 발견 시 ValueError(한국어 메시지) 발생."""
+    # 1) 저장 대상 내부 중복 먼저 체크 (빈값 제외)
+    seen = {}   # barcode → (gd_id or '(신규)', gd_nm)
+    normalized = []  # [(gd_id, gd_barcode, gd_nm)]
+    for r in goods_rows or []:
+        bc = (str(r.get('gd_barcode') or '')).strip()
+        if not bc:
+            continue
+        gd_id = (str(r.get('gd_id') or '')).strip()
+        gd_nm = str(r.get('gd_nm') or '')
+        if bc in seen:
+            prev_id, prev_nm = seen[bc]
+            raise ValueError(
+                f"바코드 [{bc}]가 저장 대상 내에서 중복됩니다. "
+                f"({prev_id or '(신규)'}·{prev_nm} / {gd_id or '(신규)'}·{gd_nm})"
+            )
+        seen[bc] = (gd_id, gd_nm)
+        normalized.append((gd_id, bc, gd_nm))
+
+    if not normalized:
+        return  # 검사 대상 없음
+
+    barcodes = [bc for _, bc, _ in normalized]
+    # 자기 자신(gd_id)은 충돌로 보지 않기 위해 매핑
+    self_ids_by_bc = {}  # barcode → set(gd_id)
+    for gd_id, bc, _ in normalized:
+        if gd_id:
+            self_ids_by_bc.setdefault(bc, set()).add(gd_id)
+
+    # 2) 각 대상 매장에 대해 기존 goods 테이블과 충돌 체크
+    placeholders = ','.join(['?'] * len(barcodes))
+    sql = f"""
+    SELECT gd_barcode, gd_id, gd_nm
+      FROM goods WITH(NOLOCK)
+     WHERE h_id = ? AND s_id = ? AND shop_id = ?
+       AND gd_barcode IN ({placeholders})
+    """
+    for shop_id in (target_shop_ids or []):
+        cur.execute(sql, (h_id, s_id, shop_id, *barcodes))
+        for existing_bc, existing_gd_id, existing_gd_nm in cur.fetchall():
+            self_ids = self_ids_by_bc.get(existing_bc, set())
+            if existing_gd_id in self_ids:
+                continue  # 자기 자신 (update 상황)
+            raise ValueError(
+                f"바코드 [{existing_bc}]가 이미 사용 중입니다. "
+                f"기존 상품: {existing_gd_id}·{existing_gd_nm or ''} (매장 {shop_id})"
+            )
+
+
 def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
                         target_shop_ids: list, goods_rows: list, username: str):
-    """선택한 매장들에 상품 일괄 등록/수정 (PB wf_goods_insert)"""
+    """선택한 매장들에 상품 일괄 등록/수정 (PB wf_goods_insert).
+
+    사전 검증:
+      - gd_barcode 중복 체크 (빈값 제외). 같은 (h_id, s_id, shop_id) 내에서
+        이미 다른 gd_id가 같은 바코드를 쓰고 있으면 ValueError.
+        · 저장 대상(goods_rows) 내부 중복도 포함.
+        · 대상 매장이 여러 곳이면 매장별로 각각 체크.
+    """
     cur = conn.cursor()
+
+    # ── 0. 바코드 중복 검증 ──
+    _check_barcode_conflicts(cur, h_id, s_id, target_shop_ids, goods_rows)
 
     insert_cols = [
         'h_id', 's_id', 'shop_id', 'gd_id', 'gd_nm', 'gd_prt_nm', 'gdmr_id',

@@ -62,7 +62,7 @@ const btnStyle = {
 };
 const btnPrimaryStyle = { ...btnStyle, background: '#1976d2', color: '#fff', borderColor: '#1976d2' };
 
-const PromotionGoodsModal = ({ show, h_id, s_id, pmtId, pmtNm, direction, pmtDstUc, onClose }) => {
+const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, direction, pmtDstUc, onClose }) => {
   const uidRef = useRef(0);
   const ctrlRef = useRef(null);
 
@@ -180,7 +180,7 @@ const PromotionGoodsModal = ({ show, h_id, s_id, pmtId, pmtNm, direction, pmtDst
     setPopLoading(true);
     try {
       const rows = await apiFetchRaw('/api/promotion-cret/goods-pop', {
-        h_id, s_id, shop_id: 'ALL',
+        h_id, s_id, shop_id: shop_id || 'ALL',
       });
       setPopData((rows || []).map(r => ({ ...r, _sel: 'N' })));
     } catch (e) { showMsg('상품 목록 조회 오류: ' + e.message, 'error'); }

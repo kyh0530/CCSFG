@@ -36,9 +36,13 @@ def get_conn(conn_str: str, timeout: int = 10):
     - auth_db.py / fetch_cc_user_info 등 conn_str을 직접 다루는 곳에서 사용
     """
     conn = pyodbc.connect(conn_str, timeout=timeout)
-    conn.setdecoding(pyodbc.SQL_CHAR, encoding='cp949')
-    conn.setdecoding(pyodbc.SQL_WCHAR, encoding='cp949')
-    conn.setencoding(encoding='cp949')
+    # 인코딩 자동 감지: 로컬(H:\)=cp949, 운영(D:\)=utf-8
+    # .env의 영향 제거 — 경로 기반으로 안전하게 분기
+    _script_drive = os.path.abspath(__file__).replace('\\', '/')[:2].lower()
+    enc = 'cp949' if _script_drive == 'h:' else 'utf-8'
+    conn.setdecoding(pyodbc.SQL_CHAR, encoding=enc)
+    conn.setdecoding(pyodbc.SQL_WCHAR, encoding=enc)
+    conn.setencoding(encoding=enc)
     return conn
 
 

@@ -30,6 +30,7 @@ import FavoriteMenuSection from './FavoriteMenuSection';
 import LoginMobile from './LoginMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
+import AlertDialog from './AlertDialog';
 import PwaInstallBanner from './PwaInstallBanner';
 
 /**
@@ -109,7 +110,15 @@ const App = () => {
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [favorites, setFavorites] = useState([]);
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
+  const [sessionExpired, setSessionExpired] = useState(false);
   const { apiFetch } = useAbort();
+
+  // 세션 만료 이벤트 리스너 (fetchUtils에서 401 감지 시 dispatch)
+  useEffect(() => {
+    const onExpired = () => setSessionExpired(true);
+    window.addEventListener('webcc:session-expired', onExpired);
+    return () => window.removeEventListener('webcc:session-expired', onExpired);
+  }, []);
 
   /* ── PWA 뒤로가기: refs (popstate 핸들러에서 최신 상태 참조용) ── */
   const activePageRef = useRef(activePage);
@@ -560,6 +569,13 @@ const App = () => {
         message={confirmDlg.message}
         onConfirm={confirmDlg.onOk}
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
+      />
+
+      <AlertDialog
+        show={sessionExpired}
+        message={'세션이 만료되었습니다.\n다시 로그인해 주세요.'}
+        type="warning"
+        onClose={() => { setSessionExpired(false); setUser(null); }}
       />
 
       {exitDialog}

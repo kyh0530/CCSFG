@@ -462,13 +462,24 @@ const GoodsRetailCretMobile = ({
               </select>
             </div>
 
-            {/* 판매단가 */}
-            <div style={st.formGroup}>
-              <label style={st.formLabel}>판매단가</label>
-              <input type="number" inputMode="numeric" value={editItem.gd_uc ?? 0}
-                onChange={e => onFieldChange('gd_uc', Number(e.target.value) || 0)}
-                onFocus={e => e.target.select()}
-                style={st.formInput} />
+            {/* 판매단가 + VAT유형 */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+              <div style={{ ...st.formGroup, flex: 1, marginBottom: 0 }}>
+                <label style={st.formLabel}>판매단가</label>
+                <input type="number" inputMode="numeric" value={editItem.gd_uc ?? 0}
+                  onChange={e => onFieldChange('gd_uc', Number(e.target.value) || 0)}
+                  onFocus={e => e.target.select()}
+                  style={st.formInput} />
+              </div>
+              <div style={{ ...st.formGroup, flex: 1, marginBottom: 0 }}>
+                <label style={st.formLabel}>VAT유형</label>
+                <select value={editItem.gd_tax_st || 'V'}
+                  onChange={e => onFieldChange('gd_tax_st', e.target.value)}
+                  style={st.formSelect}>
+                  <option value="V">VAT포함</option>
+                  <option value="F">면세</option>
+                </select>
+              </div>
             </div>
 
             {/* 재고 관리 토글 */}

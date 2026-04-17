@@ -2,6 +2,25 @@
    webCC 업무 화면 공통 스타일
    ============================================ */
 
+/* ── 숫자 input 스피너(위/아래 화살표) 제거 유틸 ── */
+.no-spin::-webkit-outer-spin-button,
+.no-spin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* ── placeholder 흐린 색상 유틸 ── */
+.placeholder-faint::placeholder {
+  color: #cbd5e1;
+  opacity: 1;
+}
+.placeholder-faint::-webkit-input-placeholder { color: #cbd5e1; }
+.placeholder-faint::-moz-placeholder { color: #cbd5e1; opacity: 1; }
+
 /* ── 페이지 툴바 ── */
 .page-toolbar {
   display: flex;
@@ -112,6 +131,8 @@
 .toolbar-date-box {
   display: flex;
   align-items: center;
+  height: 28px;
+  box-sizing: border-box;
   border: 1px solid #d1d5db;
   border-radius: 5px;
   background: #fff;

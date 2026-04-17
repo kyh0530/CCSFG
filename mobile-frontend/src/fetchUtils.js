@@ -51,6 +51,10 @@ export async function apiFetchRaw(url, params = null, options = {}) {
   const res = await fetch(fullUrl, fetchOpts);
 
   if (!res.ok) {
+    // 세션 만료: /auth/me 는 최초 진입 시 정상적으로 401이 날 수 있어 조용히 처리
+    if (res.status === 401 && !url.includes('/auth/me') && !url.includes('/auth/login')) {
+      try { window.dispatchEvent(new CustomEvent('webcc:session-expired')); } catch {}
+    }
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || `HTTP ${res.status}`);
   }

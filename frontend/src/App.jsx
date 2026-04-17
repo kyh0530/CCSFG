@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useAbort } from './fetchUtils'
 import ConfirmDialog from './ConfirmDialog'
+import AlertDialog from './AlertDialog'
 import Login from './Login'
 import ServerSelect from './ServerSelect'
 import Mdi from './Mdi'
@@ -26,6 +27,14 @@ function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null })
+  const [sessionExpired, setSessionExpired] = useState(false)
+
+  // 세션 만료 이벤트 리스너 (fetchUtils에서 401 감지 시 dispatch)
+  useEffect(() => {
+    const onExpired = () => setSessionExpired(true);
+    window.addEventListener('webcc:session-expired', onExpired);
+    return () => window.removeEventListener('webcc:session-expired', onExpired);
+  }, [])
 
   useEffect(() => {
     // 모바일 접속이면 로그인 전이라도 바로 mobile-frontend로 이동
@@ -90,6 +99,18 @@ function App() {
     />
   );
 
+  const sessionExpiredDialog = (
+    <AlertDialog
+      show={sessionExpired}
+      message={'세션이 만료되었습니다.\n다시 로그인해 주세요.'}
+      type="warning"
+      onClose={() => {
+        setSessionExpired(false);
+        setUser(null);
+      }}
+    />
+  );
+
   if (authLoading) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#131a2b', color: '#fff' }}>
@@ -123,10 +144,10 @@ function App() {
 
   // 로그인 성공 시 MDI 컴포넌트에 사용자 정보와 로그아웃 함수 전달
   if (user) {
-    return <><Mdi user={user} onLogout={handleLogout} />{confirmDialog}</>
+    return <><Mdi user={user} onLogout={handleLogout} />{confirmDialog}{sessionExpiredDialog}</>
   }
 
-  return <Login onSuccess={handleLoginSuccess} />
+  return <><Login onSuccess={handleLoginSuccess} />{sessionExpiredDialog}</>
 }
 
 export default App
