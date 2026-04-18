@@ -1,37 +1,41 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+/* 대시보드/로그인/공통 다이얼로그는 초기 진입에 필수 → eager import.
+   업무 화면은 메뉴 선택 시점에 동적 로딩 → React.lazy 로 분할. */
 import DashboardShopMobile from './DashboardShopMobile';
 import DashboardHQMobile from './DashboardHQMobile';
-import DayBsnRtvMobile from './DayBsnRtvMobile';
-import SttBsnMstMobile from './SttBsnMstMobile';
-import AbcMenuMobile from './AbcMenuMobile';
-import SttBsnCrgMobile from './SttBsnCrgMobile';
-import SttBsnGdMobile from './SttBsnGdMobile';
-import DeadStockMobile from './DeadStockMobile';
-import DayOfWeekRtvMobile from './DayOfWeekRtvMobile';
-import WthrSalesMobile from './WthrSalesMobile';
-import BsnCclTermMobile from './BsnCclTermMobile';
-import BsnDstTermMobile from './BsnDstTermMobile';
-import BsnMstHqRtvMobile from './BsnMstHqRtvMobile';
-import BsnMstShopTermMobile from './BsnMstShopTermMobile';
-import StoreAuditMobile from './StoreAuditMobile';
-import GoodsCretMobile from './GoodsCretMobile';
-import GoodsRetailCretMobile from './GoodsRetailCretMobile';
-import GoodsKindCretMobile from './GoodsKindCretMobile';
-import DaypartAnalysisMobile from './DaypartAnalysisMobile';
-import GoodsSoldoutMngMobile from './GoodsSoldoutMngMobile';
-import PrsSorderCretMobile from './PrsSorderCretMobile';
-import StockRtvMobile from './StockRtvMobile';
-import StockHistoryRtvMobile from './StockHistoryRtvMobile';
-import StockAdjustEntryCretMobile from './StockAdjustEntryCretMobile';
-import StockBookDayVrfMobile from './StockBookDayVrfMobile';
-import StockBookUserMobile from './StockBookUserMobile';
-import NotifySettingMobile from './NotifySettingMobile';
 import FavoriteMenuSection from './FavoriteMenuSection';
 import LoginMobile from './LoginMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import PwaInstallBanner from './PwaInstallBanner';
+
+const DayBsnRtvMobile = lazy(() => import('./DayBsnRtvMobile'));
+const SttBsnMstMobile = lazy(() => import('./SttBsnMstMobile'));
+const AbcMenuMobile = lazy(() => import('./AbcMenuMobile'));
+const SttBsnCrgMobile = lazy(() => import('./SttBsnCrgMobile'));
+const SttBsnGdMobile = lazy(() => import('./SttBsnGdMobile'));
+const DeadStockMobile = lazy(() => import('./DeadStockMobile'));
+const DayOfWeekRtvMobile = lazy(() => import('./DayOfWeekRtvMobile'));
+const WthrSalesMobile = lazy(() => import('./WthrSalesMobile'));
+const BsnCclTermMobile = lazy(() => import('./BsnCclTermMobile'));
+const BsnDstTermMobile = lazy(() => import('./BsnDstTermMobile'));
+const BsnMstHqRtvMobile = lazy(() => import('./BsnMstHqRtvMobile'));
+const BsnMstShopTermMobile = lazy(() => import('./BsnMstShopTermMobile'));
+const StoreAuditMobile = lazy(() => import('./StoreAuditMobile'));
+const GoodsCretMobile = lazy(() => import('./GoodsCretMobile'));
+const GoodsRetailCretMobile = lazy(() => import('./GoodsRetailCretMobile'));
+const GoodsKindCretMobile = lazy(() => import('./GoodsKindCretMobile'));
+const DaypartAnalysisMobile = lazy(() => import('./DaypartAnalysisMobile'));
+const GoodsSoldoutMngMobile = lazy(() => import('./GoodsSoldoutMngMobile'));
+const PrsSorderCretMobile = lazy(() => import('./PrsSorderCretMobile'));
+const StockRtvMobile = lazy(() => import('./StockRtvMobile'));
+const StockHistoryRtvMobile = lazy(() => import('./StockHistoryRtvMobile'));
+const StockAdjustEntryCretMobile = lazy(() => import('./StockAdjustEntryCretMobile'));
+const StockBookDayVrfMobile = lazy(() => import('./StockBookDayVrfMobile'));
+const StockBookUserMobile = lazy(() => import('./StockBookUserMobile'));
+const NotifySettingMobile = lazy(() => import('./NotifySettingMobile'));
+const KioskCtrlMobile = lazy(() => import('./KioskCtrlMobile'));
 
 /**
  * App.jsx – webCC 모바일 앱 루트
@@ -71,6 +75,7 @@ const PAGE_MAP = {
   m_stock_book_day_vrf: StockBookDayVrfMobile,
   m_stock_book_user_cret: StockBookUserMobile,
   m_stock_adjust_entry_cret: StockAdjustEntryCretMobile,
+  m_kiosk_hw_mng: KioskCtrlMobile,
   _notify_setting: NotifySettingMobile,
 };
 
@@ -520,11 +525,18 @@ const App = () => {
           flex: 1, minHeight: 0, overflow: 'hidden',
           display: 'flex', flexDirection: 'column',
         }}>
-          <PageComp
-            user={user}
-            onBack={goHome}
-            onMenuOpen={() => setMenuOpen(true)}
-          />
+          <Suspense fallback={
+            <div style={st.loadingWrap}>
+              <div style={st.spinner} />
+              <span style={{ color: '#9ca3af', fontSize: 13 }}>화면 로딩 중...</span>
+            </div>
+          }>
+            <PageComp
+              user={user}
+              onBack={goHome}
+              onMenuOpen={() => setMenuOpen(true)}
+            />
+          </Suspense>
         </div>
       )}
 

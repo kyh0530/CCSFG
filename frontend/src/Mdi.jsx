@@ -1,101 +1,105 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import './mdi.css';
 import './weather_widget.css';  // 날씨
 
-/* ── 업무 화면 컴포넌트 매핑 ── */
+/* ── 업무 화면 컴포넌트 매핑 ──
+   대시보드는 초기 진입에 항상 렌더 → eager import.
+   나머지 화면은 탭 열 때 동적 로딩 → React.lazy 로 분할.
+   Vite/Rollup이 자동으로 화면별 청크를 생성한다. */
 import DashboardShop from './DashboardShop';
 import DashboardHQ from './DashboardHQ';
-/*판매관리*/ 
-import DayBsnRtv from './DayBsnRtv';
-import BsnDtlDay from './BsnDtlDay';
-import bmBgBcBdDay from './bmBgBcBdDay';
-import sttBsnMst from './sttBsnMst';
-import SttBsnMstCompare from './SttBsnMstCompare';
-import BsnMstMonth from './BsnMstMonth';
-import BsnMstTerm from './BsnMstTerm';
-import SttBsnTm from './SttBsnTm';
-import BsnCclTermAnalysis from './BsnCclTermAnalysis';
-import BsnDstTerm from './BsnDstTerm';
-import SttBsnCrgCard from './SttBsnCrgCard';
-import SttBsnGd from './SttBsnGd';
-import SttBsnCrg from './SttBsnCrg';
-/*영업관리*/
-import BsnAllGraphRtv from './BsnAllGraphRtv';
-import AbcMenuReport from './AbcMenuReport';
-import DeadStock from './DeadStock';
-import DayOfWeekRtv from './DayOfWeekRtv';
-import WthrSales from './WthrSales';
-/*본사경영분석*/
-import SssgAnalysis from './SssgAnalysis';
-import BsnMstHqRtv from './BsnMstHqRtv';
-import BsnMstShopTerm from './BsnMstShopTerm';
-import RfmAnalysis from './RfmAnalysis';
-import DaypartAnalysis from './DaypartAnalysis';
-import ShopBenchmark from './ShopBenchmark';
-import StoreAuditReport from './StoreAuditReport';
-import ShopPnlSim from './ShopPnlSim';
-import ShopPositioning from './ShopPositioning';
-import CustRetentionAnalysis from './CustRetentionAnalysis';
-import AtvTrendAnalysis from './AtvTrendAnalysis';
-import PromoEffectAnalysis from './PromoEffectAnalysis';
 
-import CcUserCretRtv from './CcUserCretRtv';
+/*판매관리*/
+const DayBsnRtv = lazy(() => import('./DayBsnRtv'));
+const BsnDtlDay = lazy(() => import('./BsnDtlDay'));
+const bmBgBcBdDay = lazy(() => import('./bmBgBcBdDay'));
+const sttBsnMst = lazy(() => import('./sttBsnMst'));
+const SttBsnMstCompare = lazy(() => import('./SttBsnMstCompare'));
+const BsnMstMonth = lazy(() => import('./BsnMstMonth'));
+const BsnMstTerm = lazy(() => import('./BsnMstTerm'));
+const SttBsnTm = lazy(() => import('./SttBsnTm'));
+const BsnCclTermAnalysis = lazy(() => import('./BsnCclTermAnalysis'));
+const BsnDstTerm = lazy(() => import('./BsnDstTerm'));
+const SttBsnCrgCard = lazy(() => import('./SttBsnCrgCard'));
+const SttBsnGd = lazy(() => import('./SttBsnGd'));
+const SttBsnCrg = lazy(() => import('./SttBsnCrg'));
+/*영업관리*/
+const BsnAllGraphRtv = lazy(() => import('./BsnAllGraphRtv'));
+const AbcMenuReport = lazy(() => import('./AbcMenuReport'));
+const DeadStock = lazy(() => import('./DeadStock'));
+const DayOfWeekRtv = lazy(() => import('./DayOfWeekRtv'));
+const WthrSales = lazy(() => import('./WthrSales'));
+/*본사경영분석*/
+const SssgAnalysis = lazy(() => import('./SssgAnalysis'));
+const BsnMstHqRtv = lazy(() => import('./BsnMstHqRtv'));
+const BsnMstShopTerm = lazy(() => import('./BsnMstShopTerm'));
+const RfmAnalysis = lazy(() => import('./RfmAnalysis'));
+const DaypartAnalysis = lazy(() => import('./DaypartAnalysis'));
+const ShopBenchmark = lazy(() => import('./ShopBenchmark'));
+const StoreAuditReport = lazy(() => import('./StoreAuditReport'));
+const ShopPnlSim = lazy(() => import('./ShopPnlSim'));
+const ShopPositioning = lazy(() => import('./ShopPositioning'));
+const CustRetentionAnalysis = lazy(() => import('./CustRetentionAnalysis'));
+const AtvTrendAnalysis = lazy(() => import('./AtvTrendAnalysis'));
+const PromoEffectAnalysis = lazy(() => import('./PromoEffectAnalysis'));
+
+const CcUserCretRtv = lazy(() => import('./CcUserCretRtv'));
 /*기타 조회*/
-import PrepaidCardRtv from './PrepaidCardRtv';
-import BsnVoucherRtv from './BsnVoucherRtv';
-import BsnMltRtv from './BsnMltRtv';
-import BsnRctEventRtv from './BsnRctEventRtv';
-import KakaoBsnCrgRtv from './KakaoBsnCrgRtv';
-import KakaoGiftRtv from './KakaoGiftRtv';
-import FoodcourtSttRtv from './FoodcourtSttRtv';
+const PrepaidCardRtv = lazy(() => import('./PrepaidCardRtv'));
+const BsnVoucherRtv = lazy(() => import('./BsnVoucherRtv'));
+const BsnMltRtv = lazy(() => import('./BsnMltRtv'));
+const BsnRctEventRtv = lazy(() => import('./BsnRctEventRtv'));
+const KakaoBsnCrgRtv = lazy(() => import('./KakaoBsnCrgRtv'));
+const KakaoGiftRtv = lazy(() => import('./KakaoGiftRtv'));
+const FoodcourtSttRtv = lazy(() => import('./FoodcourtSttRtv'));
 /*기준정보*/
-import GoodsCret from './GoodsCret';
-import GoodsRetailCret from './GoodsRetailCret';
-import GoodsKindCret from './GoodsKindCret';
-import GoodsEasyCret from './GoodsEasyCret';
-import GoodsVrf from './GoodsVrf';
-import GoodsSoldoutMng from './GoodsSoldoutMng';
-import PrinterGdCret from './PrinterGdCret';
-import GoodsAddFctCret from './GoodsAddFctCret';
-import ShopCret from './ShopCret';
-import ShopMasterCret from './ShopMasterCret';
-import HsbCret from './HsbCret';
-import PosCret from './PosCret';
-import SuserCret from './SuserCret';
-import SuserMinorCret from './SuserMinorCret';
-import DiscountMinorCret from './DiscountMinorCret';
-import DiscountCret from './DiscountCret';
-import DelPpsCret from './DelPpsCret';
-import StableCret from './StableCret';
-import StableMinorCret from './StableMinorCret';
-import VoucherCret from './VoucherCret';
-import ShopTmMinorCret from './ShopTmMinorCret';
-import GoodsImageCret from './GoodsImageCret';
-import PromotionCret from './PromotionCret';
-import GoodsExcelCret from './GoodsExcelCret';
-import LabelPrint from './LabelPrint';
-import BmTemplateConfig from './BmTemplateConfig';
-import SctDpCret from './SctDpCret';
-import BbsCret from './BbsCret';
+const GoodsCret = lazy(() => import('./GoodsCret'));
+const GoodsRetailCret = lazy(() => import('./GoodsRetailCret'));
+const GoodsKindCret = lazy(() => import('./GoodsKindCret'));
+const GoodsEasyCret = lazy(() => import('./GoodsEasyCret'));
+const GoodsVrf = lazy(() => import('./GoodsVrf'));
+const GoodsSoldoutMng = lazy(() => import('./GoodsSoldoutMng'));
+const PrinterGdCret = lazy(() => import('./PrinterGdCret'));
+const GoodsAddFctCret = lazy(() => import('./GoodsAddFctCret'));
+const ShopCret = lazy(() => import('./ShopCret'));
+const ShopMasterCret = lazy(() => import('./ShopMasterCret'));
+const HsbCret = lazy(() => import('./HsbCret'));
+const PosCret = lazy(() => import('./PosCret'));
+const SuserCret = lazy(() => import('./SuserCret'));
+const SuserMinorCret = lazy(() => import('./SuserMinorCret'));
+const DiscountMinorCret = lazy(() => import('./DiscountMinorCret'));
+const DiscountCret = lazy(() => import('./DiscountCret'));
+const DelPpsCret = lazy(() => import('./DelPpsCret'));
+const StableCret = lazy(() => import('./StableCret'));
+const StableMinorCret = lazy(() => import('./StableMinorCret'));
+const VoucherCret = lazy(() => import('./VoucherCret'));
+const ShopTmMinorCret = lazy(() => import('./ShopTmMinorCret'));
+const GoodsImageCret = lazy(() => import('./GoodsImageCret'));
+const PromotionCret = lazy(() => import('./PromotionCret'));
+const GoodsExcelCret = lazy(() => import('./GoodsExcelCret'));
+const LabelPrint = lazy(() => import('./LabelPrint'));
+const BmTemplateConfig = lazy(() => import('./BmTemplateConfig'));
+const SctDpCret = lazy(() => import('./SctDpCret'));
+const BbsCret = lazy(() => import('./BbsCret'));
 /*근태관리*/
-import SuserWorkRtv from './SuserWorkRtv';
-import SuserSalaryRtv from './SuserSalaryRtv';
-import SuserSalaryCret from './SuserSalaryCret';
-import SuserScheduleCret from './SuserScheduleCret';
-import SuserEnvCret from './SuserEnvCret';
-import SuserWorkSkdCret from './SuserWorkSkdCret';
-import SuserWorkMon from './SuserWorkMon';
+const SuserWorkRtv = lazy(() => import('./SuserWorkRtv'));
+const SuserSalaryRtv = lazy(() => import('./SuserSalaryRtv'));
+const SuserSalaryCret = lazy(() => import('./SuserSalaryCret'));
+const SuserScheduleCret = lazy(() => import('./SuserScheduleCret'));
+const SuserEnvCret = lazy(() => import('./SuserEnvCret'));
+const SuserWorkSkdCret = lazy(() => import('./SuserWorkSkdCret'));
+const SuserWorkMon = lazy(() => import('./SuserWorkMon'));
 /*재고관리*/
-import StockRtv from './StockRtv';
-import StockTermRtv from './StockTermRtv';
-import PrsSorderRtv from './PrsSorderRtv';
-import StockAdjustRtv from './StockAdjustRtv';
-import StockAdjustIdCret from './StockAdjustIdCret';
-import PrsSorderCret from './PrsSorderCret';
-import StockAdjustEntryCret from './StockAdjustEntryCret';
-import StockBookDayVrfCret from './StockBookDayVrfCret';
-import StockBookUserCret from './StockBookUserCret';
+const StockRtv = lazy(() => import('./StockRtv'));
+const StockTermRtv = lazy(() => import('./StockTermRtv'));
+const PrsSorderRtv = lazy(() => import('./PrsSorderRtv'));
+const StockAdjustRtv = lazy(() => import('./StockAdjustRtv'));
+const StockAdjustIdCret = lazy(() => import('./StockAdjustIdCret'));
+const PrsSorderCret = lazy(() => import('./PrsSorderCret'));
+const StockAdjustEntryCret = lazy(() => import('./StockAdjustEntryCret'));
+const StockBookDayVrfCret = lazy(() => import('./StockBookDayVrfCret'));
+const StockBookUserCret = lazy(() => import('./StockBookUserCret'));
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
 const CC_ONLY_MENUS = new Set(['m_delivery_templete']);
@@ -556,7 +560,13 @@ const MDI = ({ user, onLogout }) => {
                 <div className="page-header"><h2>{tab.name}</h2></div>
                 <div className="page-content" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   {PageComponent ? (
-                    <PageComponent user={user} onClose={() => closeSheet(null, tab.id)} />
+                    <Suspense fallback={
+                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
+                        화면 로딩 중...
+                      </div>
+                    }>
+                      <PageComponent user={user} onClose={() => closeSheet(null, tab.id)} />
+                    </Suspense>
                   ) : (
                     <div style={{
                       flex: 1, display: 'flex', flexDirection: 'column',

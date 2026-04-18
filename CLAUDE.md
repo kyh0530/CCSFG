@@ -707,36 +707,50 @@ SELECT ISNULL(MAX(CAST(SUBSTRING(gd_barcode, ?, ?) AS INT)), 0) + 1
 - `gd_barcode` 인덱스가 있으면 LIKE prefix(`시작값+년도%`)가 인덱스를 탄다. 인덱스 미비 시 풀스캔 주의.
 - 년도 포맷이 빈 값이면 `gd_barcode LIKE '시작값%'`로 단순화.
 
-### 부여 로직 흐름 (의사코드)
+### 자동 부여 로직은 **이미 구현되어 있음** — 재사용 필수
 
+**새로 구현하지 말고 반드시 이 헬퍼/엔드포인트를 호출한다.**
+
+#### 백엔드에서 직접 호출 (상품 저장 로직 안에서)
 ```python
-def assign_barcode_if_empty(conn, h_id, s_id, shop_id, goods_row):
-    if (goods_row.gd_barcode or '').strip():
-        return goods_row.gd_barcode          # 이미 있으면 유지
+from label_print.barcode_rule_db import generate_barcode
 
-    rule = fetch_rule(conn, h_id, s_id, shop_id) or DEFAULT_RULE_CONST
-    year = render_year_format(rule['year_format'] or '', today)
-    serial_len = int(rule['barcode_length'])
-    prefix = f"{rule['start_value']}{year}"
-    total_len = len(prefix) + serial_len + int(rule['random_length'])
-
-    # 다음 순번 (MAX + 1)
-    next_serial = query_next_serial(conn, h_id, s_id, shop_id, prefix, serial_len, total_len)
-    rand = gen_random_digits(int(rule['random_length']))
-
-    return f"{prefix}{str(next_serial).zfill(serial_len)}{rand}"
+# 바코드가 빈 값인 상품에만 부여
+for row in rows:
+    if not (row.get('gd_barcode') or '').strip():
+        result = generate_barcode(conn, h_id, s_id, shop_id)
+        row['gd_barcode'] = result['gd_barcode']
 ```
 
-### 기존 API 재사용
+- `generate_barcode(conn, h_id, s_id, shop_id)` → `dict`
+  - 반환 필드: `gd_barcode, start_value, serial_length, random_length, year_format, year_str, next_serial, total_length, from_rule`
+- ID_ENV 규칙 없으면 내부에서 **기본값(38/6/3/생산연도 미사용)** 자동 적용
+- 순번은 `goods.gd_barcode` 중 prefix·길이 매칭 MAX + 1. 난수는 매 호출마다 새로 생성
+- 토큰 치환 유틸 `_render_year_format(fmt, date)`도 내부 사용
 
-- 조회:   `GET /api/barcode-rule/get?h_id=&s_id=&shop_id=`
-- 저장:   `POST /api/barcode-rule/save` (규칙 수정 전용 — 상품 등록 화면에서 호출할 일은 없음)
-- 백엔드 헬퍼: `backend/label_print/barcode_rule_db.py`의 `fetch_rule()`, `DEFAULT_*` 상수 **그대로 재사용**
+#### 프론트에서 호출 (사용자 클릭·스캔 시)
+```jsx
+const d = await apiFetchRaw('/api/barcode-rule/generate',
+  { h_id, s_id, shop_id });
+if (d?.gd_barcode) setField('gd_barcode', d.gd_barcode);
+```
+
+- 엔드포인트: `GET /api/barcode-rule/generate?h_id=&s_id=&shop_id=`
+- 이미 적용된 화면: 모바일 `GoodsRetailCretMobile.jsx`의 바코드 필드 옆 [🏷️ 자동] 버튼
+- PC 유통형(`GoodsRetailCret.jsx`)·엑셀 등록 등 다른 경로에도 **같은 엔드포인트 재사용**
+
+### 규칙 관리·조회 API (CRUD)
+
+- 조회:   `GET  /api/barcode-rule/get?h_id=&s_id=&shop_id=`  → 규칙 row 또는 null
+- 저장:   `POST /api/barcode-rule/save`  → 규칙 수정 전용 (관리자 화면에서만 사용)
+- 생성:   `GET  /api/barcode-rule/generate?h_id=&s_id=&shop_id=`  → 위의 자동 부여
 
 ### 작업 시 체크리스트
 
 - 바코드 빈 값인 상품만 대상. 이미 채워진 값은 **절대 덮어쓰지 말 것**.
-- `ID_ENV` row 없는 경우가 대부분이므로 반드시 기본값(`38 / 6 / 3 / 사용안함`) fallback 경로 확인.
+- 자동 부여는 **반드시 `generate_barcode()` 헬퍼 또는 `/api/barcode-rule/generate` 엔드포인트**를 사용. 직접 SQL이나 자체 구현 금지 (규칙·기본값 로직이 흩어져 유지보수 불가).
+- 저장 직전 단계에서만 호출하여 **순번 충돌 최소화**. 생성 후 바로 `save`로 이어지는 흐름 권장.
 - `gd_barcode` 인덱스 점검 (MAX 계산 풀스캔 방지).
-- 엑셀 일괄 등록(`goods_excel_cret_db.py`) 같은 대량 INSERT 시, 순번 중복 방지를 위해 **트랜잭션 내 순번 산출 + INSERT**를 한 행씩 순차 처리하거나 `OUTPUT` 패턴 사용.
-- 같은 규칙 레코드가 매장별로 다를 수 있으므로 항상 `(h_id, s_id, shop_id)` 스코프로 조회.
+- 엑셀 일괄 등록(`goods_excel_cret_db.py`) 같은 대량 INSERT 시, 행마다 `generate_barcode()`를 호출하고 **트랜잭션 내에서 한 행씩 순차 INSERT** (순번 중복 방지).
+- 저장 API는 이미 공통 `_check_barcode_conflicts`로 중복 검증 중. 자동 부여 결과도 이 검증을 통과하므로 추가 중복 방지는 불필요.
+- 같은 규칙 레코드가 매장별로 다를 수 있으므로 항상 `(h_id, s_id, shop_id)` 스코프로 호출.

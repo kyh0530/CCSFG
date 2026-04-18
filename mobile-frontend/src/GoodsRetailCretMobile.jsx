@@ -375,6 +375,30 @@ const GoodsRetailCretMobile = ({
     }
   }, [filters, user, editItem, data, buildNewItem]);
 
+  /* ── 바코드 자동 생성 (ID_ENV 규칙 기반) ── */
+  const handleGenerateBarcode = useCallback(async () => {
+    if (!editItem) return;
+    const h_id = filters.h_id || user?.h_id || '';
+    const s_id = filters.s_id || '';
+    const shop_id = filters.shop_id || 'ALL';
+    if (!h_id || !s_id) { showMsg('본사/브랜드를 먼저 선택하세요.', 'warning'); return; }
+
+    setLoading(true);
+    try {
+      const d = await apiFetchRaw('/api/barcode-rule/generate',
+        { h_id, s_id, shop_id });
+      if (d?.gd_barcode) {
+        setEditItem(prev => ({ ...prev, gd_barcode: d.gd_barcode }));
+      } else {
+        showMsg('바코드 생성에 실패했습니다.', 'error');
+      }
+    } catch (e) {
+      showMsg('바코드 생성 오류: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [editItem, filters, user]);
+
   /* ── AlertDialog 닫힘 핸들러 (콜백 있으면 실행) ── */
   const handleAlertClose = useCallback(() => {
     const cb = alertOnClose;
@@ -429,6 +453,18 @@ const GoodsRetailCretMobile = ({
                     <line x1="18" y1="10" x2="18" y2="14" />
                   </svg>
                   <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 4 }}>스캔</span>
+                </button>
+                <button type="button" style={st.autoGenBtn} onClick={handleGenerateBarcode}
+                  title="규칙에 따라 자동 생성">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 7v10" />
+                    <path d="M7 7v10" />
+                    <path d="M10 7v10" />
+                    <path d="M14 7v10" />
+                    <path d="M17 7v10" />
+                    <path d="M20 7v10" />
+                  </svg>
+                  <span style={{ fontSize: 12, fontWeight: 700, marginLeft: 4 }}>자동</span>
                 </button>
               </div>
             </div>
@@ -763,6 +799,11 @@ const st = {
   },
   scanBtn: {
     flexShrink: 0, padding: '0 14px', background: '#2563eb', color: '#fff',
+    border: 'none', borderRadius: 8, cursor: 'pointer',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  autoGenBtn: {
+    flexShrink: 0, padding: '0 14px', background: '#0ea5e9', color: '#fff',
     border: 'none', borderRadius: 8, cursor: 'pointer',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },

@@ -25,6 +25,7 @@ from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용�
 from bm_template_config_router import router as bm_template_router  # 배달 영수증 템플릿
 from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
 from notify_setting_router import router as notify_setting_router  # 푸시 알림 구독
+from kiosk_ctrl_router import router as kiosk_ctrl_router  # 키오스크 원격 제어
 
 from datetime import date
 from typing import Any, Dict, Optional
@@ -47,6 +48,7 @@ app.include_router(shop_mng_router)  # 매장관리
 app.include_router(bm_template_router)  # 배달 영수증 템플릿
 app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
 app.include_router(notify_setting_router)  # 푸시 알림 구독
+app.include_router(kiosk_ctrl_router)  # 키오스크 원격 제어
 @app.on_event("shutdown")
 def on_shutdown():
     shutdown_pool()

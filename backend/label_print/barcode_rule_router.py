@@ -10,7 +10,7 @@ from typing import Optional
 
 from common_db import get_db
 from label_print.barcode_rule_db import (
-    fetch_rule, save_rule,
+    fetch_rule, save_rule, generate_barcode,
     DEFAULT_START_VALUE, DEFAULT_BARCODE_LENGTH, DEFAULT_RANDOM_LENGTH,
 )
 
@@ -51,6 +51,22 @@ def get_rule(
         return fetch_rule(conn, h_id, s_id, shop_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"규칙 조회 오류: {e}") from e
+
+
+@router.get("/generate")
+def get_generate_barcode(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID (ALL=본사/브랜드 공통)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """규칙에 따라 자동 바코드 1건을 생성해 반환. 상품 등록 화면에서 호출."""
+    _get_username(request)
+    try:
+        return generate_barcode(conn, h_id, s_id, shop_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"바코드 생성 오류: {e}") from e
 
 
 @router.post("/save")

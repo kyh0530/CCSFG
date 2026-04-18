@@ -1,5 +1,6 @@
 """
 상품 바코드 자동생성 규칙 – ID_ENV 테이블 기반.
++ 상품 등록 화면에서 호출하는 "다음 바코드 1건 생성" 유틸 포함.
 
 PK: (H_ID, S_ID, SHOP_ID, IDE_NO)
 IDE_NO = 1  (자동바코드)
@@ -16,7 +17,9 @@ IDE_NO = 1  (자동바코드)
 규칙은 본사/브랜드/매장 단위로 0~1건. 없으면 WebCC 기본값(38 / 6 / 3 / 생산연도 미사용) 사용.
 """
 import pyodbc
+import random
 from decimal import Decimal
+from datetime import datetime
 
 IDE_NO_AUTO_BARCODE = 1
 IDE_NM_AUTO_BARCODE = '바코드 자동 생성'
@@ -126,3 +129,90 @@ def save_rule(
 
     conn.commit()
     return fetch_rule(conn, h_id, s_id, shop_id)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# 자동 바코드 생성 (상품 등록 화면에서 호출)
+# ──────────────────────────────────────────────────────────────────────
+
+def _render_year_format(fmt: str, d: datetime) -> str:
+    """YYYY/YY/Y/MM/DD 토큰을 실제 날짜 값으로 치환 (긴 토큰 우선)."""
+    if not fmt:
+        return ''
+    yyyy = str(d.year)
+    yy = yyyy[-2:]
+    y = yyyy[-1]
+    mm = f"{d.month:02d}"
+    dd = f"{d.day:02d}"
+    return (fmt.replace('YYYY', yyyy)
+               .replace('YY', yy)
+               .replace('Y', y)
+               .replace('MM', mm)
+               .replace('DD', dd))
+
+
+def generate_barcode(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str) -> dict:
+    """규칙에 따라 다음 바코드 1건 생성.
+
+    · 규칙 없으면 WebCC 기본값(38/6/3/생산연도 미사용)
+    · 순번 = goods.gd_barcode에서 같은 prefix 조건 MAX + 1
+    · 난수는 매 호출마다 새로 생성 (중복 충돌은 상품 저장 시 검증됨)
+    """
+    rule = fetch_rule(conn, h_id, s_id, shop_id)
+
+    if rule:
+        start_value    = int(rule.get('IDE_FM_AMT') or DEFAULT_START_VALUE)
+        serial_length  = int(rule.get('IDE_TO_AMT') or DEFAULT_BARCODE_LENGTH)
+        random_length  = int(rule.get('IDE_CP')     or DEFAULT_RANDOM_LENGTH)
+        year_format    = (rule.get('IDE_AVB_ID') or '').strip().upper()
+    else:
+        start_value    = DEFAULT_START_VALUE
+        serial_length  = DEFAULT_BARCODE_LENGTH
+        random_length  = DEFAULT_RANDOM_LENGTH
+        year_format    = ''
+
+    # prefix = 시작값 + 년도(선택)
+    now = datetime.now()
+    year_str = _render_year_format(year_format, now)
+    prefix   = f"{start_value}{year_str}"
+    total_len = len(prefix) + serial_length + random_length
+
+    # 다음 순번 = MAX(순번자리) + 1
+    # SUBSTRING(gd_barcode, start, length) : SQL SUBSTRING은 1-based
+    substring_start = len(prefix) + 1
+    cur = conn.cursor()
+    sql = """
+    SELECT ISNULL(MAX(CAST(SUBSTRING(gd_barcode, ?, ?) AS INT)), 0) + 1
+      FROM goods WITH(NOLOCK)
+     WHERE h_id = ? AND s_id = ? AND shop_id = ?
+       AND gd_barcode LIKE ? + '%'
+       AND LEN(gd_barcode) = ?
+    """
+    try:
+        cur.execute(
+            sql,
+            (substring_start, serial_length, h_id, s_id, shop_id, prefix, total_len),
+        )
+        row = cur.fetchone()
+        next_serial = int(row[0]) if row and row[0] is not None else 1
+    except Exception:
+        # SUBSTRING CAST 실패(숫자 아닌 값) 시 1부터 시작
+        next_serial = 1
+    if next_serial < 1:
+        next_serial = 1
+
+    serial_str = str(next_serial).zfill(serial_length)
+    rand_str = ''.join(str(random.randint(0, 9)) for _ in range(random_length))
+    barcode = f"{prefix}{serial_str}{rand_str}"
+
+    return {
+        'gd_barcode':    barcode,
+        'start_value':   start_value,
+        'serial_length': serial_length,
+        'random_length': random_length,
+        'year_format':   year_format,
+        'year_str':      year_str,
+        'next_serial':   next_serial,
+        'total_length':  total_len,
+        'from_rule':     rule is not None,
+    }
