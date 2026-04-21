@@ -94,10 +94,10 @@ BEGIN
       (N'가격표 심플 (40×30)', N'가격표', 'PriceTagSimple', 40.0, 30.0,
        -- required_fields : 객체 배열 스키마 예시 (현재는 PriceTagSimple 내부 하드코딩, 참조만)
        '[{"field":"gd_nm","x":2,"y":4,"w":36,"h":5,"size":9,"bold":true,"align":"center"},
-         {"field":"gd_barcode","x":5,"y":10,"w":30,"h":8,"render":"barcode"},
-         {"field":"gd_uc","x":2,"y":19,"w":36,"h":6,"size":13,"bold":true,"align":"center","format":"money"}]',
+         {"field":"gd_barcode","x":5,"y":10,"w":30,"h":8,"render":"barcode"}]',
        -- optional_fields : 객체 배열 스키마 예시
-       '[{"field":"gd_origin_nm","x":2,"y":26,"size":6,"prefix":"원산지: "},
+       '[{"field":"gd_uc","x":2,"y":19,"w":36,"h":6,"size":13,"bold":true,"align":"center","format":"money"},
+         {"field":"gd_origin_nm","x":2,"y":26,"size":6,"prefix":"원산지: "},
          {"field":"shop_nm","x":22,"y":1,"w":16,"h":3,"size":6,"align":"right"},
          {"field":"mfr_date","x":2,"y":27,"size":6,"format":"date","prefix":"제조 "},
          {"field":"exp_date","x":22,"y":27,"size":6,"format":"date","prefix":"유통 "}]',
@@ -121,10 +121,10 @@ BEGIN
       (N'가격표 와이드 (50×30)', N'가격표', 'PriceTagSimple', 50.0, 30.0,
        -- required_fields : 50mm 폭 기준 좌표 예시
        '[{"field":"gd_nm","x":2,"y":4,"w":46,"h":5,"size":10,"bold":true,"align":"center"},
-         {"field":"gd_barcode","x":7,"y":10,"w":36,"h":8,"render":"barcode"},
-         {"field":"gd_uc","x":2,"y":19,"w":46,"h":6,"size":14,"bold":true,"align":"center","format":"money"}]',
+         {"field":"gd_barcode","x":7,"y":10,"w":36,"h":8,"render":"barcode"}]',
        -- optional_fields : 50mm 폭 기준
-       '[{"field":"gd_origin_nm","x":2,"y":26,"size":6,"prefix":"원산지: "},
+       '[{"field":"gd_uc","x":2,"y":19,"w":46,"h":6,"size":14,"bold":true,"align":"center","format":"money"},
+         {"field":"gd_origin_nm","x":2,"y":26,"size":6,"prefix":"원산지: "},
          {"field":"shop_nm","x":30,"y":1,"w":18,"h":3,"size":6,"align":"right"},
          {"field":"mfr_date","x":2,"y":27,"size":6,"format":"date","prefix":"제조 "},
          {"field":"exp_date","x":28,"y":27,"size":6,"format":"date","prefix":"유통 "}]',

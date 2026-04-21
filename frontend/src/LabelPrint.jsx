@@ -221,11 +221,11 @@ const LabelPrint = ({ user, onClose }) => {
         else { next.push({ ...r, _copies: 1 }); added += 1; }
       }
       if (dup > 0 && added === 0) {
-        setToast({ msg: '이미 추가된 상품입니다.', type: 'warning' });
+        setToast({ msg: '이미 추가된 상품입니다.', type: 'warning', bg: '#2563eb' });
       } else if (dup > 0 && added > 0) {
-        setToast({ msg: `${added}건 추가, ${dup}건은 이미 추가됨`, type: 'info' });
+        setToast({ msg: `${added}건 추가, ${dup}건은 이미 추가됨`, type: 'info', bg: '#2563eb' });
       } else if (added > 0 && rows.length > 1) {
-        setToast({ msg: `${added}건 추가되었습니다.`, type: 'success' });
+        setToast({ msg: `${added}건 추가되었습니다.`, type: 'success', bg: '#2563eb' });
       }
       return next;
     });

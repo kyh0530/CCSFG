@@ -330,6 +330,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         return raw
 
     saved_count = 0
+    new_ids = []  # 신규 채번된 gd_id 매핑 (프론트가 _uid로 행 매칭)
 
     # 신규 상품 gd_id 자동 채번 (PB: C00001~C99999, 본사+브랜드 단위)
     def _next_gd_id():
@@ -354,6 +355,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         gd_id = gd.get('gd_id', '').strip() if gd.get('gd_id') else ''
         if not gd_id:
             gd_id = _next_gd_id()
+            gd['gd_id'] = gd_id  # 후속 매장 분배에서 동일 ID 재사용
         gd_st = (gd.get('gd_st') or '').strip()
         if gd_st != 'M' and not (gd.get('gd_prt_nm') or '').strip():
             gd['gd_prt_nm'] = gd.get('gd_nm', '')
@@ -408,7 +410,10 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         is_own_shop = (shop_id == goods_rows[0].get('shop_id'))
 
         for gd in goods_rows:
+            was_empty = not (gd.get('gd_id') or '').strip()
             gd_id = _prepare(gd)
+            if was_empty and is_own_shop:
+                new_ids.append({'_uid': gd.get('_uid'), 'gd_id': gd_id})
 
             if is_own_shop and gd.get('_isNew'):
                 # 신규 행 → INSERT
@@ -446,4 +451,41 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
             saved_count += 1
 
     conn.commit()
-    return {"saved": saved_count, "shops": len(target_shop_ids), "goods": len(goods_rows)}
+    return {"saved": saved_count, "shops": len(target_shop_ids), "goods": len(goods_rows), "new_ids": new_ids}
+
+
+def delete_goods_with_bsn_check(conn: pyodbc.Connection, h_id: str, s_id: str,
+                                shop_id: str, gd_ids: list, username: str):
+    """유통형 상품 삭제.
+    bsn_gd(최근 1년)에 판매 이력이 있으면 live_yn='N'로 비활성, 없으면 실제 DELETE.
+    """
+    cur = conn.cursor()
+    deleted = []
+    disabled = []
+
+    check_sql = """
+    SELECT TOP 1 1
+      FROM bsn_gd WITH(NOLOCK)
+     WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+       AND bsn_dt >= CONVERT(CHAR(8), DATEADD(YEAR, -1, GETDATE()), 112)
+    """
+
+    for gd_id in gd_ids or []:
+        gid = (gd_id or '').strip()
+        if not gid:
+            continue
+        cur.execute(check_sql, (h_id, s_id, shop_id, gid))
+        if cur.fetchone():
+            cur.execute(
+                "UPDATE goods SET live_yn = 'N', mod_dt = GETDATE(), mod_usrid = ? "
+                "WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
+                (username, h_id, s_id, shop_id, gid))
+            disabled.append(gid)
+        else:
+            cur.execute(
+                "DELETE FROM goods WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
+                (h_id, s_id, shop_id, gid))
+            deleted.append(gid)
+
+    conn.commit()
+    return {"deleted": deleted, "disabled": disabled}

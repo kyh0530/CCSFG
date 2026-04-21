@@ -13,7 +13,7 @@ from master_data.goods_cret_db import (
     fetch_goods_list, fetch_shop_sel_list,
     fetch_gdh_list, fetch_gdmj_list, fetch_gdmr_list,
     fetch_gdspt_list, save_goods_to_shops,
-    fetch_goods_by_barcode,
+    fetch_goods_by_barcode, delete_goods_with_bsn_check,
 )
 
 router = APIRouter(prefix="/api/goods-cret", tags=["상품등록"])
@@ -172,3 +172,28 @@ def save_goods(
         raise HTTPException(status_code=400, detail=str(ve)) from ve
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e
+
+
+# ── 유통형 상품 삭제 (bsn_gd 최근 1년 판매 이력 확인 후 DELETE 또는 live_yn='N') ──
+class GoodsDeleteRetailRequest(BaseModel):
+    h_id: str
+    s_id: str
+    shop_id: str
+    gd_ids: List[str]
+
+@router.post("/delete-retail")
+def delete_goods_retail(
+    request: Request,
+    body: GoodsDeleteRetailRequest,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    username = _get_username(request)
+    if not body.h_id or not body.s_id or not body.shop_id:
+        raise HTTPException(status_code=400, detail="h_id, s_id, shop_id가 필요합니다.")
+    if not body.gd_ids:
+        raise HTTPException(status_code=400, detail="삭제할 상품이 없습니다.")
+    try:
+        return delete_goods_with_bsn_check(conn, body.h_id, body.s_id, body.shop_id,
+                                           body.gd_ids, username)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"삭제 오류: {e}") from e

@@ -28,8 +28,7 @@ const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) 
 
 /* ── 상품 그리드 컬럼 (SRD x좌표 순 / visible="1") ── */
 const GOODS_COLUMNS = [
-  { key: 'flag',            label: '분배',           width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_id',           label: 'ID',             width: 80, editable: true },
+  { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
   { key: 'gd_nm',           label: '상품명',          width: 200, editable: true },
   { key: 'live_yn',         label: '사용',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gdmr_id',         label: '상품 소분류',     width: 150, type: 'select', editable: true, _dddw: true },
@@ -44,7 +43,6 @@ const GOODS_COLUMNS = [
       const color = rate >= 0 ? '#16a34a' : '#dc2626';
       return <span style={{ color, fontWeight: 700 }}>{rate.toFixed(1)}%</span>;
     } },
-  { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
   { key: 'gd_origin_nm',    label: '원산지',          width: 100, editable: true },
   { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  type: 'select', editable: true, options: [
     { value: 'V', label: '포함' }, { value: 'Y', label: '별도' }, { value: 'F', label: '면세' }, { value: 'N', label: '미사용' },
@@ -77,6 +75,7 @@ const GOODS_COLUMNS = [
   { key: 'gd_if_nm',        label: '연동 상품명',      width: 130, editable: true },
   { key: 'sort_no',         label: '순서',           width: 50,  type: 'num', editable: true, noSum: true },
   { key: 'gd_scale_yn',     label: '저울상품',        width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gd_id',           label: 'ID',             width: 80, editable: true },
   { key: 'cret_usrid',      label: '등록ID',          width: 80 },
   { key: 'cret_dt',         label: '등록일자',         width: 150, align: 'center', format: dtFmt },
   { key: 'mod_usrid',       label: '수정ID',          width: 80 },
@@ -126,6 +125,8 @@ const GoodsRetailCret = ({ user, onClose }) => {
   const [noBarcodeOnly, setNoBarcodeOnly] = useState(false);  // 미등록 바코드 상품만
   const [dupBarcodeOnly, setDupBarcodeOnly] = useState(false); // 중복 바코드 상품만
   const [dupNameOnly, setDupNameOnly]       = useState(false); // 중복 상품명 상품만
+  const [autoBarcode, setAutoBarcode] = useState(false);        // 바코드 자동생성 토글 (CLAUDE.md §18)
+  const [selectedUid, setSelectedUid] = useState(null);         // 삭제 대상 선택 행 _uid
 
   // ── 분류 캐스케이딩 상태 ──
   const [gdhList, setGdhList]   = useState([]);  // 대분류 옵션
@@ -264,6 +265,16 @@ const GoodsRetailCret = ({ user, onClose }) => {
     }
   };
 
+  /* ── 바코드 자동 생성 (CLAUDE.md §18: /api/barcode-rule/generate 재사용) ── */
+  const _generateBarcode = async () => {
+    try {
+      const d = await apiFetchRaw('/api/barcode-rule/generate', {
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
+      });
+      return d?.gd_barcode || '';
+    } catch { return ''; }
+  };
+
   /* ── 공통: 검증 + gd_prt_nm 자동 채움 ── */
   const _validateGoods = (rows) => {
     const noName = rows.find(r => !r.gd_nm || !r.gd_nm.trim());
@@ -305,9 +316,30 @@ const GoodsRetailCret = ({ user, onClose }) => {
   };
 
   /* ── 저장: 수정된 행만 현재 매장에 저장 ── */
-  const doSave = () => {
+  const doSave = async () => {
     const dirtyGoods = goodsData.filter(r => r._dirty);
     if (dirtyGoods.length === 0) { showMsg('수정된 상품이 없습니다.'); return; }
+
+    // 바코드 자동생성 토글 ON → 빈 바코드 행에 자동 부여 (저장 직전)
+    if (autoBarcode) {
+      const emptyRows = dirtyGoods.filter(r => !(r.gd_barcode || '').toString().trim());
+      if (emptyRows.length > 0) {
+        setLoading('바코드 자동 생성 중...');
+        try {
+          for (const r of emptyRows) {
+            const bc = await _generateBarcode();
+            if (bc) r.gd_barcode = bc;
+          }
+          const assignedUids = new Set(emptyRows.map(r => r._uid));
+          setGoodsData(prev => prev.map(r => {
+            if (!assignedUids.has(r._uid)) return r;
+            const src = emptyRows.find(e => e._uid === r._uid);
+            return src ? { ...r, gd_barcode: src.gd_barcode } : r;
+          }));
+        } finally { setLoading(false); }
+      }
+    }
+
     if (!_validateGoods(dirtyGoods)) return;
 
     // 현재 매장에 저장 (상단 선택 매장 또는 ALL)
@@ -327,50 +359,28 @@ const GoodsRetailCret = ({ user, onClose }) => {
           });
           if (!result) return;
           showMsg(`저장 완료: ${result.saved}건 처리`);
-          setSavedSnapshot(dirtyGoods.map(r => ({ ...r, _dirty: false })));
+          // 백엔드에서 채번된 gd_id를 _uid로 매칭하여 반영
+          const newIdMap = new Map((result.new_ids || []).map(x => [x._uid, x.gd_id]));
+          const applyNewId = (r) => {
+            const newId = newIdMap.get(r._uid);
+            return newId ? { ...r, gd_id: newId, _dirty: false, _isNew: false } : { ...r, _dirty: false, _isNew: false };
+          };
+          setGoodsData(prev => prev.map(r => newIdMap.has(r._uid) || dirtyGoods.some(d => d._uid === r._uid) ? applyNewId(r) : r));
+          setSavedSnapshot(dirtyGoods.map(applyNewId));
         } catch (e) { showMsg('저장 오류: ' + e.message); }
         finally { setLoading(false); }
       },
     });
   };
 
-  /* ── 분배: 분배 체크된 상품을 좌측 선택 매장에 분배 ── */
-  const doDistribute = () => {
-    const flaggedGoods = goodsData.filter(r => r.flag === 'Y');
-    if (flaggedGoods.length === 0) { showMsg('분배할 상품을 선택하세요. (분배 체크박스)'); return; }
-    if (!_validateGoods(flaggedGoods)) return;
-
-    const targetShops = shopData.filter(r => r.use_yn === 'Y');
-    if (targetShops.length === 0) { showMsg('분배할 매장을 선택하세요.'); return; }
-    const shopIds = targetShops.map(s => s.shop_id);
-
-    setConfirmDlg({
-      show: true,
-      message: `분배 선택한 ${flaggedGoods.length}개 상품을\n${targetShops.length}개 매장에 분배하시겠습니까?`,
-      onOk: async () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading('분배 중입니다. 잠시만 기다려주세요...');
-        try {
-          const result = await apiFetch('/api/goods-cret/save', null, {
-            method: 'POST',
-            body: JSON.stringify({ target_shop_ids: shopIds, goods_rows: flaggedGoods }),
-          });
-          if (!result) return;
-          showMsg(`분배 완료: ${result.saved}건 처리`);
-          setSavedSnapshot(flaggedGoods.map(r => ({ ...r, flag: 'N' })));
-        } catch (e) { showMsg('분배 오류: ' + e.message); }
-        finally { setLoading(false); }
-      },
-    });
-  };
-
   /* ── 신규 행 추가 ── */
-  const doNew = () => {
+  const doNew = async () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
+    const autoBc = autoBarcode ? await _generateBarcode() : '';
     /* SRD initial= 기본값 기반 */
     const newRow = {
-      flag: 'Y', h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-      gd_id: '', gd_nm: '', gdmr_id: selGdmr || '', live_yn: 'Y', sort_no: 0,
+      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+      gd_id: '', gd_nm: '', gd_barcode: autoBc, gdmr_id: selGdmr || '', live_yn: 'Y', sort_no: 0,
       // 단가
       gd_uc: 0, gd_pkg_uc: 0, gd_dlr_uc: 0, gd_cs_uc: 0, gd_prs_uc: 0, gd_pcost: 0,
       gd_uc_st: 'N', gd_tax_st: 'V', gd_tax_per: 10, unit_id: 'EA', stk_st: 'N',
@@ -391,20 +401,69 @@ const GoodsRetailCret = ({ user, onClose }) => {
       gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
       stk_qty: 0, gd_scale_yn: 'N',
       _uid: ++uidRef.current,
+      _isNew: true,   // 백엔드 INSERT 분기 진입용
+      _dirty: true,   // 편집 없이도 저장 대상 포함
     };
     setGoodsData(prev => [newRow, ...prev]);
   };
 
-  /* ── 선택 행 삭제 ── */
+  /* ── 선택 행 삭제: 그리드에서 선택한 행 기준.
+     bsn_gd 최근 1년 판매 이력 있으면 사용 해제, 없으면 실제 DELETE ── */
   const doDelete = () => {
-    const flagged = goodsData.filter(r => r.flag === 'Y');
-    if (flagged.length === 0) { showMsg('삭제할 상품을 선택하세요. (분배 체크박스)'); return; }
+    const target = goodsData.find(r => r._uid === selectedUid);
+    if (!target) { showMsg('삭제할 상품 행을 선택하세요.'); return; }
+
+    const isNew = target._isNew || !(target.gd_id || '').trim();
+    const label = `${target.gd_id || '(신규)'} ${target.gd_nm || ''}`.trim();
+
     setConfirmDlg({
       show: true,
-      message: `선택한 ${flagged.length}개 상품을 목록에서 제거하시겠습니까?`,
-      onOk: () => {
+      type: 'warning',
+      message:
+        `선택한 상품 [${label}]을(를) 삭제합니다.\n\n` +
+        `· 최근 판매 기록이 없으면 완전히 삭제됩니다.\n` +
+        `· 이미 매장에 수신된 상품이라면 '사용' 체크를 해제하세요.\n` +
+        `  (삭제 시 매장에 반영되지 않습니다.)\n\n` +
+        `그럼에도 불구하고 삭제하시겠습니까?`,
+      onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setGoodsData(prev => prev.filter(r => r.flag !== 'Y'));
+
+        // 미저장 신규 행 → 목록에서만 제거
+        if (isNew) {
+          setGoodsData(prev => prev.filter(r => r._uid !== target._uid));
+          setSelectedUid(null);
+          showMsg('신규 행을 목록에서 제거했습니다.');
+          return;
+        }
+
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
+        try {
+          const result = await apiFetch('/api/goods-cret/delete-retail', null, {
+            method: 'POST',
+            body: JSON.stringify({
+              h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+              gd_ids: [target.gd_id],
+            }),
+          });
+          if (!result) return;
+
+          const deleted = (result.deleted || []).includes(target.gd_id);
+          const disabled = (result.disabled || []).includes(target.gd_id);
+
+          setGoodsData(prev =>
+            deleted
+              ? prev.filter(r => r._uid !== target._uid)
+              : disabled
+                ? prev.map(r => r._uid === target._uid ? { ...r, live_yn: 'N' } : r)
+                : prev
+          );
+          if (deleted) setSelectedUid(null);
+
+          if (deleted) showMsg(`[${label}] 삭제되었습니다.`);
+          else if (disabled) showMsg(`[${label}] 판매 이력이 있어 '사용' 해제되었습니다.`);
+          else showMsg('처리된 항목이 없습니다.');
+        } catch (e) { showMsg('삭제 오류: ' + e.message); }
+        finally { setLoading(false); }
       },
     });
   };
@@ -424,18 +483,16 @@ const GoodsRetailCret = ({ user, onClose }) => {
   /* ── 특정 매장 선택 여부 ── */
   const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
 
-  /* ── 컬럼에 소분류 DDDW 옵션 주입 + 매장 선택 시 분배 컬럼 제거 ── */
+  /* ── 컬럼에 소분류 DDDW 옵션 주입 (유통형은 '삭제' 체크박스 컬럼 상시 노출) ── */
   const goodsColumns = useMemo(() => {
     const gdmrOptions = gdmrList.map(g => ({ value: g.gdmr_id, label: g.gdmr_nm }));
     const gdsptOptions = gdsptList.map(g => ({ value: g.gdspt_id, label: g.gdspt_nm }));
-    let cols = GOODS_COLUMNS;
-    if (isShopSelected) cols = cols.filter(c => c.key !== 'flag');
-    return cols.map(col => {
+    return GOODS_COLUMNS.map(col => {
       if (col._dddw && col.key === 'gdmr_id') return { ...col, options: gdmrOptions };
       if (col._dddw && col.key === 'gdspt_id') return { ...col, options: gdsptOptions };
       return col;
     });
-  }, [gdmrList, gdsptList, isShopSelected]);
+  }, [gdmrList, gdsptList]);
 
   /* ── 현재 화면 데이터 기준 "중복 바코드" 집합 (빈값 제외) ── */
   const duplicateBarcodeSet = useMemo(() => {
@@ -693,6 +750,35 @@ const GoodsRetailCret = ({ user, onClose }) => {
               )}
             </label>
           </div>
+
+          {/* 바코드 자동생성 토글 (CLAUDE.md §18) */}
+          <button
+            type="button"
+            onClick={() => setAutoBarcode(v => !v)}
+            title={autoBarcode
+              ? '신규/수정 시 바코드 빈 값이면 ID_ENV 규칙으로 자동 부여'
+              : '클릭하여 바코드 자동생성 켜기'}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '3px 10px', height: 26, fontSize: 12, fontWeight: 700,
+              border: `1px solid ${autoBarcode ? '#16a34a' : '#cbd5e1'}`,
+              background: autoBarcode ? '#dcfce7' : '#f8fafc',
+              color: autoBarcode ? '#15803d' : '#475569',
+              borderRadius: 6, cursor: 'pointer',
+            }}
+          >
+            <span style={{
+              width: 22, height: 12, borderRadius: 8, position: 'relative',
+              background: autoBarcode ? '#16a34a' : '#cbd5e1', transition: 'background 0.15s',
+            }}>
+              <span style={{
+                position: 'absolute', top: 1, left: autoBarcode ? 11 : 1,
+                width: 10, height: 10, borderRadius: '50%', background: '#fff',
+                transition: 'left 0.15s',
+              }} />
+            </span>
+            🏷️ 바코드 자동생성 {autoBarcode ? 'ON' : 'OFF'}
+          </button>
         </div>
       </div>
 
@@ -718,7 +804,6 @@ const GoodsRetailCret = ({ user, onClose }) => {
                 {!isShopSelected && (
                   <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
                     <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
-                    <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
                   </div>
                 )}
                 <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
@@ -737,6 +822,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
           <DataGrid menuId={MENU_ID} gridId="dw_1" columns={goodsColumns}
             data={filteredGoods} onCellChange={handleGoodsCellChange}
             onCellDblClick={handleGoodsCellDblClick}
+            onRowClick={(row) => setSelectedUid(row?._uid ?? null)}
             cancelField="" excelName="상품등록"
             emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
         </div>
@@ -746,6 +832,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}
+        type={confirmDlg.type}
         onConfirm={confirmDlg.onOk}
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />

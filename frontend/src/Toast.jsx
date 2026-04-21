@@ -34,6 +34,7 @@ const Toast = ({ toast, duration = 2500, onClose }) => {
 
   if (!toast) return null;
   const s = STYLE_BY_TYPE[toast.type] || STYLE_BY_TYPE.info;
+  const bg = toast.bg || s.bg;
 
   return (
     <div
@@ -43,7 +44,7 @@ const Toast = ({ toast, duration = 2500, onClose }) => {
         left: '50%',
         bottom: 40,
         transform: 'translateX(-50%)',
-        background: s.bg,
+        background: bg,
         color: s.color,
         padding: '10px 18px',
         borderRadius: 24,

@@ -313,7 +313,14 @@ const GoodsCret = ({ user, onClose }) => {
           });
           if (!result) return;
           showMsg(`저장 완료: ${result.saved}건 처리`);
-          setSavedSnapshot(dirtyGoods.map(r => ({ ...r, _dirty: false })));
+          // 백엔드에서 채번된 gd_id를 _uid로 매칭하여 반영
+          const newIdMap = new Map((result.new_ids || []).map(x => [x._uid, x.gd_id]));
+          const applyNewId = (r) => {
+            const newId = newIdMap.get(r._uid);
+            return newId ? { ...r, gd_id: newId, _dirty: false, _isNew: false } : { ...r, _dirty: false, _isNew: false };
+          };
+          setGoodsData(prev => prev.map(r => newIdMap.has(r._uid) || dirtyGoods.some(d => d._uid === r._uid) ? applyNewId(r) : r));
+          setSavedSnapshot(dirtyGoods.map(applyNewId));
         } catch (e) { showMsg('저장 오류: ' + e.message); }
         finally { setLoading(false); }
       },
@@ -377,6 +384,8 @@ const GoodsCret = ({ user, onClose }) => {
       gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
       stk_qty: 0, gd_scale_yn: 'N',
       _uid: ++uidRef.current,
+      _isNew: true,   // 백엔드 INSERT 분기 진입용
+      _dirty: true,   // 편집 없이도 저장 대상 포함
     };
     setGoodsData(prev => [newRow, ...prev]);
   };
