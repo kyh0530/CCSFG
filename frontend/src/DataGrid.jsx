@@ -212,7 +212,7 @@ const VirtualBody = memo(({
                 className={`${colAlignCls(col)} ${cellClassName ? cellClassName(row, col, realIdx) : ''} ${col.cellClassName ? col.cellClassName(row, col) : ''} ${freezeS ? 'frozen-col' : ''} ${selectedCell && selectedCell.row === realIdx && selectedCell.col === colIdx ? 'selected-cell' : ''} ${isEditable ? 'editable-cell' : ''}`}
                 style={merged}
                 onClick={(e) => {
-                  e.stopPropagation(); handleRowClick(row, realIdx); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx);
+                  e.stopPropagation(); handleRowClick(row, realIdx, e); onCellClick?.(realIdx, colIdx); onCellSingleClick?.(row, realIdx, col, colIdx);
                   // editable 셀 td 클릭 시 span 자동 클릭 → 편집 모드 진입
                   if (isEditable && e.target.tagName === 'TD') {
                     const span = e.target.querySelector('span');
@@ -548,9 +548,9 @@ const DataGrid = ({
   };
 
   /* ── 행 클릭 ── */
-  const handleRowClick = useCallback((row, idx) => {
+  const handleRowClick = useCallback((row, idx, e) => {
     setSelectedRow(idx);
-    onRowClick?.(row, idx);
+    onRowClick?.(row, idx, e);
   }, [onRowClick]);
 
   const handleRowDblClick = useCallback((row, idx) => {

@@ -110,7 +110,8 @@ def fetch_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str,
            ISNULL(shop.dn_stock_adjust, 'N') AS dn_stock_adjust,
            shop.cs_tick_mng_shop_yn, shop.cs_tick_mng_memo_yn,
            shop.highorder_callback_url, shop.highorder_use_yn,
-           ISNULL(shop.dn_del_pps_minor, 'N') AS dn_del_pps_minor
+           ISNULL(shop.dn_del_pps_minor, 'N') AS dn_del_pps_minor,
+           ISNULL(shop.qr_order_yn, 'N') AS qr_order_yn
       FROM shop WITH(NOLOCK)
      WHERE shop.h_id = ?
        AND shop.s_id = ?
@@ -165,6 +166,15 @@ def fetch_brand_list(conn: pyodbc.Connection, h_id: str, s_id: str):
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id))
     return _rows_to_dicts(cur)
+
+
+# SHOP 테이블 NOT NULL + DEFAULT 없는 컬럼 (PK 제외)
+# DDL 기준: SHOP_BS_AMT, SHOP_STT_AMT (decimal NOT NULL), LIVE_YN (char NOT NULL)
+SHOP_INSERT_DEFAULTS = {
+    'shop_bs_amt': 0,
+    'shop_stt_amt': 0,
+    'live_yn': 'Y',
+}
 
 
 def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
@@ -232,6 +242,7 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             'highorder_callback_url', 'highorder_use_yn',
             'dn_del_pps_minor',
             'shop_open_dt', 'shop_close_dt',
+            'qr_order_yn',
         ]
 
         # 날짜 컬럼은 빈 문자열이 오면 None으로 변환
@@ -260,13 +271,19 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             sql = f"UPDATE shop SET {', '.join(set_parts)} WHERE h_id = ? AND s_id = ? AND shop_id = ?"
             cur.execute(sql, vals)
         else:
-            # INSERT
+            # INSERT — NOT NULL 컬럼 누락 시 디폴트 채움
             ins_cols = ['h_id', 's_id', 'shop_id']
             ins_vals = [h_id, s_id, shop_id]
+            provided = set(ins_cols)
             for col in update_cols:
                 if col in row:
                     ins_cols.append(col)
                     ins_vals.append(_norm(col, row[col]))
+                    provided.add(col)
+            for col, dflt in SHOP_INSERT_DEFAULTS.items():
+                if col not in provided:
+                    ins_cols.append(col)
+                    ins_vals.append(dflt)
             ins_cols.extend(['cret_usrid', 'cret_dt'])
             ins_vals.extend([username, None])  # cret_dt = GETDATE()
 

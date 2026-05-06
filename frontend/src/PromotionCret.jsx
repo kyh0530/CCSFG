@@ -28,6 +28,7 @@ const dtTimeFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 
 const OPT_PMT_ST = [
   { value: 'G', label: '증정' },
   { value: 'B', label: '묶음' },
+  { value: 'D', label: '묶음2' },
   { value: 'M', label: '마스터' },
 ];
 
@@ -48,7 +49,8 @@ const COLUMNS = [
   { key: 'pmt_fm_tm',          label: '시작시간',   width: 65,  editable: true, align: 'center' },
   { key: 'pmt_to_tm',          label: '종료시간',   width: 65,  editable: true, align: 'center' },
   { key: 'pmt_bundle_qty',     label: '묶음수량',   width: 70,  type: 'num', align: 'right', editable: true, noSum: true },
-  { key: 'pmt_bundle_dst_amt', label: '묶음최종금액',   width: 80,  type: 'num', align: 'right', editable: true, noSum: true },
+  { key: 'pmt_bundle_dst_amt', label: '묶음최종금액',   width: 80,  type: 'num', align: 'right', editable: (row) => row.pmt_st === 'B', noSum: true },
+  { key: 'pmt_bundle_dc_amt',  label: '묶음할인금액',   width: 80,  type: 'num', align: 'right', editable: (row) => row.pmt_st === 'D', noSum: true },
   { key: 'pmt_cs_yn',          label: '적립', width: 40, align: 'center', type: 'checkbox' },
   { key: 'live_yn',            label: '사용', width: 40, align: 'center', type: 'checkbox' },
   { key: 'sort_no',            label: '순번', width: 50, type: 'num', align: 'right', editable: true, noSum: true },
@@ -311,7 +313,7 @@ const PromotionCret = ({ user, onClose }) => {
       pmt_fri_yn: 'Y', pmt_sat_yn: 'Y', pmt_sun_yn: 'Y',
       pmt_fm_tm: '0000', pmt_to_tm: '2359',
       pmt_andor_st: 'A', pmt_min_amt: 0,
-      pmt_bundle_qty: 0, pmt_bundle_dst_amt: 0,
+      pmt_bundle_qty: 0, pmt_bundle_dst_amt: 0, pmt_bundle_dc_amt: 0,
       pmt_cs_yn: 'Y', live_yn: 'Y',
       if_id: '', memo: '', info: '', sort_no: 1,
     };
@@ -392,6 +394,18 @@ const PromotionCret = ({ user, onClose }) => {
           return;
         }
       }
+      if (r.pmt_st === 'D') {
+        const qty = Number(r.pmt_bundle_qty) || 0;
+        const dcAmt = Number(r.pmt_bundle_dc_amt) || 0;
+        if (qty <= 0) {
+          showMsg(`[${r.pmt_nm}] 묶음2 유형은 묶음수량이 0보다 커야 합니다.`, 'warning');
+          return;
+        }
+        if (dcAmt <= 0) {
+          showMsg(`[${r.pmt_nm}] 묶음2 유형은 묶음할인금액이 0보다 커야 합니다.`, 'warning');
+          return;
+        }
+      }
     }
 
     // pmt_shops 페이로드 구성
@@ -446,9 +460,18 @@ const PromotionCret = ({ user, onClose }) => {
         showMsg('묶음할인은 반드시 수량, 금액을 입력하세요.', 'warning'); return;
       }
     }
-    const stLabel = { G: '증정행사', B: '묶음행사', M: '마스터행사' }[row.pmt_st] || '';
+    if (row.pmt_st === 'D') {
+      const qty = Number(row.pmt_bundle_qty) || 0;
+      const dcAmt = Number(row.pmt_bundle_dc_amt) || 0;
+      if (qty === 0 || dcAmt === 0) {
+        showMsg('묶음2 할인은 반드시 수량, 할인금액을 입력하세요.', 'warning'); return;
+      }
+    }
+    const stLabel = { G: '증정행사', B: '묶음행사', D: '묶음2행사', M: '마스터행사' }[row.pmt_st] || '';
     const dstUc = row.pmt_st === 'B' && Number(row.pmt_bundle_qty) > 0
-      ? Number(row.pmt_bundle_dst_amt) / Number(row.pmt_bundle_qty) : 0;
+      ? Number(row.pmt_bundle_dst_amt) / Number(row.pmt_bundle_qty)
+      : row.pmt_st === 'D' && Number(row.pmt_bundle_qty) > 0
+      ? Number(row.pmt_bundle_dc_amt) / Number(row.pmt_bundle_qty) : 0;
     setGoodsModal({
       show: true, pmtId: row.pmt_id,
       pmtNm: `${row.pmt_nm}(${stLabel})`,
@@ -473,18 +496,32 @@ const PromotionCret = ({ user, onClose }) => {
 
   /* ── 도움말 텍스트 (InfoTip 마크업) ── */
   const HELP_TEXT =
-    '[프로모션 3가지 유형]\n' +
-    '▸ {#4ade80}**증정행사**{/}: 수량 조건 충족 시 **상품을 증정**\n' +
-    '▸ {#60a5fa}**마스터행사**{/}: 지정한 기간 동안 **상품명, 상품단가를 변경**\n' +
+    '[프로모션 4가지 유형]\n' +
+    '▸ {#4ade80}**증정행사(G)**{/}: 수량 조건 충족 시 **상품을 증정**\n' +
+    '▸ {#60a5fa}**마스터행사(M)**{/}: 지정한 기간 동안 **상품명, 상품단가를 변경**\n' +
     '   → 할인처리가 아닌 {#fbbf24}마스터 변경{/}으로 판매됨\n' +
-    '▸ {#f87171}**묶음행사**{/}: 수량 조건 충족 시 **할인된 금액**으로 판매\n' +
-    '   → 단품할인으로 적용되어 {#fbbf24}다른 단품할인과 중복 불가{/}\n' +
+    '▸ {#f87171}**묶음행사(B)**{/}: 수량 조건 충족 시 **최종금액으로 판매**\n' +
+    '   → 입력값은 {#fbbf24}묶음최종금액{/} (판매가)\n' +
+    '   예) 3개 묶음 → 10,000원에 판매\n' +
+    '▸ {#fb923c}**묶음2행사(D)**{/}: 수량 조건 충족 시 **금액만큼 할인**\n' +
+    '   → 입력값은 {#fbbf24}묶음할인금액{/} (차감액)\n' +
+    '   예) 3개 묶음 → 1,000원 할인\n' +
+    '   ※ 묶음/묶음2 모두 단품할인으로 적용되어\n' +
+    '      {#fbbf24}다른 단품할인과 중복 불가{/}\n' +
+    '\n' +
+    '[묶음 vs 묶음2 차이점]\n' +
+    '▸ {#f87171}묶음(B){/}: **최종 판매가**를 직접 지정\n' +
+    '   → 원가가 변동되어도 판매가 고정\n' +
+    '▸ {#fb923c}묶음2(D){/}: **할인 금액**을 지정\n' +
+    '   → 원가가 변동되면 판매가도 함께 변동\n' +
+    '   → 정상가 - 할인금액 = 판매가\n' +
     '\n' +
     '[필수 입력 필드]\n' +
-    '▸ **묶음 수량**: 묶음행사 충족 수량\n' +
+    '▸ **묶음 수량**: 묶음/묶음2 충족 수량\n' +
     '   증정행사에서는 {#60a5fa}증정 충족수량{/}으로 사용\n' +
-    '▸ **묶음 최종 금액**: 묶음할인 조건 달성 시 **실판매금액**\n' +
+    '▸ **묶음최종금액(B 전용)**: 조건 달성 시 **실판매금액**\n' +
     '   증정행사에서는 {#60a5fa}증정품 수량{/}을 입력\n' +
+    '▸ **묶음할인금액(D 전용)**: 조건 달성 시 **차감금액**\n' +
     '\n' +
     '[순서 주의사항]\n' +
     '▸ **순번은 반드시 입력** 필요\n' +
@@ -518,6 +555,7 @@ const PromotionCret = ({ user, onClose }) => {
               { value: '', label: '전체' },
               { value: 'G', label: '증정' },
               { value: 'B', label: '묶음' },
+              { value: 'D', label: '묶음2' },
               { value: 'M', label: '마스터' },
             ].map(opt => (
               <label key={opt.value}>

@@ -129,18 +129,22 @@ const PrsSorderCret = ({ user, onClose }) => {
   const [headerMemo, setHeaderMemo] = useState('');
   useEffect(() => { setHeaderMemo(selectedHeader?.memo || ''); }, [selectedHeader]);
 
-  // 상품 1건이면 자동 등록 (수량 1)
-  const autoAddTriggered = useRef(false);
-  useEffect(() => {
-    if (searchGd.trim() && filteredGoods.length === 1 && selectedHeader && !autoAddTriggered.current) {
-      autoAddTriggered.current = true;
+  // 상품검색 Enter → 결과 1건이면 등록 (한글 IME 대응 위해 keyUp 사용)
+  const handleSearchKeyUp = useCallback((e) => {
+    if (e.key !== 'Enter') return;
+    if (e.nativeEvent?.isComposing) return;
+    if (!searchGd.trim()) return;
+    if (!selectedHeader) { showMsg('입고장을 먼저 선택하거나 신규 생성하세요.', 'warning'); return; }
+    if (filteredGoods.length === 0) {
+      showMsg('검색된 상품이 없습니다.', 'warning');
+    } else if (filteredGoods.length === 1) {
       addGoodsToDetail(filteredGoods[0], 1);
       setSearchGd('');
-      setTimeout(() => { searchInputRef.current?.focus(); autoAddTriggered.current = false; }, 50);
-    } else if (filteredGoods.length !== 1) {
-      autoAddTriggered.current = false;
+      setTimeout(() => searchInputRef.current?.focus(), 50);
+    } else {
+      showMsg(`검색 결과 ${filteredGoods.length}건 - 한 건으로 좁혀주세요.`, 'warning');
     }
-  }, [filteredGoods]);
+  }, [searchGd, filteredGoods, selectedHeader]);
 
   /* ── 조회: 상품목록 + 헤더 ── */
   const doSearch = useCallback(async () => {
@@ -229,8 +233,9 @@ const PrsSorderCret = ({ user, onClose }) => {
       showMsg('입고장을 먼저 선택하거나 신규 생성하세요.', 'warning');
       return;
     }
-    // 중복 체크
-    const existingIdx = details.findIndex(d => d.gd_id === gd.gd_id);
+    // 중복 체크 (ref로 최신 details 접근 → stale closure 방지)
+    const currentDetails = detailFilteredRef.current || [];
+    const existingIdx = currentDetails.findIndex(d => d.gd_id === gd.gd_id);
     if (existingIdx >= 0) {
       // 포커싱할 인덱스 저장 → AlertDialog 닫힌 후 포커싱
       pendingFocusRowIdx.current = existingIdx;
@@ -247,7 +252,7 @@ const PrsSorderCret = ({ user, onClose }) => {
     };
     pendingFocusUidRef.current = uid;
     setDetails(prev => [...prev, newRow]);
-  }, [selectedHeader, details]);
+  }, [selectedHeader]);
 
   // 추가된 row의 입고수량 셀에 포커스
   useEffect(() => {
@@ -287,7 +292,7 @@ const PrsSorderCret = ({ user, onClose }) => {
   }, [selectedHeader, details]);
 
   const handleGoodsClick = useCallback((row) => {
-    addGoodsToDetail(row);
+    addGoodsToDetail(row, 1);
   }, [addGoodsToDetail]);
 
   /* ── 상세 셀 변경 ── */
@@ -524,7 +529,8 @@ const PrsSorderCret = ({ user, onClose }) => {
               display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', whiteSpace: 'nowrap' }}>상품검색</span>
               <input ref={searchInputRef} type="text" value={searchGd} onChange={e => setSearchGd(e.target.value)}
-                placeholder="상품ID/명/바코드"
+                onKeyUp={handleSearchKeyUp}
+                placeholder="상품ID/명/바코드 (Enter로 등록)"
                 style={{ flex: 1, fontSize: 12, padding: '4px 6px', border: '1px solid #d1d5db', borderRadius: 4 }} />
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

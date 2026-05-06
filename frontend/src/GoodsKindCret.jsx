@@ -104,6 +104,8 @@ const tabStyle = (active) => ({
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
 
 const GoodsKindCret = ({ user, onClose }) => {
+  /** 매장 사용자(ccu_st='S')는 좌측 매장 선택 패널을 숨긴다 (자기 매장 고정) */
+  const isShopUser = user?.ccu_st === 'S';
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
   const uidRef = useRef(0);
@@ -658,37 +660,39 @@ const GoodsKindCret = ({ user, onClose }) => {
 
       {/* ── 본문: 좌측 매장 + 우측 그리드 ── */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', gap: 4 }}>
-        {/* ── 좌측: 매장 선택 패널 ── */}
-        <div style={{
-          width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
-          transition: 'width 0.2s', borderRight: '1px solid #ddd',
-          display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
-        }}>
+        {/* ── 좌측: 매장 선택 패널 (매장 사용자에게는 숨김) ── */}
+        {!isShopUser && (
           <div style={{
-            height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
-            background: '#e8eaf6', userSelect: 'none',
-          }} onClick={() => setShopPanelOpen(prev => !prev)}
-             title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
-            {shopPanelOpen ? '◀ 매장 선택' : '▶'}
-          </div>
-          {shopPanelOpen && (
-            <>
-              {!isShopSelected && (
-                <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
-                  <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
-                  <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
+            width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
+            transition: 'width 0.2s', borderRight: '1px solid #ddd',
+            display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
+          }}>
+            <div style={{
+              height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
+              background: '#e8eaf6', userSelect: 'none',
+            }} onClick={() => setShopPanelOpen(prev => !prev)}
+               title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
+              {shopPanelOpen ? '◀ 매장 선택' : '▶'}
+            </div>
+            {shopPanelOpen && (
+              <>
+                {!isShopSelected && (
+                  <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
+                    <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
+                    <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
+                  </div>
+                )}
+                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                  <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
+                    data={shopData}
+                    onCellChange={isShopSelected ? undefined : handleShopCell}
+                    emptyMessage={searched ? '매장 없음' : '조회하세요'} excelName="매장선택" />
                 </div>
-              )}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
-                  data={shopData}
-                  onCellChange={isShopSelected ? undefined : handleShopCell}
-                  emptyMessage={searched ? '매장 없음' : '조회하세요'} excelName="매장선택" />
-              </div>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* ── 우측: 탭별 그리드 ── */}
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

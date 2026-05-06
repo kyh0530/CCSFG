@@ -56,7 +56,7 @@ def fetch_promotions(conn: pyodbc.Connection, h_id: str, s_id: str):
             pmt_fri_yn, pmt_sat_yn, pmt_sun_yn,
             pmt_fm_tm, pmt_to_tm,
             pmt_st, pmt_andor_st, pmt_min_amt,
-            pmt_bundle_qty, pmt_bundle_dst_amt,
+            pmt_bundle_qty, pmt_bundle_dst_amt, pmt_bundle_dc_amt,
             pmt_cs_yn, live_yn,
             if_id, memo, info, sort_no,
             cret_usrid, cret_dt, mod_usrid, mod_dt
@@ -132,13 +132,13 @@ UPDATE_COLS = [
     'pmt_fri_yn', 'pmt_sat_yn', 'pmt_sun_yn',
     'pmt_fm_tm', 'pmt_to_tm',
     'pmt_st', 'pmt_andor_st', 'pmt_min_amt',
-    'pmt_bundle_qty', 'pmt_bundle_dst_amt',
+    'pmt_bundle_qty', 'pmt_bundle_dst_amt', 'pmt_bundle_dc_amt',
     'pmt_cs_yn', 'live_yn',
     'if_id', 'memo', 'info', 'sort_no',
 ]
 
 DATE_COLS = {'pmt_fm_dt', 'pmt_to_dt'}
-NUM_COLS = {'pmt_min_amt', 'pmt_bundle_qty', 'pmt_bundle_dst_amt', 'sort_no'}
+NUM_COLS = {'pmt_min_amt', 'pmt_bundle_qty', 'pmt_bundle_dst_amt', 'pmt_bundle_dc_amt', 'sort_no'}
 
 
 def _col_value(r, col):
@@ -253,7 +253,11 @@ def delete_promotion(conn: pyodbc.Connection, h_id: str, s_id: str, pmt_id: str)
 
 def fetch_promotion_goods(conn: pyodbc.Connection, h_id: str, s_id: str,
                           pmt_id: str, direction: str):
-    """프로모션 상품 조회 (goods 테이블 JOIN)"""
+    """프로모션 상품 조회 (goods 테이블 OUTER APPLY)
+    NOTE: promotion_goods는 shop_id='ALL'로 저장되지만 goods는 매장별 row가
+    존재하므로 일반 JOIN을 쓰면 매장 수만큼 행이 중복된다.
+    OUTER APPLY TOP 1로 매장 무관하게 대표 1건만 가져온다.
+    """
     cur = conn.cursor()
     cur.execute("""
         SELECT
@@ -264,25 +268,31 @@ def fetch_promotion_goods(conn: pyodbc.Connection, h_id: str, s_id: str,
             pg.pmtg_cse_add_yn, pg.live_yn,
             pg.if_id, pg.memo, pg.info, pg.sort_no,
             pg.cret_usrid, pg.cret_dt, pg.mod_usrid, pg.mod_dt,
-            g.gd_nm  AS goods_gd_nm,
-            g.gd_uc  AS goods_gd_uc,
-            g.gd_barcode AS goods_gd_barcode,
+            ISNULL(g.gd_nm, '')      AS goods_gd_nm,
+            ISNULL(g.gd_uc, 0)       AS goods_gd_uc,
+            ISNULL(g.gd_barcode, '') AS goods_gd_barcode,
             'R' AS flag
         FROM promotion_goods pg WITH(NOLOCK)
-        JOIN goods g WITH(NOLOCK)
-            ON pg.h_id = g.h_id AND pg.s_id = g.s_id AND pg.pmtg_gd_id = g.gd_id
+        OUTER APPLY (
+            SELECT TOP 1 gd_nm, gd_uc, gd_barcode
+            FROM goods WITH(NOLOCK)
+            WHERE h_id = pg.h_id AND s_id = pg.s_id AND gd_id = pg.pmtg_gd_id
+        ) g
         WHERE pg.h_id = ? AND pg.s_id = ?
             AND pg.shop_id = 'ALL'
             AND pg.pmt_id = ?
             AND pg.pmtg_direction = ?
-        ORDER BY g.gd_nm, pg.pmtg_gd_id
+        ORDER BY ISNULL(g.gd_nm, ''), pg.pmtg_gd_id
     """, (h_id, s_id, pmt_id, direction))
     return _rows_to_dicts(cur)
 
 
 def fetch_goods_for_popup(conn: pyodbc.Connection, h_id: str, s_id: str,
                           shop_id: str):
-    """상품 목록 조회 (팝업용) - 전체 상품"""
+    """상품 목록 조회 (팝업용) - 전체 상품
+    NOTE: 현재 프론트엔드는 ProductSelectDialog(/api/label-print/products/list)를
+    사용하므로 이 엔드포인트는 호출되지 않음. 호환성을 위해 유지.
+    """
     cur = conn.cursor()
     cur.execute("""
         SELECT

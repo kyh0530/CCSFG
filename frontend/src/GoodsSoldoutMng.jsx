@@ -13,9 +13,12 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
-import { numFmt } from './formatUtils';
 
 const MENU_ID = 'm_goods_soldout_mng';
+
+/* ── 셀렉트 / 입력 공통 스타일 ── */
+const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
+const inputStyle  = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 
 /* datetime → YYYY-MM-DD HH:MM:SS */
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
@@ -48,13 +51,11 @@ const BASE_COLUMNS = [
   { key: 'mod_dt',        label: '수정일자',    width: 140, align: 'center', format: dtFmt },
 ];
 
-/* 품절상태(gd_dp_spc_yn) 옵션 맵 */
-const SPC_OPTIONS = { N: '없음', P: '품절', W: '대기중', B: '미운영', Y: '운영' };
-
 export default function GoodsSoldoutMng({ user, onClose }) {
   /* ── 상태 ── */
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: '', shop_id: '',
+    h_id: user?.h_id || '', s_id: user?.s_id || '',
+    b_id: user?.b_id || '', shop_id: user?.shop_id || '',
   });
   const [liveFilter, setLiveFilter] = useState('Y');  // 'ALL'=전체, 'Y'=판매, 'N'=중지
   const [gdNm, setGdNm] = useState('');
@@ -77,11 +78,21 @@ export default function GoodsSoldoutMng({ user, onClose }) {
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
 
-  /* ── 분류 드롭다운 조회 ── */
+  /* ── 검색·분류 AbortController (§9) ── */
+  const searchCtrlRef = useRef(null);
+  const catCtrlRef = useRef(null);
+  useEffect(() => () => {
+    searchCtrlRef.current?.abort();
+    catCtrlRef.current?.abort();
+  }, []);
+
+  /* ── 분류 드롭다운 조회 (Promise.all + 공유 AbortController) ── */
   const loadCategories = useCallback(async (h_id, s_id, shop_id) => {
     if (!h_id || !s_id || !shop_id || shop_id === 'ALL') return;
-    const searchCtrlRef_cat = new AbortController();
-    const opts = { signal: searchCtrlRef_cat.signal };
+    catCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    catCtrlRef.current = ctrl;
+    const opts = { signal: ctrl.signal };
     try {
       const [gdh, gdmj, gdmr] = await Promise.all([
         apiFetchRaw('/api/goods-cret/gdh', { h_id, s_id, shop_id }, opts),
@@ -91,7 +102,7 @@ export default function GoodsSoldoutMng({ user, onClose }) {
       setGdhList(gdh || []);
       setGdmjList(gdmj || []);
       setGdmrList(gdmr || []);
-    } catch { /* ignore abort */ }
+    } catch (e) { if (e.name !== 'AbortError') { /* ignore */ } }
   }, []);
 
   /* ── 조회 ── */
@@ -170,25 +181,20 @@ export default function GoodsSoldoutMng({ user, onClose }) {
   }, []);
 
   /* ── 더블클릭: checkbox/select → 해당 행~끝 일괄 적용 (PB doubleclicked) ── */
-  const handleCellDblClick = useCallback((rowIdx, colKey) => {
-    const col = BASE_COLUMNS.find(c => c.key === colKey);
-    if (!col) return;
+  const handleCellDblClick = useCallback((row, rowIdx, col) => {
     if (col.type !== 'checkbox' && col.type !== 'select') return;
-
-    const target = filteredRef.current?.[rowIdx];
-    if (!target) return;
-    const val = target[colKey];
-    const colLabel = col.label;
-
+    const value = row[col.key];
+    const label = col.label || col.key;
     setConfirmDlg({
       show: true,
-      message: `[${colLabel}] 현재 행부터 끝까지 동일 값으로 일괄 적용하시겠습니까?`,
+      message: `[${label}] 컬럼을\n${rowIdx + 1}행부터 마지막 행까지\n동일 값으로 설정하시겠습니까?`,
       onOk: () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         const filtered = filteredRef.current;
-        const uidsToUpdate = filtered.slice(rowIdx).map(r => r._uid);
+        const targetUids = new Set();
+        for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
         setData(prev => prev.map(r =>
-          uidsToUpdate.includes(r._uid) ? { ...r, [colKey]: val, _dirty: true } : r
+          targetUids.has(r._uid) ? { ...r, [col.key]: value, _dirty: true } : r
         ));
       },
     });
@@ -284,26 +290,26 @@ export default function GoodsSoldoutMng({ user, onClose }) {
 
           {/* 분류 드롭다운 */}
           <span className="filter-label">대분류</span>
-          <select value={gdFilter.gdh_id} onChange={e => handleGdFilterChange('gdh_id', e.target.value)} style={{ width: 120 }}>
+          <select value={gdFilter.gdh_id} onChange={e => handleGdFilterChange('gdh_id', e.target.value)} style={selectStyle}>
             <option value="">전체</option>
             {gdhList.map(g => <option key={g.gdh_id} value={g.gdh_id}>{g.gdh_nm}</option>)}
           </select>
           <span className="filter-label">중분류</span>
-          <select value={gdFilter.gdmj_id} onChange={e => handleGdFilterChange('gdmj_id', e.target.value)} style={{ width: 120 }}>
+          <select value={gdFilter.gdmj_id} onChange={e => handleGdFilterChange('gdmj_id', e.target.value)} style={selectStyle}>
             <option value="">전체</option>
             {filteredGdmj.map(g => <option key={g.gdmj_id} value={g.gdmj_id}>{g.gdmj_nm}</option>)}
           </select>
           <span className="filter-label">소분류</span>
-          <select value={gdFilter.gdmr_id} onChange={e => handleGdFilterChange('gdmr_id', e.target.value)} style={{ width: 120 }}>
+          <select value={gdFilter.gdmr_id} onChange={e => handleGdFilterChange('gdmr_id', e.target.value)} style={selectStyle}>
             <option value="">전체</option>
             {filteredGdmr.map(g => <option key={g.gdmr_id} value={g.gdmr_id}>{g.gdmr_nm}</option>)}
           </select>
 
           {/* 상품명/ID 검색 (PB sle_gd_nm, sle_2) */}
           <span className="filter-label">상품명</span>
-          <input type="text" placeholder="상품명 검색" value={gdNm} onChange={e => setGdNm(e.target.value)} style={{ width: 130 }} />
+          <input type="text" placeholder="상품명 검색" value={gdNm} onChange={e => setGdNm(e.target.value)} style={{ ...inputStyle, width: 130 }} />
           <span className="filter-label">ID</span>
-          <input type="text" placeholder="ID 검색" value={gdId} onChange={e => setGdId(e.target.value.toUpperCase())} style={{ width: 100 }} />
+          <input type="text" placeholder="ID 검색" value={gdId} onChange={e => setGdId(e.target.value.toUpperCase())} style={{ ...inputStyle, width: 100 }} />
         </PageToolbar>
       </div>
 

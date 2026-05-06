@@ -36,6 +36,7 @@ const StockBookDayVrfMobile = lazy(() => import('./StockBookDayVrfMobile'));
 const StockBookUserMobile = lazy(() => import('./StockBookUserMobile'));
 const NotifySettingMobile = lazy(() => import('./NotifySettingMobile'));
 const KioskCtrlMobile = lazy(() => import('./KioskCtrlMobile'));
+const GoodsTabletCretMobile = lazy(() => import('./GoodsTabletCretMobile'));
 
 /**
  * App.jsx – webCC 모바일 앱 루트
@@ -76,6 +77,7 @@ const PAGE_MAP = {
   m_stock_book_user_cret: StockBookUserMobile,
   m_stock_adjust_entry_cret: StockAdjustEntryCretMobile,
   m_kiosk_hw_mng: KioskCtrlMobile,
+  m_good_tablet_cret: GoodsTabletCretMobile,
   _notify_setting: NotifySettingMobile,
 };
 

@@ -59,7 +59,7 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     SELECT
         goods.h_id, goods.s_id, goods.shop_id,
         goods.gd_id, REPLACE(goods.gd_nm, '(', ' (') AS gd_nm,
-        goods.gdmr_id, goods.sort_no,
+        goods.gdmr_id, goods_minor.gdmr_nm, goods.sort_no,
         ISNULL(goods.gd_uc, 0) AS gd_uc,
         ISNULL(gd_spl_st, 'N') AS gd_spl_st,
         ISNULL(sys_file_dtl.local_file_nm, '') AS gd_img_path,
@@ -86,7 +86,8 @@ def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     SELECT
         goods.h_id, goods.s_id, goods.shop_id,
         goods.gd_id, REPLACE(goods.gd_nm, '(', ' (') AS gd_nm,
-        goods_transform.gdmr_id, goods_transform.sort_no,
+        goods_transform.gdmr_id, goods_transform_minor.gdtmr_nm AS gdmr_nm,
+        goods_transform.sort_no,
         ISNULL(goods.gd_uc, 0) AS gd_uc,
         ISNULL(gd_spl_st, 'N') AS gd_spl_st,
         ISNULL(sys_file_dtl.local_file_nm, '') AS gd_img_path,

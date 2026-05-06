@@ -33,7 +33,7 @@ const GOODS_COLUMNS = [
   ] },
   { key: 'gd_pkg_uc',       label: '포장 단가',       width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gd_dlr_uc',       label: '배달 단가',       width: 80,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_scale_yn',     label: '저울상품',        width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gd_scale_yn',     label: '저울상품',        width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_origin_nm',    label: '원산지',          width: 100, editable: true },
   { key: 'gd_cs_uc',        label: '회원 단가',       width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  type: 'select', editable: true, options: [
@@ -41,6 +41,7 @@ const GOODS_COLUMNS = [
   ] },
   { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
   { key: 'gd_bsn_yn',       label: '판매',           width: 50,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pdt_yn',       label: '생산',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_yn',       label: '매입',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_uc',       label: '매입단가',        width: 90,  type: 'num', editable: true, noSum: true },
   { key: 'stk_st',          label: '재고관리',        width: 90,  type: 'select', editable: true, options: [
@@ -48,23 +49,23 @@ const GOODS_COLUMNS = [
     { value: 'P', label: '대표 관리' }, { value: 'B', label: 'BOM 관리' },
   ] },
   { key: 'unit_id',         label: '단위',           width: 60, editable: true },
-  { key: 'gd_dp_yn',        label: '화면보임',        width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_dp_spc_yn',    label: '공백상품',        width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_cut_yn',       label: '상품커팅',        width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_ea_cut_yn',    label: '수량커팅',        width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_nm_mod_yn',    label: '품명팝업',        width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_qty_mod_yn',   label: '수량팝업',        width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_uc_input_yn',  label: '단가팝업',        width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gd_dp_yn',        label: '화면보임',        width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_dp_spc_yn',    label: '공백상품',        width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_cut_yn',       label: '상품커팅',        width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_ea_cut_yn',    label: '수량커팅',        width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_nm_mod_yn',    label: '품명팝업',        width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_qty_mod_yn',   label: '수량팝업',        width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_uc_input_yn',  label: '단가팝업',        width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_st',           label: '사용방식',        width: 90,  type: 'select', editable: true, options: [
     { value: 'N', label: '정상' }, { value: 'M', label: '메시지' }, { value: 'E', label: '환경금' },
     { value: 'S', label: '봉사료' }, { value: 'B', label: '화면메시지' },
   ] },
-  { key: 'gd_uc_mod_yn',    label: '단가 수정',       width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_dst_yn',       label: '할인 수정',       width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_pnt_yn',       label: '포인트 적립',     width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_pnt_crg_yn',   label: '포인트 결제',     width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gd_uc_mod_yn',    label: '단가 수정',       width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_dst_yn',       label: '할인 수정',       width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pnt_yn',       label: '포인트 적립',     width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pnt_crg_yn',   label: '포인트 결제',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt',          label: '포인트 점수',     width: 70,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_prt_nm',       label: '상품 인쇄 명칭',   width: 120, editable: true },
   { key: 'gd_env_crg_st',   label: '환경부담금 유형',  width: 110, type: 'select', editable: true, options: [
     { value: 'N', label: '사용안함' }, { value: 'P', label: '포장판매만' }, { value: 'H', label: '매장판매만' },
@@ -72,25 +73,20 @@ const GOODS_COLUMNS = [
   ] },
   { key: 'gd_env_crg_dval', label: '환경부담금 금액',  width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gdspt_id',        label: '상품 유형',       width: 100, type: 'select', editable: true, _dddw: true },
-  { key: 'gd_pgr_yn',       label: '호출기 사용',     width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_kds_yn',       label: 'KDS 출력',       width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_opt_st',       label: '옵션 사용',       width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_opt_yn',       label: '옵션 하위',       width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_dp_color',     label: '바탕색',          width: 80, editable: true },
-  { key: 'gd_dp_color_text',label: '글자색',          width: 80, editable: true },
-  { key: 'gd_text_size',    label: '글자 크기',       width: 60,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_text_bold_yn', label: '글자 굵게',       width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_spl_st',       label: '(세트,코스)',     width: 80,  type: 'select', editable: true, options: [
+  { key: 'gd_pgr_yn',       label: '호출기 사용',     width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_kds_yn',       label: 'KDS 출력',       width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_opt_st',       label: '옵션 사용',       width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_opt_yn',       label: '옵션 하위',       width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_spl_st',       label: '(세트,코스)',     width: 80,  align: 'center', type: 'select', options: [
     { value: 'N', label: '일반' }, { value: 'S', label: '세트' }, { value: 'C', label: '코스' },
   ] },
   { key: 'gd_tax_per',      label: 'VAT 비율',       width: 70,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_pdt_yn',       label: '생산',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_ref_id',       label: '참조 ID',        width: 100, editable: true },
   { key: 'if_id',           label: '연동 ID',        width: 100, editable: true },
   { key: 'memo',            label: 'Memo(상품설명)',   width: 200, editable: true },
   { key: 'gd_bsn_min_qty',  label: '최소 주문수량',    width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gd_bsn_first_qty',label: '최초 주문수량',    width: 80,  type: 'num', editable: true, noSum: true },
-  { key: 'tablet_use_yn',   label: '태블릿연동',      width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'tablet_use_yn',   label: '태블릿/QR 연동',  width: 95,  align: 'center', type: 'checkbox' },
   { key: 'trd_id',          label: '거래처ID',        width: 100, editable: true },
   { key: 'gd_eng_nm',       label: '상품명(영어)',     width: 130, editable: true },
   { key: 'gd_chn_nm',       label: '상품명(중국어)',    width: 130, editable: true },
@@ -114,6 +110,8 @@ const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', border
 const inputStyle  = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 
 const GoodsCret = ({ user, onClose }) => {
+  /** 매장 사용자(ccu_st='S')는 좌측 매장 선택 패널을 숨긴다 (자기 매장 고정) */
+  const isShopUser = user?.ccu_st === 'S';
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
 
@@ -380,9 +378,11 @@ const GoodsCret = ({ user, onClose }) => {
       gd_fri_yn: 'Y', gd_sat_yn: 'Y', gd_sun_yn: 'Y', gd_hday_yn: 'Y',
       gd_bsn_fm_tm: '0000', gd_bsn_to_tm: '2359',
       // 표시·기타
-      gd_text_bold_yn: 'Y', gd_kds_yn: 'N', gd_bsn_yn: 'Y',
+      gd_text_bold_yn: 'Y', gd_kds_yn: 'N', gd_bsn_yn: 'Y', tablet_use_yn: 'N',
       gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
       stk_qty: 0, gd_scale_yn: 'N',
+      gd_bsn_min_qty: 0, gd_bsn_first_qty: 0,
+      gd_chn_nm: '', gd_jpn_nm: '', gd_if_nm: '',
       _uid: ++uidRef.current,
       _isNew: true,   // 백엔드 INSERT 분기 진입용
       _dirty: true,   // 편집 없이도 저장 대상 포함
@@ -555,37 +555,39 @@ const GoodsCret = ({ user, onClose }) => {
 
       {/* ── 본문: 좌측 매장 + 우측 상품 ── */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', gap: 4 }}>
-        {/* ── 좌측: 매장 선택 패널 ── */}
-        <div style={{
-          width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
-          transition: 'width 0.2s', borderRight: '1px solid #ddd',
-          display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
-        }}>
+        {/* ── 좌측: 매장 선택 패널 (매장 사용자에게는 숨김) ── */}
+        {!isShopUser && (
           <div style={{
-            height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
-            background: '#e8eaf6', userSelect: 'none',
-          }} onClick={() => setShopPanelOpen(prev => !prev)}
-             title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
-            {shopPanelOpen ? '◀ 매장 선택' : '▶'}
-          </div>
-          {shopPanelOpen && (
-            <>
-              {!isShopSelected && (
-                <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
-                  <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
-                  <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
+            width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
+            transition: 'width 0.2s', borderRight: '1px solid #ddd',
+            display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
+          }}>
+            <div style={{
+              height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
+              background: '#e8eaf6', userSelect: 'none',
+            }} onClick={() => setShopPanelOpen(prev => !prev)}
+               title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
+              {shopPanelOpen ? '◀ 매장 선택' : '▶'}
+            </div>
+            {shopPanelOpen && (
+              <>
+                {!isShopSelected && (
+                  <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
+                    <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
+                    <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
+                  </div>
+                )}
+                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                  <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
+                    data={shopData}
+                    onCellChange={isShopSelected ? undefined : handleShopCellChange}
+                    emptyMessage={searched ? '매장 없음' : '조회하세요'} excelName="매장선택" />
                 </div>
-              )}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
-                  data={shopData}
-                  onCellChange={isShopSelected ? undefined : handleShopCellChange}
-                  emptyMessage={searched ? '매장 없음' : '조회하세요'} excelName="매장선택" />
-              </div>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* ── 우측: 상품 그리드 ── */}
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

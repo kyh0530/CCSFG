@@ -105,7 +105,19 @@ const HQ_COLUMNS = [
   { key: 'mod_dt',              label: '수정일',       width: 130 },
 ];
 
-// ── 컬럼 정의: 브랜드 ─────────────────────────────────────────
+// ── 컬럼 정의: 브랜드 — 좌측 간소화 그리드 (상세는 우측 패널에서 편집) ──
+const SUB_LIST_COLS = [
+  { key: 'h_id',      label: '본사ID',   width: 80,  editable: true },
+  { key: 's_id',      label: '브랜드ID', width: 82,  editable: true },
+  { key: 's_nm',      label: '명칭',     width: 160, editable: true },
+  { key: 's_key_tel', label: '대표전화', width: 110, editable: true },
+  { key: 'live_yn',   label: '사용',     width: 58,  editable: true, type: 'checkbox' },
+  { key: 'sort_no',   label: '순서',     width: 52,  editable: true, type: 'num', noSum: true },
+  { key: 'bsn_type',  label: '업종',     width: 72,  editable: true, type: 'select', options: OPT_BSN_TYPE },
+  { key: 'cret_dt',   label: '등록일',   width: 130 },
+];
+
+// ── 컬럼 정의: 브랜드 (전체) ──────────────────────────────────
 const SUB_COLUMNS = [
   { key: 'h_id',             label: '본사ID',       width: 80,  editable: true },
   { key: 's_id',             label: '브랜드ID',     width: 82,  editable: true },
@@ -350,6 +362,21 @@ export default function HsbCret({ user, onClose }) {
     setSubData(prev => prev.map(r => r._uid === t._uid ? { ...r, [key]: value, _dirty: true } : r));
   }, []);
 
+  // ── 우측 상세 패널: 브랜드 선택 행 (subData 최신 상태 참조) ──
+  const currentSubSel = useMemo(() => {
+    if (!subSel) return null;
+    return subData.find(r => r._uid === subSel._uid) || null;
+  }, [subSel, subData]);
+
+  // ── 우측 상세 패널: 브랜드 필드 변경 ────────────────────────
+  const handleSubDetailChange = useCallback((keyOrPatch, value) => {
+    if (!subSel) return;
+    const patch = typeof keyOrPatch === 'object' ? keyOrPatch : { [keyOrPatch]: value };
+    setSubData(prev => prev.map(r =>
+      r._uid === subSel._uid ? { ...r, ...patch, _dirty: true } : r
+    ));
+  }, [subSel]);
+
   const handleBranchCellChange = useCallback((rowIdx, key, value) => {
     const t = branchFilteredRef.current?.[rowIdx];
     if (!t || t[key] === value) return;
@@ -374,9 +401,15 @@ export default function HsbCret({ user, onClose }) {
       setHqSel(newRow); // 신규 행 자동 선택 → 상세 패널 열림
     } else if (activeTab === 'sub') {
       if (!selHqId) { showMsg('본사를 선택하세요.', 'warning'); return; }
-      const newRow = { h_id: selHqId, s_id: '', s_nm: '', live_yn: 'Y', sort_no: 0,
-        s_goods_st: 'S', s_stock_move_jc: 'Y', _uid: ++uidRef.current, _is_new: true };
+      const newRow = {
+        h_id: selHqId, s_id: '', s_nm: '', live_yn: 'Y', sort_no: 0,
+        s_goods_st: 'S', s_stock_move_jc: 'Y',
+        bsn_type: 'FOOD', qr_order_yn: 'N', tablet_yn: 'N', kiosk_yn: 'N',
+        s_ppc_tel_sct_yn: '', s_ppc_m_add_yn: '', s_ppc_m_add_per: 0,
+        _uid: ++uidRef.current, _is_new: true,
+      };
       setSubData(prev => [newRow, ...prev]);
+      setSubSel(newRow);
     } else {
       if (!filters.h_id || !filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
       const newRow = { h_id: filters.h_id, s_id: filters.s_id, b_id: '', b_nm: '', live_yn: 'Y', sort_no: 0,
@@ -600,10 +633,26 @@ export default function HsbCret({ user, onClose }) {
           </div>
         )}
         {activeTab === 'sub' && (
-          <DataGrid menuId={MENU_ID} gridId="dw_2" columns={SUB_COLUMNS} data={subData}
-            onRowClick={row => setSubSel(row)} onCellChange={handleSubCellChange}
-            emptyMessage={selHqId ? '조회 결과가 없습니다.' : '본사를 선택하세요.'}
-            excelName="브랜드등록" />
+          <div style={{ display: 'flex', width: '100%', height: '100%', overflow: 'hidden' }}>
+            {/* 좌측: 간소화 그리드 */}
+            <div style={{ width: '42%', minWidth: 480, flexShrink: 0, overflow: 'hidden' }}>
+              <DataGrid menuId={MENU_ID} gridId="dw_2" columns={SUB_LIST_COLS} data={subData}
+                onRowClick={row => setSubSel(row)} onCellChange={handleSubCellChange}
+                emptyMessage={selHqId ? '조회 결과가 없습니다.' : '본사를 선택하세요.'}
+                excelName="브랜드등록" showFooter={false} />
+            </div>
+            {/* 우측: 상세 편집 패널 */}
+            <div style={{ flex: 1, overflow: 'auto', padding: '10px 12px',
+                          background: '#f9fafb', borderLeft: '1px solid #e5e7eb' }}>
+              {currentSubSel ? (
+                <SubDetailPanel row={currentSubSel} onChange={handleSubDetailChange} />
+              ) : (
+                <div style={{ textAlign: 'center', color: '#9ca3af', marginTop: 80, fontSize: 13 }}>
+                  좌측에서 브랜드를 선택하거나 <b>[신규]</b> 버튼을 누르세요.
+                </div>
+              )}
+            </div>
+          </div>
         )}
         {activeTab === 'branch' && (
           <DataGrid menuId={MENU_ID} gridId="dw_3" columns={BRANCH_COLUMNS} data={branchData}
@@ -665,17 +714,19 @@ const Section = ({ title, color, children }) => (
   </div>
 );
 
-const Chk = ({ row, onChange, k, label }) => (
-  <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer', padding: '3px 0' }}>
-    <input
-      type="checkbox"
-      checked={(row[k] || 'N') === 'Y'}
-      onChange={e => onChange(k, e.target.checked ? 'Y' : 'N')}
-      style={{ width: 15, height: 15 }}
-    />
-    <span>{label}</span>
-  </label>
-);
+const Chk = ({ row, onChange, k, label }) => {
+  const on = (row[k] || 'N') === 'Y';
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '3px 0' }}>
+      <ToggleSwitch
+        checked={on}
+        onChange={v => onChange(k, v ? 'Y' : 'N')}
+        compact
+      />
+      <span style={{ color: on ? '#16a34a' : '#9ca3af', fontWeight: on ? 600 : 400 }}>{label}</span>
+    </div>
+  );
+};
 
 const HqDetailPanel = ({ row, onChange, isPartner }) => {
   const isNew = !!row._is_new;
@@ -788,6 +839,147 @@ const HqDetailPanel = ({ row, onChange, isPartner }) => {
           <Field label="SMS 발신번호" bg="#f5f3ff">{txt('sms_tel_nb')}</Field>
         </div>
         <Field label="카카오 ID" bg="#f5f3ff">{txt('kakao_id')}</Field>
+      </Section>
+
+      {/* ── 메모 / 시스템 ── */}
+      <Section title="메모 / 시스템" color="#6b7280">
+        <Field label="IF ID" bg="#f3f4f6">{txt('if_id')}</Field>
+        <Field label="Memo" bg="#f3f4f6">
+          <textarea
+            style={{ ...inp, height: 44, resize: 'vertical', padding: '4px 8px' }}
+            value={row.memo || ''}
+            onChange={e => onChange('memo', e.target.value)}
+          />
+        </Field>
+        <Field label="Info" bg="#f3f4f6">
+          <textarea
+            style={{ ...inp, height: 44, resize: 'vertical', padding: '4px 8px' }}
+            value={row.info || ''}
+            onChange={e => onChange('info', e.target.value)}
+          />
+        </Field>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="등록" bg="#f3f4f6">
+            <span style={{ fontSize: 11, color: '#9ca3af' }}>{row.cret_usrid || ''} / {(row.cret_dt || '').slice(0, 19)}</span>
+          </Field>
+          <Field label="수정" bg="#f3f4f6">
+            <span style={{ fontSize: 11, color: '#9ca3af' }}>{row.mod_usrid || ''} / {(row.mod_dt || '').slice(0, 19)}</span>
+          </Field>
+        </div>
+      </Section>
+    </div>
+  );
+};
+
+
+/* ═══════════════════════════════════════════════════════
+ *  우측 브랜드 상세 편집 패널 (PB: dw_subsidiary_detail)
+ * ═══════════════════════════════════════════════════════ */
+const SubDetailPanel = ({ row, onChange }) => {
+  const isNew = !!row._is_new;
+  const inp   = _inp;
+  const inpRo = _inpRo;
+  const sel   = _sel;
+
+  const txt = (k) => (
+    <input style={inp} value={row[k] ?? ''} onChange={e => onChange(k, e.target.value)} />
+  );
+  const num = (k) => (
+    <input
+      type="number"
+      style={inp}
+      value={row[k] ?? 0}
+      onChange={e => onChange(k, parseFloat(e.target.value) || 0)}
+    />
+  );
+
+  return (
+    <div>
+      {/* ── 기본 정보 ── */}
+      <Section title="기본 정보" color="#1d4ed8">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="본사 ID">
+            <input
+              style={inpRo}
+              readOnly
+              value={row.h_id ?? ''}
+            />
+          </Field>
+          <Field label="브랜드 ID">
+            <input
+              style={isNew ? inp : inpRo}
+              readOnly={!isNew}
+              value={row.s_id ?? ''}
+              onChange={e => onChange('s_id', e.target.value.toUpperCase())}
+            />
+          </Field>
+          <Field label="명칭">{txt('s_nm')}</Field>
+          <Field label="대표자명">{txt('s_onr_nm')}</Field>
+          <Field label="대표전화">{txt('s_key_tel')}</Field>
+          <Field label="팩스번호">{txt('s_fax_tel')}</Field>
+          <Field label="사업자번호">{txt('s_biz_no')}</Field>
+          <Field label="사용">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26 }}>
+              <ToggleSwitch
+                checked={(row.live_yn || 'Y') === 'Y'}
+                onChange={v => onChange('live_yn', v ? 'Y' : 'N')}
+                compact
+              />
+              <span style={{ fontSize: 12, fontWeight: 600, color: (row.live_yn || 'Y') === 'Y' ? '#16a34a' : '#9ca3af' }}>
+                {(row.live_yn || 'Y') === 'Y' ? '사용' : '미사용'}
+              </span>
+            </div>
+          </Field>
+          <Field label="순서">{num('sort_no')}</Field>
+        </div>
+        <Field label="주소">{txt('s_ads_info')}</Field>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="업태">{txt('s_bctr')}</Field>
+          <Field label="업종">{txt('s_bcdt')}</Field>
+        </div>
+      </Section>
+
+      {/* ── 업종 / POS 옵션 ── */}
+      <Section title="업종 / POS 옵션" color="#16a34a">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px', marginBottom: 6 }}>
+          <Field label="업종 구분" bg="#f0fdf4">
+            <select style={sel} value={row.bsn_type || 'FOOD'} onChange={e => onChange('bsn_type', e.target.value)}>
+              {OPT_BSN_TYPE.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="상품관리" bg="#f0fdf4">
+            <select style={sel} value={row.s_goods_st || 'S'} onChange={e => onChange('s_goods_st', e.target.value)}>
+              {OPT_GOODS_ST.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="점간재고" bg="#f0fdf4">
+            <select style={sel} value={row.s_stock_move_jc || 'Y'} onChange={e => onChange('s_stock_move_jc', e.target.value)}>
+              {OPT_STOCK_JC.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0 8px' }}>
+          <Chk row={row} onChange={onChange} k="qr_order_yn" label="QR오더" />
+          <Chk row={row} onChange={onChange} k="tablet_yn"   label="태블릿" />
+          <Chk row={row} onChange={onChange} k="kiosk_yn"    label="키오스크" />
+        </div>
+      </Section>
+
+      {/* ── 선불 옵션 ── */}
+      <Section title="선불 옵션" color="#a16207">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Field label="선불전화보안" bg="#fefce8">
+            <select style={sel} value={row.s_ppc_tel_sct_yn ?? ''} onChange={e => onChange('s_ppc_tel_sct_yn', e.target.value)}>
+              {OPT_PPC.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="선불마일리지" bg="#fefce8">
+            <select style={sel} value={row.s_ppc_m_add_yn ?? ''} onChange={e => onChange('s_ppc_m_add_yn', e.target.value)}>
+              {OPT_PPC.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="마일리지율" bg="#fefce8">{num('s_ppc_m_add_per')}</Field>
+        </div>
       </Section>
 
       {/* ── 메모 / 시스템 ── */}

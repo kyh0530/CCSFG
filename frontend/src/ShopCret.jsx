@@ -194,7 +194,10 @@ export default function ShopCret({ user, onClose }) {
 
   /* ── 저장 ── */
   const doSave = useCallback(() => {
-    const dirtyRows = data.filter(r => r._dirty);
+    const dirtyRows = data.filter(r => r._dirty).map(r => ({
+      ...r,
+      shop_id: (r.shop_id || '').toUpperCase(),
+    }));
     if (dirtyRows.length === 0) {
       showMsg('변경된 데이터가 없습니다.', 'warning');
       return;
@@ -351,7 +354,8 @@ export default function ShopCret({ user, onClose }) {
           readOnly={opts.readOnly}
           style={opts.inputStyle}
           onChange={e => {
-            const v = opts.type === 'number' ? Number(e.target.value) : e.target.value;
+            let v = opts.type === 'number' ? Number(e.target.value) : e.target.value;
+            if (opts.uppercase && typeof v === 'string') v = v.toUpperCase();
             handleDetailChange(key, v);
           }}
         />
@@ -481,7 +485,7 @@ export default function ShopCret({ user, onClose }) {
                 {/* ─── 기본 정보 ─── */}
                 <DetailSection title="기본 정보" defaultOpen>
                   <div className="detail-row" style={{ gridTemplateColumns: user.branch_yn === 'Y' ? 'repeat(5, 1fr)' : 'repeat(4, 1fr)' }}>
-                    {renderInput('매장ID', 'shop_id', { disabled: !selected._isNew })}
+                    {renderInput('매장ID', 'shop_id', { disabled: !selected._isNew, uppercase: true })}
                     {user.branch_yn === 'Y' && renderSelect('지사', 'b_id', [{ value: '', label: '(없음)' }, ...brandList.map(b => ({ value: b.b_id, label: b.b_nm }))])}
                     {renderInput('매장명', 'shop_nm')}
                     {renderInput('사업자번호', 'shop_biz_no')}
@@ -511,6 +515,7 @@ export default function ShopCret({ user, onClose }) {
                     {renderCheck('프로모션', 'shop_promotion_yn')}
                     {renderCheck('모바일 조회', 'mobile_rtv_yn')}
                     {renderCheck('태블릿', 'tablet_use_yn')}
+                    {renderCheck('QR 오더', 'qr_order_yn')}
                     {renderCheck('하이오더', 'highorder_use_yn')}
                   </div>
                   {renderInput('하이오더 콜백URL', 'highorder_callback_url', { style: { gridColumn: '1 / -1' } })}

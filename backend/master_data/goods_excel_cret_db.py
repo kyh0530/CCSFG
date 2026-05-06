@@ -37,6 +37,7 @@ ALLOWED = {
     "GD_EVT_PRT_YN", "GD_KDS_YN",
     "GD_PRS_YN", "GD_PRS_UC",
     "GD_SCALE_YN", "GD_SPL_ST", "TRD_ID",
+    "GD_BSN_YN",
 }
 
 
@@ -131,6 +132,7 @@ def _apply_defaults(row: dict) -> dict:
         "GD_EVT_PRT_YN": "N",
         "GD_ENV_CRG_ST": "N", "GD_ENV_CRG_DVAL": 0,
         "GD_SVC_CRG_ST": "N", "GD_SVC_CRG_DVAL": 0,
+        "GD_BSN_YN": "Y",
     }
     merged = dict(defaults)
     for k, v in row.items():

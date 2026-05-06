@@ -304,6 +304,9 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         'gd_prs_yn', 'gd_prs_uc',
         'gd_bsn_yn', 'gd_pdt_yn', 'gd_evt_prt_yn', 'gd_pnt_crg_yn',
         'gd_origin_nm', 'trd_id', 'gd_img_path', 'gd_img_file_no',
+        'tablet_use_yn',
+        'gd_scale_yn', 'gd_bsn_min_qty', 'gd_bsn_first_qty',
+        'gd_chn_nm', 'gd_jpn_nm', 'gd_if_nm',
     ]
 
     # 숫자형 컬럼 (DB: numeric/int/decimal) → 문자열로 넘어오면 변환 필요
@@ -384,7 +387,8 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
     # ── UPDATE 바인드 값 생성 ──
     update_cols = [c for c in insert_cols
                    if c not in ('h_id', 's_id', 'shop_id', 'gd_id',
-                                'cret_usrid', 'cret_dt', 'stk_qty')]
+                                'cret_usrid', 'cret_dt', 'stk_qty',
+                                'gd_spl_st')]
 
     def _update_bind(gd, gd_id, shop_id):
         set_parts = []

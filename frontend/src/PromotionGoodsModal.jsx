@@ -1,10 +1,12 @@
 /**
  * 프로모션 상품 관리 모달 (PromotionGoodsModal.jsx)
- * PB w_promotion_goods_cret + w_new_goods_list_pop 변환
+ * PB w_promotion_goods_cret 변환
  *
  * - 행사 대상 상품 등록 (direction='L')
  * - 증정 사은품 등록 (direction='R')
- * - 상품 추가: 팝업에서 다중 선택 후 추가
+ * - 상품 추가: ProductSelectDialog (라벨인쇄와 공용)
+ *   · 클릭/드래그 다중 선택, Ctrl/Shift 보조, 더블클릭 즉시 추가
+ *   · 대/중/소 분류 + 키워드 + 기준일 필터
  * - 상태 필터: 조회(R)/신규(N)/수정(M) + 사용(Y)/사용안함(N)
  * - 묶음 할인 단가 검증 (Bundle type)
  */
@@ -13,6 +15,7 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
+import ProductSelectDialog from './ProductSelectDialog';
 import { apiFetchRaw } from './fetchUtils';
 
 /* ── 상품 그리드 컬럼 (d_promotion_goods_cret) ── */
@@ -28,16 +31,6 @@ const GOODS_COLUMNS = [
   { key: 'live_yn',          label: '사용', width: 40, align: 'center', type: 'checkbox' },
   { key: 'memo',             label: '메모', width: 150, editable: true },
   { key: 'goods_gd_barcode', label: '바코드',   width: 120 },
-];
-
-/* ── 팝업 상품 컬럼 (d_goods_list_pop) ── */
-const POP_COLUMNS = [
-  { key: '_sel',      label: '선택', width: 50, align: 'center', type: 'checkbox' },
-  { key: 'gd_id',     label: '상품ID', width: 80 },
-  { key: 'gd_nm',     label: '상품명', width: 220 },
-  { key: 'gd_uc',     label: '판매가', width: 80, type: 'num', noSum: true },
-  { key: 'gd_barcode', label: '바코드', width: 130 },
-  { key: 'gdmr_nm',   label: '분류', width: 120 },
 ];
 
 /* ── 스타일 상수 ── */
@@ -79,12 +72,8 @@ const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, directio
   const [showFlag, setShowFlag] = useState({ R: true, N: true, M: true });
   const [showLive, setShowLive] = useState({ Y: true, N: false });
 
-  /* ── 팝업 ── */
+  /* ── 상품 선택 팝업 (ProductSelectDialog) ── */
   const [showPop, setShowPop] = useState(false);
-  const [popData, setPopData] = useState([]);
-  const [popSearch, setPopSearch] = useState('');
-  const [popBarcode, setPopBarcode] = useState('');
-  const [popLoading, setPopLoading] = useState(false);
 
   const filteredRef = useRef([]);
   const dirLabel = direction === 'R' ? '증정 사은품' : '행사 상품';
@@ -171,77 +160,37 @@ const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, directio
     });
   };
 
-  /* ═══════════════════ 상품 선택 팝업 (w_new_goods_list_pop) ═══════════════════ */
-
-  const openGoodsPop = async () => {
-    setShowPop(true);
-    setPopSearch('');
-    setPopBarcode('');
-    setPopLoading(true);
-    try {
-      const rows = await apiFetchRaw('/api/promotion-cret/goods-pop', {
-        h_id, s_id, shop_id: shop_id || 'ALL',
-      });
-      setPopData((rows || []).map(r => ({ ...r, _sel: 'N' })));
-    } catch (e) { showMsg('상품 목록 조회 오류: ' + e.message, 'error'); }
-    finally { setPopLoading(false); }
-  };
-
-  /* 팝업 필터 */
-  const filteredPop = useMemo(() => {
-    let result = popData;
-    const st = popSearch.toUpperCase().trim();
-    if (st) {
-      result = result.filter(r =>
-        (r.gd_nm || '').toUpperCase().includes(st) ||
-        (r.gd_id || '').toUpperCase().includes(st)
-      );
-    }
-    const bc = popBarcode.trim();
-    if (bc) {
-      result = result.filter(r => (r.gd_barcode || '').includes(bc));
-    }
-    return result;
-  }, [popData, popSearch, popBarcode]);
-
-  const handlePopCell = useCallback((rowIdx, key, value) => {
-    setPopData(prev => {
-      const target = filteredPop[rowIdx];
-      if (!target) return prev;
-      return prev.map(r => r.gd_id === target.gd_id ? { ...r, [key]: value } : r);
-    });
-  }, [filteredPop]);
-
-  /* 팝업 확인 → 상품 추가 (PB p_4 clicked) */
-  const confirmPop = () => {
-    const selected = popData.filter(r => r._sel === 'Y');
-    if (selected.length === 0) { showMsg('선택된 상품이 없습니다.'); return; }
+  /* ── 상품 추가 (ProductSelectDialog onAdd / onAddMany) ── */
+  const addGoods = useCallback((rows) => {
+    const goodsList = Array.isArray(rows) ? rows : [rows];
+    if (goodsList.length === 0) return;
 
     // 묶음할인 단가 검증 (PB: pmt_dst_uc > gd_uc 체크)
     if (pmtDstUc > 0) {
-      const invalid = selected.find(r => pmtDstUc > Number(r.gd_uc || 0));
+      const invalid = goodsList.find(r => pmtDstUc > Number(r.gd_uc || 0));
       if (invalid) {
         showMsg(`묶음할인 개별단가보다 판매가가 낮을 수 없습니다: ${invalid.gd_nm}`, 'warning');
         return;
       }
     }
 
+    let added = 0;
+    let updated = 0;
     setData(prev => {
       let next = [...prev];
-      for (const g of selected) {
+      for (const g of goodsList) {
         const existIdx = next.findIndex(r =>
           r.pmtg_gd_id === g.gd_id && r.pmt_id === pmtId
         );
         if (existIdx >= 0) {
-          // 기존 → flag='M' (수정)
           next[existIdx] = {
             ...next[existIdx],
             flag: 'M', _dirty: true,
             pmtg_gd_nm: g.gd_nm,
             pmtg_gd_uc: g.gd_uc,
           };
+          updated += 1;
         } else {
-          // 신규 → INSERT
           next.push({
             _uid: ++uidRef.current, _isNew: true, _dirty: true,
             flag: 'N',
@@ -257,14 +206,14 @@ const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, directio
             pmtg_cse_add_yn: 'Y', live_yn: 'Y',
             if_id: '', memo: '', info: '', sort_no: 0,
           });
+          added += 1;
         }
       }
       return next;
     });
 
-    setShowPop(false);
-    showMsg(`${selected.length}건 추가/수정되었습니다. 저장 버튼을 눌러 저장하세요.`, 'info');
-  };
+    showMsg(`신규 ${added}건 / 수정 ${updated}건. 저장 버튼을 눌러 반영하세요.`, 'info');
+  }, [h_id, s_id, pmtId, direction, pmtDstUc, showMsg]);
 
   if (!show) return null;
 
@@ -277,12 +226,13 @@ const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, directio
             <span style={{ fontSize: 15, fontWeight: 700 }}>{pmtNm} - {dirLabel} 등록</span>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button type="button" style={btnPrimaryStyle} onClick={openGoodsPop}>상품추가</button>
+            <button type="button" style={btnPrimaryStyle} onClick={() => setShowPop(true)}>상품추가</button>
             <button type="button" style={btnPrimaryStyle} onClick={doSave}>저장</button>
             <button type="button" style={btnStyle} onClick={onClose}>닫기</button>
             <button type="button" style={{ ...btnStyle, fontSize: 11 }} onClick={() => showMsg(
-              '품목 불러오기, 엑셀 불러오기 2가지 방식으로 행사 상품을 등록할 수 있습니다.\n\n' +
-              '품목 불러오기 - 상품추가 클릭 후 다중 선택 가능\n\n' +
+              '품목 불러오기로 행사 상품을 등록할 수 있습니다.\n\n' +
+              '· 클릭/드래그로 범위 선택, Ctrl=토글, Shift=범위, 더블클릭 즉시 추가\n' +
+              '· 대/중/소 분류, 상품명/바코드, 등록·수정일 기간으로 검색\n\n' +
               '※행사 상품명, 행사 판매가는 마스터 행사 시에만 사용합니다.'
             )}>?</button>
           </div>
@@ -327,43 +277,14 @@ const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, directio
           <LoadingOverlay show={loading} />
         </div>
 
-        {/* ═══ 상품 선택 팝업 (w_new_goods_list_pop) ═══ */}
-        {showPop && (
-          <div style={{ ...overlayStyle, zIndex: 1100, background: 'rgba(0,0,0,0.4)' }}>
-            <div style={{ width: '80vw', height: '78vh', background: '#fff', borderRadius: 8, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }}>
-              {/* 팝업 헤더 */}
-              <div style={headerStyle}>
-                <span style={{ fontSize: 14, fontWeight: 700 }}>품목 불러오기</span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button type="button" style={btnPrimaryStyle} onClick={confirmPop}>확인</button>
-                  <button type="button" style={btnStyle} onClick={() => setShowPop(false)}>취소</button>
-                </div>
-              </div>
-              {/* 팝업 검색 */}
-              <div style={{ padding: '6px 16px', borderBottom: '1px solid #eee', display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}>
-                <input placeholder="통합검색(품명, ID)" value={popSearch}
-                  onChange={e => setPopSearch(e.target.value)}
-                  style={{ width: 200, padding: '3px 6px', border: '1px solid #ccc', borderRadius: 3, fontSize: 12 }} />
-                <input placeholder="바코드" value={popBarcode}
-                  onChange={e => setPopBarcode(e.target.value)}
-                  style={{ width: 150, padding: '3px 6px', border: '1px solid #ccc', borderRadius: 3, fontSize: 12 }} />
-                <span style={{ fontSize: 11, color: '#999' }}>
-                  {filteredPop.length}건 / {popData.length}건
-                </span>
-              </div>
-              {/* 팝업 그리드 */}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', position: 'relative' }}>
-                <DataGrid menuId="m_promotion_cret" gridId="dw_goods_pop"
-                  columns={POP_COLUMNS}
-                  data={filteredPop}
-                  onCellChange={handlePopCell}
-                  emptyMessage="검색 결과가 없습니다."
-                />
-                <LoadingOverlay show={popLoading} />
-              </div>
-            </div>
-          </div>
-        )}
+        {/* ═══ 상품 선택 팝업 (라벨인쇄와 공용) ═══ */}
+        <ProductSelectDialog
+          show={showPop}
+          h_id={h_id} s_id={s_id} shop_id={shop_id || 'ALL'}
+          onAdd={(row) => addGoods(row)}
+          onAddMany={(rows) => addGoods(rows)}
+          onClose={() => setShowPop(false)}
+        />
 
         <ConfirmDialog show={confirmDlg.show} message={confirmDlg.message}
           type={confirmDlg.type} onConfirm={confirmDlg.onOk}

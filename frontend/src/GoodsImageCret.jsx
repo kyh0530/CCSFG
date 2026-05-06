@@ -28,7 +28,10 @@ const GOODS_COLUMNS = [
 
 export default function GoodsImageCret({ user, onClose }) {
   /* ── 필터 상태 ── */
-  const [filters, setFilters] = useState({ h_id: '', s_id: '', shop_id: '' });
+  const [filters, setFilters] = useState({
+    h_id: user?.h_id || '', s_id: user?.s_id || '',
+    b_id: user?.b_id || '', shop_id: user?.shop_id || '',
+  });
 
   /* ── 데이터 상태 ── */
   const [minorList, setMinorList] = useState([]);        // 소분류 목록
@@ -47,6 +50,7 @@ export default function GoodsImageCret({ user, onClose }) {
   const [alertType, setAlertType] = useState('info');
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [uploading, setUploading] = useState(false);
+  const [uploadMsg, setUploadMsg] = useState('이미지 등록 중...');
 
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
@@ -182,6 +186,7 @@ export default function GoodsImageCret({ user, onClose }) {
       return;
     }
 
+    setUploadMsg('이미지 등록 중...');
     setUploading(true);
     try {
       const formData = new FormData();
@@ -234,6 +239,7 @@ export default function GoodsImageCret({ user, onClose }) {
       message: `[${selectedGd.gd_nm}] 상품의 이미지를 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
+        setUploadMsg('이미지 삭제 중...');
         setUploading(true);
         try {
           const delShopId = selectedGd.shop_id || filters.shop_id;
@@ -454,7 +460,8 @@ export default function GoodsImageCret({ user, onClose }) {
         </div>
       </div>
 
-      <LoadingOverlay show={loading || uploading} />
+      <LoadingOverlay show={loading} />
+      <LoadingOverlay show={uploading} message={uploadMsg} />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}
