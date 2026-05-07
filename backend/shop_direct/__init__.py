@@ -1,0 +1,14 @@
+"""
+shop_direct — 매장(키오스크/태블릿 등) 직접 호출용 API 패키지
+
+세션 로그인 없이 매장 토큰(shop_token_auth)으로 인증하는 라우터들을 모은다.
+기존 stock/master_data 등의 _db 함수를 그대로 재사용 — 비즈니스 로직 단일 진실원 유지.
+"""
+
+from shop_direct.sorder_router import router as sd_sorder_router       # 입고 직접등록
+from shop_direct.goods_router  import router as sd_goods_router        # 상품 직접등록
+
+routers = [
+    sd_sorder_router,
+    sd_goods_router,
+]

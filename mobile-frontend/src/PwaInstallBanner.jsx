@@ -8,10 +8,11 @@ import { useState, useEffect, useRef } from 'react';
  * - 이미 설치(standalone)된 경우 표시 안함
  * - 닫기 시 세션 동안 숨김 (sessionStorage)
  */
-const PwaInstallBanner = () => {
+const PwaInstallBanner = ({ dismissible = true }) => {
   const [show, setShow] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
+  const [showBenefits, setShowBenefits] = useState(false);
   const deferredPromptRef = useRef(null);
 
   useEffect(() => {
@@ -21,8 +22,8 @@ const PwaInstallBanner = () => {
       window.navigator.standalone === true;
     if (isStandalone) return;
 
-    // 이전에 닫기한 경우 세션 동안 숨김
-    if (sessionStorage.getItem('webcc_pwa_dismiss') === 'Y') return;
+    // 이전에 닫기한 경우 세션 동안 숨김 (dismissible=false면 무시 → 항상 표시)
+    if (dismissible && sessionStorage.getItem('webcc_pwa_dismiss') === 'Y') return;
 
     // iOS 감지 (beforeinstallprompt 미지원)
     const ua = navigator.userAgent;
@@ -44,7 +45,7 @@ const PwaInstallBanner = () => {
     };
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
+  }, [dismissible]);
 
   const handleInstall = async () => {
     if (isIos) {
@@ -87,17 +88,84 @@ const PwaInstallBanner = () => {
             주소창 없이 깔끔하게, 자동업데이트, 실시간 푸시 알림까지 지원합니다.
           </div>
         </div>
+        <button
+          type="button" style={st.infoBtn}
+          onClick={() => setShowBenefits(true)}
+          aria-label="앱 설치 장점 보기"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+        </button>
         <button type="button" style={st.installBtn} onClick={handleInstall}>
           설치
         </button>
-        <button type="button" style={st.dismissBtn} onClick={handleDismiss}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
+        {dismissible && (
+          <button type="button" style={st.dismissBtn} onClick={handleDismiss}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        )}
       </div>
+
+      {/* 앱 설치 장점 안내 오버레이 */}
+      {showBenefits && (
+        <div style={st.guideOverlay} onClick={() => setShowBenefits(false)}>
+          <div style={st.guideCard} onClick={(e) => e.stopPropagation()}>
+            <div style={st.guideTitle}>📱 앱으로 설치하면 이런 게 좋아요</div>
+
+            <div style={st.benefitItem}>
+              <div style={st.benefitIcon}>🚀</div>
+              <div style={st.benefitText}>
+                <strong>빠르고 부드러운 실행</strong><br />
+                캐싱된 화면이 즉시 열려 매장에서 매번 로딩 기다리지 않아도 됩니다.
+              </div>
+            </div>
+
+            <div style={st.benefitItem}>
+              <div style={st.benefitIcon}>📱</div>
+              <div style={st.benefitText}>
+                <strong>주소창 없는 전체 화면</strong><br />
+                앱처럼 깔끔하게 실행되고, 이 설치 안내 배너도 더 이상 안 뜹니다.
+              </div>
+            </div>
+
+            <div style={st.benefitItem}>
+              <div style={st.benefitIcon}>🔔</div>
+              <div style={st.benefitText}>
+                <strong>실시간 푸시 알림</strong><br />
+                매출·재고·결재 등 중요 알림을 즉시 받을 수 있습니다.
+              </div>
+            </div>
+
+            <div style={st.benefitItem}>
+              <div style={st.benefitIcon}>🛡️</div>
+              <div style={st.benefitText}>
+                <strong>더 안정적인 동작</strong><br />
+                네트워크가 잠깐 끊겨도 화면이 살아 있고, 새 버전은 자동 업데이트됩니다.
+              </div>
+            </div>
+
+            <div style={st.benefitItem}>
+              <div style={st.benefitIcon}>⚡</div>
+              <div style={st.benefitText}>
+                <strong>한 번 탭으로 바로 실행</strong><br />
+                홈 화면 아이콘으로 브라우저 거치지 않고 단번에 진입합니다.
+              </div>
+            </div>
+
+            <button type="button" style={st.guideCloseBtn} onClick={() => setShowBenefits(false)}>
+              확인
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* iOS 수동 설치 가이드 오버레이 */}
       {showIosGuide && (
@@ -192,6 +260,13 @@ const st = {
     cursor: 'pointer', flexShrink: 0,
     whiteSpace: 'nowrap',
   },
+  infoBtn: {
+    width: 28, height: 28, borderRadius: 6,
+    background: 'rgba(255,255,255,0.08)', border: 'none',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    cursor: 'pointer', color: 'rgba(255,255,255,0.75)',
+    flexShrink: 0, padding: 0,
+  },
   dismissBtn: {
     width: 28, height: 28, borderRadius: 6,
     background: 'transparent', border: 'none',
@@ -245,5 +320,21 @@ const st = {
     background: BRAND, border: 'none',
     fontSize: 15, fontWeight: 700, color: '#fff',
     cursor: 'pointer',
+  },
+
+  /* 장점 안내 카드 */
+  benefitItem: {
+    display: 'flex', alignItems: 'flex-start', gap: 12,
+    marginBottom: 14,
+  },
+  benefitIcon: {
+    width: 36, height: 36, borderRadius: 10,
+    background: `${BRAND}14`,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    fontSize: 18, flexShrink: 0,
+  },
+  benefitText: {
+    flex: 1, fontSize: 13, color: '#374151', lineHeight: 1.5,
+    paddingTop: 2,
   },
 };

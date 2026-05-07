@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiFetchRaw } from './fetchUtils';
 import AlertDialog from './AlertDialog';
+import PwaInstallBanner from './PwaInstallBanner';
 
 const API_BASE = '/api';
 
@@ -166,6 +167,11 @@ const LoginMobile = ({ onSuccess }) => {
 
   return (
     <div style={st.root}>
+      {/* PWA 설치 배너 — 미설치 상태에서만 표시 (상단 고정, 닫기 불가) */}
+      <div style={st.pwaBannerWrap}>
+        <PwaInstallBanner dismissible={false} />
+      </div>
+
       {/* 배경 장식 */}
       <div style={st.bgCircle1} />
       <div style={st.bgCircle2} />
@@ -344,6 +350,9 @@ const st = {
     background: 'linear-gradient(160deg, #0a1f1a 0%, #0d2818 30%, #0a1a14 60%, #081612 100%)',
     fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif",
     padding: '0 20px',
+  },
+  pwaBannerWrap: {
+    position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
   },
   bgCircle1: {
     position: 'absolute', top: '-15%', right: '-20%',

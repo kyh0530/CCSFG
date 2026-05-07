@@ -8,7 +8,6 @@ import LoginMobile from './LoginMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
-import PwaInstallBanner from './PwaInstallBanner';
 
 const DayBsnRtvMobile = lazy(() => import('./DayBsnRtvMobile'));
 const SttBsnMstMobile = lazy(() => import('./SttBsnMstMobile'));
@@ -505,9 +504,6 @@ const App = () => {
 
   return (
     <div style={st.root}>
-
-      {/* ── PWA 설치 안내 배너 (미설치 상태에서만 표시) ── */}
-      <PwaInstallBanner />
 
       {/* ── 대시보드: 서브 화면이 없을 때만 보임, 항상 마운트 유지 ── */}
       <div style={{
