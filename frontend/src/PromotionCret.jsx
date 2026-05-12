@@ -74,6 +74,8 @@ const PromotionCret = ({ user, onClose }) => {
   const searchCtrlRef = useRef(null);
   const uidRef = useRef(0);
 
+  const isShopUser = user?.ccu_st === 'S';
+
   const [filters, setFilters] = useState({
     h_id: user?.h_id || '', s_id: user?.s_id || '',
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
@@ -149,7 +151,8 @@ const PromotionCret = ({ user, onClose }) => {
     try {
       const [rows, shops, pmtShopList] = await Promise.all([
         apiFetchRaw('/api/promotion-cret/list',
-          { h_id: filters.h_id, s_id: filters.s_id }, opts),
+          { h_id: filters.h_id, s_id: filters.s_id,
+            shop_id: filters.shop_id || 'ALL' }, opts),
         apiFetchRaw('/api/promotion-cret/shop-sel',
           { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id,
             shop_id: filters.shop_id || 'ALL' }, opts),
@@ -610,35 +613,37 @@ const PromotionCret = ({ user, onClose }) => {
 
       {/* ── 본문: 좌측 매장 배정 + 우측 그리드 ── */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', gap: 4 }}>
-        {/* ── 좌측: 매장 배정 패널 (fix #5: 210px) ── */}
-        <div style={{
-          width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
-          transition: 'width 0.2s', borderRight: '1px solid #ddd',
-          display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
-        }}>
+        {/* ── 좌측: 매장 배정 패널 (매장 사용자에게는 숨김) ── */}
+        {!isShopUser && (
           <div style={{
-            height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
-            background: '#e8eaf6', userSelect: 'none',
-          }}
-            onClick={() => setShopPanelOpen(prev => !prev)}
-            title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
-            {shopPanelOpen ? '◀ 매장 배정' : '▶'}
+            width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
+            transition: 'width 0.2s', borderRight: '1px solid #ddd',
+            display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
+          }}>
+            <div style={{
+              height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
+              background: '#e8eaf6', userSelect: 'none',
+            }}
+              onClick={() => setShopPanelOpen(prev => !prev)}
+              title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
+              {shopPanelOpen ? '◀ 매장 배정' : '▶'}
+            </div>
+            {shopPanelOpen && (
+              <>
+                <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
+                  <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
+                </div>
+                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                  <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
+                    data={shopData}
+                    onCellChange={handleShopCell}
+                    emptyMessage={searched ? '매장 없음' : '조회하세요'} />
+                </div>
+              </>
+            )}
           </div>
-          {shopPanelOpen && (
-            <>
-              <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
-                <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
-              </div>
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
-                  data={shopData}
-                  onCellChange={handleShopCell}
-                  emptyMessage={searched ? '매장 없음' : '조회하세요'} />
-              </div>
-            </>
-          )}
-        </div>
+        )}
 
         {/* ── 우측: 프로모션 그리드 ── */}
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

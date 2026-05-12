@@ -145,12 +145,15 @@ def post_save(
         row["s_id"]    = ctx["s_id"]
         row["shop_id"] = ctx["shop_id"]
 
-        # gd_id 채번 (없을 때만)
-        if not (row.get("gd_id") or "").strip():
+        # gd_id 결정:
+        #   비어있으면 → 신규 (K+6자리 채번 + INSERT)
+        #   값 있음    → 기존 행 UPDATE
+        gd_id_in = (row.get("gd_id") or "").strip()
+        if not gd_id_in:
             row["gd_id"] = _next_kiosk_gd_id(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"])
-
-        # 신규 INSERT 명시
-        row["_isNew"] = True
+            row["_isNew"] = True
+        else:
+            row["_isNew"] = False  # 기존 상품 UPDATE
         # gd_prt_nm 자동 채움 (PB ue_dw_validation 동일)
         if not (row.get("gd_prt_nm") or "").strip():
             row["gd_prt_nm"] = gd_nm

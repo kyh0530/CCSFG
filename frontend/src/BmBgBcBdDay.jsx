@@ -41,7 +41,7 @@ const buildColumns = (isRetail) => [
   { key: 'b_dst_amt',    label: '할인금액',  width: 90,  align: 'right', type: 'num' },
   { key: 'b_crt_amt',    label: '카드',      width: 80,  align: 'right', type: 'num' },
   { key: 'b_cash_amt',   label: '현금',      width: 80,  align: 'right', type: 'num' },
-  { key: 'b_etc_amt',    label: '기타',      width: 80,  align: 'right', type: 'num' },
+  { key: 'b_etc_amt',    label: '선불카드',  width: 90,  align: 'right', type: 'num' },
   ...(!isRetail ? [{ key: 'b_ccl_amt', label: '취소금액', width: 90, align: 'right', type: 'num' }] : []),
   ...(!isRetail ? [{ key: 'b_vst_cnt', label: '객수', width: 55, align: 'right', type: 'num' }] : []),
   { key: 'live_yn',      label: '상태',      width: 50,  align: 'center', format: v => v === 'N' ? '취소' : '' },

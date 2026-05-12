@@ -145,15 +145,17 @@ const SttBsnMstMobile = ({ user, onBack, onMenuOpen }) => {
                     <div style={st.expandSection}>
                       <div style={st.expandTitle}>💳 결제 수단</div>
                       {[
-                        ['현금', numFmt(row.sb_cash_amt)],
-                        ['카드', numFmt(row.sb_crt_amt)],
-                        ['상품권', numFmt(row.sb_vcr_amt)],
-                        ['온라인', numFmt(row.sb_oln_amt)],
-                        ['포인트', numFmt(row.sb_pnt_amt)],
-                      ].map(([l,v],i) => (
+                        ['현금',   row.sb_cash_amt],
+                        ['카드',   row.sb_crt_amt],
+                        ['상품권', row.sb_vcr_amt],
+                        ['후불',   row.sb_tick_amt],
+                        ['포인트', row.sb_pnt_amt],
+                        ['온라인', row.sb_oln_amt],
+                        ['선불카드', row.sb_etc_amt],
+                      ].filter(([, v]) => Number(v) > 0).map(([l, v], i) => (
                         <div key={i} style={st.expandRow}>
                           <span style={st.expandLabel}>{l}</span>
-                          <span style={st.expandValue}>{v}</span>
+                          <span style={st.expandValue}>{numFmt(v)}</span>
                         </div>
                       ))}
                     </div>

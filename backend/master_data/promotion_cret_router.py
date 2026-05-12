@@ -32,11 +32,12 @@ def get_list(
     request: Request,
     h_id: str = Query(..., description="본사 ID"),
     s_id: str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체, 특정매장=해당 매장 배정 프로모션만)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_promotions(conn, h_id, s_id)
+        return fetch_promotions(conn, h_id, s_id, shop_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 

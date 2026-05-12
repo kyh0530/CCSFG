@@ -74,11 +74,11 @@ const COLUMNS = [
   { key: 'sb_cash_amt',      label: '현금',          width: 90,  type: 'num' },
   { key: 'sb_crt_amt',       label: '카드',          width: 90,  type: 'num' },
   { key: 'sb_vcr_amt',       label: '상품권',        width: 90,  type: 'num' },
+  { key: 'sb_tick_amt',      label: '후불',          width: 90,  type: 'num' },
+  { key: 'sb_pnt_amt',       label: '포인트',        width: 90,  type: 'num' },
   { key: 'sb_oln_amt',       label: '온라인',        width: 90,  type: 'num' },
-  { key: 'sb_pnt_amt',       label: '기타 결제',     width: 90,  type: 'num' },
-  { key: 'sb_tick_amt',      label: '미/선수금',     width: 90,  type: 'num' },
+  { key: 'sb_etc_amt',       label: '선불카드',      width: 80,  type: 'num' },
   { key: 'sb_mlt_amt',       label: '식권',          width: 80,  type: 'num' },
-  { key: 'sb_etc_amt',       label: 'PP카드',        width: 80,  type: 'num' },
   { key: 'sb_cs_pnt_amt',    label: '고객포인트',    width: 90,  type: 'num' },
 
   // ── 판매(입금) ──

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import MobileToolbar, { filterStyles as fs } from './MobileToolbar';
 import { numFmt, BRAND, today } from './mobileUtils';
 import { useAbort } from './fetchUtils';
@@ -11,9 +11,23 @@ import AlertDialog from './AlertDialog';
  * 메뉴 ID: m_day_bsn_rtv
  */
 
-const ODR_ST = { H: '테이블', D: '배달', P: '포장' };
+const ODR_ST = { H: '매장', D: '배달', P: '포장' };
 const BSN_ST = { N: '정상', R: '반품', H: '이동', D: '할인' };
 const CRG_ST = { C:'현금', D:'카드', G:'상품권', E:'식권', P:'포인트', R:'미수', O:'온라인', A:'간편결제' };
+
+/* 실매출 = b_real_amt - b_dst_amt (b_real_amt에는 일반 할인이 차감 안 돼 있음) */
+const realNet = (r) => (Number(r?.b_real_amt) || 0) - (Number(r?.b_dst_amt) || 0);
+
+/* 결제수단 정의 (key는 b_{key}_amt 컬럼명에 매핑) — PB d_bm_day.srd 기준 */
+const PAY_METHODS = [
+  { key: 'cash', label: '현금',   icon: '💵' },
+  { key: 'crt',  label: '카드',   icon: '💳' },
+  { key: 'vcr',  label: '상품권', icon: '🎟️' },
+  { key: 'tick', label: '후불',   icon: '🧾' },
+  { key: 'pnt',  label: '포인트', icon: '🅿️' },
+  { key: 'oln',  label: '온라인', icon: '📱' },
+  { key: 'etc',  label: '선불카드', icon: '🎁' },
+];
 
 const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
   const { apiFetch } = useAbort();
@@ -26,6 +40,7 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
   });
   const [dates, setDates] = useState({ date: today() });
   const [cancelFilter, setCancelFilter] = useState('Y');
+  const [payFilter, setPayFilter] = useState('ALL'); // ALL | cash | crt | vcr | pnt | oln | etc
   const [data, setData]       = useState([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -71,12 +86,36 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
     finally { setDetailLoading(false); }
   }, [filters, dates, user]);
 
-  const displayData = cancelFilter === 'N' ? data.filter(r => r.live_yn !== 'N') : data;
+  /* 취소필터 적용 (결제수단 합계·라디오의 기준) */
+  const cancelFilteredData = cancelFilter === 'N' ? data.filter(r => r.live_yn !== 'N') : data;
+
+  /* 결제수단별 합계 (취소필터만 적용 — 결제수단 필터 영향 없음) */
+  const payTotals = cancelFilteredData.reduce((acc, r) => {
+    PAY_METHODS.forEach(p => { acc[p.key] += Number(r[`b_${p.key}_amt`]) || 0; });
+    return acc;
+  }, Object.fromEntries(PAY_METHODS.map(p => [p.key, 0])));
+
+  /* 실제 사용된 결제수단만 라디오로 노출 */
+  const activePayMethods = PAY_METHODS.filter(p => payTotals[p.key] > 0);
+
+  /* 선택한 결제수단이 더 이상 결과에 없으면 ALL로 리셋 */
+  useEffect(() => {
+    if (payFilter !== 'ALL' && !activePayMethods.some(p => p.key === payFilter)) {
+      setPayFilter('ALL');
+    }
+  }, [activePayMethods, payFilter]);
+
+  /* 결제수단 필터 적용 */
+  const displayData = payFilter === 'ALL'
+    ? cancelFilteredData
+    : cancelFilteredData.filter(r => Number(r[`b_${payFilter}_amt`]) > 0);
+
   const totals = displayData.reduce((acc, r) => {
     acc.b_amt += Number(r.b_amt) || 0;
-    acc.b_real_amt += Number(r.b_real_amt) || 0;
+    acc.b_dst += (Number(r.b_dst_amt) || 0) + (Number(r.b_gd_dst_amt) || 0);
+    acc.b_real_amt += realNet(r);
     acc.cnt += 1; return acc;
-  }, { b_amt:0, b_real_amt:0, cnt:0 });
+  }, { b_amt:0, b_dst:0, b_real_amt:0, cnt:0 });
 
   return (
     <div style={st.root}>
@@ -93,25 +132,61 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
           <div style={{ ...fs.radioBtn, ...(cancelFilter === 'N' ? fs.radioBtnActive : {}) }}
             onClick={() => setCancelFilter('N')}>취소제외</div>
         </div>
+
+        {/* 화면 고유: 결제수단 필터 (실제 결제 발생한 수단만 노출) */}
+        {activePayMethods.length > 0 && (
+          <div style={{ ...fs.row, overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
+            <div style={{ ...fs.radioBtn, ...(payFilter === 'ALL' ? fs.radioBtnActive : {}) }}
+              onClick={() => setPayFilter('ALL')}>전체</div>
+            {activePayMethods.map(p => (
+              <div key={p.key}
+                style={{ ...fs.radioBtn, ...(payFilter === p.key ? fs.radioBtnActive : {}) }}
+                onClick={() => setPayFilter(p.key)}>
+                {p.icon} {p.label}
+              </div>
+            ))}
+          </div>
+        )}
       </MobileToolbar>
 
       {/* 합계 바 */}
-      {searched && displayData.length > 0 && (
-        <div style={st.summaryBar}>
-          <div style={st.summaryItem}>
-            <span style={st.summaryLabel}>건수</span>
-            <span style={st.summaryValue}>{totals.cnt}</span>
+      {searched && cancelFilteredData.length > 0 && (
+        <div style={st.summaryWrap}>
+          <div style={st.summaryBar}>
+            <div style={st.summaryItem}>
+              <span style={st.summaryLabel}>건수</span>
+              <span style={st.summaryValue}>{totals.cnt}</span>
+            </div>
+            <div style={st.summaryDivider} />
+            <div style={st.summaryItem}>
+              <span style={st.summaryLabel}>총금액</span>
+              <span style={st.summaryValue}>{numFmt(totals.b_amt)}</span>
+            </div>
+            <div style={st.summaryDivider} />
+            <div style={st.summaryItem}>
+              <span style={st.summaryLabel}>할인</span>
+              <span style={{ ...st.summaryValue, color: totals.b_dst > 0 ? '#ef4444' : '#111827' }}>
+                {totals.b_dst > 0 ? `-${numFmt(totals.b_dst)}` : '0'}
+              </span>
+            </div>
+            <div style={st.summaryDivider} />
+            <div style={st.summaryItem}>
+              <span style={st.summaryLabel}>실매출</span>
+              <span style={{ ...st.summaryValue, color: BRAND, fontWeight: 700 }}>{numFmt(totals.b_real_amt)}</span>
+            </div>
           </div>
-          <div style={st.summaryDivider} />
-          <div style={st.summaryItem}>
-            <span style={st.summaryLabel}>매출</span>
-            <span style={st.summaryValue}>{numFmt(totals.b_amt)}</span>
-          </div>
-          <div style={st.summaryDivider} />
-          <div style={st.summaryItem}>
-            <span style={st.summaryLabel}>실매출</span>
-            <span style={{ ...st.summaryValue, color: BRAND, fontWeight: 700 }}>{numFmt(totals.b_real_amt)}</span>
-          </div>
+          {activePayMethods.length > 0 && (
+            <div style={st.paySumBar}>
+              {activePayMethods.map(p => (
+                <div key={p.key}
+                  style={{ ...st.paySumChip, ...(payFilter === p.key ? st.paySumChipActive : {}) }}>
+                  <span style={st.paySumIcon}>{p.icon}</span>
+                  <span style={st.paySumLabel}>{p.label}</span>
+                  <span style={st.paySumValue}>{numFmt(payTotals[p.key])}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -146,15 +221,23 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
                   </div>
                 </div>
                 <div style={st.cardAmounts}>
-                  <span style={{ ...st.amtValue, color: cancelled ? '#9ca3af' : '#111827', textDecoration: cancelled ? 'line-through' : 'none' }}>{numFmt(row.b_real_amt)}원</span>
+                  <span style={{ ...st.amtValue, color: cancelled ? '#9ca3af' : '#111827', textDecoration: cancelled ? 'line-through' : 'none' }}>{numFmt(realNet(row))}원</span>
+                  {Number(row.b_gd_dst_amt) > 0 && <span style={st.amtSubValue}>-{numFmt(row.b_gd_dst_amt)} 상품할인</span>}
                   {Number(row.b_dst_amt) > 0 && <span style={st.amtSubValue}>-{numFmt(row.b_dst_amt)} 할인</span>}
                 </div>
                 <div style={st.cardPayments}>
                   {Number(row.b_cash_amt) > 0 && <span style={st.payChip}>💵 {numFmt(row.b_cash_amt)}</span>}
                   {Number(row.b_crt_amt) > 0 && <span style={st.payChip}>💳 {numFmt(row.b_crt_amt)}</span>}
                   {Number(row.b_vcr_amt) > 0 && <span style={st.payChip}>🎟️ {numFmt(row.b_vcr_amt)}</span>}
+                  {Number(row.b_tick_amt) > 0 && <span style={st.payChip}>🧾 {numFmt(row.b_tick_amt)}</span>}
                   {Number(row.b_pnt_amt) > 0 && <span style={st.payChip}>🅿️ {numFmt(row.b_pnt_amt)}</span>}
                   {Number(row.b_oln_amt) > 0 && <span style={st.payChip}>📱 {numFmt(row.b_oln_amt)}</span>}
+                  {Number(row.b_etc_amt) > 0 && <span style={st.payChip}>🎁 {numFmt(row.b_etc_amt)}</span>}
+                  {Number(row.b_pbs_tax_amt) > 0 && (
+                    <span style={{ ...st.payChip, background:'#fef2f2', color:'#dc2626', fontWeight:600 }}>
+                      ⚠️ 미방출 {numFmt(row.b_pbs_tax_amt)}
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -177,7 +260,7 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
               <div style={st.sheetMeta}>
                 <span>{(detailRow.b_odr_dt || '').slice(0, 16)}</span>
                 {detailRow.stb_id && <span>🪑 {detailRow.stb_id}</span>}
-                <span style={{ fontWeight:700, color:BRAND }}>{numFmt(detailRow.b_real_amt)}원</span>
+                <span style={{ fontWeight:700, color:BRAND }}>{numFmt(realNet(detailRow))}원</span>
               </div>
             </div>
             <div style={st.sheetBody}>
@@ -190,7 +273,12 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
                     <div key={i} style={{ ...st.detailRow, ...(g.live_yn === 'N' || g.bg_odr_st === 'D' ? { opacity:0.45 } : {}) }}>
                       <div style={st.detailLeft}>
                         <span style={st.detailName}>{g.gd_nm || g.gd_id}</span>
-                        <span style={st.detailSub}>{numFmt(g.bg_uc)}원 × {g.bg_qty}</span>
+                        <span style={st.detailSub}>
+                          {numFmt(g.bg_uc)}원 × {g.bg_qty}
+                          {Number(g.bg_gd_dst_amt) > 0 && (
+                            <span style={{ color:'#ef4444', marginLeft:6 }}>-{numFmt(g.bg_gd_dst_amt)} 상품할인</span>
+                          )}
+                        </span>
                       </div>
                       <span style={st.detailAmt}>{numFmt(g.bg_real_amt)}원</span>
                     </div>
@@ -218,6 +306,22 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
                     </div>
                   ))
                 }
+                {(Number(detailRow?.b_rcv_amt) > 0 || Number(detailRow?.b_smh_amt) > 0) && (
+                  <div style={{ marginTop:6, padding:'8px 10px', background:'#f9fafb', borderRadius:8 }}>
+                    {Number(detailRow?.b_rcv_amt) > 0 && (
+                      <div style={{ ...st.detailRow, borderBottom:'none', padding:'2px 0' }}>
+                        <span style={{ ...st.detailSub, fontSize:11 }}>현금 받은금액</span>
+                        <span style={{ ...st.detailSub, fontSize:11 }}>{numFmt(detailRow.b_rcv_amt)}원</span>
+                      </div>
+                    )}
+                    {Number(detailRow?.b_smh_amt) > 0 && (
+                      <div style={{ ...st.detailRow, borderBottom:'none', padding:'2px 0' }}>
+                        <span style={{ ...st.detailSub, fontSize:11 }}>거스름돈</span>
+                        <span style={{ ...st.detailSub, fontSize:11 }}>{numFmt(detailRow.b_smh_amt)}원</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </>)}
               <div style={{ height:'calc(16px + env(safe-area-inset-bottom))' }} />
             </div>
@@ -233,11 +337,18 @@ export default DayBsnRtvMobile;
 
 const st = {
   root: { display:'flex', flexDirection:'column', height:'100%', background:'#f4f6f9', position:'relative', fontFamily:"'Pretendard','Apple SD Gothic Neo',sans-serif" },
-  summaryBar: { display:'flex', alignItems:'center', justifyContent:'space-around', background:'#fff', padding:'10px 12px', borderBottom:'1px solid #e5e7eb', flexShrink:0 },
+  summaryWrap: { background:'#fff', borderBottom:'1px solid #e5e7eb', flexShrink:0 },
+  summaryBar: { display:'flex', alignItems:'center', justifyContent:'space-around', padding:'10px 12px' },
   summaryItem: { display:'flex', flexDirection:'column', alignItems:'center', gap:2 },
   summaryLabel: { fontSize:10, color:'#9ca3af', fontWeight:500 },
   summaryValue: { fontSize:14, fontWeight:700, color:'#111827' },
   summaryDivider: { width:1, height:28, background:'#e5e7eb' },
+  paySumBar: { display:'flex', flexWrap:'wrap', gap:6, padding:'0 12px 10px' },
+  paySumChip: { display:'flex', alignItems:'center', gap:4, padding:'5px 9px', borderRadius:8, background:'#f0fdf9', border:'1px solid #d1fae5' },
+  paySumChipActive: { background:'#ecfeff', borderColor:BRAND, boxShadow:`0 0 0 1px ${BRAND}` },
+  paySumIcon: { fontSize:11 },
+  paySumLabel: { fontSize:10, color:'#6b7280', fontWeight:500 },
+  paySumValue: { fontSize:11, color:'#111827', fontWeight:700 },
   scrollArea: { flex:1, overflowY:'auto', padding:'8px 12px 0', WebkitOverflowScrolling:'touch' },
   card: { background:'#fff', borderRadius:12, padding:'12px 14px', marginBottom:8, boxShadow:'0 1px 3px rgba(0,0,0,0.06)', cursor:'pointer' },
   cardCancelled: { opacity:0.55, background:'#fafafa' },

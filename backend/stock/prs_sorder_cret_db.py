@@ -82,30 +82,87 @@ def fetch_sorder_detail_list(conn, h_id, s_id, shop_id, so_dt, so_no):
 def fetch_goods_for_sorder_by_barcode(conn, h_id, s_id, shop_id, gd_barcode):
     """바코드로 입고용 상품 1건 조회 (없으면 None).
 
-    인덱스 활용: PK(h_id, s_id, shop_id, gd_id)로 먼저 시킹되도록 WHERE를
-    PK 순서대로 배치. gd_barcode는 필터 조건으로만 사용.
-    NULL/빈문자 제외는 인덱스 스캔 최소화를 위해 명시적으로 체크.
+    추가 컬럼 (입고 의사결정에 필요한 정보):
+      gd_safety_stk_qty — 안전재고 수량 (goods 컬럼)
+      last_sorder_dt    — 최종 입고일 (so_goods MAX, live_yn='Y')
+      last_sorder_qty   — 최종 입고수량 (해당 일자/번호 sog_qty)
+      last_sale_dt      — 마지막 판매일자 (bsn_gd MAX, 정상 거래만)
+      week_sale_qty     — 최근 7일 판매수량 합계
+
+    인덱스 가정:
+      goods PK(h_id,s_id,shop_id,gd_id)
+      so_goods 인덱스(h_id,s_id,shop_id,gd_id,so_dt)
+      bsn_gd  인덱스(h_id,s_id,shop_id,gd_id,bsn_dt)
+    인덱스 미존재 시 단일 상품 조회라 영향 미미. 단 bsn_gd 가 거대 테이블이면
+    인덱스 점검 권장.
     """
     if not (gd_barcode or '').strip():
         return None
     cur = conn.cursor()
     cur.execute("""
+        /* 비교 강건성:
+           bsn_dt 가 CHAR(8) 'YYYYMMDD' 또는 DATETIME 둘 다 들어올 수 있어
+           CONVERT(CHAR(8), bsn_dt, 112) 로 정규화 후 비교한다.
+           매장 1개·상품 1개 단위 시킹이라 인덱스 시크 후 소량 행만 평가됨. */
         SELECT TOP 1
-               gd_id, gd_nm, ISNULL(gd_barcode, '') as gd_barcode,
-               unit_id, ISNULL(gd_unit_std_nm, unit_id) as unit_nm,
-               ISNULL(stk_qty, 0) as stk_qty,
-               ISNULL(gd_sorder_uc, 0) as gd_sorder_uc,
-               ISNULL(gd_uc, 0) as gd_uc,
-               ISNULL(gd_tax_st, 'V') as gd_tax_st,
-               ISNULL(stk_st, 'N') as stk_st
-        FROM goods WITH(NOLOCK)
-        WHERE h_id = ?
-          AND s_id = ?
-          AND shop_id = ?
-          AND gd_barcode IS NOT NULL
-          AND gd_barcode <> ''
-          AND gd_barcode = ?
-          AND live_yn = 'Y'
+               g.gd_id, g.gd_nm, ISNULL(g.gd_barcode, '') as gd_barcode,
+               g.unit_id, ISNULL(g.gd_unit_std_nm, g.unit_id) as unit_nm,
+               ISNULL(g.stk_qty, 0) as stk_qty,
+               ISNULL(g.gd_safety_stk_qty, 0) as gd_safety_stk_qty,
+               /* 입고단가 — gd_sorder_uc 가 0/NULL 이면 매입가(gd_prs_uc) 로 fallback.
+                  무인매장은 매입가=입고가가 같은 것이 일반적이라
+                  과거에 gd_sorder_uc 미설정으로 등록된 상품도 정상 입고금액 표시. */
+               ISNULL(NULLIF(ISNULL(g.gd_sorder_uc, 0), 0), ISNULL(g.gd_prs_uc, 0)) as gd_sorder_uc,
+               ISNULL(g.gd_uc, 0) as gd_uc,
+               ISNULL(g.gd_tax_st, 'V') as gd_tax_st,
+               ISNULL(g.stk_st, 'N') as stk_st,
+               last_so.so_dt              AS last_sorder_dt,
+               ISNULL(last_so.sog_qty, 0) AS last_sorder_qty,
+               (SELECT MAX(CONVERT(CHAR(8), bg.bsn_dt, 112))
+                  FROM bsn_gd bg WITH(NOLOCK)
+                 WHERE bg.h_id    = g.h_id
+                   AND bg.s_id    = g.s_id
+                   AND bg.shop_id = g.shop_id
+                   AND bg.gd_id   = g.gd_id
+                   AND ISNULL(bg.live_yn, 'Y') = 'Y') AS last_sale_dt,
+               (SELECT ISNULL(SUM(bg.bg_qty), 0)
+                  FROM bsn_gd bg WITH(NOLOCK)
+                 WHERE bg.h_id    = g.h_id
+                   AND bg.s_id    = g.s_id
+                   AND bg.shop_id = g.shop_id
+                   AND bg.gd_id   = g.gd_id
+                   AND ISNULL(bg.live_yn, 'Y') = 'Y'
+                   AND CONVERT(CHAR(8), bg.bsn_dt, 112) >=
+                       CONVERT(CHAR(8), DATEADD(DAY, -6, GETDATE()), 112)
+               ) AS week_sale_qty,
+               (SELECT ISNULL(SUM(bg.bg_qty), 0)
+                  FROM bsn_gd bg WITH(NOLOCK)
+                 WHERE bg.h_id    = g.h_id
+                   AND bg.s_id    = g.s_id
+                   AND bg.shop_id = g.shop_id
+                   AND bg.gd_id   = g.gd_id
+                   AND ISNULL(bg.live_yn, 'Y') = 'Y'
+                   AND CONVERT(CHAR(8), bg.bsn_dt, 112) >=
+                       CONVERT(CHAR(8), DATEADD(DAY, -29, GETDATE()), 112)
+               ) AS month_sale_qty
+          FROM goods g WITH(NOLOCK)
+          OUTER APPLY (
+                SELECT TOP 1 so.so_dt, so.sog_qty
+                  FROM so_goods so WITH(NOLOCK)
+                 WHERE so.h_id    = g.h_id
+                   AND so.s_id    = g.s_id
+                   AND so.shop_id = g.shop_id
+                   AND so.gd_id   = g.gd_id
+                   AND ISNULL(so.live_yn, 'Y') = 'Y'
+                 ORDER BY so.so_dt DESC, so.sog_no DESC
+          ) last_so
+         WHERE g.h_id    = ?
+           AND g.s_id    = ?
+           AND g.shop_id = ?
+           AND g.gd_barcode IS NOT NULL
+           AND g.gd_barcode <> ''
+           AND g.gd_barcode = ?
+           AND g.live_yn = 'Y'
     """, (h_id, s_id, shop_id, gd_barcode.strip()))
     return _row_to_dict(cur, cur.fetchone(), single=True)
 

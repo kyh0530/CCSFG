@@ -51,16 +51,20 @@ def fetch_day_bsn(
             ISNULL(bsn_mst.b_cash_amt, 0)      AS b_cash_amt,
             ISNULL(bsn_mst.b_crt_amt, 0)       AS b_crt_amt,
             ISNULL(bsn_mst.b_vcr_amt, 0)       AS b_vcr_amt,
+            ISNULL(bsn_mst.b_tick_amt, 0)      AS b_tick_amt,
             ISNULL(bsn_mst.b_pnt_amt, 0)       AS b_pnt_amt,
             ISNULL(bsn_mst.b_oln_amt, 0)       AS b_oln_amt,
             ISNULL(bsn_mst.b_etc_amt, 0)       AS b_etc_amt,
+            ISNULL(bsn_mst.b_pbs_tax_amt, 0)   AS b_pbs_tax_amt,
+            ISNULL(bsn_mst.b_rcv_amt, 0)       AS b_rcv_amt,
+            ISNULL(bsn_mst.b_smh_amt, 0)       AS b_smh_amt,
             ISNULL(bsn_mst.b_vst_cnt, 0)       AS b_vst_cnt,
             ISNULL(bsn_mst.b_odr_cnt, 0)       AS b_odr_cnt,
             ISNULL(bsn_mst.b_odr_gd_cnt, 0)    AS b_odr_gd_cnt,
             ISNULL(bsn_mst.b_tax_amt, 0)       AS b_tax_amt,
             ISNULL(bsn_mst.b_svc_crg_amt, 0)   AS b_svc_crg_amt,
             bsn_mst.live_yn,
-            bsn_mst.stb_id
+            NULLIF(RTRIM(bsn_mst.stb_id), '')  AS stb_id
         FROM bsn_mst WITH(NOLOCK)
         WHERE h_id = ?
           AND s_id = ?
@@ -364,6 +368,7 @@ def fetch_bsn_detail(
             bsn_gd.bg_qty,
             bsn_gd.bg_uc,
             bsn_gd.bg_amt,
+            ISNULL(bsn_gd.bg_gd_dst_amt, 0) AS bg_gd_dst_amt,
             bsn_gd.bg_real_amt - bsn_gd.bg_dst_amt AS bg_real_amt,
             bsn_gd.bg_odr_st,
             bsn_gd.live_yn

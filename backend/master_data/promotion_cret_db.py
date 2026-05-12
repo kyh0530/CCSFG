@@ -45,25 +45,46 @@ def _to_date(v):
 
 # ────────────────── 조회 ──────────────────
 
-def fetch_promotions(conn: pyodbc.Connection, h_id: str, s_id: str):
-    """프로모션 목록 조회"""
+def fetch_promotions(conn: pyodbc.Connection, h_id: str, s_id: str,
+                     shop_id: str = 'ALL'):
+    """프로모션 목록 조회
+
+    shop_id 가 특정 매장이면 promotion_shop INNER JOIN 으로 해당 매장에
+    배정된 프로모션만 반환 (매장 사용자 진입 시).
+    """
     cur = conn.cursor()
-    cur.execute("""
-        SELECT
-            h_id, s_id, shop_id, pmt_id, pmt_nm,
-            pmt_fm_dt, pmt_to_dt,
-            pmt_mon_yn, pmt_tue_yn, pmt_wed_yn, pmt_thu_yn,
-            pmt_fri_yn, pmt_sat_yn, pmt_sun_yn,
-            pmt_fm_tm, pmt_to_tm,
-            pmt_st, pmt_andor_st, pmt_min_amt,
-            pmt_bundle_qty, pmt_bundle_dst_amt, pmt_bundle_dc_amt,
-            pmt_cs_yn, live_yn,
-            if_id, memo, info, sort_no,
-            cret_usrid, cret_dt, mod_usrid, mod_dt
-        FROM promotion WITH(NOLOCK)
-        WHERE h_id = ? AND s_id = ?
-        ORDER BY sort_no ASC, pmt_fm_dt ASC, pmt_to_dt ASC, pmt_nm ASC
-    """, (h_id, s_id))
+    cols = """
+        p.h_id, p.s_id, p.shop_id, p.pmt_id, p.pmt_nm,
+        p.pmt_fm_dt, p.pmt_to_dt,
+        p.pmt_mon_yn, p.pmt_tue_yn, p.pmt_wed_yn, p.pmt_thu_yn,
+        p.pmt_fri_yn, p.pmt_sat_yn, p.pmt_sun_yn,
+        p.pmt_fm_tm, p.pmt_to_tm,
+        p.pmt_st, p.pmt_andor_st, p.pmt_min_amt,
+        p.pmt_bundle_qty, p.pmt_bundle_dst_amt, p.pmt_bundle_dc_amt,
+        p.pmt_cs_yn, p.live_yn,
+        p.if_id, p.memo, p.info, p.sort_no,
+        p.cret_usrid, p.cret_dt, p.mod_usrid, p.mod_dt
+    """
+    if shop_id and shop_id != 'ALL':
+        sql = f"""
+            SELECT {cols}
+            FROM promotion p WITH(NOLOCK)
+            INNER JOIN promotion_shop ps WITH(NOLOCK)
+                ON ps.h_id = p.h_id AND ps.s_id = p.s_id AND ps.pmt_id = p.pmt_id
+            WHERE p.h_id = ? AND p.s_id = ?
+                AND ps.shop_id = ?
+                AND ps.live_yn = 'Y'
+            ORDER BY p.sort_no ASC, p.pmt_fm_dt ASC, p.pmt_to_dt ASC, p.pmt_nm ASC
+        """
+        cur.execute(sql, (h_id, s_id, shop_id))
+    else:
+        sql = f"""
+            SELECT {cols}
+            FROM promotion p WITH(NOLOCK)
+            WHERE p.h_id = ? AND p.s_id = ?
+            ORDER BY p.sort_no ASC, p.pmt_fm_dt ASC, p.pmt_to_dt ASC, p.pmt_nm ASC
+        """
+        cur.execute(sql, (h_id, s_id))
     return _rows_to_dicts(cur)
 
 
