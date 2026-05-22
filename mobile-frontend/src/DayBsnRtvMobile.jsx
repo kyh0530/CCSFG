@@ -13,7 +13,7 @@ import AlertDialog from './AlertDialog';
 
 const ODR_ST = { H: '매장', D: '배달', P: '포장' };
 const BSN_ST = { N: '정상', R: '반품', H: '이동', D: '할인' };
-const CRG_ST = { C:'현금', D:'카드', G:'상품권', E:'식권', P:'포인트', R:'미수', O:'온라인', A:'간편결제' };
+const CRG_ST = { C:'현금', D:'카드', G:'상품권', E:'식권', P:'간편결제', R:'미수', O:'온라인', A:'간편결제' };
 
 /* 실매출 = b_real_amt - b_dst_amt (b_real_amt에는 일반 할인이 차감 안 돼 있음) */
 const realNet = (r) => (Number(r?.b_real_amt) || 0) - (Number(r?.b_dst_amt) || 0);
@@ -24,7 +24,7 @@ const PAY_METHODS = [
   { key: 'crt',  label: '카드',   icon: '💳' },
   { key: 'vcr',  label: '상품권', icon: '🎟️' },
   { key: 'tick', label: '후불',   icon: '🧾' },
-  { key: 'pnt',  label: '포인트', icon: '🅿️' },
+  { key: 'pnt',  label: '간편결제', icon: '📲' },
   { key: 'oln',  label: '온라인', icon: '📱' },
   { key: 'etc',  label: '선불카드', icon: '🎁' },
 ];
@@ -230,7 +230,7 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
                   {Number(row.b_crt_amt) > 0 && <span style={st.payChip}>💳 {numFmt(row.b_crt_amt)}</span>}
                   {Number(row.b_vcr_amt) > 0 && <span style={st.payChip}>🎟️ {numFmt(row.b_vcr_amt)}</span>}
                   {Number(row.b_tick_amt) > 0 && <span style={st.payChip}>🧾 {numFmt(row.b_tick_amt)}</span>}
-                  {Number(row.b_pnt_amt) > 0 && <span style={st.payChip}>🅿️ {numFmt(row.b_pnt_amt)}</span>}
+                  {Number(row.b_pnt_amt) > 0 && <span style={st.payChip}>📲 {numFmt(row.b_pnt_amt)}</span>}
                   {Number(row.b_oln_amt) > 0 && <span style={st.payChip}>📱 {numFmt(row.b_oln_amt)}</span>}
                   {Number(row.b_etc_amt) > 0 && <span style={st.payChip}>🎁 {numFmt(row.b_etc_amt)}</span>}
                   {Number(row.b_pbs_tax_amt) > 0 && (

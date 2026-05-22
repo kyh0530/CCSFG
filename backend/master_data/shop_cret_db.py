@@ -111,7 +111,8 @@ def fetch_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str,
            shop.cs_tick_mng_shop_yn, shop.cs_tick_mng_memo_yn,
            shop.highorder_callback_url, shop.highorder_use_yn,
            ISNULL(shop.dn_del_pps_minor, 'N') AS dn_del_pps_minor,
-           ISNULL(shop.qr_order_yn, 'N') AS qr_order_yn
+           ISNULL(shop.qr_order_yn, 'N') AS qr_order_yn,
+           shop.stn_id
       FROM shop WITH(NOLOCK)
      WHERE shop.h_id = ?
        AND shop.s_id = ?
@@ -154,10 +155,10 @@ def fetch_shoppt_list(conn: pyodbc.Connection, h_id: str):
 
 
 def fetch_brand_list(conn: pyodbc.Connection, h_id: str, s_id: str):
-    """지사(브랜드) 목록 (드롭다운용)"""
+    """지사 목록 (드롭다운용) — HEADQUARTERS.BRANCH_YN='Y' 본사에서만 의미가 있음"""
     sql = """
     SELECT b_id, b_nm
-      FROM brand WITH(NOLOCK)
+      FROM BRANCH WITH(NOLOCK)
      WHERE h_id = ?
        AND s_id = ?
        AND live_yn = 'Y'
@@ -243,6 +244,7 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             'dn_del_pps_minor',
             'shop_open_dt', 'shop_close_dt',
             'qr_order_yn',
+            'stn_id',
         ]
 
         # 날짜 컬럼은 빈 문자열이 오면 None으로 변환

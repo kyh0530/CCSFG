@@ -37,7 +37,7 @@ def fetch_crg_term(conn, h_id, s_id, shop_id, fm_dt, to_dt):
                WHEN 'B' THEN '수표'
                WHEN 'G' THEN '상품권'
                WHEN 'E' THEN '식권'
-               WHEN 'P' THEN '포인트'
+               WHEN 'P' THEN '간편결제'
                WHEN 'L' THEN '한국선불카드'
                WHEN 'R' THEN '미수'
                WHEN 'T' THEN '적립금'

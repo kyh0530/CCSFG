@@ -143,16 +143,21 @@ def fetch_image_info(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
 def insert_file_dtl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     gd_id: str, local_file_nm: str, server_file_nm: str,
                     file_size: int, username: str):
-    """sys_file_dtl INSERT + goods.gd_img_file_no 업데이트"""
+    """sys_file_dtl INSERT + goods.gd_img_file_no 업데이트
+
+    레거시 'SQL Server' ODBC 드라이버에서 INSERT 후 별도 execute의
+    SCOPE_IDENTITY() 가 NULL 을 반환하는 케이스가 있어 OUTPUT 절 사용.
+    """
     cur = conn.cursor()
 
-    # sys_file_dtl INSERT (identity → file_dtl_no 자동 채번)
     sql_insert = """
     INSERT INTO sys_file_dtl (
         file_dtl_st, file_path_1, file_path_2, file_path_3, file_path_4,
         file_path_5, local_file_nm, server_file_nm, file_size,
         live_yn, cret_usrid, cret_dt
-    ) VALUES (
+    )
+    OUTPUT INSERTED.file_dtl_no
+    VALUES (
         'GD_IMG', ?, ?, ?, 'GD_IMG',
         ?, ?, ?, ?,
         'Y', ?, GETDATE()
@@ -160,14 +165,10 @@ def insert_file_dtl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
     """
     cur.execute(sql_insert, (h_id, s_id, shop_id, gd_id,
                              local_file_nm, server_file_nm, file_size, username))
-
-    # 방금 INSERT된 file_dtl_no 조회
-    cur.execute("SELECT SCOPE_IDENTITY()")
     row = cur.fetchone()
-    file_dtl_no = int(row[0]) if row and row[0] else None
+    file_dtl_no = int(row[0]) if row and row[0] is not None else None
 
     if file_dtl_no:
-        # goods 테이블 gd_img_path, gd_img_file_no 업데이트
         sql_update = """
         UPDATE goods
         SET gd_img_path = ?, gd_img_file_no = ?
@@ -184,7 +185,10 @@ def update_file_dtl(conn: pyodbc.Connection, file_dtl_no: int,
                     local_file_nm: str, server_file_nm: str,
                     file_size: int, username: str,
                     h_id: str, s_id: str, shop_id: str, gd_id: str):
-    """기존 이미지 교체: sys_file_dtl UPDATE + goods.gd_img_path 업데이트"""
+    """기존 이미지 교체: sys_file_dtl UPDATE + goods.gd_img_file_no 복구
+
+    goods.gd_img_file_no 가 어떤 사유로 NULL 인 행도 정상 링크되도록 함께 갱신.
+    """
     cur = conn.cursor()
 
     sql_update = """
@@ -197,10 +201,10 @@ def update_file_dtl(conn: pyodbc.Connection, file_dtl_no: int,
                              username, file_dtl_no))
 
     sql_goods = """
-    UPDATE goods SET gd_img_path = ?
+    UPDATE goods SET gd_img_path = ?, gd_img_file_no = ?
     WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
     """
-    cur.execute(sql_goods, (server_file_nm, h_id, s_id, shop_id, gd_id))
+    cur.execute(sql_goods, (server_file_nm, file_dtl_no, h_id, s_id, shop_id, gd_id))
 
     conn.commit()
 

@@ -215,11 +215,11 @@ const GoodsRetailCretMobile = ({
     return {
       h_id, s_id, shop_id,
       gd_id: '', gd_nm: '', gdmr_id: '',
-      gd_uc: 0, sort_no: 0, live_yn: 'Y',
+      gd_uc: '', sort_no: 0, live_yn: 'Y',
       gd_barcode: '', gd_barcode2: null,
-      // 유통형 기본: 매입 사용 Y → gd_prs_yn/gd_sorder_yn 동시 Y, 단가 0
-      gd_prs_yn: 'Y', gd_prs_uc: 0,
-      gd_sorder_yn: 'Y', gd_sorder_uc: 0,
+      // 유통형 기본: 매입 사용 Y → gd_prs_yn/gd_sorder_yn 동시 Y, 단가는 빈 칸(저장 시 0 환산)
+      gd_prs_yn: 'Y', gd_prs_uc: '',
+      gd_sorder_yn: 'Y', gd_sorder_uc: '',
       // 판매 기간 (장기 기본값)
       gd_bsn_fm_dt: '2000-01-01 00:00:00',
       gd_bsn_to_dt: '2099-12-31 00:00:00',
@@ -236,7 +236,7 @@ const GoodsRetailCretMobile = ({
       gd_text_bold_yn: 'Y', gd_kds_yn: 'N', gd_bsn_yn: 'Y',
       gd_pkg_uc: 0, gd_dlr_uc: 0, gd_cs_uc: 0, gd_pcost: 0,
       gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
-      stk_qty: 0, gd_safety_stk_qty: 0, gd_scale_yn: 'N', flag: 'N',
+      stk_qty: 0, gd_safety_stk_qty: '', gd_scale_yn: 'N', flag: 'N',
       ...overrides,
     };
   }, [filters, user]);
@@ -280,6 +280,10 @@ const GoodsRetailCretMobile = ({
         setLoading(true);
         try {
           const row = { ...editItem, _dirty: true };
+          // 빈 문자열로 두었던 숫자 필드를 0으로 환산
+          ['gd_uc', 'gd_prs_uc', 'gd_sorder_uc', 'gd_safety_stk_qty'].forEach(k => {
+            if (row[k] === '' || row[k] == null) row[k] = 0;
+          });
           if (isNew) row._isNew = true;
           // gd_prt_nm 자동 채움 (PB ue_dw_validation)
           if (!row.gd_prt_nm) row.gd_prt_nm = row.gd_nm;
@@ -502,9 +506,11 @@ const GoodsRetailCretMobile = ({
             <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
               <div style={{ ...st.formGroup, flex: 1, marginBottom: 0 }}>
                 <label style={st.formLabel}>판매단가</label>
-                <input type="number" inputMode="numeric" value={editItem.gd_uc ?? 0}
-                  onChange={e => onFieldChange('gd_uc', Number(e.target.value) || 0)}
-                  onFocus={e => e.target.select()}
+                <input type="number" inputMode="numeric" value={editItem.gd_uc ?? ''}
+                  onChange={e => {
+                    const v = e.target.value;
+                    onFieldChange('gd_uc', v === '' ? '' : (Number(v) || 0));
+                  }}
                   style={st.formInput} />
               </div>
               <div style={{ ...st.formGroup, flex: 1, marginBottom: 0 }}>
@@ -531,9 +537,11 @@ const GoodsRetailCretMobile = ({
             <div style={st.formGroup}>
               <label style={st.formLabel}>안전재고 수량</label>
               <input type="number" inputMode="numeric"
-                value={editItem.gd_safety_stk_qty ?? 0}
-                onChange={e => onFieldChange('gd_safety_stk_qty', Number(e.target.value) || 0)}
-                onFocus={e => e.target.select()}
+                value={editItem.gd_safety_stk_qty ?? ''}
+                onChange={e => {
+                  const v = e.target.value;
+                  onFieldChange('gd_safety_stk_qty', v === '' ? '' : (Number(v) || 0));
+                }}
                 style={st.formInput} />
             </div>
 
@@ -553,12 +561,12 @@ const GoodsRetailCretMobile = ({
             <div style={st.formGroup}>
               <label style={st.formLabel}>매입가</label>
               <input type="number" inputMode="numeric"
-                value={editItem.gd_prs_uc ?? 0}
+                value={editItem.gd_prs_uc ?? ''}
                 onChange={e => {
-                  const v = Number(e.target.value) || 0;
-                  setEditItem(prev => ({ ...prev, gd_prs_uc: v, gd_sorder_uc: v }));
+                  const raw = e.target.value;
+                  const val = raw === '' ? '' : (Number(raw) || 0);
+                  setEditItem(prev => ({ ...prev, gd_prs_uc: val, gd_sorder_uc: val }));
                 }}
-                onFocus={e => e.target.select()}
                 disabled={!prsYn}
                 style={prsYn ? st.formInput : { ...st.formInput, background: '#f3f4f6', color: '#9ca3af' }} />
             </div>

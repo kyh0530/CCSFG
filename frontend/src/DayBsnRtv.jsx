@@ -34,7 +34,7 @@ const COLUMNS = [
   { key: 'b_crt_amt',     label: '카드',       width: 90,  align: 'right', type: 'num' },
   { key: 'b_vcr_amt',     label: '상품권',     width: 90,  align: 'right', type: 'num' },
   { key: 'b_tick_amt',    label: '후불',       width: 90,  align: 'right', type: 'num' },
-  { key: 'b_pnt_amt',     label: '포인트',     width: 90,  align: 'right', type: 'num' },
+  { key: 'b_pnt_amt',     label: '간편결제',   width: 90,  align: 'right', type: 'num' },
   { key: 'b_oln_amt',     label: '온라인',     width: 90,  align: 'right', type: 'num' },
   { key: 'b_etc_amt',     label: '선불카드',   width: 90,  align: 'right', type: 'num' },
   { key: 'b_rcv_amt',     label: '현금 받은금액', width: 110, align: 'right', type: 'num' },
@@ -104,7 +104,7 @@ const DayBsnRtv = ({ user, onClose }) => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailData, setDetailData] = useState({ goods: [], discounts: [], charges: [] });
 
-  const CRG_ST_MAP = { C:'현금', D:'카드', G:'상품권', E:'식권', P:'포인트', R:'미수', O:'온라인', A:'간편결제' };
+  const CRG_ST_MAP = { C:'현금', D:'카드', G:'상품권', E:'식권', P:'간편결제', R:'미수', O:'온라인', A:'간편결제' };
 
   const handleRowDblClick = useCallback(async (row) => {
     if (!row?.bsn_no) return;

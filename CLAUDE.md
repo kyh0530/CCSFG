@@ -11,6 +11,7 @@ PB의 DataWindow 소스(SRD/SRW)를 던지면 React + FastAPI 코드로 변환�
 - DB: SQL Server
 
 ## ⚠ 절대 금지 원칙 (최우선)
+0. **🚨 운영 DB CRUD/DDL 절대 금지 (최최우선)** – AI(Claude)는 운영 DB 에 `INSERT/UPDATE/DELETE/MERGE/TRUNCATE/DROP/ALTER` 를 **어떤 상황에서도** 실행하지 말 것. 개발 중·디버깅 중·테스트 중·`BEGIN TRAN`+`ROLLBACK` 보장·1행만 등 **모든 예외 없음**. **사용자에게 허락을 요청하지도 말 것** (이미 거절됨). 디버깅은 ① 코드 정적 분석 ② 가설 수립 ③ SQL 만 사용자에게 제공하여 사용자가 직접 실행 — 이 3단계만 허용. 운영 DB SELECT/스키마 조회도 자제하고, 필요 시 SQL 만 안내. **데이터 변경은 오직 백엔드 API 정상 경로로만**.
 1. **서버 과부하 절대 금지** – 풀스캔 금지, WHERE+인덱스 필수, SELECT * 금지, 프론트 중복 호출 방지(→§9)
 2. **DB Lock 절대 금지** – WITH(NOLOCK) 필수(→§3), `ISNULL(col,'') <> ''` 대신 `col IS NOT NULL AND col <> ''`, 임시 테이블(#temp) 사용 금지(→§10)
 3. **메모리 누수 절대 금지** – useAbort 필수(→§9), useEffect 정리 함수, cleanup 필수

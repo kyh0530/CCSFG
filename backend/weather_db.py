@@ -117,3 +117,21 @@ def fetch_latest_weather(conn: pyodbc.Connection, stn_id: str) -> dict:
     result["source"] = "realtime" if ds == "R" else "db"
 
     return result
+
+
+def fetch_weather_stations(conn: pyodbc.Connection) -> list:
+    """
+    기상관측소 목록 (매장 등록 화면 드롭다운용)
+    - SYS_WEATHER_STATION 의 모든 활성 관측소
+    """
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT stn_id, stn_nm
+          FROM SYS_WEATHER_STATION WITH(NOLOCK)
+         ORDER BY stn_id
+    """)
+    cols = [d[0].lower() for d in cur.description]
+    return [
+        {col: (val.strip() if isinstance(val, str) else val) for col, val in zip(cols, row)}
+        for row in cur.fetchall()
+    ]

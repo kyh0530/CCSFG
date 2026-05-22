@@ -32,7 +32,7 @@ const cols = [
   { key: 'sb_tax_amt',    label: '부가세',     width: 68,  align: 'right', num: true },
   { key: 'sb_vcr_amt',    label: '상품권',     width: 64,  align: 'right', num: true },
   { key: 'sb_oln_amt',    label: '온라인',     width: 64,  align: 'right', num: true },
-  { key: 'sb_pnt_amt',    label: '기타페이',   width: 64,  align: 'right', num: true },
+  { key: 'sb_pnt_amt',    label: '간편결제',   width: 64,  align: 'right', num: true },
 ];
 const totalWidth = cols.reduce((s, c) => s + c.width, 0);
 

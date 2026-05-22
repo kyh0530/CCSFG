@@ -84,7 +84,7 @@ const COLS_ANALYSIS = [
   { key: 'b_crt_amt',        label: '카드',          width: 90,  type: 'num' },
   { key: 'b_vcr_amt',        label: '상품권',        width: 90,  type: 'num' },
   { key: 'b_tick_amt',       label: '후불',          width: 80,  type: 'num' },
-  { key: 'b_pnt_amt',        label: '포인트',        width: 80,  type: 'num' },
+  { key: 'b_pnt_amt',        label: '간편결제',      width: 80,  type: 'num' },
   { key: 'b_oln_amt',        label: '계좌 입금',     width: 90,  type: 'num' },
   { key: 'b_rcv_amt',        label: '현금 받은금액', width: 100, type: 'num' },
   { key: 'b_smh_amt',        label: '거스름돈',      width: 90,  type: 'num' },

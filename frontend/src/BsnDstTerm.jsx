@@ -149,7 +149,7 @@ const COLS_TAB5 = [
   { key: 'b_crt_amt',       label: '카드',           width: 80,  type: 'num' },
   { key: 'b_vcr_amt',       label: '상품권',         width: 80,  type: 'num' },
   { key: 'b_rcb_amt',       label: '후불',           width: 80,  type: 'num' },
-  { key: 'b_pnt_amt',       label: '포인트',         width: 80,  type: 'num' },
+  { key: 'b_pnt_amt',       label: '간편결제',       width: 80,  type: 'num' },
   { key: 'b_oln_amt',       label: '계좌 입금',      width: 80,  type: 'num' },
   { key: 'b_etc_amt',       label: 'PP카드',         width: 80,  type: 'num' },
   { key: 'cret_usrid',      label: '등록ID',         width: 80 },

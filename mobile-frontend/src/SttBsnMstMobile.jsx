@@ -149,7 +149,7 @@ const SttBsnMstMobile = ({ user, onBack, onMenuOpen }) => {
                         ['카드',   row.sb_crt_amt],
                         ['상품권', row.sb_vcr_amt],
                         ['후불',   row.sb_tick_amt],
-                        ['포인트', row.sb_pnt_amt],
+                        ['간편결제', row.sb_pnt_amt],
                         ['온라인', row.sb_oln_amt],
                         ['선불카드', row.sb_etc_amt],
                       ].filter(([, v]) => Number(v) > 0).map(([l, v], i) => (

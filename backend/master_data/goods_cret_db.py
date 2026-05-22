@@ -2,8 +2,29 @@
 상품 등록 - DB 함수
 goods 테이블 CRUD + 매장 선택 + 분류(대/중/소) 캐스케이딩 드롭다운
 """
+import os
 import pyodbc
 from decimal import Decimal
+
+
+# common_db.py의 기본 SQL_CHAR 인코딩 (저장 후 복원용)
+_PREV_ENC = 'cp949' if os.path.abspath(__file__).replace('\\', '/')[:2].lower() == 'h:' else 'utf-8'
+
+
+def _exec_nvarchar_safe(cur, sql, params):
+    """str 파라미터를 SQL_WVARCHAR로 강제 바인딩하여 실행.
+
+    배경: pyodbc 5.x + 레거시 'SQL Server' 드라이버 + setencoding(utf-16-le)
+    조합에서 str 파라미터가 SQL_WLONGVARCHAR(ntext) 형식으로 바인딩됨.
+    이 경우 varchar 컬럼과 '=' 비교 시 SQL Server가 "varchar 및 ntext가
+    equal to 연산자에서 호환되지 않습니다" (8180) 에러로 prepare 실패.
+    setinputsizes로 각 str 파라미터를 SQL_WVARCHAR(4000)로 명시하여 회피.
+    숫자/None 파라미터는 None으로 두어 pyodbc 기본 동작 유지.
+    """
+    sizes = [(pyodbc.SQL_WVARCHAR, 4000, 0) if isinstance(p, str) else None
+             for p in params]
+    cur.setinputsizes(sizes)
+    cur.execute(sql, params)
 
 
 def _convert_value(val):
@@ -26,7 +47,21 @@ def _rows_to_dicts(cur):
 
 def fetch_goods_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                      bsn_yn: str = 'Y'):
-    """상품 목록 조회 (d_goods_cret.srd 기반, bsn_yn: 'Y'=판매만, 'N'=전체)"""
+    """상품 목록 조회 (d_goods_cret.srd 기반, bsn_yn: 'Y'=판매만, 'N'=전체).
+
+    NVARCHAR 컬럼(gd_chn_nm, gd_jpn_nm)을 정상 디코딩하려면 SQL_WCHAR
+    decoding을 utf-16-le로 일시 변경. common_db.py의 cp949 디코딩은
+    한국어 VARCHAR용이며 NVARCHAR(내부 UTF-16-LE)에는 부적합.
+    """
+    conn.setdecoding(pyodbc.SQL_WCHAR, encoding='utf-16-le')
+    try:
+        return _fetch_goods_list_impl(conn, h_id, s_id, shop_id, bsn_yn)
+    finally:
+        conn.setdecoding(pyodbc.SQL_WCHAR, encoding=_PREV_ENC)
+
+
+def _fetch_goods_list_impl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                           bsn_yn: str = 'Y'):
     sql = """
     SELECT
         'N' AS flag,
@@ -251,7 +286,7 @@ def _check_barcode_conflicts(cur, h_id: str, s_id: str,
        AND gd_barcode IN ({placeholders})
     """
     for shop_id in (target_shop_ids or []):
-        cur.execute(sql, (h_id, s_id, shop_id, *barcodes))
+        _exec_nvarchar_safe(cur, sql, (h_id, s_id, shop_id, *barcodes))
         for existing_bc, existing_gd_id, existing_gd_nm in cur.fetchall():
             self_ids = self_ids_by_bc.get(existing_bc, set())
             if existing_gd_id in self_ids:
@@ -271,7 +306,22 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
         이미 다른 gd_id가 같은 바코드를 쓰고 있으면 ValueError.
         · 저장 대상(goods_rows) 내부 중복도 포함.
         · 대상 매장이 여러 곳이면 매장별로 각각 체크.
+
+    문자열 파라미터는 NVARCHAR(utf-16-le)로 바인딩한다:
+      - 중국어/일본어 등 cp949로 인코딩 불가한 문자 저장 가능
+      - ntext 컬럼과 '=' 비교 시 발생하는 'varchar 및 ntext 호환 불가' 에러 회피
+      - 함수 종료 시 원래 인코딩(cp949/utf-8 SQL_CHAR)으로 복원하여
+        connection pool로 반환된 연결의 다른 쿼리에 영향 없게 함
     """
+    conn.setencoding(encoding='utf-16-le')  # str → NVARCHAR (SQL_WCHAR + utf-16-le)
+    try:
+        return _save_goods_to_shops_impl(conn, h_id, s_id, target_shop_ids, goods_rows, username)
+    finally:
+        conn.setencoding(encoding=_PREV_ENC)  # 원래 인코딩 복원 (pool 영향 차단)
+
+
+def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
+                              target_shop_ids: list, goods_rows: list, username: str):
     cur = conn.cursor()
 
     # ── 0. 바코드 중복 검증 ──
@@ -337,7 +387,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
 
     # 신규 상품 gd_id 자동 채번 (PB: C00001~C99999, 본사+브랜드 단위)
     def _next_gd_id():
-        cur.execute("""
+        _exec_nvarchar_safe(cur, """
             SELECT ISNULL(MAX(gd_id), 'C00000')
             FROM goods WITH(NOLOCK)
             WHERE h_id = ? AND s_id = ?
@@ -422,13 +472,15 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
             if is_own_shop and gd.get('_isNew'):
                 # 신규 행 → INSERT
                 parts, bind_vals = _insert_bind(gd, gd_id, shop_id)
-                cur.execute(
+                _exec_nvarchar_safe(
+                    cur,
                     f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})",
                     bind_vals)
             elif is_own_shop:
                 # 기존 행 수정 → UPDATE (SELECT 불필요)
                 set_parts, bind_vals = _update_bind(gd, gd_id, shop_id)
-                cur.execute(
+                _exec_nvarchar_safe(
+                    cur,
                     f"UPDATE goods SET {', '.join(set_parts)} WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
                     bind_vals)
             else:
@@ -450,7 +502,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
                 # UPDATE bind (upd_vals에서 WHERE 4개 제거 - MERGE에서는 ON절이 대신함)
                 merge_vals.extend(upd_vals[:-4])
                 merge_vals.extend(ins_vals)
-                cur.execute(merge_sql, merge_vals)
+                _exec_nvarchar_safe(cur, merge_sql, merge_vals)
 
             saved_count += 1
 

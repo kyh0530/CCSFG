@@ -65,6 +65,7 @@ export default function ShopCret({ user, onClose }) {
   const [searched, setSearched] = useState(false);
   const [shopptList, setShopptList] = useState([]);
   const [brandList, setBrandList] = useState([]);
+  const [weatherStnList, setWeatherStnList] = useState([]);
 
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
@@ -98,18 +99,24 @@ export default function ShopCret({ user, onClose }) {
     if (!filters.h_id) return;
     const ctrl = new AbortController();
     const opts = { signal: ctrl.signal };
+    const needBrand = user?.branch_yn === 'Y';  // 지사 사용 본사에서만 BRANCH 조회
     (async () => {
-      try {
-        const [sp, br] = await Promise.all([
-          apiFetchRaw('/api/shop-cret/shoppt', { h_id: filters.h_id }, opts),
-          apiFetchRaw('/api/shop-cret/brand', { h_id: filters.h_id, s_id: filters.s_id }, opts),
-        ]);
-        if (sp) setShopptList(sp);
-        if (br) setBrandList(br);
-      } catch { /* abort */ }
+      // Promise.allSettled — 한 API 실패해도 나머지는 적용
+      const tasks = [
+        apiFetchRaw('/api/shop-cret/shoppt', { h_id: filters.h_id }, opts),
+        needBrand
+          ? apiFetchRaw('/api/shop-cret/brand', { h_id: filters.h_id, s_id: filters.s_id }, opts)
+          : Promise.resolve([]),
+        apiFetchRaw('/api/weather/stations', null, opts),
+      ];
+      const [sp, br, ws] = await Promise.allSettled(tasks);
+      if (ctrl.signal.aborted) return;
+      if (sp.status === 'fulfilled' && sp.value) setShopptList(sp.value);
+      if (br.status === 'fulfilled' && br.value) setBrandList(br.value);
+      if (ws.status === 'fulfilled' && ws.value) setWeatherStnList(ws.value);
     })();
     return () => ctrl.abort();
-  }, [filters.h_id, filters.s_id]);
+  }, [filters.h_id, filters.s_id, user?.branch_yn]);
 
   /* ── 조회 ── */
   const doSearch = useCallback(async (selectShopId) => {
@@ -503,9 +510,14 @@ export default function ShopCret({ user, onClose }) {
                     {renderInput('업태', 'shop_bctr')}
                     {renderInput('업종', 'shop_bcdt')}
                   </div>
-                  <div className="detail-row" style={{ gridTemplateColumns: '120px 1fr' }}>
+                  <div className="detail-row" style={{ gridTemplateColumns: '120px 1fr 180px' }}>
                     {renderInput('우편번호', 'shop_zip_id')}
                     {renderInput('주소', 'shop_ads_info')}
+                    {renderSelect('기상관측소', 'stn_id', [
+                      { value: '', label: '(미지정 → 서울)' },
+                      ...weatherStnList.map(s => ({ value: s.stn_id, label: `${s.stn_nm} (${s.stn_id})` })),
+                    ], false,
+                      '[기상관측소]\n날씨 매출분석에서 이 매장의 **날씨 데이터**로 사용할 기상청 관측소입니다.\n\n{#fbbf24}미지정 시 서울(108){/}을 사용합니다.\n매장 위치에 가장 가까운 관측소를 선택하세요.')}
                   </div>
                 </DetailSection>
 

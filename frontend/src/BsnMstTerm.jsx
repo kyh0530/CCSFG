@@ -60,7 +60,7 @@ const COMMON_COLUMNS = [
   { key: 'sb_crt_amt',      label: '카드결제',     width: 100, type: 'num' },
   { key: 'sb_vcr_amt',      label: '상품권',       width: 80,  type: 'num' },
   { key: 'sb_tick_amt',     label: '후불',         width: 80,  type: 'num' },
-  { key: 'sb_pnt_amt',      label: '포인트',       width: 80,  type: 'num' },
+  { key: 'sb_pnt_amt',      label: '간편결제',     width: 80,  type: 'num' },
   { key: 'sb_cs_pnt_amt',   label: '고객포인트',   width: 100, type: 'num' },
   { key: 'sb_oln_amt',      label: '계좌',         width: 80,  type: 'num' },
   { key: 'sb_tb_trv_per',   label: '회전율',       width: 80,  type: 'num' },

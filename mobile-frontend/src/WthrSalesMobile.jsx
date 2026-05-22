@@ -131,6 +131,7 @@ const WthrSalesMobile = ({ user, onBack, onMenuOpen }) => {
   const [trend, setTrend] = useState([]);
   const [weatherStat, setWeatherStat] = useState([]);
   const [tempBand, setTempBand] = useState([]);
+  const [stations, setStations] = useState([]);
 
   /* 언마운트 시 진행 중인 요청 취소 */
   React.useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
@@ -154,21 +155,24 @@ const WthrSalesMobile = ({ user, onBack, onMenuOpen }) => {
         to_dt: dates.toDate,
       };
       const opts = { signal: ctrl.signal };
-      const [sumData, trendData, statData, bandData] = await Promise.all([
+      const [sumData, trendData, statData, bandData, stnData] = await Promise.all([
         apiFetchRaw('/api/wthr-sales/summary', p, opts),
         apiFetchRaw('/api/wthr-sales/trend', p, opts),
         apiFetchRaw('/api/wthr-sales/weather-stat', p, opts),
         apiFetchRaw('/api/wthr-sales/temp-band', p, opts),
+        apiFetchRaw('/api/wthr-sales/stations',
+          { h_id, s_id: p.s_id, b_id: p.b_id, shop_id: p.shop_id }, opts),
       ]);
 
       setSummary(sumData || null);
       setTrend(trendData || []);
       setWeatherStat(statData || []);
       setTempBand(bandData || []);
+      setStations(stnData || []);
     } catch (e) {
       if (e.name === 'AbortError') return;
       showMsg('조회 오류: ' + e.message, 'error');
-      setSummary(null); setTrend([]); setWeatherStat([]); setTempBand([]);
+      setSummary(null); setTrend([]); setWeatherStat([]); setTempBand([]); setStations([]);
     } finally {
       setLoading(false);
     }
@@ -229,6 +233,29 @@ const WthrSalesMobile = ({ user, onBack, onMenuOpen }) => {
           </div>
         ) : (
           <>
+            {/* ═══ 매칭 관측소 ═══ */}
+            {stations.length > 0 && (() => {
+              const grp = new Map();
+              stations.forEach(s => {
+                const key = `${s.stn_nm}(${s.stn_id})`;
+                if (!grp.has(key)) grp.set(key, []);
+                grp.get(key).push(s);
+              });
+              const entries = [...grp.entries()];
+              return (
+                <div style={st.stnBar}>
+                  <span style={st.stnLabel}>📍 매칭 관측소</span>
+                  <div style={st.stnChips}>
+                    {entries.map(([k, arr]) => (
+                      <span key={k} style={st.stnChip}>
+                        {k}{arr.length > 1 ? ` × ${arr.length}` : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* ═══ 1. KPI 카드 (2x2) ═══ */}
             {summary && (
               <div style={st.kpiGrid}>
@@ -533,6 +560,23 @@ const st = {
   scrollArea: {
     flex: 1, overflowY: 'auto', padding: '8px 12px 0',
     WebkitOverflowScrolling: 'touch',
+  },
+
+  /* 매칭 관측소 바 */
+  stnBar: {
+    display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
+    padding: '8px 12px', background: '#fff', borderRadius: 10,
+    boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+  },
+  stnLabel: {
+    fontSize: 11, fontWeight: 600, color: '#6b7280', flexShrink: 0,
+  },
+  stnChips: {
+    display: 'flex', flexWrap: 'wrap', gap: 4, flex: 1,
+  },
+  stnChip: {
+    fontSize: 11, fontWeight: 600, padding: '2px 8px',
+    borderRadius: 10, background: '#eff6ff', color: '#1d4ed8',
   },
 
   /* KPI 2x2 그리드 */

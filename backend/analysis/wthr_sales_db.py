@@ -51,6 +51,35 @@ def _build_shop_filter(h_id, s_id, b_id, shop_id):
 
 
 # ────────────────────────────────────────────────
+# 0. 매장-관측소 매칭 목록
+# ────────────────────────────────────────────────
+def fetch_wthr_stations(conn, h_id, s_id, b_id, shop_id):
+    """
+    조회 대상 매장이 어느 기상관측소(stn_id/stn_nm)에 매칭되는지 반환.
+    - SHOP.STN_ID NULL → 기본 '108' (서울)
+    - stn_nm 은 SYS_WEATHER_STATION 에서 가져옴 (없으면 stn_id 그대로)
+    """
+    shop_where, shop_params = _build_shop_filter(h_id, s_id, b_id, shop_id)
+
+    sql = """
+    SELECT
+        s.SHOP_ID                       AS shop_id,
+        s.SHOP_NM                       AS shop_nm,
+        ISNULL(s.STN_ID, '108')         AS stn_id,
+        ISNULL(ws.STN_NM, ISNULL(s.STN_ID, '108')) AS stn_nm
+    FROM SHOP s WITH(NOLOCK)
+    LEFT JOIN SYS_WEATHER_STATION ws WITH(NOLOCK)
+        ON ws.STN_ID = ISNULL(s.STN_ID, '108')
+    WHERE {shop_where}
+    ORDER BY s.SHOP_ID
+    """.format(shop_where=shop_where)
+
+    cur = conn.cursor()
+    cur.execute(sql, shop_params)
+    return _rows_to_list(cur)
+
+
+# ────────────────────────────────────────────────
 # 1. KPI 요약
 # ────────────────────────────────────────────────
 def fetch_wthr_summary(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):

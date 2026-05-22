@@ -38,6 +38,7 @@ export default function GoodsImageCret({ user, onClose }) {
   const [goodsList, setGoodsList] = useState([]);        // 전체 상품 목록
   const [selectedMinor, setSelectedMinor] = useState(''); // 선택된 소분류 ID
   const [selectedGd, setSelectedGd] = useState(null);    // 선택된 상품
+  const [imgFilter, setImgFilter] = useState('ALL');     // 이미지 여부 필터 (ALL/Y/N)
 
   /* ── 이미지 상태 ── */
   const [imageInfo, setImageInfo] = useState(null);      // sys_file_dtl 정보
@@ -60,10 +61,13 @@ export default function GoodsImageCret({ user, onClose }) {
 
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
-  /* ── 소분류별 상품 필터링 ── */
-  const filteredGoods = selectedMinor
-    ? goodsList.filter(g => g.gdmr_id === selectedMinor)
-    : goodsList;
+  /* ── 소분류 + 이미지 보유 여부 필터링 ── */
+  const filteredGoods = goodsList.filter(g => {
+    if (selectedMinor && g.gdmr_id !== selectedMinor) return false;
+    if (imgFilter === 'Y' && !g.gd_img_path) return false;
+    if (imgFilter === 'N' && g.gd_img_path) return false;
+    return true;
+  });
 
   /* ── 조회 ── */
   const doSearch = useCallback(async () => {
@@ -277,18 +281,27 @@ export default function GoodsImageCret({ user, onClose }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      <PageToolbar
-        title="상품 이미지 등록"
-        filters={filters}
-        onFilterChange={setFilters}
-        onButton={(action) => {
-          if (action === 'search') doSearch();
-          else if (action === 'close') onClose?.();
-        }}
-        user={user}
-        menuId={MENU_ID}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }}
-      />
+      <div className="toolbar-dates-below">
+        <PageToolbar
+          title="상품 이미지 등록"
+          filters={filters}
+          onFilterChange={setFilters}
+          onButton={(action) => {
+            if (action === 'search') doSearch();
+            else if (action === 'close') onClose?.();
+          }}
+          user={user}
+          menuId={MENU_ID}
+          buttons={{ new: false, search: true, delete: false, save: false, close: true }}
+        >
+          {/* 이미지 보유 여부 필터 */}
+          <div className="toolbar-radio-group">
+            <label><input type="radio" checked={imgFilter === 'ALL'} onChange={() => setImgFilter('ALL')} /><span>전체</span></label>
+            <label><input type="radio" checked={imgFilter === 'Y'} onChange={() => setImgFilter('Y')} /><span>이미지보유</span></label>
+            <label><input type="radio" checked={imgFilter === 'N'} onChange={() => setImgFilter('N')} /><span>이미지미등록</span></label>
+          </div>
+        </PageToolbar>
+      </div>
 
       {/* 숨겨진 파일 input */}
       <input

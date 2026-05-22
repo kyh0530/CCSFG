@@ -13,6 +13,7 @@ from analysis.wthr_sales_db import (
     fetch_wthr_trend,
     fetch_wthr_stat,
     fetch_wthr_temp_band,
+    fetch_wthr_stations,
 )
 
 router = APIRouter(prefix="/api/wthr-sales", tags=["wthr-sales"])
@@ -101,6 +102,23 @@ def get_weather_stat(
         return fetch_wthr_stat(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"날씨별 통계 조회 오류: {e}") from e
+
+
+@router.get("/stations")
+def get_stations(
+    request: Request,
+    h_id:    str = Query(...),
+    s_id:    str = Query(""),
+    b_id:    str = Query(""),
+    shop_id: str = Query(...),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """매장-관측소 매칭 목록 (shop_id/shop_nm/stn_id/stn_nm)"""
+    _get_username(request)
+    try:
+        return fetch_wthr_stations(conn, h_id, s_id, b_id, shop_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"매칭 관측소 조회 오류: {e}") from e
 
 
 @router.get("/temp-band")

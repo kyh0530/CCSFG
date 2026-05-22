@@ -300,7 +300,7 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
     { key: 'sbt_cash_amt', label: '현금',     width: 100, type: 'num' },
     { key: 'sbt_crt_amt',  label: '카드',     width: 100, type: 'num' },
     { key: 'sbt_vcr_amt',  label: '상품권',   width: 90,  type: 'num' },
-    { key: 'sbt_pnt_amt',  label: '포인트',   width: 90,  type: 'num' },
+    { key: 'sbt_pnt_amt',  label: '간편결제', width: 90,  type: 'num' },
     { key: 'sbt_oln_amt',  label: '온라인',   width: 90,  type: 'num' },
     { key: 'sbt_vst_cnt',  label: '방문수',   width: 70,  type: 'num' },
   ];

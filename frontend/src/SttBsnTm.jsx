@@ -46,7 +46,7 @@ const CRG_COLUMNS = [
   { key: 'sbt_crt_amt',    label: '카드금액',  width: 100, type: 'num' },
   { key: 'sbt_vcr_amt',    label: '상품권',    width: 100, type: 'num' },
   { key: 'sbt_tick_amt',   label: '미수금액',  width: 100, type: 'num' },
-  { key: 'sbt_pnt_amt',    label: '포인트',    width: 100, type: 'num' },
+  { key: 'sbt_pnt_amt',    label: '간편결제',  width: 100, type: 'num' },
   { key: 'sbt_vst_cnt',    label: '총객수',    width: 80,  type: 'num' },
   { key: 'sbt_vst_1st_cnt',label: '1ST',       width: 80,  type: 'num' },
   { key: 'sbt_vst_2nd_cnt',label: '2ND',       width: 80,  type: 'num' },

@@ -158,6 +158,7 @@ const WthrSales = ({ user, onClose }) => {
   const [trendData,   setTrendData]   = useState([]);
   const [weatherStat, setWeatherStat] = useState([]);
   const [tempBand,    setTempBand]    = useState([]);
+  const [stations,    setStations]    = useState([]);
 
   const chartRef  = useRef(null);
   const chartInst = useRef(null);
@@ -189,17 +190,20 @@ const WthrSales = ({ user, onClose }) => {
       // 4개 API를 동시 호출 — 동일 AbortController를 공유하여 병렬 실행
       const opts = { signal: ctrl.signal };
 
-      const [jSum, jTrend, jWStat, jTemp] = await Promise.all([
+      const [jSum, jTrend, jWStat, jTemp, jStn] = await Promise.all([
         apiFetchRaw('/api/wthr-sales/summary', params, opts),
         apiFetchRaw('/api/wthr-sales/trend', params, opts),
         apiFetchRaw('/api/wthr-sales/weather-stat', params, opts),
         apiFetchRaw('/api/wthr-sales/temp-band', params, opts),
+        apiFetchRaw('/api/wthr-sales/stations',
+          { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id, shop_id: filters.shop_id }, opts),
       ]);
 
       setSummary(jSum);
       setTrendData(jTrend);
       setWeatherStat(jWStat);
       setTempBand(jTemp);
+      setStations(jStn || []);
     } catch (e) {
       if (e.name === 'AbortError') return;  // 취소된 경우 무시
       showMsg('조회 오류: ' + e.message);
@@ -379,6 +383,28 @@ const WthrSales = ({ user, onClose }) => {
               <span style={{ fontSize:12, fontWeight:400, color:'#9ca3af', marginLeft:8, letterSpacing:0 }}>Weather &amp; Sales Analysis</span>
             </div>
           </div>
+          {stations.length > 0 && (() => {
+            const grp = new Map();
+            stations.forEach(s => {
+              const key = `${s.stn_nm}(${s.stn_id})`;
+              if (!grp.has(key)) grp.set(key, []);
+              grp.get(key).push(s);
+            });
+            const entries = [...grp.entries()];
+            return (
+              <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:11.5, color:'#4b5563', fontWeight:500 }}>
+                <span style={{ color:'#6b7280' }}>📍 매칭 관측소</span>
+                {entries.map(([k, arr]) => (
+                  <span key={k}
+                    title={arr.map(a => `${a.shop_id} ${a.shop_nm}`).join('\n')}
+                    style={{ padding:'2px 8px', background:'#eff6ff', color:'#1d4ed8',
+                             borderRadius:10, fontWeight:600, cursor: 'help' }}>
+                    {k}{arr.length > 1 ? ` × ${arr.length}` : ''}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         {/* KPI 5개 */}

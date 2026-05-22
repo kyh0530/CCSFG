@@ -167,7 +167,9 @@ def fetch_favorites(db_conn, h_id: str, username: str) -> list:
           FROM SYS_MENU_FAVORITE f WITH(NOLOCK)
           LEFT JOIN SYS_MENU m WITH(NOLOCK)
             ON m.MENU_ID = f.MENU_ID
-           AND m.H_ID = f.H_ID
+           AND m.H_ID = 'ALL'
+           AND m.S_ID = 'ALL'
+           AND m.PLATFORM_ST = 'M'
            AND m.PARENT_YN = 'N'
          WHERE f.H_ID = ?
            AND f.USERNAME = ?

@@ -44,7 +44,7 @@ const SHOP_COLUMNS = [
   { key: 'sb_mlt_amt',      label: '식권',             width: 100, type: 'num' },
   { key: 'sb_etc_amt',      label: '선불카드',         width: 100, type: 'num' },
   { key: 'sb_oln_amt',      label: '온라인',           width:  90, type: 'num' },
-  { key: 'sb_pnt_amt',      label: '기타 페이',        width:  90, type: 'num' },
+  { key: 'sb_pnt_amt',      label: '간편결제',         width:  90, type: 'num' },
 ];
 
 /* ─── 탭2: 지사별 매출 컬럼 ─── */
@@ -69,7 +69,7 @@ const BRANCH_COLUMNS = [
   { key: 'sb_mlt_amt',      label: '식권',             width: 100, type: 'num' },
   { key: 'sb_etc_amt',      label: '선불카드',         width: 100, type: 'num' },
   { key: 'sb_oln_amt',      label: '온라인',           width:  90, type: 'num' },
-  { key: 'sb_pnt_amt',      label: '기타 페이',        width:  90, type: 'num' },
+  { key: 'sb_pnt_amt',      label: '간편결제',         width:  90, type: 'num' },
 ];
 
 /* ─── 탭3: 상품 합산 컬럼 (PB x좌표 순서 준수) ─── */

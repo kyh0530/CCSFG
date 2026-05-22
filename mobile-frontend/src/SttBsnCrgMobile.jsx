@@ -17,7 +17,7 @@ const CRG_META = {
   '수표':       { icon: '📄', color: '#6b7280' },
   '상품권':     { icon: '🎫', color: '#f59e0b' },
   '식권':       { icon: '🍽️', color: '#ea580c' },
-  '포인트':     { icon: '🅿️', color: '#8b5cf6' },
+  '간편결제':   { icon: '📱', color: '#8b5cf6' },
   '한국선불카드': { icon: '💳', color: '#0891b2' },
   '미수':       { icon: '📋', color: '#ef4444' },
   '적립금':     { icon: '🏷️', color: '#ec4899' },
