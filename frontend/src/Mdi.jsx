@@ -74,6 +74,8 @@ const DelPpsCret = lazy(() => import('./DelPpsCret'));
 const StableCret = lazy(() => import('./StableCret'));
 const StableMinorCret = lazy(() => import('./StableMinorCret'));
 const VoucherCret = lazy(() => import('./VoucherCret'));
+const PrepaidCardRateCret = lazy(() => import('./PrepaidCardRateCret'));
+const ShopAuditCret = lazy(() => import('./ShopAuditCret'));
 const ShopTmMinorCret = lazy(() => import('./ShopTmMinorCret'));
 const GoodsImageCret = lazy(() => import('./GoodsImageCret'));
 const PromotionCret = lazy(() => import('./PromotionCret'));
@@ -163,6 +165,8 @@ const PAGE_MAP = {
   m_stable_cret: StableCret,
   m_stable_minor_cret: StableMinorCret,
   m_voucher_cret: VoucherCret,
+  m_prepaid_card_rate_cret: PrepaidCardRateCret,
+  m_shop_audit_cret: ShopAuditCret,
   m_shop_tm_minor_cret: ShopTmMinorCret,
   m_goods_image_cret: GoodsImageCret,
   m_promotion_cret: PromotionCret,

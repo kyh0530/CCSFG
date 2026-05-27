@@ -170,9 +170,10 @@ const DashboardHQ = ({ user }) => {
 
   const topUp = (charts?.delta?.top_up || []).filter(r =>
     (Number(r.today_amt) || 0) > 0 && (Number(r.yest_amt) || 0) > 0
+    && (Number(r.delta_pct) || 0) > 0
   );
   const topDown = (charts?.delta?.top_down || []).filter(r =>
-    (Number(r.yest_amt) || 0) > 0
+    (Number(r.yest_amt) || 0) > 0 && (Number(r.delta_pct) || 0) < 0
   );
 
   return (

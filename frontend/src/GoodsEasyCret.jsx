@@ -83,6 +83,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
   const [selectedMinorId, setSelectedMinorId] = useState(null);
   const [minorRows, setMinorRows] = useState(2); // 소분류 표시 줄수
   const [minorOffset, setMinorOffset] = useState(0); // 소분류 페이지 오프셋 (행 단위)
+  const [onlyWithPlu, setOnlyWithPlu] = useState(false); // 상품 있는 분류만 표시
 
   /* ── PLU ── */
   const [pluItems, setPluItems] = useState([]);
@@ -112,6 +113,12 @@ const GoodsEasyCret = ({ user, onClose }) => {
     () => minors.find(m => m.gdmr_id === selectedMinorId) || null,
     [minors, selectedMinorId],
   );
+
+  /* ── 표시용 소분류 목록 (상품 있는 분류만 필터) ── */
+  const minorsView = useMemo(() => {
+    if (!onlyWithPlu) return minors;
+    return minors.filter(m => (m.plu_cnt || 0) > 0);
+  }, [minors, onlyWithPlu]);
 
   const isTransform = selectedMinor?.flag === 'gdtmr';
 
@@ -575,20 +582,27 @@ const GoodsEasyCret = ({ user, onClose }) => {
     setSelectedPluIdx(toActualIdx);
   }, [pluItems, selectedMinor, showMsg]);
 
-  /* ── 드래그앤드롭: 소분류 순서 재정렬 ── */
+  /* ── 드래그앤드롭: 소분류 순서 재정렬 (viewIdx 기준, 내부에서 원본 인덱스로 변환) ── */
   const [minorDragOverIdx, setMinorDragOverIdx] = useState(-1);
 
-  const handleMinorDragStart = useCallback((e, actualIdx) => {
-    e.dataTransfer.setData('text/minor-idx', String(actualIdx));
-    e.dataTransfer.effectAllowed = 'move';
-  }, []);
+  // viewIdx → 원본 minors 배열의 인덱스
+  const _viewToOrigIdx = useCallback((viewIdx) => {
+    const item = minorsView[viewIdx];
+    if (!item) return -1;
+    return minors.findIndex(m => m.flag === item.flag && m.gdmr_id === item.gdmr_id);
+  }, [minors, minorsView]);
 
-  const handleMinorDragOver = useCallback((e, actualIdx) => {
+  const handleMinorDragStart = useCallback((e, viewIdx) => {
+    e.dataTransfer.setData('text/minor-idx', String(_viewToOrigIdx(viewIdx)));
+    e.dataTransfer.effectAllowed = 'move';
+  }, [_viewToOrigIdx]);
+
+  const handleMinorDragOver = useCallback((e, viewIdx) => {
     if (e.dataTransfer.types.includes('text/minor-idx')) {
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = 'move';
-      setMinorDragOverIdx(actualIdx);
+      setMinorDragOverIdx(viewIdx);
     }
   }, []);
 
@@ -596,16 +610,17 @@ const GoodsEasyCret = ({ user, onClose }) => {
     setMinorDragOverIdx(-1);
   }, []);
 
-  const handleMinorDrop = useCallback((e, toActualIdx) => {
+  const handleMinorDrop = useCallback((e, toViewIdx) => {
     e.preventDefault();
     e.stopPropagation();
     setMinorDragOverIdx(-1);
-    const fromIdx = parseInt(e.dataTransfer.getData('text/minor-idx'), 10);
-    if (isNaN(fromIdx) || fromIdx === toActualIdx) return;
+    const fromOrigIdx = parseInt(e.dataTransfer.getData('text/minor-idx'), 10);
+    const toOrigIdx = _viewToOrigIdx(toViewIdx);
+    if (isNaN(fromOrigIdx) || fromOrigIdx < 0 || toOrigIdx < 0 || fromOrigIdx === toOrigIdx) return;
     setMinors(prev => {
       const arr = [...prev];
-      const item = arr.splice(fromIdx, 1)[0];
-      arr.splice(toActualIdx, 0, item);
+      const item = arr.splice(fromOrigIdx, 1)[0];
+      arr.splice(toOrigIdx, 0, item);
       // sort_no 재부여 (10단위)
       const updated = arr.map((m, i) => ({ ...m, sort_no: (i + 1) * 10 }));
       // DB 저장
@@ -621,7 +636,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
       }).catch(() => {});
       return updated;
     });
-  }, [filters, API]);
+  }, [filters, API, _viewToOrigIdx]);
 
   /* ── 툴바 버튼 ── */
   const onButton = useCallback((action) => {
@@ -656,6 +671,12 @@ const GoodsEasyCret = ({ user, onClose }) => {
             </label>
           ))}
         </div>
+        {/* 상품 있는 분류만 표시 */}
+        <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 3 }}>
+          <input type="checkbox" checked={onlyWithPlu}
+            onChange={e => { setOnlyWithPlu(e.target.checked); setMinorOffset(0); }} />
+          상품 있는 분류만
+        </label>
       </PageToolbar>
 
       {/* ── 메인 영역 ── */}
@@ -667,7 +688,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
             <div className="plu-section-title">소분류</div>
             <div style={{ position: 'relative', width: PLU_GRID_W }}>
               <div className="plu-minor-grid" style={{ height: minorGridH, width: '100%', overflow: 'hidden' }}>
-                {minors.slice(minorOffset * MINOR_COLS, minorOffset * MINOR_COLS + visibleMinorCount).map((m, dispI) => {
+                {minorsView.slice(minorOffset * MINOR_COLS, minorOffset * MINOR_COLS + visibleMinorCount).map((m, dispI) => {
                   const actualI = minorOffset * MINOR_COLS + dispI;
                   const bg = pbColorToCss(m.gdmr_dp_color);
                   const fg = pbColorToCss(m.gdmr_dp_color_text);
@@ -697,7 +718,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
                 })}
                 {/* 빈 슬롯으로 소분류 영역 채우기 */}
                 {(() => {
-                  const shown = Math.min(minors.length - minorOffset * MINOR_COLS, visibleMinorCount);
+                  const shown = Math.min(minorsView.length - minorOffset * MINOR_COLS, visibleMinorCount);
                   const empties = visibleMinorCount - shown;
                   if (empties <= 0) return null;
                   return Array.from({ length: empties }).map((_, i) => (
@@ -708,7 +729,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
                 })()}
               </div>
               {/* 소분류 스크롤 화살표 (분류가 넘칠 때만) */}
-              {minors.length > visibleMinorCount && (
+              {minorsView.length > visibleMinorCount && (
                 <div className="plu-minor-scroll-btns">
                   <button
                     type="button"
@@ -720,9 +741,9 @@ const GoodsEasyCret = ({ user, onClose }) => {
                   <button
                     type="button"
                     className="plu-minor-scroll-btn"
-                    disabled={(minorOffset + 1) * MINOR_COLS >= minors.length}
+                    disabled={(minorOffset + 1) * MINOR_COLS >= minorsView.length}
                     onClick={() => setMinorOffset(p => {
-                      const maxOffset = Math.ceil(minors.length / MINOR_COLS) - minorRows;
+                      const maxOffset = Math.ceil(minorsView.length / MINOR_COLS) - minorRows;
                       return Math.min(maxOffset, p + 1);
                     })}
                     title="다음 분류"

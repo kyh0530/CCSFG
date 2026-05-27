@@ -29,6 +29,9 @@ const PriceTagSimple = ({ data = {}, extraData = {}, width_mm = 40, height_mm = 
   const priceText = (price === null || price === undefined || price === '')
     ? '' : `${numFmt(price)}원`;
 
+  const gdNmSize = Number(extraData.gd_nm_size) || 9;
+  const gdUcSize = Number(extraData.gd_uc_size) || 13;
+
   const shopName = extraData.shop_name || data.shop_nm || '';
   const origin = data.gd_origin_nm || '';
   const mfrDate = dateOnly(extraData.mfr_date);
@@ -80,7 +83,7 @@ const PriceTagSimple = ({ data = {}, extraData = {}, width_mm = 40, height_mm = 
 
       {/* 상품명 */}
       <div style={{
-        fontSize: '9pt',
+        fontSize: `${gdNmSize}pt`,
         fontWeight: 700,
         textAlign: 'center',
         overflow: 'hidden',
@@ -100,7 +103,7 @@ const PriceTagSimple = ({ data = {}, extraData = {}, width_mm = 40, height_mm = 
 
       {/* 가격 */}
       <div style={{
-        fontSize: '13pt',
+        fontSize: `${gdUcSize}pt`,
         fontWeight: 800,
         textAlign: 'center',
         letterSpacing: '-0.3pt',

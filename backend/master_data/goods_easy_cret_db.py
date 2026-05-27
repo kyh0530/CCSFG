@@ -37,42 +37,48 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     cur = conn.cursor()
     sql = """
     SELECT 'gdmr' AS flag,
-           h_id, s_id, shop_id,
-           gdmr_id, gdmr_nm, sort_no,
-           ISNULL(gdmr_dp_color, -1) AS gdmr_dp_color,
-           ISNULL(gdmr_dp_color_text, 0) AS gdmr_dp_color_text,
-           ISNULL(gdmr_dp_color_fcs, -1) AS gdmr_dp_color_fcs,
-           ABS(ISNULL(gdmr_text_size, 10)) AS gdmr_text_size,
-           ISNULL(gdmr_hgt_row, 0) AS gdmr_hgt_row,
-           ISNULL(gdmr_wdt_row, 5) AS gdmr_wdt_row,
-           live_yn,
-           ISNULL(GDMR_FOOTER_YN, 'N') AS gdmr_footer_yn,
-           ISNULL(GDMR_DP_ST, '') AS gdmr_dp_st
-    FROM goods_minor WITH(NOLOCK)
-    WHERE h_id = ? AND s_id = ? AND shop_id = ?
-      AND live_yn = 'Y'
-      AND ISNULL(gdmr_bsn_yn, 'Y') = 'Y'
-      AND ISNULL(gdmr_dp_yn, 'Y') IN ('N','Y','I','')
+           gm.h_id, gm.s_id, gm.shop_id,
+           gm.gdmr_id, gm.gdmr_nm, gm.sort_no,
+           ISNULL(gm.gdmr_dp_color, -1) AS gdmr_dp_color,
+           ISNULL(gm.gdmr_dp_color_text, 0) AS gdmr_dp_color_text,
+           ISNULL(gm.gdmr_dp_color_fcs, -1) AS gdmr_dp_color_fcs,
+           ABS(ISNULL(gm.gdmr_text_size, 10)) AS gdmr_text_size,
+           ISNULL(gm.gdmr_hgt_row, 0) AS gdmr_hgt_row,
+           ISNULL(gm.gdmr_wdt_row, 5) AS gdmr_wdt_row,
+           gm.live_yn,
+           ISNULL(gm.GDMR_FOOTER_YN, 'N') AS gdmr_footer_yn,
+           ISNULL(gm.GDMR_DP_ST, '') AS gdmr_dp_st,
+           (SELECT COUNT(*) FROM goods g WITH(NOLOCK)
+             WHERE g.h_id = gm.h_id AND g.s_id = gm.s_id AND g.shop_id = gm.shop_id
+               AND g.gdmr_id = gm.gdmr_id AND g.live_yn = 'Y') AS plu_cnt
+    FROM goods_minor gm WITH(NOLOCK)
+    WHERE gm.h_id = ? AND gm.s_id = ? AND gm.shop_id = ?
+      AND gm.live_yn = 'Y'
+      AND ISNULL(gm.gdmr_bsn_yn, 'Y') = 'Y'
+      AND ISNULL(gm.gdmr_dp_yn, 'Y') IN ('N','Y','I','')
 
     UNION ALL
 
     SELECT 'gdtmr' AS flag,
-           h_id, s_id, shop_id,
-           gdtmr_id AS gdmr_id, gdtmr_nm AS gdmr_nm,
-           ISNULL(sort_no, 9999) AS sort_no,
-           gdtmr_dp_color AS gdmr_dp_color,
-           gdtmr_dp_color_text AS gdmr_dp_color_text,
-           gdtmr_dp_color_fcs AS gdmr_dp_color_fcs,
-           ABS(ISNULL(gdtmr_text_size, 10)) AS gdmr_text_size,
-           ISNULL(gdtmr_hgt_row, 0) AS gdmr_hgt_row,
-           ISNULL(gdtmr_wdt_row, 5) AS gdmr_wdt_row,
-           live_yn,
-           ISNULL(gdtmr_footer_yn, 'N') AS gdmr_footer_yn,
-           '' AS gdmr_dp_st
-    FROM goods_transform_minor WITH(NOLOCK)
-    WHERE h_id = ? AND s_id = ? AND shop_id = ?
-      AND live_yn = 'Y'
-      AND ISNULL(gdtmr_bsn_yn, 'Y') = 'Y'
+           gtm.h_id, gtm.s_id, gtm.shop_id,
+           gtm.gdtmr_id AS gdmr_id, gtm.gdtmr_nm AS gdmr_nm,
+           ISNULL(gtm.sort_no, 9999) AS sort_no,
+           gtm.gdtmr_dp_color AS gdmr_dp_color,
+           gtm.gdtmr_dp_color_text AS gdmr_dp_color_text,
+           gtm.gdtmr_dp_color_fcs AS gdmr_dp_color_fcs,
+           ABS(ISNULL(gtm.gdtmr_text_size, 10)) AS gdmr_text_size,
+           ISNULL(gtm.gdtmr_hgt_row, 0) AS gdmr_hgt_row,
+           ISNULL(gtm.gdtmr_wdt_row, 5) AS gdmr_wdt_row,
+           gtm.live_yn,
+           ISNULL(gtm.gdtmr_footer_yn, 'N') AS gdmr_footer_yn,
+           '' AS gdmr_dp_st,
+           (SELECT COUNT(*) FROM goods_transform gt WITH(NOLOCK)
+             WHERE gt.h_id = gtm.h_id AND gt.s_id = gtm.s_id AND gt.shop_id = gtm.shop_id
+               AND gt.gdmr_id = gtm.gdtmr_id) AS plu_cnt
+    FROM goods_transform_minor gtm WITH(NOLOCK)
+    WHERE gtm.h_id = ? AND gtm.s_id = ? AND gtm.shop_id = ?
+      AND gtm.live_yn = 'Y'
+      AND ISNULL(gtm.gdtmr_bsn_yn, 'Y') = 'Y'
 
     ORDER BY sort_no, flag, gdmr_id
     """

@@ -28,15 +28,23 @@ def _rows_to_dicts(cur):
 # 좌측 상품 목록 (d_goods_rtv 기반)
 # ═══════════════════════════════════════════
 def fetch_goods_all(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """좌측 상품 전체 목록 조회"""
+    """좌측 상품 전체 목록 조회 (분류 필터용 gdmj_id, gdh_id JOIN 포함)"""
     sql = """
     SELECT
         goods.gd_id, goods.gd_nm, goods.gd_barcode,
-        goods.gdmr_id, goods.gd_uc, goods.gd_prt_nm,
+        goods.gdmr_id,
+        gm.gdmj_id, gj.gdh_id,
+        goods.gd_uc, goods.gd_prt_nm,
         goods.gd_spl_st,
         goods.live_yn, goods.sort_no,
         goods.h_id, goods.s_id, goods.shop_id
     FROM goods WITH(NOLOCK)
+    LEFT JOIN goods_minor gm WITH(NOLOCK)
+           ON gm.h_id = goods.h_id AND gm.s_id = goods.s_id
+          AND gm.shop_id = goods.shop_id AND gm.gdmr_id = goods.gdmr_id
+    LEFT JOIN goods_major gj WITH(NOLOCK)
+           ON gj.h_id = goods.h_id AND gj.s_id = goods.s_id
+          AND gj.shop_id = goods.shop_id AND gj.gdmj_id = gm.gdmj_id
     WHERE goods.h_id = ?
         AND goods.s_id = ?
         AND goods.shop_id = ?

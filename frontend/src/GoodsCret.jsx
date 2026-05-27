@@ -139,9 +139,10 @@ const GoodsCret = ({ user, onClose }) => {
   const [bsnYnFilter, setBsnYnFilter] = useState(true);
 
   // ── 분류 캐스케이딩 상태 ──
-  const [gdhList, setGdhList]   = useState([]);  // 대분류 옵션
-  const [gdmjList, setGdmjList] = useState([]);  // 중분류 옵션
-  const [gdmrList, setGdmrList] = useState([]);  // 소분류 옵션
+  const [gdhList, setGdhList]   = useState([]);  // 대분류 옵션 (헤더)
+  const [gdmjList, setGdmjList] = useState([]);  // 중분류 옵션 (헤더)
+  const [gdmrList, setGdmrList] = useState([]);  // 소분류 옵션 (헤더, 중분류에 종속)
+  const [gdmrListAll, setGdmrListAll] = useState([]); // 소분류 옵션 (그리드 셀용, 항상 전체)
   const [gdsptList, setGdsptList] = useState([]); // 상품 유형 옵션
   const [selGdh, setSelGdh]     = useState('');   // 선택된 대분류 ID
   const [selGdmj, setSelGdmj]   = useState('');   // 선택된 중분류 ID
@@ -237,10 +238,11 @@ const GoodsCret = ({ user, onClose }) => {
       const opts = { signal: ctrl.signal };
       const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
 
-      const [goods, shops, gdspt] = await Promise.all([
+      const [goods, shops, gdspt, gdmrAll] = await Promise.all([
         apiFetchRaw('/api/goods-cret/list', { ...params, bsn_yn: bsnYnFilter ? 'Y' : 'N' }, opts),
         apiFetchRaw('/api/goods-cret/shop-sel', { h_id: filters.h_id, s_id: filters.s_id }, opts),
         apiFetchRaw('/api/goods-cret/gdspt', params, opts),
+        apiFetchRaw('/api/goods-cret/gdmr', { ...params, gdmj_id: '' }, opts), // 그리드 셀용 전체 소분류
       ]);
 
       setGoodsData((goods || []).map(r => ({ ...r, _uid: ++uidRef.current })));
@@ -259,6 +261,7 @@ const GoodsCret = ({ user, onClose }) => {
         setShopData(list);
       }
       setGdsptList(gdspt || []);
+      setGdmrListAll(gdmrAll || []);
       setSearched(true);
 
       // 분류 드롭다운 초기 로드
@@ -421,7 +424,12 @@ const GoodsCret = ({ user, onClose }) => {
 
   /* ── 컬럼에 소분류 DDDW 옵션 주입 + 매장 선택 시 분배 컬럼 제거 ── */
   const goodsColumns = useMemo(() => {
-    const gdmrOptions = gdmrList.map(g => ({ value: g.gdmr_id, label: g.gdmr_nm }));
+    // 그리드 셀 dropdown은 헤더 분류 필터와 무관하게 전체 소분류 사용
+    const gdmrOptions = gdmrListAll.map(g => ({
+      value: g.gdmr_id,
+      label: `${g.gdmr_id} ${g.gdmr_nm}`, // dropdown 안에 ID + 이름
+      displayLabel: g.gdmr_nm,            // 셀 표시 모드는 이름만
+    }));
     const gdsptOptions = gdsptList.map(g => ({ value: g.gdspt_id, label: g.gdspt_nm }));
     let cols = GOODS_COLUMNS;
     if (isShopSelected) cols = cols.filter(c => c.key !== 'flag');
@@ -430,7 +438,7 @@ const GoodsCret = ({ user, onClose }) => {
       if (col._dddw && col.key === 'gdspt_id') return { ...col, options: gdsptOptions };
       return col;
     });
-  }, [gdmrList, gdsptList, isShopSelected]);
+  }, [gdmrListAll, gdsptList, isShopSelected]);
 
   /* ── 필터된 상품 데이터 (저장 스냅샷 우선, 아니면 필터 적용) ── */
   const filteredGoods = useMemo(() => {

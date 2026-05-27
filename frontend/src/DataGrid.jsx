@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect, memo } from 'react';
+import { createPortal } from 'react-dom';
 import * as XLSX from 'xlsx';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -60,6 +61,102 @@ const colAlignCls = (col) => {
   return '';
 };
 
+/* ── 옵션 많은 select 전용: 15행 + 스크롤 커스텀 드롭다운 (포털) ──
+ *  - 셀에 라벨 span을 렌더하고, span 위치 기준 fixed dropdown을 portal로 띄움
+ *  - 외부 클릭 / Escape / 외부 스크롤 → onClose
+ */
+const DROPDOWN_ROW_PX  = 22;
+const DROPDOWN_MAX_ROW = 15;
+const CustomDropdownCell = ({ col, value, onChange, onClose }) => {
+  const spanRef = useRef(null);
+  const dropdownRef = useRef(null);
+  const [pos, setPos] = useState(null);
+  const _selOpt = col.options.find(o => o.value === value);
+  const selectedLabel = _selOpt?.displayLabel ?? _selOpt?.label ?? (value ?? '');
+
+  useEffect(() => {
+    const td = spanRef.current?.closest('td');
+    if (!td) return;
+    const r = td.getBoundingClientRect();
+    setPos({ left: r.left, top: r.bottom, width: Math.max(r.width, 220) });
+  }, []);
+
+  useEffect(() => {
+    if (!pos) return;
+    requestAnimationFrame(() => {
+      const sel = dropdownRef.current?.querySelector('[data-selected="true"]');
+      sel?.scrollIntoView({ block: 'center' });
+    });
+  }, [pos]);
+
+  useEffect(() => {
+    // 좌표 기반 hit-test: 스크롤바 클릭 시 e.target이 일관되지 않아 contains로는 불충분
+    const isInside = (e, el) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    };
+    const onDocMouse = (e) => {
+      if (isInside(e, dropdownRef.current)) return;   // 스크롤바 포함 dropdown 영역
+      if (isInside(e, spanRef.current)) return;       // anchor 셀
+      onClose();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const onScroll = (e) => {
+      // dropdown 내부 스크롤은 무시
+      if (dropdownRef.current && (dropdownRef.current === e.target || dropdownRef.current.contains(e.target))) return;
+      onClose();
+    };
+    document.addEventListener('mousedown', onDocMouse);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouse);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [onClose]);
+
+  return (
+    <>
+      <span ref={spanRef} style={{
+        display: 'flex', alignItems: 'center',
+        justifyContent: col.align === 'right' ? 'flex-end' : col.align === 'center' ? 'center' : 'flex-start',
+        width: '100%', height: '100%',
+      }}>
+        {selectedLabel === '' || selectedLabel === null || selectedLabel === undefined ? ' ' : selectedLabel}
+      </span>
+      {pos && createPortal(
+        <div ref={dropdownRef} style={{
+          position: 'fixed', left: pos.left, top: pos.top, width: pos.width,
+          maxHeight: DROPDOWN_MAX_ROW * DROPDOWN_ROW_PX + 4, overflowY: 'auto',
+          background: '#fff', border: '1px solid #999', zIndex: 9999,
+          boxShadow: '0 4px 8px rgba(0,0,0,.15)', fontSize: 12,
+        }}>
+          <div onClick={() => onChange('')} style={{
+            padding: '1px 6px', cursor: 'pointer', lineHeight: `${DROPDOWN_ROW_PX - 2}px`,
+            color: '#999', borderBottom: '1px solid #eee',
+          }}>--</div>
+          {col.options.map((o) => (
+            <div key={o.value} data-selected={o.value === value}
+              onClick={() => onChange(o.value)}
+              onMouseEnter={(e) => { if (o.value !== value) e.currentTarget.style.background = '#f5f5f5'; }}
+              onMouseLeave={(e) => { if (o.value !== value) e.currentTarget.style.background = 'transparent'; }}
+              style={{
+                padding: '1px 6px', cursor: 'pointer', lineHeight: `${DROPDOWN_ROW_PX - 2}px`,
+                background: o.value === value ? '#e3f2fd' : 'transparent',
+                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+              }}>
+              {o.label}
+            </div>
+          ))}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+};
+
 /* ── 인라인 편집 셀 ── */
 const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellClick, onAutoEdit }) => {
   const [editing, setEditing] = useState(false);
@@ -70,7 +167,12 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
   useEffect(() => {
     if (editing && inputRef.current) {
       inputRef.current.focus();
-      inputRef.current.select();
+      if (inputRef.current.tagName === 'SELECT') {
+        // select는 focus만으로 드롭다운이 안 열리므로 showPicker로 자동 펼침
+        try { inputRef.current.showPicker?.(); } catch (_) {}
+      } else if (typeof inputRef.current.select === 'function') {
+        inputRef.current.select();
+      }
     }
   }, [editing]);
 
@@ -87,19 +189,52 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
     );
   }
 
-  // 드롭다운 (type:'select' + options)
+  // 드롭다운 (type:'select' + options) — Lazy: 평소엔 라벨 텍스트, 클릭 시 마운트
+  // 옵션 > 15 → 포털 커스텀 드롭다운(15행 + 스크롤), 그 외 → native select + showPicker
   if (col.type === 'select' && col.options) {
+    if (editing) {
+      if (col.options.length > 15) {
+        return (
+          <CustomDropdownCell
+            col={col}
+            value={value}
+            onChange={(v) => { onCellChange(realIdx, col.key, v); setEditing(false); }}
+            onClose={() => setEditing(false)}
+          />
+        );
+      }
+      return (
+        <select ref={inputRef} value={value ?? ''}
+          onChange={(e) => {
+            e.stopPropagation();
+            onCellChange(realIdx, col.key, e.target.value);
+            setEditing(false);
+          }}
+          onBlur={() => setEditing(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }}
+          style={{
+            width: '100%', height: '100%', border: 'none', fontSize: 12,
+            background: 'transparent', outline: 'none', cursor: 'pointer',
+          }}>
+          <option value="">--</option>
+          {col.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      );
+    }
+    const _selOpt = col.options.find(o => o.value === value);
+  const selectedLabel = _selOpt?.displayLabel ?? _selOpt?.label ?? (value ?? '');
     return (
-      <select value={value ?? ''}
-        onClick={() => onCellClick?.(realIdx, colIdx)}
-        onChange={(e) => { e.stopPropagation(); onCellChange(realIdx, col.key, e.target.value); }}
-        style={{
-          width: '100%', height: '100%', border: 'none', fontSize: 12,
-          background: 'transparent', outline: 'none', cursor: 'pointer',
-        }}>
-        <option value="">--</option>
-        {col.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      <span onClick={(e) => {
+        e.stopPropagation();
+        onCellClick?.(realIdx, colIdx);
+        setEditing(true);
+      }} style={{
+        display: 'flex', alignItems: 'center',
+        justifyContent: col.align === 'right' ? 'flex-end' : col.align === 'center' ? 'center' : 'flex-start',
+        width: '100%', height: '100%', cursor: 'pointer',
+      }}>
+        {selectedLabel === '' || selectedLabel === null || selectedLabel === undefined ? ' ' : selectedLabel}
+      </span>
     );
   }
 

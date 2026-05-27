@@ -175,6 +175,68 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const [masterSearch, setMasterSearch] = useState('');
   const [selectedGoods, setSelectedGoods] = useState(null);
 
+  /* ── 좌측 분류 필터 (대/중/소 캐스케이딩) ── */
+  const [gdhList, setGdhList]   = useState([]);
+  const [gdmjList, setGdmjList] = useState([]);
+  const [gdmrList, setGdmrList] = useState([]);
+  const [selGdh, setSelGdh]     = useState('');
+  const [selGdmj, setSelGdmj]   = useState('');
+  const [selGdmr, setSelGdmr]   = useState('');
+  const gdhCtrlRef  = useRef(null);
+  const gdmjCtrlRef = useRef(null);
+  const gdmrCtrlRef = useRef(null);
+  useEffect(() => () => {
+    gdhCtrlRef.current?.abort(); gdmjCtrlRef.current?.abort(); gdmrCtrlRef.current?.abort();
+  }, []);
+
+  const loadGdh = useCallback(async (h_id, s_id, shop_id) => {
+    if (!s_id) { setGdhList([]); return; }
+    gdhCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    gdhCtrlRef.current = ctrl;
+    try {
+      const data = await apiFetchRaw('/api/goods-cret/gdh',
+        { h_id, s_id, shop_id: shop_id || 'ALL' }, { signal: ctrl.signal });
+      setGdhList(data || []);
+    } catch (e) { if (e.name !== 'AbortError') setGdhList([]); }
+  }, []);
+
+  const loadGdmj = useCallback(async (gdh_id) => {
+    if (!filters.s_id) { setGdmjList([]); return; }
+    gdmjCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    gdmjCtrlRef.current = ctrl;
+    try {
+      const data = await apiFetchRaw('/api/goods-cret/gdmj', {
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', gdh_id: gdh_id || '',
+      }, { signal: ctrl.signal });
+      setGdmjList(data || []);
+    } catch (e) { if (e.name !== 'AbortError') setGdmjList([]); }
+  }, [filters.h_id, filters.s_id, filters.shop_id]);
+
+  const loadGdmr = useCallback(async (gdmj_id) => {
+    if (!filters.s_id) { setGdmrList([]); return; }
+    gdmrCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    gdmrCtrlRef.current = ctrl;
+    try {
+      const data = await apiFetchRaw('/api/goods-cret/gdmr', {
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', gdmj_id: gdmj_id || '',
+      }, { signal: ctrl.signal });
+      setGdmrList(data || []);
+    } catch (e) { if (e.name !== 'AbortError') setGdmrList([]); }
+  }, [filters.h_id, filters.s_id, filters.shop_id]);
+
+  const onGdhChange = useCallback((val) => {
+    setSelGdh(val); setSelGdmj(''); setSelGdmr(''); setGdmrList([]);
+    loadGdmj(val);
+  }, [loadGdmj]);
+
+  const onGdmjChange = useCallback((val) => {
+    setSelGdmj(val); setSelGdmr('');
+    loadGdmr(val);
+  }, [loadGdmr]);
+
   /* ── 세트 마스터 + 상세 ── */
   const [splMaster, setSplMaster] = useState([]);
   const [splDetail, setSplDetail] = useState([]);
@@ -221,9 +283,13 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     return goodsAll.filter(r => {
       if (kw && !r.gd_nm?.toLowerCase().includes(kw) && !r.gd_id?.toLowerCase().includes(kw)
           && !r.gd_barcode?.toLowerCase().includes(kw)) return false;
+      // 분류 캐스케이딩 필터: 하위 선택값 우선 (소분류 > 중분류 > 대분류)
+      if (selGdmr && r.gdmr_id !== selGdmr) return false;
+      if (!selGdmr && selGdmj && r.gdmj_id !== selGdmj) return false;
+      if (!selGdmr && !selGdmj && selGdh && r.gdh_id !== selGdh) return false;
       return true;
     });
-  }, [goodsAll, gdSearch]);
+  }, [goodsAll, gdSearch, selGdh, selGdmj, selGdmr]);
 
   const filteredMaster = useMemo(() => {
     if (!masterSearch) return splMaster;
@@ -282,6 +348,11 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         ]);
         const masterRows = (master || []).map(r => ({ ...r, _uid: ++uidRef.current }));
         setGoodsAll((goods || []).map(r => ({ ...r, _uid: ++uidRef.current })));
+        // 분류 캐스케이딩 옵션 초기 로드 (중/소분류도 전체 로드 → 대분류 선택 없이도 소분류 선택 가능)
+        setSelGdh(''); setSelGdmj(''); setSelGdmr('');
+        loadGdh(filters.h_id, filters.s_id, filters.shop_id);
+        loadGdmj('');
+        loadGdmr('');
         setSplMaster(masterRows);
         setSplDetail((detail || []).map(r => ({ ...r, _uid: ++uidRef.current })));
         setSplMinorList(minorList || []);
@@ -731,9 +802,27 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               <div style={{ padding: '4px 6px', fontWeight: 700, fontSize: 12, borderBottom: '1px solid #ddd', background: '#e8eaf6' }}>
                 상품 목록 (드래그 또는 더블클릭)
               </div>
-              <div style={{ padding: '4px 6px' }}>
+              <div style={{ padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <input type="text" value={gdSearch} onChange={e => setGdSearch(e.target.value)}
-                  placeholder="상품명/ID 검색" style={{ ...inputStyle, width: '100%' }} />
+                  placeholder="상품명/ID/바코드 검색" style={{ ...inputStyle, width: '100%' }} />
+                {/* 분류 캐스케이딩 (대/중/소) — 한 줄 flex 배치 */}
+                <div style={{ display: 'flex', gap: 3, minWidth: 0 }}>
+                  <select value={selGdh} onChange={e => onGdhChange(e.target.value)}
+                    title="대분류" style={{ ...inputStyle, flex: 1, minWidth: 0, padding: '0 2px' }}>
+                    <option value="">대분류(전체)</option>
+                    {gdhList.map(g => <option key={g.gdh_id} value={g.gdh_id}>{g.gdh_nm}</option>)}
+                  </select>
+                  <select value={selGdmj} onChange={e => onGdmjChange(e.target.value)}
+                    title="중분류" style={{ ...inputStyle, flex: 1, minWidth: 0, padding: '0 2px' }}>
+                    <option value="">중분류(전체)</option>
+                    {gdmjList.map(g => <option key={g.gdmj_id} value={g.gdmj_id}>{g.gdmj_nm}</option>)}
+                  </select>
+                  <select value={selGdmr} onChange={e => setSelGdmr(e.target.value)}
+                    title="소분류" style={{ ...inputStyle, flex: 1, minWidth: 0, padding: '0 2px' }}>
+                    <option value="">소분류(전체)</option>
+                    {gdmrList.map(g => <option key={g.gdmr_id} value={g.gdmr_id}>{g.gdmr_nm}</option>)}
+                  </select>
+                </div>
               </div>
               <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', userSelect: 'none' }}
                 draggable

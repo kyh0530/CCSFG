@@ -53,19 +53,25 @@ def fetch_major_list(conn: pyodbc.Connection,
     """중분류 목록 조회"""
     sql = """
     SELECT 'N' AS flag,
-        h_id, s_id, shop_id, gdmj_id, gdmj_nm, gdh_id,
-        gdmj_dp_yn, gdmj_dp_color, gdmj_dp_color_fcs, gdmj_dp_color_text,
-        gdmj_text_size, gdmj_dp_aln, gdmj_bsn_yn, gdmj_prs_yn,
-        live_yn, if_id, memo, info, sort_no,
-        cret_usrid, cret_dt, mod_usrid, mod_dt
+        goods_major.h_id, goods_major.s_id, goods_major.shop_id,
+        goods_major.gdmj_id, goods_major.gdmj_nm, goods_major.gdh_id,
+        goods_major.gdmj_dp_yn, goods_major.gdmj_dp_color, goods_major.gdmj_dp_color_fcs, goods_major.gdmj_dp_color_text,
+        goods_major.gdmj_text_size, goods_major.gdmj_dp_aln, goods_major.gdmj_bsn_yn, goods_major.gdmj_prs_yn,
+        goods_major.live_yn, goods_major.if_id, goods_major.memo, goods_major.info, goods_major.sort_no,
+        goods_major.cret_usrid, goods_major.cret_dt, goods_major.mod_usrid, goods_major.mod_dt
     FROM goods_major WITH(NOLOCK)
-    WHERE h_id = ?
-        AND s_id = ?
-        AND shop_id = ?
-        AND ISNULL(gdh_id, '') = CASE ISNULL(?, '') WHEN '' THEN ISNULL(gdh_id, '') ELSE ? END
-        AND live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END
-        AND ISNULL(gdmj_bsn_yn, 'Y') = 'Y'
-    ORDER BY sort_no, gdmj_nm, gdmj_id, gdh_id
+        LEFT OUTER JOIN goods_higher WITH(NOLOCK)
+            ON goods_major.h_id = goods_higher.h_id
+            AND goods_major.s_id = goods_higher.s_id
+            AND goods_major.shop_id = goods_higher.shop_id
+            AND goods_major.gdh_id = goods_higher.gdh_id
+    WHERE goods_major.h_id = ?
+        AND goods_major.s_id = ?
+        AND goods_major.shop_id = ?
+        AND ISNULL(goods_major.gdh_id, '') = CASE ISNULL(?, '') WHEN '' THEN ISNULL(goods_major.gdh_id, '') ELSE ? END
+        AND goods_major.live_yn = CASE ? WHEN 'Y' THEN goods_major.live_yn ELSE 'Y' END
+        AND ISNULL(goods_major.gdmj_bsn_yn, 'Y') = 'Y'
+    ORDER BY goods_higher.sort_no, goods_major.gdh_id, goods_major.sort_no, goods_major.gdmj_id
     """
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, shop_id, gdh_id, gdh_id, live_yn))
@@ -79,7 +85,7 @@ def fetch_minor_list(conn: pyodbc.Connection,
     sql = """
     SELECT 'N' AS flag,
         goods_minor.h_id, goods_minor.s_id, goods_minor.shop_id,
-        gdmr_id, gdmr_nm, goods_minor.gdmj_id, gdh_id,
+        gdmr_id, gdmr_nm, goods_minor.gdmj_id, goods_major.gdh_id,
         gdmr_dp_yn, gdmr_dp_color, gdmr_dp_color_fcs, gdmr_dp_color_text,
         gdmr_text_size, gdmr_dp_aln, gdmr_bsn_yn, gdmr_prs_yn,
         gdmr_hgt_row, gdmr_wdt_row, gdmr_psr,
@@ -97,13 +103,19 @@ def fetch_minor_list(conn: pyodbc.Connection,
             AND goods_minor.s_id = goods_major.s_id
             AND goods_minor.shop_id = goods_major.shop_id
             AND goods_minor.gdmj_id = goods_major.gdmj_id
+        LEFT OUTER JOIN goods_higher WITH(NOLOCK)
+            ON goods_major.h_id = goods_higher.h_id
+            AND goods_major.s_id = goods_higher.s_id
+            AND goods_major.shop_id = goods_higher.shop_id
+            AND goods_major.gdh_id = goods_higher.gdh_id
     WHERE goods_minor.h_id = ?
         AND goods_minor.s_id = ?
         AND goods_minor.shop_id = ?
         AND goods_minor.gdmj_id = CASE ISNULL(?, '') WHEN '' THEN goods_minor.gdmj_id ELSE ? END
         AND goods_minor.live_yn = CASE ? WHEN 'Y' THEN goods_minor.live_yn ELSE 'Y' END
         AND ISNULL(gdmr_bsn_yn, 'Y') = CASE ? WHEN 'Y' THEN 'Y' ELSE ISNULL(gdmr_bsn_yn, 'Y') END
-    ORDER BY goods_minor.sort_no
+    ORDER BY goods_higher.sort_no, goods_major.gdh_id, goods_major.sort_no, goods_major.gdmj_id,
+             goods_minor.sort_no, goods_minor.gdmr_id
     """
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id, live_yn, bsn_yn))

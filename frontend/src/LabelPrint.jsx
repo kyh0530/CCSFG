@@ -159,6 +159,28 @@ const LabelPrint = ({ user, onClose }) => {
   const [enabledFields, setEnabledFields] = useState(() => new Set());
   const [fieldValues, setFieldValues] = useState({ mfr_date: today, exp_date: addDays(today, 30) });
 
+  // ── 텍스트 크기 (상품명, 판매가) - localStorage 영속화 ──
+  const FONT_SIZE_KEY = 'labelPrint_fontSizes';
+  const [fontSizes, setFontSizes] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FONT_SIZE_KEY) || '{}');
+      return {
+        gd_nm: Number(saved.gd_nm) || 9,
+        gd_uc: Number(saved.gd_uc) || 13,
+      };
+    } catch {
+      return { gd_nm: 9, gd_uc: 13 };
+    }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(FONT_SIZE_KEY, JSON.stringify(fontSizes)); } catch { /* noop */ }
+  }, [fontSizes]);
+  const changeFontSize = (key, val) => {
+    const n = Math.max(4, Math.min(40, Math.floor(Number(val) || 0)));
+    if (!n) return;
+    setFontSizes(prev => ({ ...prev, [key]: n }));
+  };
+
   // ── UI ──
   const [productDlgOpen, setProductDlgOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -299,8 +321,10 @@ const LabelPrint = ({ user, onClose }) => {
     const extra = {};
     if (enabledFields.has('mfr_date') && fieldValues.mfr_date) extra.mfr_date = fieldValues.mfr_date;
     if (enabledFields.has('exp_date') && fieldValues.exp_date) extra.exp_date = fieldValues.exp_date;
+    extra.gd_nm_size = fontSizes.gd_nm;
+    extra.gd_uc_size = fontSizes.gd_uc;
     return extra;
-  }, [enabledFields, fieldValues]);
+  }, [enabledFields, fieldValues, fontSizes]);
 
   // ── 미리보기 데이터 ──
   const previewRow = useMemo(() => {
@@ -451,6 +475,37 @@ const LabelPrint = ({ user, onClose }) => {
                   </div>
                 )}
               </div>
+
+              {/* 텍스트 크기 (상품명, 판매가) */}
+              {selectedTemplate && (
+                <div style={{ padding: '8px 10px', borderTop: '1px solid #e5e7eb' }}>
+                  <div style={{ ...paneTitleStyle, padding: 0, marginBottom: 6 }}>🔤 텍스트 크기</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label style={fontSizeRowStyle}>
+                      <span style={fontSizeLabelStyle}>상품명</span>
+                      <input
+                        type="number" min={4} max={40}
+                        value={fontSizes.gd_nm}
+                        onChange={(e) => changeFontSize('gd_nm', e.target.value)}
+                        className="no-spin"
+                        style={fontSizeInputStyle}
+                      />
+                      <span style={fontSizeUnitStyle}>pt</span>
+                    </label>
+                    <label style={fontSizeRowStyle}>
+                      <span style={fontSizeLabelStyle}>판매가</span>
+                      <input
+                        type="number" min={4} max={40}
+                        value={fontSizes.gd_uc}
+                        onChange={(e) => changeFontSize('gd_uc', e.target.value)}
+                        className="no-spin"
+                        style={fontSizeInputStyle}
+                      />
+                      <span style={fontSizeUnitStyle}>pt</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               {/* 출력 필드 체크박스 */}
               {selectedTemplate && (
@@ -910,6 +965,19 @@ const removeBtnStyle = {
 const printBigBtn = {
   width: '100%', padding: '12px', fontSize: 14, fontWeight: 800,
   background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8,
+};
+const fontSizeRowStyle = {
+  display: 'flex', alignItems: 'center', gap: 6, fontSize: 12,
+};
+const fontSizeLabelStyle = {
+  width: 50, color: '#374151', fontWeight: 500,
+};
+const fontSizeInputStyle = {
+  width: 56, height: 24, fontSize: 12, textAlign: 'center',
+  border: '1px solid #d1d5db', borderRadius: 3, padding: '0 4px',
+};
+const fontSizeUnitStyle = {
+  fontSize: 11, color: '#6b7280',
 };
 
 export default LabelPrint;
