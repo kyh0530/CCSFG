@@ -285,7 +285,7 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
             onChange={(e) => setKeyword(e.target.value)}
             onClear={() => setKeyword('')}
             onKeyDown={(e) => { if (e.key === 'Enter') doSearch(); }}
-            placeholder="상품명/바코드"
+            placeholder="상품명/바코드" className="placeholder-faint"
             style={{ ...selectStyle, width: 160 }}
           />
         </label>

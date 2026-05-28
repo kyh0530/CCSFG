@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>webCC 생산·폐기·점간이동 매뉴얼</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    margin: 0; padding: 0; color: #1e293b; background: #f8fafc; line-height: 1.7;
+  }
+  .layout { display: flex; min-height: 100vh; }
+
+  nav.sidebar {
+    width: 280px; background: #1e3a5f; color: #e2e8f0;
+    padding: 24px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; flex-shrink: 0;
+  }
+  nav.sidebar h1 { font-size: 19px; margin: 0 20px 4px; color: #fff; letter-spacing: -0.5px; }
+  nav.sidebar .ver { font-size: 11px; color: #93c5fd; margin: 0 20px 18px; }
+  nav.sidebar ul { list-style: none; padding: 0; margin: 0; }
+  nav.sidebar a {
+    display: block; padding: 7px 20px; color: #bfdbfe; text-decoration: none;
+    border-left: 3px solid transparent; font-size: 13px;
+  }
+  nav.sidebar a:hover { background: #1e4976; color: #fff; border-left-color: #60a5fa; }
+  nav.sidebar a.section { font-weight: 700; color: #fbbf24; margin-top: 12px; font-size: 12.5px; }
+  nav.sidebar a.sub { padding-left: 34px; font-size: 12.5px; color: #93c5fd; }
+  nav.sidebar a.sub:hover { color: #fff; }
+
+  main { flex: 1; padding: 44px 60px; max-width: 1060px; }
+  h2 { font-size: 24px; border-bottom: 3px solid #2563eb; padding-bottom: 7px; margin-top: 52px; margin-bottom: 18px; color: #0f172a; }
+  h3 { font-size: 18px; margin-top: 32px; margin-bottom: 8px; color: #1e3a5f; }
+  h4 { font-size: 14.5px; margin-top: 20px; margin-bottom: 6px; color: #334155; font-weight: 700; }
+  .lead { font-size: 14px; color: #475569; margin-bottom: 18px; }
+  p { margin: 8px 0; font-size: 14px; }
+  ul, ol { padding-left: 20px; } li { margin: 4px 0; font-size: 14px; }
+
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-radius: 6px; overflow: hidden; }
+  th, td { border: 1px solid #e2e8f0; padding: 8px 12px; text-align: left; font-size: 13px; vertical-align: top; }
+  th { background: #2563eb; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #f8fafc; }
+
+  .note   { background: #dbeafe; border-left: 4px solid #2563eb; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13.5px; }
+  .warn   { background: #fef3c7; border-left: 4px solid #f59e0b; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13.5px; }
+  .tip    { background: #d1fae5; border-left: 4px solid #10b981; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13.5px; }
+  .danger { background: #fee2e2; border-left: 4px solid #dc2626; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13.5px; }
+
+  ol.step { counter-reset: step; padding-left: 0; list-style: none; }
+  ol.step li { counter-increment: step; margin: 10px 0; padding: 9px 12px 9px 48px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; position: relative; font-size: 13.5px; }
+  ol.step li::before { content: counter(step); position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; margin-right: 4px; vertical-align: middle; }
+  .badge.pc     { background: #2563eb; color: #fff; }
+  .badge.mobile { background: #9333ea; color: #fff; }
+  .badge.admin  { background: #dc2626; color: #fff; }
+  .badge.shop   { background: #0891b2; color: #fff; }
+
+  code { background: #dbeafe; color: #1e40af; padding: 1px 5px; border-radius: 4px; font-family: "Consolas", monospace; font-size: 12px; }
+  pre  { background: #1e293b; color: #e2e8f0; padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 12px; line-height: 1.55; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  kbd  { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px 5px; font-size: 12px; font-family: "Consolas", monospace; color: #334155; }
+  hr { border: none; border-top: 1px solid #e2e8f0; margin: 48px 0; }
+
+  .field-table th:first-child { width: 140px; }
+  .field-table th:nth-child(2) { width: 110px; }
+
+  .ascii-card {
+    background: #1e293b; color: #e2e8f0; border-radius: 6px;
+    padding: 12px 16px; font-family: "Consolas", monospace; font-size: 12px;
+    white-space: pre; margin: 12px 0; line-height: 1.5;
+  }
+
+  #nav-toggle { display: none; position: fixed; top: 12px; left: 12px; z-index: 100; width: 42px; height: 42px; border-radius: 8px; background: #1e3a5f; color: #fff; border: none; font-size: 20px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  #nav-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 40; }
+  #nav-overlay.on { display: block; }
+
+  @media (max-width: 900px) {
+    main { padding: 60px 16px 36px; max-width: 100%; }
+    nav.sidebar { position: fixed; top: 0; left: 0; height: 100vh; transform: translateX(-100%); transition: transform .25s ease; z-index: 50; }
+    nav.sidebar.on { transform: translateX(0); }
+    #nav-toggle { display: flex; align-items: center; justify-content: center; }
+    table { font-size: 12px; display: block; overflow-x: auto; }
+  }
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const navToggle = document.getElementById("nav-toggle");
+  const navOverlay = document.getElementById("nav-overlay");
+  const sidebar = document.getElementById("sidebar");
+  const open  = () => { sidebar.classList.add("on");  navOverlay.classList.add("on");  };
+  const close = () => { sidebar.classList.remove("on"); navOverlay.classList.remove("on"); };
+  navToggle?.addEventListener("click", open);
+  navOverlay?.addEventListener("click", close);
+  sidebar?.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 900px)").matches) close();
+  }));
+});
+</script>
+</head>
+<body>
+<button id="nav-toggle" aria-label="메뉴 열기">☰</button>
+<div id="nav-overlay"></div>
+<div class="layout">
+
+<nav class="sidebar" id="sidebar">
+  <h1>🥖 생산관리</h1>
+  <div class="ver">사용자 매뉴얼 · v1.0 · 2026-05</div>
+  <ul>
+    <li><a href="#intro"     class="section">1. 시작하기</a></li>
+    <li><a href="#overview"  class="sub">1.1 기능 개요</a></li>
+    <li><a href="#concept"   class="sub">1.2 핵심 개념·용어</a></li>
+    <li><a href="#flow"      class="sub">1.3 하루 운영 흐름</a></li>
+
+    <li><a href="#setup"     class="section">2. 사전 설정</a></li>
+    <li><a href="#prereq"    class="sub">2.1 환경 점검</a></li>
+    <li><a href="#stk-st"    class="sub">2.2 상품 재고관리 옵션</a></li>
+    <li><a href="#stka"      class="sub">2.3 폐기원인 등록</a></li>
+    <li><a href="#product"   class="sub">2.4 생산품 마스터 등록</a></li>
+
+    <li><a href="#prod"      class="section">3. 생산내역 등록</a></li>
+    <li><a href="#prod-pc"   class="sub">3.1 PC 등록</a></li>
+    <li><a href="#prod-mb"   class="sub">3.2 모바일 등록</a></li>
+    <li><a href="#prod-fix"  class="sub">3.3 수정·삭제</a></li>
+
+    <li><a href="#loss"      class="section">4. 폐기 등록</a></li>
+    <li><a href="#loss-mb"   class="sub">4.1 일괄 폐기(모바일)</a></li>
+    <li><a href="#loss-calc" class="sub">4.2 남은수량·로스 계산</a></li>
+    <li><a href="#loss-old"  class="sub">4.3 단건 폐기(기존 화면)</a></li>
+
+    <li><a href="#move"      class="section">5. 점간이동</a></li>
+    <li><a href="#move-pc"   class="sub">5.1 PC 등록</a></li>
+    <li><a href="#move-mb"   class="sub">5.2 모바일 등록</a></li>
+
+    <li><a href="#etc"       class="section">6. 부록</a></li>
+    <li><a href="#faq"       class="sub">6.1 자주 묻는 질문</a></li>
+    <li><a href="#caution"   class="sub">6.2 주의사항·체크리스트</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<!-- ══════════════════════════════════════════════════════════════ -->
+<h2 id="intro">1. 시작하기</h2>
+
+<h3 id="overview">1.1 기능 개요</h3>
+<p class="lead">빵집·반제품 제조 매장의 하루 운영 사이클(생산 → 판매 → 마감 폐기 → 점간이동)을 webCC에서 일괄 기록·관리하는 모듈입니다.</p>
+
+<table>
+  <tr><th style="width:24%">기능</th><th>설명</th><th style="width:25%">화면 위치</th></tr>
+  <tr>
+    <td>생산품 마스터</td>
+    <td>판매상품과 별개로 운영되는 <b>반제품(예: 반죽·시럽·소스)</b> 마스터 등록.</td>
+    <td><span class="badge pc">PC</span> 생산관리 → 생산품 등록</td>
+  </tr>
+  <tr>
+    <td>생산내역 등록</td>
+    <td>하루 생산량을 품목별로 입력. <code>goods.GD_PDT_YN='Y'</code> 인 판매상품은 재고에도 자동 반영.</td>
+    <td>
+      <span class="badge pc">PC</span> 생산관리 → 생산내역 등록<br>
+      <span class="badge mobile">모바일</span> 생산관리 → 생산내역 등록
+    </td>
+  </tr>
+  <tr>
+    <td>폐기 등록 (일괄)</td>
+    <td>마감 시 재고관리 대상 전체 상품을 한 화면에 펼쳐서 폐기수량 입력. 남은수량·로스는 자동 계산.</td>
+    <td><span class="badge mobile">모바일</span> 재고관리 → 재고조정/폐기 등록(직접입력방식)</td>
+  </tr>
+  <tr>
+    <td>점간이동</td>
+    <td>출고매장 → 입고매장으로 상품을 이동. F+Y 즉시완료 모드.</td>
+    <td>
+      <span class="badge pc">PC</span> 재고관리 → 점간이동 등록<br>
+      <span class="badge mobile">모바일</span> 재고관리 → 점간이동 등록
+    </td>
+  </tr>
+</table>
+
+<h3 id="concept">1.2 핵심 개념·용어</h3>
+<table class="field-table">
+  <tr><th>용어</th><th>코드</th><th>설명</th></tr>
+  <tr><td>생산품</td><td>PRODUCT</td><td>반제품(빵 반죽·시럽 등). 판매하지 않으므로 goods와 별개 마스터.</td></tr>
+  <tr><td>판매상품</td><td>goods</td><td>POS에서 판매하는 상품. 이 중 <code>GD_PDT_YN='Y'</code> 인 상품도 생산내역 대상이 된다.</td></tr>
+  <tr><td>재고관리 옵션</td><td>goods.STK_ST</td><td><code>'N'</code>관리 안함 / <code>'M'</code>수동 / <code>'Y'</code>자동 / <code>'P'</code>대표 / <code>'B'</code>BOM. 빵집은 보통 <code>'M'</code>(당일만 카운트).</td></tr>
+  <tr><td>남은수량</td><td>—</td><td>생산 − 판매 − (이동출 − 이동입). 시스템 자동 계산.</td></tr>
+  <tr><td>로스수량</td><td>STOCK_BOOK.stk_calc_qty</td><td>남은수량 − 실제폐기량. 양수면 행방불명, 음수면 카운팅 오차.</td></tr>
+  <tr><td>점간이동 상태</td><td>STOCK_MOVE.stkm_st</td><td><code>'F'</code>발송 / <code>'T'</code>도착 / <code>'Y'</code>완료 / <code>'N'</code>취소. 현재 화면은 F+Y 즉시완료만 지원.</td></tr>
+</table>
+
+<h3 id="flow">1.3 하루 운영 흐름</h3>
+<div class="ascii-card">[아침]  생산내역 등록   ─┐
+                             ├──→  POS 판매 (자동 차감)
+[오전]  점간이동 등록   ─┘
+[저녁]  폐기 등록(마감) ───→  로스수량 자동 산출 → 다음날 0으로 시작</div>
+
+<div class="tip">
+  <b>💡 작업 순서가 중요합니다.</b> 생산내역을 먼저 입력하지 않으면 폐기 화면의 "생산량/남은수량"이 0으로 보입니다.
+  하루 마감 전에 반드시 생산내역 → (필요 시 점간이동) → 폐기 순서로 진행하세요.
+</div>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════ -->
+<h2 id="setup">2. 사전 설정</h2>
+
+<h3 id="prereq">2.1 환경 점검</h3>
+<p class="lead">생산관리 기능을 정상적으로 사용하려면 다음 조건이 충족되어야 합니다.</p>
+
+<table>
+  <tr><th>점검 항목</th><th>위치</th><th>확인 값</th></tr>
+  <tr><td>DB 스키마 버전</td><td>PB 변경관리 → <code>CUBE_ENV.CBE_DBVER</code></td><td>≥ 2.6003 (PRODUCT / PRODUCT_ENTRY / STOCK_MOVE 테이블 생성됨)</td></tr>
+  <tr><td>매장 재고관리 사용</td><td>매장 등록(<code>SHOP.CC_STK_ST</code>)</td><td><code>'Y'</code> 또는 강제(<code>shop_cc_stock_force_yn='Y'</code>)</td></tr>
+  <tr><td>메뉴 권한</td><td>CC보안그룹메뉴 등록</td><td><code>m_product_cret</code>, <code>m_product_entry_cret</code>, <code>m_stock_move_cret</code>, <code>m_stock_adjust_entry_cret2</code> 사용 허용</td></tr>
+</table>
+
+<div class="danger">
+  <b>⚠ 매장의 <code>CC_STK_ST</code>가 'N' 이면</b> 생산·폐기·이동 모두 저장은 되지만 STOCK_BOOK 재고 반영이 안 됩니다.
+  매장관리 → 매장 등록 → "재고관리방식"을 자동/수동으로 변경해야 합니다.
+</div>
+
+<h3 id="stk-st">2.2 상품 재고관리 옵션 설정</h3>
+<p>판매상품의 재고를 어떻게 관리할지 결정합니다. <span class="badge pc">PC</span> 상품관리 → 상품 등록(외식/유통) → 재고관리 컬럼에서 지정.</p>
+
+<table>
+  <tr><th>값</th><th>의미</th><th>적용 예</th></tr>
+  <tr><td><code>N</code> 관리 안함</td><td>재고 추적 안 함</td><td>음료·서비스 메뉴</td></tr>
+  <tr><td><code>Y</code> 자동 관리</td><td>매입(+) / 판매(−) / 폐기(±)를 누적</td><td>유통매장 일반상품</td></tr>
+  <tr><td><code>M</code> 수동 관리</td><td><b>당일 단위로만 카운트</b>. 다음날 0으로 리셋되므로 빵집·반찬가게에 적합</td><td>빵집 완제품</td></tr>
+  <tr><td><code>P</code> 대표 관리</td><td>대표상품 1개로 묶어서 관리</td><td>색상별 동일상품</td></tr>
+  <tr><td><code>B</code> BOM 관리</td><td>원재료 단위로 차감</td><td>커피 (원두/시럽 차감)</td></tr>
+</table>
+
+<div class="note">
+  <b>📌 빵집 권장 설정:</b> 완제품(빵·쿠키)은 <code>STK_ST='M'</code> + <code>GD_PDT_YN='Y'</code>.
+  생산내역에 그대로 등록되고, 마감 폐기 시 자동 0으로 리셋됩니다.
+</div>
+
+<h3 id="stka">2.3 폐기원인 등록 <span class="badge pc">PC</span></h3>
+<p>폐기 등록 화면에서 사용할 사유 목록을 미리 등록합니다.</p>
+<ol class="step">
+  <li><b>재고관리 → 재고조정원인 등록</b> 메뉴 진입</li>
+  <li>매장(또는 ALL) 선택 후 <b>조회</b></li>
+  <li><b>신규</b> 버튼 → 원인 ID(자동 채번 SK0001~), 원인명(예: 마감폐기, 진열폐기, 시식제공, 불량), 분류, 사용여부 입력</li>
+  <li><b>저장</b></li>
+</ol>
+<div class="tip"><b>💡 추천 코드 세트</b>: 마감폐기 / 진열폐기 / 시식 / 직원시식 / 파손·불량 / 기타. 최소 3~4개는 만들어 두세요.</div>
+
+<h3 id="product">2.4 생산품 마스터 등록 <span class="badge pc">PC</span></h3>
+<p>판매하지 않는 <b>반제품</b>을 등록합니다. (예: 식빵 반죽, 카스테라 시트, 단팥 앙금)</p>
+
+<p>판매상품(<code>goods</code>)은 별도 등록 불필요 — 상품 등록에서 <code>GD_PDT_YN='Y'</code>만 체크하면 자동으로 생산대상에 포함됩니다.</p>
+
+<ol class="step">
+  <li><b>생산관리 → 생산품 등록</b> 메뉴 진입</li>
+  <li>브랜드·매장 선택 → <b>조회</b></li>
+  <li><b>신규</b> 버튼 → 그리드 마지막 행에 빈 행 추가됨</li>
+  <li>각 컬럼 입력
+    <table class="field-table">
+      <tr><th>컬럼</th><th>필수</th><th>설명</th></tr>
+      <tr><td>생산품 ID</td><td>자동</td><td>비워두면 <code>PD000001</code> 형식으로 자동 채번</td></tr>
+      <tr><td>생산품명</td><td>✓</td><td>예: "식빵 반죽", "카스테라 시트"</td></tr>
+      <tr><td>기본 생산량</td><td></td><td>참고용 (1회 생산 시 표준 수량)</td></tr>
+      <tr><td>일 생산량</td><td></td><td>참고용 (1일 권장 생산량)</td></tr>
+      <tr><td>추가 단가</td><td></td><td>생산원가 (통계용)</td></tr>
+      <tr><td>순서</td><td></td><td>화면 정렬 순서</td></tr>
+      <tr><td>사용</td><td>✓</td><td>체크 해제 시 생산내역 드롭다운에서 숨김</td></tr>
+      <tr><td>메모</td><td></td><td>제조방법·주의사항 등 자유 메모</td></tr>
+    </table>
+  </li>
+  <li><b>저장</b></li>
+</ol>
+
+<div class="warn">
+  이미 <b>생산내역(PRODUCT_ENTRY)</b>이 등록된 생산품은 삭제할 수 없습니다.
+  사용을 중단하려면 <code>사용 = N</code> 으로 변경하세요(소프트 삭제).
+</div>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════ -->
+<h2 id="prod">3. 생산내역 등록</h2>
+<p class="lead">매일 아침 생산한 수량을 입력합니다. 생산품 마스터(PRODUCT)와 판매상품 중 <code>GD_PDT_YN='Y'</code> 인 항목이 한 화면에 함께 나옵니다.</p>
+
+<h3 id="prod-pc">3.1 PC 등록 <span class="badge pc">PC</span></h3>
+
+<ol class="step">
+  <li><b>생산관리 → 생산내역 등록</b></li>
+  <li>상단 툴바: 브랜드·매장 선택, <b>생산일자</b> 지정 (기본 오늘)</li>
+  <li><b>조회</b> 버튼 → 생산가능 품목 전체가 0수량으로 깔림</li>
+  <li>그리드 컬럼
+    <table class="field-table">
+      <tr><th>컬럼</th><th>편집</th><th>설명</th></tr>
+      <tr><td>구분</td><td></td><td>반제품 / 판매상품 구분</td></tr>
+      <tr><td>품목 ID, 품목명, 단위, 단가</td><td></td><td>마스터 기준 자동 표시</td></tr>
+      <tr><td>전일 생산/판매/폐기</td><td></td><td>전날 실적 (참고용)</td></tr>
+      <tr><td>생산량</td><td>✓</td><td>오늘 생산한 수량 입력 (셀 더블클릭 또는 즉시편집)</td></tr>
+      <tr><td>금액</td><td></td><td>생산량 × 단가 자동 계산</td></tr>
+      <tr><td>메모</td><td>✓</td><td>특이사항 (선택)</td></tr>
+    </table>
+  </li>
+  <li><b>저장</b> → 0수량 행은 자동 제외. 판매상품(<code>GD_PDT_YN='Y'</code>)은 <code>STOCK_BOOK.stk_pdt_qty</code>에 자동 반영</li>
+</ol>
+
+<div class="tip">
+  <b>💡 신규 버튼</b>은 그리드의 모든 생산량을 0으로 초기화합니다.
+  당일 데이터를 처음부터 다시 입력하고 싶을 때 사용하세요.
+</div>
+
+<h3 id="prod-mb">3.2 모바일 등록 <span class="badge mobile">모바일</span></h3>
+
+<p>아침 출근 직후 휴대폰으로 빠르게 입력하는 시나리오를 위한 화면입니다.</p>
+
+<ol class="step">
+  <li>좌측 <b>☰ 메뉴</b> → 생산관리 → 생산내역 등록</li>
+  <li>상단 툴바: 매장·일자 확인 → <b>조회</b></li>
+  <li>각 품목 카드 (2단 압축 레이아웃)
+    <div class="ascii-card">┌──────────────────────────────────────────────┐
+│ [반] 단팥빵       EA  5,000원  12·10·2       │  ← 전일 생산·판매·폐기
+│ [−] [   0   ] [+]                    0원    │  ← 생산량 입력
+└──────────────────────────────────────────────┘</div>
+  </li>
+  <li><b>− / +</b> 버튼 또는 숫자 입력으로 생산량 지정. 입력하지 않은 품목(0)은 저장에서 자동 제외</li>
+  <li>상단 우측 <b>저장</b> 아이콘</li>
+</ol>
+
+<div class="note">
+  <b>📌 검색·필터</b>: 품목이 많을 때 상단 검색창에 ID·품목명 일부를 입력하면 즉시 필터링됩니다.
+  대량 데이터는 가상스크롤이 자동 적용되어 1000개 이상이어도 부드럽게 스크롤됩니다.
+</div>
+
+<h3 id="prod-fix">3.3 수정·삭제</h3>
+<p>같은 일자로 다시 <b>조회</b>하면 기존 생산내역이 그대로 표시됩니다. 수량을 바꾸고 <b>저장</b>하면 덮어씌워집니다 (해당 일자의 본인 생산내역 전체 재등록 방식).</p>
+
+<p><b>PC 화면의 [삭제] 버튼</b>은 해당 일자의 본인 생산내역을 모두 무효화(soft delete)합니다.</p>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════ -->
+<h2 id="loss">4. 폐기 등록</h2>
+<p class="lead">하루 마감 시 남은 재고와 실제 폐기수량의 차이를 기록하여 "로스(누락분)"를 산출합니다.</p>
+
+<h3 id="loss-mb">4.1 일괄 폐기 (모바일) <span class="badge mobile">모바일</span></h3>
+
+<ol class="step">
+  <li><b>재고관리 → 재고조정/폐기 등록(직접입력방식)</b> 진입</li>
+  <li>매장·일자 선택 → <b>조회</b></li>
+  <li>상단 <b>🟠 폐기원인 드롭다운</b>에서 사유 선택 (예: 마감폐기). <span class="warn" style="display:inline-block;padding:2px 8px;margin:0;border-radius:3px;font-size:12px"><b>전체 상품 일괄 적용</b></span></li>
+  <li>각 품목 카드에서 폐기수량 입력
+    <div class="ascii-card">┌──────────────────────────────────────────────┐
+│ 단팥빵       EA  5,000원  12·10·2·0          │  ← 생산·판매·남은·로스
+│ [−] [   2  ] [+]                  [= 남은]   │  ← 폐기수량 입력
+└──────────────────────────────────────────────┘</div>
+    <ul>
+      <li><b>= 남은</b> 버튼: 클릭 시 폐기량을 "남은수량"으로 자동 채움 (전량 폐기 시 편의)</li>
+      <li>입력 즉시 우측 "로스" 값이 갱신됨</li>
+    </ul>
+  </li>
+  <li>상단 <b>저장</b> → 폐기 0인 행은 제외. 로스값은 STOCK_BOOK에 별도 기록</li>
+</ol>
+
+<h3 id="loss-calc">4.2 남은수량·로스 자동 계산</h3>
+
+<table>
+  <tr><th>항목</th><th>계산식</th><th>의미</th></tr>
+  <tr><td>남은수량</td><td>생산 − 판매 − (이동출 − 이동입)</td><td>장부상 남아 있어야 할 수량</td></tr>
+  <tr><td>로스수량</td><td>남은수량 − 폐기량</td><td>0이면 정확, 양수면 행방불명, 음수면 카운팅 오차</td></tr>
+</table>
+
+<div class="tip">
+  <b>💡 정상적인 마감의 모습</b><br>
+  • 폐기량 = 남은수량 → 로스 = 0 (이상적)<br>
+  • 폐기량 &lt; 남은수량 → 로스 양수 (시식·증정·도난 가능성, 다음날 원인 파악 필요)<br>
+  • 폐기량 &gt; 남은수량 → 로스 음수 (생산 또는 판매 카운트가 잘못된 가능성)
+</div>
+
+<h3 id="loss-old">4.3 단건 폐기 (기존 화면) <span class="badge mobile">모바일</span></h3>
+
+<p>바코드 스캔으로 한 건씩 등록하는 기존 화면(<b>재고조정/폐기 등록</b>)도 그대로 사용할 수 있습니다. 유통매장이나 특정 상품만 폐기할 때 적합합니다.</p>
+
+<table>
+  <tr><th>화면</th><th>적합한 경우</th></tr>
+  <tr><td>재고조정/폐기 등록</td><td>바코드 스캔, 특정 상품만 폐기 (유통매장 등)</td></tr>
+  <tr><td>재고조정/폐기 등록(직접입력방식)</td><td>마감 시 전 상품 일괄 폐기·로스 계산 (빵집 등)</td></tr>
+</table>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════ -->
+<h2 id="move">5. 점간이동</h2>
+<p class="lead">한 매장(출고)에서 다른 매장(입고)으로 상품을 옮길 때 사용합니다. 현재는 <b>F+Y 즉시완료</b> 모드만 지원합니다 (출고와 동시에 입고 완료 처리).</p>
+
+<h3 id="move-pc">5.1 PC 등록 <span class="badge pc">PC</span></h3>
+
+<ol class="step">
+  <li><b>재고관리 → 점간이동 등록</b> 진입</li>
+  <li>상단 툴바
+    <ul>
+      <li><b>출고매장</b>: 상단 매장 필터에서 선택 (자기 매장)</li>
+      <li><b>이동일자</b>: 기본 오늘</li>
+      <li><b>입고매장</b>: 드롭다운에서 선택 (출고매장은 자동 제외됨)</li>
+    </ul>
+  </li>
+  <li><b>조회</b> → 좌측에 출고매장의 재고관리 대상 상품 목록</li>
+  <li>좌측 상품을 <b>더블클릭</b> (또는 클릭) → 우측 이동명세에 추가됨. 같은 상품 중복 클릭 시 수량 +1</li>
+  <li>우측 그리드에서 이동수량·단가·메모 직접 편집 가능</li>
+  <li><b>저장</b> → 양쪽 매장 STOCK_BOOK 동시 반영
+    <ul>
+      <li>출고매장: <code>stk_move_out_qty</code> 증가, 재고 감소</li>
+      <li>입고매장: <code>stk_move_in_qty</code> 증가, 재고 증가</li>
+    </ul>
+  </li>
+</ol>
+
+<div class="note">
+  <b>📌 좌우 분할 너비</b>는 가운데 파란 핸들을 드래그하여 조절할 수 있습니다.
+  상품명이 긴 경우 좌측을 넓혀서 보기 편하게 사용하세요.
+</div>
+
+<h3 id="move-mb">5.2 모바일 등록 <span class="badge mobile">모바일</span></h3>
+
+<ol class="step">
+  <li><b>재고관리 → 점간이동 등록</b> 진입</li>
+  <li>매장·일자 선택 → <b>조회</b></li>
+  <li>상단 <b>입고매장 드롭다운</b>에서 도착지 선택</li>
+  <li><b>🔍 상품</b> 버튼 → 상품 검색창 열림 → ID·명·바코드로 검색 → 항목 탭 → 카드 추가</li>
+  <li>각 카드에서 <b>− / +</b> 또는 숫자 입력으로 이동수량 지정</li>
+  <li>상단 <b>저장</b></li>
+</ol>
+
+<div class="warn">
+  <b>같은 일자에 같은 입고매장으로 다시 저장하면</b> 기존 이동내역은 무효화되고 새 내역으로 대체됩니다.
+  일부 수정만 원할 경우 기존 행을 그대로 두고 변경할 행만 다시 입력하세요 (조회 시 기존 내역이 자동으로 표시됨).
+</div>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════════════════════ -->
+<h2 id="etc">6. 부록</h2>
+
+<h3 id="faq">6.1 자주 묻는 질문</h3>
+
+<h4>Q1. 생산내역 저장 후 재고가 안 늘어나요</h4>
+<p>다음을 순서대로 확인하세요:</p>
+<ul>
+  <li>해당 상품이 <code>GD_PDT_YN='Y'</code> 인가? (반제품 PRODUCT는 STOCK_BOOK에 반영되지 않습니다 — 별도 생산통계용)</li>
+  <li>상품의 <code>STK_ST</code>가 <code>'N'</code>이 아닌가? (관리 안함이면 재고가 누적되지 않음)</li>
+  <li>매장의 <code>CC_STK_ST</code>가 <code>'Y'</code> 또는 강제(<code>shop_cc_stock_force_yn='Y'</code>)인가?</li>
+</ul>
+
+<h4>Q2. 빵집인데 다음날 출근하면 어제 남은 빵이 재고에 잡혀있어요</h4>
+<p>해당 상품의 <code>STK_ST</code>를 <code>'M'</code>(수동 관리)으로 변경하세요. 수동 관리 상품은 당일분만 누적되고 다음날 0으로 시작합니다.</p>
+
+<h4>Q3. 로스가 음수로 자꾸 나옵니다</h4>
+<p>음수 로스는 "장부상 남은 것보다 더 많이 폐기했다"는 의미입니다. 다음을 점검하세요:</p>
+<ul>
+  <li>생산내역을 누락한 품목은 없는가? (오늘 만들고 등록 안 한 경우)</li>
+  <li>POS에서 판매 취소·반품이 폐기 등록 후 들어왔는가?</li>
+  <li>점간이동 입고가 누락되지 않았는가?</li>
+</ul>
+
+<h4>Q4. 폐기원인을 카드마다 다르게 지정하고 싶은데</h4>
+<p>현재 모바일 폐기(직접입력방식) 화면은 <b>상단 1개 원인 → 전체 일괄 적용</b> 구조입니다. 카드별 개별 지정이 필요하면 기존 <b>재고조정/폐기 등록</b> 화면(바코드 방식)을 사용하세요.</p>
+
+<h4>Q5. 점간이동의 발송/도착 단계를 분리하고 싶어요</h4>
+<p>현재 화면은 F+Y 즉시완료만 지원합니다. 추후 본사·지점이 같은 webCC를 쓰는 경우 발송(F)→도착(T)→완료(Y) 3단계 워크플로우 추가 예정.</p>
+
+<h3 id="caution">6.2 주의사항·체크리스트</h3>
+
+<div class="danger">
+  <h4 style="margin-top:0">📋 마감 직전 체크리스트</h4>
+  <ol style="margin-bottom:0">
+    <li>오늘 생산한 모든 품목의 생산내역이 입력되었는가?</li>
+    <li>점간이동(있다면)이 전부 저장 완료되었는가?</li>
+    <li>폐기 등록 화면 상단의 폐기원인이 "마감폐기"로 설정되었는가?</li>
+    <li>"= 남은" 버튼은 신중하게 — 일부만 폐기되었는데 전량 입력하면 로스가 0으로 잘못 잡힘</li>
+    <li>저장 후 합계 바에서 "로스" 값이 비정상적으로 크지 않은지 확인</li>
+  </ol>
+</div>
+
+<div class="warn">
+  <h4 style="margin-top:0">⚠ 안전 가이드</h4>
+  <ul style="margin-bottom:0">
+    <li>같은 일자에 폐기를 두 번 저장하면 기존 행은 무효화되고 새 행으로 대체됨 (덮어쓰기 아님 — soft delete + re-insert).</li>
+    <li>한 번 저장된 PRODUCT_ENTRY는 PB 변경관리에서 만든 인덱스를 통해 빠르게 조회되지만, 1년치를 한 번에 조회하면 느릴 수 있음. 일자 기준 조회만 사용.</li>
+    <li>생산품 마스터의 ID는 자동 채번이지만, 직접 입력 시 영문자·숫자 조합으로 20자 이내.</li>
+    <li>모바일은 PWA 환경이므로 화면 진입 시 약간의 로딩 지연이 있을 수 있음 (lazy import).</li>
+  </ul>
+</div>
+
+<h4>관련 메뉴</h4>
+<table>
+  <tr><th>메뉴ID</th><th>위치</th><th>화면명</th></tr>
+  <tr><td><code>m_product_cret</code></td><td>PC · 생산관리</td><td>생산품 등록</td></tr>
+  <tr><td><code>m_product_entry_cret</code></td><td>PC + 모바일 · 생산관리</td><td>생산내역 등록</td></tr>
+  <tr><td><code>m_stock_adjust_id_cret</code></td><td>PC · 재고관리</td><td>재고조정원인 등록 (폐기사유 마스터)</td></tr>
+  <tr><td><code>m_stock_adjust_entry_cret</code></td><td>PC + 모바일 · 재고관리</td><td>재고조정/폐기 등록 (바코드 단건 방식)</td></tr>
+  <tr><td><code>m_stock_adjust_entry_cret2</code></td><td>모바일 · 재고관리</td><td>재고조정/폐기 등록 (직접입력 일괄 방식)</td></tr>
+  <tr><td><code>m_stock_move_cret</code></td><td>PC + 모바일 · 재고관리</td><td>점간이동 등록</td></tr>
+  <tr><td><code>m_stock_book_day_vrf</code></td><td>PC + 모바일 · 재고관리</td><td>일별 실사 등록 (재고 점검)</td></tr>
+  <tr><td><code>m_stock_rtv</code></td><td>PC + 모바일 · 재고관리</td><td>재고 조회 (현재 재고 확인)</td></tr>
+</table>
+
+<p style="margin-top: 48px; padding-top: 18px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 12px; text-align:center;">
+  webCC 생산관리 매뉴얼 v1.0 · 2026-05 작성 · 빵집·반제품 제조 매장용 기본 가이드
+</p>
+
+</main>
+</div>
+</body>
+</html>

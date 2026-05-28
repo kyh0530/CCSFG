@@ -13,6 +13,7 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 
 const MENU_ID = 'm_goods_add_fct_cret';
 const API = '/api/goods-add-fct';
@@ -79,8 +80,6 @@ const SPL_MINOR_COLS = [
   { key: 'mod_usrid',  label: '수정ID', width: 70, align: 'center' },
   { key: 'mod_dt',     label: '수정일', width: 130, align: 'center', format: dtFmt },
 ];
-
-const inputStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 
 const GoodsAddFctCret = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
@@ -762,8 +761,10 @@ const GoodsAddFctCret = ({ user, onClose }) => {
             사용만
           </label>
           {mode === 'set' && (
-            <input type="text" value={masterSearch} onChange={e => setMasterSearch(e.target.value)}
-              placeholder="세트상품 검색" style={{ height: 24, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px', width: 140 }} />
+            <ClearableInput value={masterSearch}
+              onChange={e => setMasterSearch(e.target.value)} onClear={() => setMasterSearch('')}
+              placeholder="세트상품 검색" className="placeholder-faint"
+              style={{ height: 24, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px', width: 140 }} />
           )}
           {mode === 'set' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
@@ -803,8 +804,11 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                 상품 목록 (드래그 또는 더블클릭)
               </div>
               <div style={{ padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <input type="text" value={gdSearch} onChange={e => setGdSearch(e.target.value)}
-                  placeholder="상품명/ID/바코드 검색" style={{ ...inputStyle, width: '100%' }} />
+                <ClearableInput value={gdSearch}
+                  onChange={e => setGdSearch(e.target.value)} onClear={() => setGdSearch('')}
+                  placeholder="상품명/ID/바코드 검색" className="placeholder-faint"
+                  style={{ ...inputStyle, width: '100%' }}
+                  wrapperStyle={{ display: 'flex', width: '100%' }} />
                 {/* 분류 캐스케이딩 (대/중/소) — 한 줄 flex 배치 */}
                 <div style={{ display: 'flex', gap: 3, minWidth: 0 }}>
                   <select value={selGdh} onChange={e => onGdhChange(e.target.value)}
@@ -945,7 +949,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                     <span style={{ fontSize: 11, color: '#666' }}>제목</span>
                     <input type="text" value={bookmarkTitle}
                       onChange={e => setBookmarkTitle(e.target.value)}
-                      placeholder="즐겨찾기 제목 입력"
+                      placeholder="즐겨찾기 제목 입력" className="placeholder-faint"
                       style={{ height: 26, fontSize: 12, border: '1px solid #aaa', borderRadius: 3, padding: '0 6px', flex: 1, minWidth: 100 }} />
                     <div style={{ marginLeft: 'auto' }}>
                       <button type="button" onClick={doBookmarkSave}

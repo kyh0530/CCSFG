@@ -11,6 +11,7 @@ from suser_work.suser_salary_cret_router import router as suser_salary_cret_rout
 from suser_work.suser_salary_rtv_router import router as suser_salary_rtv_router  # 급여조회
 from suser_work.suser_work_skd_cret_router import router as suser_work_skd_cret_router  # 근태기초정보
 from suser_work.suser_work_mon_router import router as suser_work_mon_router  # 직원근무표
+from suser_work.attend_router import router as attend_router  # 모바일 출퇴근(지오펜싱)
 
 routers = [
     suser_common_router,
@@ -21,4 +22,5 @@ routers = [
     suser_salary_rtv_router,
     suser_work_skd_cret_router,
     suser_work_mon_router,
+    attend_router,
 ]

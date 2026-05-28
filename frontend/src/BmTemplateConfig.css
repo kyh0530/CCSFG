@@ -190,6 +190,9 @@
   border-color: #2563eb;
   box-shadow: 0 0 0 2px rgba(37,99,235,0.1);
 }
+.bmt-form-input::placeholder { color: #cbd5e1; }
+.bmt-form-input::-webkit-input-placeholder { color: #cbd5e1; }
+.bmt-form-input::-moz-placeholder { color: #cbd5e1; opacity: 1; }
 
 .bmt-form-select {
   height: 32px;

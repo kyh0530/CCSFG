@@ -224,6 +224,7 @@
   font-size: 12px;
   width: 140px;
 }
+.bbs-opt-pw::placeholder { color: #cbd5e1; }
 
 /* ── 에디터 툴바 ── */
 .bbs-editor-toolbar {

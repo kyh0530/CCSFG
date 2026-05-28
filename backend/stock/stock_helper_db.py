@@ -324,3 +324,304 @@ def apply_stock_adjust_entry(conn, h_id, s_id, shop_id, stk_dt, username):
         conn.rollback()
         print(f"[apply_stock_adjust_entry] {e}")
         return -1
+
+
+def apply_stock_pdt_entry(conn, h_id, s_id, shop_id, prd_dt, username):
+    """
+    생산내역(PRODUCT_ENTRY)의 수량을 STOCK_BOOK에 반영한다.
+    PB의 f_stock_pdt_entry() 로직과 동등.
+
+    PRODUCT_ENTRY.PRD_ID 가 가리키는 대상은 두 종류:
+      ① PRODUCT 마스터의 반제품 (goods 외부)  - STOCK_BOOK 미반영
+      ② goods.GD_PDT_YN='Y' 인 판매상품(GD_ID) - STOCK_BOOK.stk_pdt_qty 반영
+
+    Returns:
+        0: 성공, -1: DB오류, -2: CC재고관리 미사용
+    """
+    try:
+        cur = conn.cursor()
+
+        cur.execute("""
+            SELECT ISNULL(CC_STK_ST, 'N'), ISNULL(shop_cc_stock_force_yn, 'N')
+            FROM SHOP WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+        """, (h_id, s_id, shop_id))
+        row = cur.fetchone()
+        if not row:
+            return -1
+        cc_stk_st, shop_cc_stock_force_yn = row
+        if cc_stk_st == 'N' and shop_cc_stock_force_yn != 'Y':
+            return -2
+
+        # goods.GD_PDT_YN='Y' 인 prd_id 만 STOCK_BOOK에 반영
+        # (PRODUCT 마스터 반제품은 재고 컬럼이 없는 별개 자원 — 통계용)
+        cur.execute("""
+            SELECT g.gd_id, g.unit_id,
+                   ISNULL(SUM(CASE WHEN pe.live_yn = 'N' THEN 0 ELSE pe.prd_qty END), 0)
+            FROM product_entry pe WITH(NOLOCK)
+            JOIN goods g WITH(NOLOCK) ON pe.h_id = g.h_id AND pe.s_id = g.s_id
+                AND pe.shop_id = g.shop_id AND pe.prd_id = g.gd_id
+            WHERE pe.h_id = ? AND pe.s_id = ? AND pe.shop_id = ? AND pe.prd_dt = ?
+              AND ISNULL(g.gd_pdt_yn, 'N') = 'Y'
+              AND ISNULL(g.stk_st, 'N') <> 'N'
+            GROUP BY g.gd_id, g.unit_id
+        """, (h_id, s_id, shop_id, prd_dt))
+        items = cur.fetchall()
+
+        cur.execute("""
+            UPDATE stock_book SET stk_vrf_yn = 'Y'
+            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_pdt_qty <> 0
+        """, (h_id, s_id, shop_id, prd_dt))
+
+        for gd_id, unit_id, pdt_qty in items:
+            pdt_qty = round(float(pdt_qty or 0), 2)
+            if pdt_qty == 0:
+                continue
+
+            cur.execute("""
+                SELECT MAX(stk_dt) FROM stock_book WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ? AND stk_dt < ?
+            """, (h_id, s_id, shop_id, gd_id, prd_dt))
+            bf_dt_row = cur.fetchone()
+            gd_bf_stk_dt = bf_dt_row[0] if bf_dt_row and bf_dt_row[0] else None
+
+            cur.execute("""
+                SELECT ISNULL(stk_pdt_qty, 0) FROM stock_book WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+            """, (h_id, s_id, shop_id, prd_dt, gd_id))
+            existing = cur.fetchone()
+
+            now = datetime.now()
+
+            if existing:
+                pre_pdt_qty = round(float(existing[0] or 0), 2)
+                qty_delta = pdt_qty - pre_pdt_qty
+                cur.execute("""
+                    UPDATE stock_book
+                    SET stk_pdt_qty = ?,
+                        stk_qty = ISNULL(stk_qty, 0) + ?,
+                        stk_vrf_yn = 'N',
+                        stk_bf_dt = ?,
+                        mod_dt = ?,
+                        mod_usrid = ?
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                """, (pdt_qty, qty_delta, gd_bf_stk_dt, now, username,
+                      h_id, s_id, shop_id, prd_dt, gd_id))
+            else:
+                stk_bf_qty = 0.0
+                if gd_bf_stk_dt:
+                    cur.execute("""
+                        SELECT ISNULL(stk_qty, 0) FROM stock_book WITH(NOLOCK)
+                        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                    """, (h_id, s_id, shop_id, gd_bf_stk_dt, gd_id))
+                    bf_row = cur.fetchone()
+                    stk_bf_qty = round(float(bf_row[0] or 0), 2) if bf_row else 0.0
+
+                qty_delta = pdt_qty
+                cur.execute("""
+                    INSERT INTO stock_book (
+                        h_id, s_id, shop_id, stk_dt, gd_id, unit_id,
+                        stk_bsn_qty, stk_stkae_qty, stk_pdt_qty, stk_calc_qty,
+                        stk_bsn_bs_qty, stk_bsn_bs_sub_qty, stk_etc_qty, stk_rst_qty,
+                        stk_mtr_qty, stk_bf_qty, stk_bf_dt, stk_qty, stk_apl_dt,
+                        stk_live_vrf_qty, memo, cret_usrid, cret_dt, stk_vrf_yn,
+                        stk_move_in_qty, stk_prs_qty, live_yn
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?,
+                            0, 0, ?, 0,
+                            0, 0, 0, 0,
+                            0, ?, ?, ISNULL(?, 0) + ?, ?,
+                            0, 'pdt_cret', ?, ?, 'N',
+                            0, 0, 'Y')
+                """, (h_id, s_id, shop_id, prd_dt, gd_id, unit_id,
+                      pdt_qty, stk_bf_qty, gd_bf_stk_dt, stk_bf_qty, pdt_qty, now,
+                      username, now))
+
+            cur.execute("""
+                UPDATE GOODS
+                SET stk_qty = ISNULL(stk_qty, 0) + ?,
+                    stk_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+            """, (qty_delta, now, h_id, s_id, shop_id, gd_id))
+
+            cur.execute("""
+                UPDATE stock_book
+                SET stk_qty = ISNULL(stk_qty, 0) + ?,
+                    stk_bf_qty = ISNULL(stk_bf_qty, 0) + ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt > ? AND gd_id = ?
+            """, (qty_delta, qty_delta, h_id, s_id, shop_id, prd_dt, gd_id))
+
+        conn.commit()
+        return 0
+
+    except Exception as e:
+        conn.rollback()
+        print(f"[apply_stock_pdt_entry] {e}")
+        return -1
+
+
+def apply_stock_move(conn, h_id, s_id, fm_shop_id, to_shop_id, stkm_dt, username):
+    """
+    점간이동(STOCK_MOVE)을 양쪽 매장 STOCK_BOOK에 반영한다.
+      - 출고매장(fm_shop_id): stk_move_out_qty(+) / stk_qty(-)
+      - 입고매장(to_shop_id): stk_move_in_qty(+)  / stk_qty(+)
+    STKM_ST = 'Y' (즉시완료) 행만 집계.
+
+    Returns:
+        0: 성공, -1: DB오류
+    """
+    try:
+        def _update_one_side(shop_id, qty_col, sign):
+            cur = conn.cursor()
+            cur.execute(f"""
+                SELECT gd_id, unit_id,
+                       ISNULL(SUM(CASE WHEN live_yn = 'N' THEN 0 ELSE stkm_qty END), 0)
+                FROM stock_move WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND stkm_dt = ?
+                  AND ISNULL(stkm_st, 'N') = 'Y'
+                  AND ( (shop_id = ? AND ? = 'F')
+                     OR (stkm_to_shop_id = ? AND ? = 'T') )
+                GROUP BY gd_id, unit_id
+            """, (h_id, s_id, stkm_dt, shop_id, qty_col, shop_id, qty_col))
+            items = cur.fetchall()
+
+            cur.execute(f"""
+                UPDATE stock_book SET stk_vrf_yn = 'Y'
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ?
+                  AND ( (? = 'F' AND ISNULL(stk_move_out_qty, 0) <> 0)
+                     OR (? = 'T' AND ISNULL(stk_move_in_qty,  0) <> 0) )
+            """, (h_id, s_id, shop_id, stkm_dt, qty_col, qty_col))
+
+            for gd_id, unit_id, mv_qty in items:
+                mv_qty = round(float(mv_qty or 0), 2)
+                if mv_qty == 0:
+                    continue
+                signed = mv_qty * sign  # 출고는 -, 입고는 +
+
+                cur.execute("""
+                    SELECT MAX(stk_dt) FROM stock_book WITH(NOLOCK)
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ? AND stk_dt < ?
+                """, (h_id, s_id, shop_id, gd_id, stkm_dt))
+                bf_dt_row = cur.fetchone()
+                gd_bf_stk_dt = bf_dt_row[0] if bf_dt_row and bf_dt_row[0] else None
+
+                if qty_col == 'F':
+                    sel_col = 'stk_move_out_qty'
+                else:
+                    sel_col = 'stk_move_in_qty'
+
+                cur.execute(f"""
+                    SELECT ISNULL({sel_col}, 0) FROM stock_book WITH(NOLOCK)
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                """, (h_id, s_id, shop_id, stkm_dt, gd_id))
+                existing = cur.fetchone()
+
+                now = datetime.now()
+
+                if existing:
+                    pre_qty = round(float(existing[0] or 0), 2)
+                    qty_delta = (mv_qty - pre_qty) * sign  # stk_qty 보정 delta
+                    cur.execute(f"""
+                        UPDATE stock_book
+                        SET {sel_col} = ?,
+                            stk_qty = ISNULL(stk_qty, 0) + ?,
+                            stk_vrf_yn = 'N',
+                            stk_bf_dt = ?,
+                            mod_dt = ?,
+                            mod_usrid = ?
+                        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                    """, (mv_qty, qty_delta, gd_bf_stk_dt, now, username,
+                          h_id, s_id, shop_id, stkm_dt, gd_id))
+                else:
+                    stk_bf_qty = 0.0
+                    if gd_bf_stk_dt:
+                        cur.execute("""
+                            SELECT ISNULL(stk_qty, 0) FROM stock_book WITH(NOLOCK)
+                            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                        """, (h_id, s_id, shop_id, gd_bf_stk_dt, gd_id))
+                        bf_row = cur.fetchone()
+                        stk_bf_qty = round(float(bf_row[0] or 0), 2) if bf_row else 0.0
+
+                    qty_delta = signed
+                    move_in_val  = mv_qty if qty_col == 'T' else 0
+                    move_out_val = mv_qty if qty_col == 'F' else 0
+                    cur.execute("""
+                        INSERT INTO stock_book (
+                            h_id, s_id, shop_id, stk_dt, gd_id, unit_id,
+                            stk_bsn_qty, stk_stkae_qty, stk_pdt_qty, stk_calc_qty,
+                            stk_bsn_bs_qty, stk_bsn_bs_sub_qty, stk_etc_qty, stk_rst_qty,
+                            stk_mtr_qty, stk_bf_qty, stk_bf_dt, stk_qty, stk_apl_dt,
+                            stk_live_vrf_qty, memo, cret_usrid, cret_dt, stk_vrf_yn,
+                            stk_move_in_qty, stk_move_out_qty, stk_prs_qty, live_yn
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?,
+                                0, 0, 0, 0,
+                                0, 0, 0, 0,
+                                0, ?, ?, ISNULL(?, 0) + ?, ?,
+                                0, 'stkm_cret', ?, ?, 'N',
+                                ?, ?, 0, 'Y')
+                    """, (h_id, s_id, shop_id, stkm_dt, gd_id, unit_id,
+                          stk_bf_qty, gd_bf_stk_dt, stk_bf_qty, qty_delta, now,
+                          username, now,
+                          move_in_val, move_out_val))
+
+                cur.execute("""
+                    UPDATE GOODS
+                    SET stk_qty = ISNULL(stk_qty, 0) + ?,
+                        stk_dt = ?
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+                """, (qty_delta, now, h_id, s_id, shop_id, gd_id))
+
+                cur.execute("""
+                    UPDATE stock_book
+                    SET stk_qty = ISNULL(stk_qty, 0) + ?,
+                        stk_bf_qty = ISNULL(stk_bf_qty, 0) + ?
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt > ? AND gd_id = ?
+                """, (qty_delta, qty_delta, h_id, s_id, shop_id, stkm_dt, gd_id))
+
+        _update_one_side(fm_shop_id, 'F', -1)  # 출고매장
+        _update_one_side(to_shop_id, 'T', +1)  # 입고매장
+
+        conn.commit()
+        return 0
+
+    except Exception as e:
+        conn.rollback()
+        print(f"[apply_stock_move] {e}")
+        return -1
+
+
+def apply_stock_loss(conn, h_id, s_id, shop_id, stk_dt, loss_map, username):
+    """
+    빵집 마감 시 폐기 등록 후 산출되는 '로스수량'을 STOCK_BOOK.stk_calc_qty에 기록한다.
+      loss_map: { gd_id: loss_qty }  (양수=시스템 남은수량 > 실제 입력 폐기/잔량, 음수=반대)
+
+    stk_calc_qty 컬럼을 '로스 누적'으로 재사용 (기존 INSERT시 0으로만 채워졌던 컬럼).
+
+    Returns:
+        0: 성공, -1: DB오류
+    """
+    try:
+        cur = conn.cursor()
+        now = datetime.now()
+        for gd_id, loss_qty in (loss_map or {}).items():
+            qty = round(float(loss_qty or 0), 2)
+            cur.execute("""
+                SELECT 1 FROM stock_book WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+            """, (h_id, s_id, shop_id, stk_dt, gd_id))
+            exists = cur.fetchone()
+            if exists:
+                cur.execute("""
+                    UPDATE stock_book
+                    SET stk_calc_qty = ?,
+                        mod_dt = ?, mod_usrid = ?
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                """, (qty, now, username, h_id, s_id, shop_id, stk_dt, gd_id))
+            # 행이 없으면 stock_adjust/pdt helper가 이미 만들어 줬을 것 — 별도 INSERT 안 함
+        conn.commit()
+        return 0
+    except Exception as e:
+        conn.rollback()
+        print(f"[apply_stock_loss] {e}")
+        return -1

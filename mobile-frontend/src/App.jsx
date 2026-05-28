@@ -5,6 +5,7 @@ import DashboardShopMobile from './DashboardShopMobile';
 import DashboardHQMobile from './DashboardHQMobile';
 import FavoriteMenuSection from './FavoriteMenuSection';
 import LoginMobile from './LoginMobile';
+import AttendMobile from './AttendMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
@@ -31,6 +32,9 @@ const PrsSorderCretMobile = lazy(() => import('./PrsSorderCretMobile'));
 const StockRtvMobile = lazy(() => import('./StockRtvMobile'));
 const StockHistoryRtvMobile = lazy(() => import('./StockHistoryRtvMobile'));
 const StockAdjustEntryCretMobile = lazy(() => import('./StockAdjustEntryCretMobile'));
+const StockAdjustEntryListMobile = lazy(() => import('./StockAdjustEntryListMobile'));
+const StockMoveCretMobile = lazy(() => import('./StockMoveCretMobile'));
+const ProductEntryCretMobile = lazy(() => import('./ProductEntryCretMobile'));
 const StockBookDayVrfMobile = lazy(() => import('./StockBookDayVrfMobile'));
 const StockBookUserMobile = lazy(() => import('./StockBookUserMobile'));
 const NotifySettingMobile = lazy(() => import('./NotifySettingMobile'));
@@ -75,6 +79,9 @@ const PAGE_MAP = {
   m_stock_book_day_vrf: StockBookDayVrfMobile,
   m_stock_book_user_cret: StockBookUserMobile,
   m_stock_adjust_entry_cret: StockAdjustEntryCretMobile,
+  m_stock_adjust_entry_cret2: StockAdjustEntryListMobile,
+  m_stock_move_cret: StockMoveCretMobile,
+  m_product_entry_cret: ProductEntryCretMobile,
   m_kiosk_hw_mng: KioskCtrlMobile,
   m_good_tablet_cret: GoodsTabletCretMobile,
   _notify_setting: NotifySettingMobile,
@@ -315,6 +322,14 @@ const App = () => {
       {toastMsg && (
         <div style={st.toast}>{toastMsg}</div>
       )}
+    </div>
+  );
+
+  // 근태 전용 계정(SUSER_ATTEND)은 다른 화면 진입 불가 — AttendMobile만 노출
+  if (user?.role === 'SUSER_ATTEND') return (
+    <div style={st.root}>
+      <AttendMobile user={user} onLogout={() => setUser(null)} />
+      {toastMsg && <div style={st.toast}>{toastMsg}</div>}
     </div>
   );
 

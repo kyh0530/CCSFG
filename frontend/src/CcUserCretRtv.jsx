@@ -4,6 +4,7 @@ import DataGrid from './DataGrid';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ClearableInput from './ClearableInput';
 import './page-common.css';
 
 /**
@@ -129,32 +130,39 @@ const CcUserCretRtv = ({ user, onClose }) => {
   const [traderSearch, setTraderSearch] = useState('');
 
 
-  /* ────────────────── 드롭다운 로드 ────────────────── */
-  useEffect(() => {
-    const h = filters.h_id || user?.h_id || '';
-    if (!h) return;
-    apiFetch('/api/shop-mng/departments', { h_id: h })
-      .then(data => { if (data) setDptList(data); })
-      .catch(() => setDptList([]));
-  }, [filters.h_id, user?.h_id, apiFetch]);
+  /* ────────────────── 드롭다운 로드 (부서/화면보안/업체 병렬)
+   *   useAbort()의 apiFetch는 호출마다 이전 요청을 abort하므로
+   *   3개 useEffect로 분리하면 마지막 호출만 생존 → sctList가 빈 채로 남음.
+   *   apiFetchRaw + 공유 AbortController로 묶어서 함께 로드한다.
+   * ────────────────── */
+  const dropdownCtrlRef = useRef(null);
+  useEffect(() => () => dropdownCtrlRef.current?.abort(), []);
 
   useEffect(() => {
     const h = filters.h_id || user?.h_id || '';
     const s = filters.s_id || user?.s_id || 'ALL';
     if (!h) return;
-    apiFetch('/api/shop-mng/sct-list', { h_id: h, s_id: s })
-      .then(data => { if (data) setSctList(data); })
-      .catch(() => setSctList([]));
-  }, [filters.h_id, filters.s_id, user?.h_id, user?.s_id, apiFetch]);
 
-  useEffect(() => {
-    const h = filters.h_id || user?.h_id || '';
-    const s = filters.s_id || user?.s_id || 'ALL';
-    if (!h) return;
-    apiFetch('/api/shop-mng/traders', { h_id: h, s_id: s })
-      .then(data => { if (data) setTraderList(data); })
-      .catch(() => setTraderList([]));
-  }, [filters.h_id, filters.s_id, user?.h_id, user?.s_id, apiFetch]);
+    dropdownCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    dropdownCtrlRef.current = ctrl;
+    const opts = { signal: ctrl.signal };
+
+    (async () => {
+      try {
+        const [dpts, scts, trds] = await Promise.all([
+          apiFetchRaw('/api/shop-mng/departments', { h_id: h }, opts),
+          apiFetchRaw('/api/shop-mng/sct-list',    { h_id: h, s_id: s }, opts),
+          apiFetchRaw('/api/shop-mng/traders',     { h_id: h, s_id: s }, opts),
+        ]);
+        setDptList(Array.isArray(dpts) ? dpts : []);
+        setSctList(Array.isArray(scts) ? scts : []);
+        setTraderList(Array.isArray(trds) ? trds : []);
+      } catch (e) {
+        if (e.name !== 'AbortError') console.error('드롭다운 로드 오류:', e);
+      }
+    })();
+  }, [filters.h_id, filters.s_id, user?.h_id, user?.s_id]);
 
 
   /* ────────────────── 조회 ────────────────── */
@@ -459,25 +467,25 @@ const CcUserCretRtv = ({ user, onClose }) => {
         display: 'flex', gap: 6, alignItems: 'center', padding: '4px 8px',
         background: '#f8f9fb', borderBottom: '1px solid #e5e7eb', flexWrap: 'wrap',
       }}>
-        <input
-          placeholder="사용자 ID 검색"
-          value={searchId} onChange={e => setSearchId(e.target.value)}
+        <ClearableInput
+          placeholder="사용자 ID 검색" className="placeholder-faint"
+          value={searchId} onChange={e => setSearchId(e.target.value)} onClear={() => setSearchId('')}
           style={{
             width: 120, height: 26, border: '1px solid #d1d5db', borderRadius: 3,
             padding: '0 6px', fontSize: 11, background: '#eef5ff', textTransform: 'uppercase',
           }}
         />
-        <input
-          placeholder="사용자명 검색"
-          value={searchNm} onChange={e => setSearchNm(e.target.value)}
+        <ClearableInput
+          placeholder="사용자명 검색" className="placeholder-faint"
+          value={searchNm} onChange={e => setSearchNm(e.target.value)} onClear={() => setSearchNm('')}
           style={{
             width: 120, height: 26, border: '1px solid #d1d5db', borderRadius: 3,
             padding: '0 6px', fontSize: 11, background: '#eef5ff',
           }}
         />
-        <input
-          placeholder="화면보안 검색"
-          value={searchSct} onChange={e => setSearchSct(e.target.value)}
+        <ClearableInput
+          placeholder="화면보안 검색" className="placeholder-faint"
+          value={searchSct} onChange={e => setSearchSct(e.target.value)} onClear={() => setSearchSct('')}
           style={{
             width: 120, height: 26, border: '1px solid #d1d5db', borderRadius: 3,
             padding: '0 6px', fontSize: 11, background: '#eef5ff', textTransform: 'uppercase',
@@ -517,10 +525,11 @@ const CcUserCretRtv = ({ user, onClose }) => {
 
         {/* 업체 검색 영역 (PB: dw_trd_ts + cb_1) */}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center', border: '1px solid #d1d5db', borderRadius: 3, padding: '2px 6px', background: '#fafafa' }}>
-          <input
-            placeholder="업체 검색"
+          <ClearableInput
+            placeholder="업체 검색" className="placeholder-faint"
             value={traderSearch}
             onChange={e => setTraderSearch(e.target.value)}
+            onClear={() => setTraderSearch('')}
             style={{ width: 80, height: 24, border: '1px solid #e5e7eb', borderRadius: 2, fontSize: 11, padding: '0 4px' }}
           />
           <select

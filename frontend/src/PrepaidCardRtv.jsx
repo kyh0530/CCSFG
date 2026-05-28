@@ -18,6 +18,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
+import ClearableInput from './ClearableInput';
 
 const MENU_ID = 'PrepaidCardRtv';
 
@@ -641,11 +642,11 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       {/* ── 탭1 필터: PP카드 검색 ── */}
       {activeTab === 'usage' && (
         <div style={filterBoxStyle}>
-          <input
-            type="text"
+          <ClearableInput
             value={tab1CardFilter}
             onChange={(e) => setTab1CardFilter(e.target.value)}
-            placeholder="PP카드 검색"
+            onClear={() => setTab1CardFilter('')}
+            placeholder="PP카드 검색" className="placeholder-faint"
             style={{ padding: '4px 8px', border: '1px solid #ccc', borderRadius: 3, width: 180, fontSize: 12 }}
           />
         </div>
@@ -654,11 +655,11 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       {/* ── 탭2 필터: 카드검색, 시간대, 결제수단, 승인여부 ── */}
       {activeTab === 'entry' && (
         <div style={filterBoxStyle}>
-          <input
-            type="text"
+          <ClearableInput
             value={tab2CardFilter}
             onChange={(e) => setTab2CardFilter(e.target.value)}
-            placeholder="PP카드 검색"
+            onClear={() => setTab2CardFilter('')}
+            placeholder="PP카드 검색" className="placeholder-faint"
             style={{ padding: '4px 8px', border: '1px solid #ccc', borderRadius: 3, width: 180, fontSize: 12 }}
           />
           <span style={{ marginLeft: 8, fontWeight: 600 }}>시간대</span>
@@ -700,11 +701,11 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       {/* ── 탭4 필터: PP카드 검색, 사용여부 라디오 ── */}
       {activeTab === 'card' && (
         <div style={filterBoxStyle}>
-          <input
-            type="text"
+          <ClearableInput
             value={tab4CardFilter}
             onChange={(e) => setTab4CardFilter(e.target.value)}
-            placeholder="PP카드 검색"
+            onClear={() => setTab4CardFilter('')}
+            placeholder="PP카드 검색" className="placeholder-faint"
             style={{ padding: '4px 8px', border: '1px solid #ccc', borderRadius: 3, width: 180, fontSize: 12 }}
           />
           <span style={{ marginLeft: 12, fontWeight: 600 }}>사용여부</span>

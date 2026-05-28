@@ -12,6 +12,15 @@ const API_BASE = '/api';
  *   - onSuccess(user) : 로그인 성공 시 user 객체 전달
  */
 const LoginMobile = ({ onSuccess }) => {
+  // 근태 전용 로그인 모드 (출퇴근 직원용)
+  // attendMode: false = 일반 로그인, true = 근태 진입 (매장ID 단계)
+  // attendShopOk: 매장 옵션 확인 통과 (직원ID/비번 단계로 진입)
+  const [attendMode, setAttendMode] = useState(() => localStorage.getItem('webcc_attend_mode') === 'Y');
+  const [attendShopId, setAttendShopId] = useState(() => localStorage.getItem('webcc_attend_shop') || '');
+  const [attendShopOk, setAttendShopOk] = useState(false);
+  const [attendShopNm, setAttendShopNm] = useState('');
+  const [attendChecking, setAttendChecking] = useState(false);
+
   const [saveId, setSaveId] = useState(() => localStorage.getItem('webcc_save_id') === 'Y');
   const [savePw, setSavePw] = useState(() => localStorage.getItem('webcc_save_pw') === 'Y');
   const [formData, setFormData] = useState(() => {
@@ -71,19 +80,75 @@ const LoginMobile = ({ onSuccess }) => {
     setError(null);
   };
 
+  // 근태 모드 진입/이탈
+  const enterAttendMode = () => {
+    setAttendMode(true);
+    setAttendShopOk(false);
+    setAttendShopNm('');
+    setError(null);
+    // 비번은 모드 변경 시 초기화 (다른 계정 입력)
+    setFormData(prev => ({ ...prev, suser_sct_pw: '' }));
+  };
+  const leaveAttendMode = () => {
+    setAttendMode(false);
+    setAttendShopOk(false);
+    setAttendShopNm('');
+    setError(null);
+  };
+  // 매장ID 옵션 확인 → 통과 시 직원ID/비번 단계로 진입
+  const handleCheckShop = async () => {
+    const s = attendShopId.trim().toUpperCase();
+    if (!s) { setError('매장ID를 입력하세요.'); return; }
+    setError(null);
+    setAttendChecking(true);
+    try {
+      const params = new URLSearchParams({ shop_id: s });
+      const res = await apiFetchRaw(`${API_BASE}/auth/shop-attend-check?${params}`);
+      if (res?.usable) {
+        setAttendShopOk(true);
+        setAttendShopNm(res.shop_nm || '');
+      } else {
+        setError(res?.reason || '매장 확인 실패');
+      }
+    } catch (err) {
+      setError(err?.message ?? '매장 확인 오류');
+    } finally {
+      setAttendChecking(false);
+    }
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setError(null);
+
+    // 근태 모드 + 매장 옵션 미확인 → 옵션 체크부터
+    if (attendMode && !attendShopOk) {
+      await handleCheckShop();
+      return;
+    }
+
     setLoading(true);
     try {
-      const data = await apiFetchRaw(`${API_BASE}/auth/login`, null, {
+      const url = attendMode ? `${API_BASE}/auth/suser-login` : `${API_BASE}/auth/login`;
+      const body = attendMode
+        ? {
+            shop_id: attendShopId.trim().toUpperCase(),
+            if_id: formData.suser_id.trim(),        // 사번 (대소문자 보존)
+            password: formData.suser_sct_pw,
+          }
+        : {
+            username: formData.suser_id.trim(),
+            password: formData.suser_sct_pw,
+          };
+      const data = await apiFetchRaw(url, null, {
         method: 'POST',
-        body: JSON.stringify({
-          username: formData.suser_id.trim(),
-          password: formData.suser_sct_pw,
-        }),
+        body: JSON.stringify(body),
       });
-      // ID/PW 저장
+      // 모드/매장ID/ID/PW 저장
+      localStorage.setItem('webcc_attend_mode', attendMode ? 'Y' : 'N');
+      if (attendMode) {
+        localStorage.setItem('webcc_attend_shop', attendShopId.trim().toUpperCase());
+      }
       localStorage.setItem('webcc_save_id', saveId ? 'Y' : 'N');
       localStorage.setItem('webcc_save_pw', savePw ? 'Y' : 'N');
       if (saveId) {
@@ -187,51 +252,114 @@ const LoginMobile = ({ onSuccess }) => {
         {/* 로그인 카드 */}
         <div style={st.card}>
           <form onSubmit={handleLogin}>
-            <div style={st.inputGroup}>
-              <label style={st.label}>아이디</label>
-              <div style={st.inputWrap}>
-                <svg style={st.inputIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-                </svg>
-                <input
-                  type="text" name="suser_id" style={st.input}
-                  value={formData.suser_id} onChange={handleChange}
-                  placeholder="아이디를 입력하세요" required autoComplete="username"
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); pwRef.current?.focus(); } }}
-                />
+            {/* 근태 모드 진입 시 상단 배지 */}
+            {attendMode && (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '8px 12px', marginBottom: 14,
+                background: '#ecfdf5', border: '1px solid #a7f3d0',
+                borderRadius: 10,
+              }}>
+                <span style={{ fontSize: 16 }}>⏰</span>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#065f46' }}>
+                    직원 출퇴근 {attendShopOk && attendShopNm ? `· ${attendShopNm}` : ''}
+                  </div>
+                  <div style={{ fontSize: 10, color: '#6b7280', marginTop: 1 }}>
+                    {attendShopOk ? '직원ID와 비밀번호를 입력하세요' : '먼저 매장ID를 확인하세요'}
+                  </div>
+                </div>
+                <button type="button" onClick={leaveAttendMode}
+                  style={{ background: 'transparent', border: 'none', color: '#065f46',
+                           fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}>
+                  취소
+                </button>
               </div>
-            </div>
+            )}
 
-            <div style={st.inputGroup}>
-              <label style={st.label}>비밀번호</label>
-              <div style={st.inputWrap}>
-                <svg style={st.inputIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-                <input
-                  ref={pwRef}
-                  type="password" name="suser_sct_pw" style={st.input}
-                  value={formData.suser_sct_pw} onChange={handleChange}
-                  placeholder="비밀번호를 입력하세요" required autoComplete="current-password"
-                />
+            {/* 근태 모드: 매장ID 입력 (옵션 확인 단계) */}
+            {attendMode && (
+              <div style={st.inputGroup}>
+                <label style={st.label}>매장ID</label>
+                <div style={st.inputWrap}>
+                  <svg style={st.inputIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" />
+                  </svg>
+                  <input
+                    type="text" style={{ ...st.input, paddingRight: attendShopOk ? 70 : 12 }}
+                    value={attendShopId}
+                    onChange={(e) => {
+                      setAttendShopId(e.target.value.toUpperCase());
+                      if (attendShopOk) { setAttendShopOk(false); setAttendShopNm(''); }
+                    }}
+                    placeholder="매장ID를 입력하세요"
+                    autoComplete="off"
+                    required
+                    readOnly={attendShopOk}
+                  />
+                  {attendShopOk && (
+                    <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
+                                   fontSize: 11, color: '#10b981', fontWeight: 700 }}>
+                      ✓ 확인됨
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* 저장 옵션 */}
-            <div style={st.saveRow}>
-              <label style={st.checkLabel} onClick={() => handleSaveIdChange(!saveId)}>
-                <span style={{ ...st.checkBox, ...(saveId ? st.checkBoxOn : {}) }}>
-                  {saveId && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
-                </span>
-                <span>ID 저장</span>
-              </label>
-              <label style={st.checkLabel} onClick={() => handleSavePwChange(!savePw)}>
-                <span style={{ ...st.checkBox, ...(savePw ? st.checkBoxOn : {}) }}>
-                  {savePw && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
-                </span>
-                <span>비밀번호 저장</span>
-              </label>
-            </div>
+            {/* 직원ID/비번 — 일반 로그인 또는 매장ID 확인 후에만 표시 */}
+            {(!attendMode || attendShopOk) && (
+              <>
+                <div style={st.inputGroup}>
+                  <label style={st.label}>{attendMode ? '사번' : '아이디'}</label>
+                  <div style={st.inputWrap}>
+                    <svg style={st.inputIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+                    </svg>
+                    <input
+                      type="text" name="suser_id" style={st.input}
+                      value={formData.suser_id} onChange={handleChange}
+                      placeholder={attendMode ? '사번을 입력하세요' : '아이디를 입력하세요'}
+                      required autoComplete="username"
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); pwRef.current?.focus(); } }}
+                    />
+                  </div>
+                </div>
+
+                <div style={st.inputGroup}>
+                  <label style={st.label}>비밀번호</label>
+                  <div style={st.inputWrap}>
+                    <svg style={st.inputIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                    <input
+                      ref={pwRef}
+                      type="password" name="suser_sct_pw" style={st.input}
+                      value={formData.suser_sct_pw} onChange={handleChange}
+                      placeholder="비밀번호를 입력하세요" required autoComplete="current-password"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* 저장 옵션 — 일반 로그인일 때만 노출 (근태는 매번 입력) */}
+            {!attendMode && (
+              <div style={st.saveRow}>
+                <label style={st.checkLabel} onClick={() => handleSaveIdChange(!saveId)}>
+                  <span style={{ ...st.checkBox, ...(saveId ? st.checkBoxOn : {}) }}>
+                    {saveId && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
+                  </span>
+                  <span>ID 저장</span>
+                </label>
+                <label style={st.checkLabel} onClick={() => handleSavePwChange(!savePw)}>
+                  <span style={{ ...st.checkBox, ...(savePw ? st.checkBoxOn : {}) }}>
+                    {savePw && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
+                  </span>
+                  <span>비밀번호 저장</span>
+                </label>
+              </div>
+            )}
 
             {/* 에러 메시지 */}
             {error && (
@@ -243,20 +371,35 @@ const LoginMobile = ({ onSuccess }) => {
               </div>
             )}
 
-            <button type="submit" style={st.loginBtn} disabled={loading}>
-              {loading ? (
+            <button type="submit" style={st.loginBtn} disabled={loading || attendChecking}>
+              {(loading || attendChecking) ? (
                 <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   <span style={st.spinner} />
-                  인증 중...
+                  {attendChecking ? '매장 확인 중...' : '인증 중...'}
                 </span>
-              ) : 'LOGIN'}
+              ) : (attendMode && !attendShopOk ? '매장 확인' : (attendMode ? '출퇴근 로그인' : 'LOGIN'))}
             </button>
 
-            <button type="button" style={st.changePwBtn} onClick={handleOpenChangePw}>
-              비밀번호 변경
-            </button>
+            {/* 비밀번호 변경 — 일반 로그인일 때만 */}
+            {!attendMode && (
+              <button type="button" style={st.changePwBtn} onClick={handleOpenChangePw}>
+                비밀번호 변경
+              </button>
+            )}
           </form>
         </div>
+
+        {/* 하단: 근태 진입 링크 (일반 로그인일 때만, 작게) */}
+        {!attendMode && (
+          <div style={{ textAlign: 'center', marginTop: 12 }}>
+            <button type="button" onClick={enterAttendMode}
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer',
+                       fontSize: 12, color: '#6b7280', padding: '6px 12px',
+                       textDecoration: 'underline', textUnderlineOffset: 3 }}>
+              ⏰ 직원 출퇴근
+            </button>
+          </div>
+        )}
 
         {/* 하단 정보 */}
         <div style={st.footer}>

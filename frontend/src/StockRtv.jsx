@@ -5,6 +5,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import { useAbort } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import './page-common.css';
 
 /**
@@ -233,11 +234,15 @@ const StockRtv = ({ user, onClose }) => {
           onButton={handleButton}
         >
           <span className="filter-label">상품</span>
-          <input type="text" value={searchGdNm} onChange={e => setSearchGdNm(e.target.value)} placeholder="상품ID/상품명"
-            style={{ fontSize: 12, padding: '4px 6px', border: '1px solid #d1d5db', borderRadius: 4, width: 140 }} />
+          <ClearableInput value={searchGdNm}
+            onChange={e => setSearchGdNm(e.target.value)} onClear={() => setSearchGdNm('')}
+            placeholder="상품ID/상품명" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 140 }} />
           <span className="filter-label">바코드</span>
-          <input type="text" value={searchBarcode} onChange={e => setSearchBarcode(e.target.value)} placeholder="바코드"
-            style={{ fontSize: 12, padding: '4px 6px', border: '1px solid #d1d5db', borderRadius: 4, width: 100 }} />
+          <ClearableInput value={searchBarcode}
+            onChange={e => setSearchBarcode(e.target.value)} onClear={() => setSearchBarcode('')}
+            placeholder="바코드" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 100 }} />
           {activeTab === 'history' && (
             <DateRangePicker
               fromDate={historyDates.fromDate}

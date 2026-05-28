@@ -13,6 +13,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
+import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 
 const MENU_ID = 'goods_cret';
 
@@ -107,7 +108,6 @@ const SHOP_COLUMNS = [
 
 /* ── 셀렉트 공통 스타일 ── */
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
-const inputStyle  = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 
 const GoodsCret = ({ user, onClose }) => {
   /** 매장 사용자(ccu_st='S')는 좌측 매장 선택 패널을 숨긴다 (자기 매장 고정) */
@@ -538,12 +538,18 @@ const GoodsCret = ({ user, onClose }) => {
         <div style={{ width: 1, height: 18, background: '#ccc', margin: '0 4px' }} />
 
         <label className="filter-label">상품명</label>
-        <input type="text" value={searchGdNm} onChange={e => { setSavedSnapshot(null); setSearchGdNm(e.target.value); }}
-          placeholder="상품명 검색" style={{ ...inputStyle, width: 110 }} />
+        <ClearableInput value={searchGdNm}
+          onChange={e => { setSavedSnapshot(null); setSearchGdNm(e.target.value); }}
+          onClear={() => { setSavedSnapshot(null); setSearchGdNm(''); }}
+          placeholder="상품명 검색" className="placeholder-faint"
+          style={{ ...inputStyle, width: 110 }} />
 
         <label className="filter-label">ID</label>
-        <input type="text" value={searchGdId} onChange={e => { setSavedSnapshot(null); setSearchGdId(e.target.value); }}
-          placeholder="ID 검색" style={{ ...inputStyle, width: 80 }} />
+        <ClearableInput value={searchGdId}
+          onChange={e => { setSavedSnapshot(null); setSearchGdId(e.target.value); }}
+          onClear={() => { setSavedSnapshot(null); setSearchGdId(''); }}
+          placeholder="ID 검색" className="placeholder-faint"
+          style={{ ...inputStyle, width: 80 }} />
 
         <div style={{ width: 1, height: 18, background: '#ccc', margin: '0 4px' }} />
 

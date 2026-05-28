@@ -26,6 +26,12 @@
  */
 import React, { forwardRef } from 'react';
 
+/* ── 공용 입력박스 스타일 ──
+ * 툴바·필터 input의 표준 높이/폰트/테두리. 신규 화면은 가급적 이 상수를 사용.
+ * 예: <input style={{ ...INPUT_STYLE, width: 110 }} className="placeholder-faint" />
+ */
+export const INPUT_STYLE = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
+
 const CLEAR_BTN_STYLE = {
   position: 'absolute',
   right: 2,

@@ -102,6 +102,11 @@ const PrsSorderCret = lazy(() => import('./PrsSorderCret'));
 const StockAdjustEntryCret = lazy(() => import('./StockAdjustEntryCret'));
 const StockBookDayVrfCret = lazy(() => import('./StockBookDayVrfCret'));
 const StockBookUserCret = lazy(() => import('./StockBookUserCret'));
+const StockMoveCret = lazy(() => import('./StockMoveCret'));
+/*생산관리*/
+const ProductCret = lazy(() => import('./ProductCret'));
+const ProductEntryCret = lazy(() => import('./ProductEntryCret'));
+const ProductEntryRtv = lazy(() => import('./ProductEntryRtv'));
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
 const CC_ONLY_MENUS = new Set(['m_delivery_templete']);
@@ -191,6 +196,10 @@ const PAGE_MAP = {
   m_stock_adjust_entry_cret: StockAdjustEntryCret,
   m_stock_book_day_vrf: StockBookDayVrfCret,
   m_stock_book_user_cret: StockBookUserCret,
+  m_stock_move_cret: StockMoveCret,
+  m_product_cret: ProductCret,
+  m_product_entry_cret: ProductEntryCret,
+  m_product_entry_rtv: ProductEntryRtv,
 };
 
 /* ── 메뉴 ID → SVG 아이콘 매핑 ── */

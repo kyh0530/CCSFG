@@ -12,6 +12,7 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 
 const MENU_ID = 'm_discount_cret';
 
@@ -70,10 +71,6 @@ const OPT_BS_ST = [
 const selectStyle = {
   height: 26, fontSize: 12, border: '1px solid #ccc',
   borderRadius: 3, padding: '0 4px', maxWidth: 130,
-};
-const inputStyle = {
-  height: 26, fontSize: 12, border: '1px solid #ccc',
-  borderRadius: 3, padding: '0 6px',
 };
 
 /* ── Tab2: 좌측 상품 전체 목록 컬럼 (dw_2_ts) ── */
@@ -766,10 +763,17 @@ export default function DiscountCret({ user, onClose }) {
               {goodsPanelOpen && (
                 <>
                   <div style={{ padding: '4px 6px', display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid #eee' }}>
-                    <input style={{ ...inputStyle, flex: 1, minWidth: 80 }} placeholder="상품명 검색"
-                      value={goodsSearch.gd_nm} onChange={e => setGoodsSearch(p => ({ ...p, gd_nm: e.target.value }))} />
-                    <input style={{ ...inputStyle, width: 110 }} placeholder="바코드 검색"
-                      value={goodsSearch.barcode} onChange={e => setGoodsSearch(p => ({ ...p, barcode: e.target.value }))} />
+                    <ClearableInput style={{ ...inputStyle, flex: 1, minWidth: 80 }}
+                      placeholder="상품명 검색" className="placeholder-faint"
+                      value={goodsSearch.gd_nm}
+                      onChange={e => setGoodsSearch(p => ({ ...p, gd_nm: e.target.value }))}
+                      onClear={() => setGoodsSearch(p => ({ ...p, gd_nm: '' }))}
+                      wrapperStyle={{ flex: 1, minWidth: 80 }} />
+                    <ClearableInput style={{ ...inputStyle, width: 110 }}
+                      placeholder="바코드 검색" className="placeholder-faint"
+                      value={goodsSearch.barcode}
+                      onChange={e => setGoodsSearch(p => ({ ...p, barcode: e.target.value }))}
+                      onClear={() => setGoodsSearch(p => ({ ...p, barcode: '' }))} />
                   </div>
                   <div style={{ fontSize: 11, color: '#94a3b8', padding: '4px 8px', background: '#f8fafc', borderBottom: '1px solid #eee' }}>
                     드래그로 선택 → 우측에 드롭 ({filteredAllGoods.length}건)

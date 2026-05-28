@@ -5,6 +5,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { useAbort } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 /**
  * StockAdjustEntryCret – 재고조정/폐기 등록
@@ -330,9 +331,11 @@ const StockAdjustEntryCret = ({ user, onClose }) => {
             <div style={{ padding: '7px 10px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb',
               display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', whiteSpace: 'nowrap' }}>상품검색</span>
-              <input ref={searchInputRef} type="text" value={searchGd} onChange={e => setSearchGd(e.target.value)}
-                placeholder="상품ID/명/바코드"
-                style={{ flex: 1, fontSize: 12, padding: '4px 6px', border: '1px solid #d1d5db', borderRadius: 4 }} />
+              <ClearableInput ref={searchInputRef} value={searchGd}
+                onChange={e => setSearchGd(e.target.value)} onClear={() => setSearchGd('')}
+                placeholder="상품ID/명/바코드" className="placeholder-faint"
+                style={{ ...INPUT_STYLE, flex: 1, minWidth: 0 }}
+                wrapperStyle={{ flex: 1, minWidth: 0 }} />
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <DataGrid menuId={MENU_ID} gridId="stk_adj_goods"

@@ -25,7 +25,7 @@ const MINOR_COLUMNS = [
   { key: 'live_yn',         label: '사용',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gdmj_id',         label: '중분류명',        width: 120, type: 'select', editable: true, _dddw: true },
   { key: 'sort_no',         label: '순서',           width: 55,  type: 'num', editable: true, noSum: true },
-  { key: 'gdmr_dp_yn',     label: '화면보임',        width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gdmr_dp_yn',     label: '화면보임',        width: 55,  align: 'center', type: 'checkbox', uncheckedValue: 'C' },
   { key: 'gdmr_prs_yn',    label: '구매',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gdmr_footer_yn', label: '상품화살표',      width: 65,  align: 'center', type: 'checkbox' },
   { key: 'gdmr_hgt_row',   label: '세로줄수',        width: 60,  type: 'num', editable: true, noSum: true },

@@ -128,7 +128,37 @@ AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
 ### 파일명 정확히 사용 (임의 변경 금지)
 - DB: `common_db.py` (get_db, get_conn, get_center_conn_str)
 - 라우터: `common_router.py`, `common_shop_router.py`, `common_shop_db.py`
-- 프론트: `fetchUtils.js` (useAbort, apiFetch, apiFetchRaw), `formatUtils.js` (numFmt, fmtW, shortAmt, fmtMan, fmtPct)
+- 프론트: `fetchUtils.js` (useAbort, apiFetch, apiFetchRaw), `formatUtils.js` (numFmt, fmtW, shortAmt, fmtMan, fmtPct), `ClearableInput.jsx` (ClearableInput, INPUT_STYLE)
+
+### 공용 모듈 우선 사용 (중복 정의 금지)
+신규 화면 작성 시 아래 공용 자산을 **반드시 import해서 사용**한다. 화면 내부에 const로 재정의 금지.
+
+| 용도 | 공용 자산 | 위치 |
+|---|---|---|
+| 입력박스 표준 스타일 | `INPUT_STYLE` (height:26, fontSize:12, border:1px #ccc, radius:3, padding:'0 6px') | `ClearableInput.jsx` |
+| × 지우기 버튼 달린 input | `<ClearableInput />` | `ClearableInput.jsx` |
+| placeholder 흐린 색상 (#cbd5e1) | `className="placeholder-faint"` | `page-common.css` |
+| 다이얼로그 (alert/confirm) | `AlertDialog`, `ConfirmDialog` | `AlertDialog.jsx`, `ConfirmDialog.jsx` |
+| 날짜 범위 | `DateRangePicker` | `DateRangePicker.jsx` |
+| 숫자/금액 포맷 | `numFmt, fmtW, shortAmt, fmtMan, fmtPct` | `formatUtils.js` |
+| API 호출 | `useAbort, apiFetch, apiFetchRaw` | `fetchUtils.js` |
+| 가상스크롤 (모바일) | `<VirtualList />` | `VirtualList.jsx` (mobile-frontend) |
+
+```jsx
+// ❌ 금지 - 화면 내 const 재정의 / 인라인 스타일 중복
+const inputStyle = { height: 26, fontSize: 12, ... };
+<input style={inputStyle} placeholder="검색" />
+
+// ✅ 공용 모듈 import
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
+<ClearableInput
+  value={kw} onChange={e => setKw(e.target.value)} onClear={() => setKw('')}
+  placeholder="검색" className="placeholder-faint"
+  style={{ ...INPUT_STYLE, width: 120 }}
+/>
+```
+
+**검색·필터 input**은 ClearableInput 사용 권장(× 클리어 버튼 자동). **다이얼로그/등록 화면의 일반 텍스트 input**도 placeholder가 있으면 `className="placeholder-faint"` 적용.
 
 ---
 

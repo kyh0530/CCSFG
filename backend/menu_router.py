@@ -24,11 +24,13 @@ def get_menu(request: Request, platform: str = "P", ccu_st: str = "", db = Depen
     if platform not in ("P", "M"):
         platform = "P"
 
-    # 세션에서 현재 사용자의 본사·기본 브랜드 조회 (인증 누락 시에도 메뉴는 보여줘야 하므로 401 안 던짐)
+    # 세션에서 현재 사용자의 본사·기본 브랜드·화면보안 그룹 조회
+    # (인증 누락 시에도 메뉴는 보여줘야 하므로 401 안 던짐)
     from main import _get_current_session
     session = _get_current_session(request) or {}
     current_h_id = (session.get("h_id") or "").strip()
     current_s_id = (session.get("s_id") or "").strip()
+    current_sct_id = (session.get("sct_id") or "").strip()
 
     try:
         menus = fetch_menus(
@@ -39,6 +41,7 @@ def get_menu(request: Request, platform: str = "P", ccu_st: str = "", db = Depen
             ccu_st=ccu_st,
             current_h_id=current_h_id,
             current_s_id=current_s_id,
+            sct_id=current_sct_id,
         )
         return menus
     except RuntimeError as e:

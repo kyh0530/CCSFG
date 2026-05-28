@@ -176,14 +176,15 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
     }
   }, [editing]);
 
-  // 체크박스: 클릭으로 토글
+  // 체크박스: 클릭으로 토글 (col.uncheckedValue 로 미체크 값 커스텀 가능, 기본 'N')
   if (col.type === 'checkbox') {
+    const uncheckedValue = col.uncheckedValue ?? 'N';
     return (
       <input type="checkbox" checked={value === 'Y' || value === true}
         onChange={(e) => {
           e.stopPropagation();
           onCellClick?.(realIdx, colIdx);
-          onCellChange(realIdx, col.key, e.target.checked ? 'Y' : 'N');
+          onCellChange(realIdx, col.key, e.target.checked ? 'Y' : uncheckedValue);
         }}
         style={{ cursor: 'pointer', margin: 0 }} />
     );

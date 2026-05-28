@@ -13,7 +13,16 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
+import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
+import DataGrid from './DataGrid';
 import './GoodsEasyCret.css';
+
+/* ── 좌측 상품마스터 컬럼 (GoodsAddFctCret 동일 패턴) ── */
+const GOODS_MASTER_COLS = [
+  { key: 'gd_id', label: 'ID',   width: 70, align: 'center' },
+  { key: 'gd_nm', label: '상품명', width: 150 },
+  { key: 'gd_uc', label: '단가',  width: 70, type: 'num', noSum: true },
+];
 
 const MENU_ID = 'goods_easy_cret';
 const API = '/api/goods-easy-cret';
@@ -84,6 +93,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
   const [minorRows, setMinorRows] = useState(2); // 소분류 표시 줄수
   const [minorOffset, setMinorOffset] = useState(0); // 소분류 페이지 오프셋 (행 단위)
   const [onlyWithPlu, setOnlyWithPlu] = useState(false); // 상품 있는 분류만 표시
+  const [onlyDpYn, setOnlyDpYn] = useState(false); // 화면보임(gdmr_dp_yn='Y')만 표시 (가상분류는 무조건 표시)
 
   /* ── PLU ── */
   const [pluItems, setPluItems] = useState([]);
@@ -93,7 +103,22 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   /* ── 상품마스터 (gdtmr 전용) ── */
   const [masterGoods, setMasterGoods] = useState([]);
-  const [masterSearch, setMasterSearch] = useState('');
+  const [gdSearch, setGdSearch] = useState('');
+
+  /* ── 좌측 상품 분류 캐스케이딩 (대/중/소) ── */
+  const [gdhList, setGdhList] = useState([]);
+  const [gdmjList, setGdmjList] = useState([]);
+  const [gdmrList, setGdmrList] = useState([]);
+  const [selGdh, setSelGdh] = useState('');
+  const [selGdmj, setSelGdmj] = useState('');
+  const [selGdmr, setSelGdmr] = useState('');
+  const gdhCtrlRef = useRef(null);
+  const gdmjCtrlRef = useRef(null);
+  const gdmrCtrlRef = useRef(null);
+
+  /* ── 상품마스터 다중선택 (Ctrl/Shift+click) ── */
+  const [selectedGdIds, setSelectedGdIds] = useState(() => new Set());
+  const lastSelectedGdIdRef = useRef(null);
 
   /* ── 설정 패널 ── */
   const [settingsOpen, setSettingsOpen] = useState(true);
@@ -106,7 +131,59 @@ const GoodsEasyCret = ({ user, onClose }) => {
   useEffect(() => () => {
     searchCtrlRef.current?.abort();
     pluCtrlRef.current?.abort();
+    gdhCtrlRef.current?.abort();
+    gdmjCtrlRef.current?.abort();
+    gdmrCtrlRef.current?.abort();
   }, []);
+
+  /* ── 대/중/소 분류 캐스케이딩 로더 (GoodsAddFctCret 동일 패턴) ── */
+  const loadGdh = useCallback(async (h_id, s_id, shop_id) => {
+    if (!s_id) { setGdhList([]); return; }
+    gdhCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    gdhCtrlRef.current = ctrl;
+    try {
+      const data = await apiFetchRaw('/api/goods-cret/gdh',
+        { h_id, s_id, shop_id: shop_id || 'ALL' }, { signal: ctrl.signal });
+      setGdhList(data || []);
+    } catch (e) { if (e.name !== 'AbortError') setGdhList([]); }
+  }, []);
+
+  const loadGdmj = useCallback(async (gdh_id) => {
+    if (!filters.s_id) { setGdmjList([]); return; }
+    gdmjCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    gdmjCtrlRef.current = ctrl;
+    try {
+      const data = await apiFetchRaw('/api/goods-cret/gdmj', {
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', gdh_id: gdh_id || '',
+      }, { signal: ctrl.signal });
+      setGdmjList(data || []);
+    } catch (e) { if (e.name !== 'AbortError') setGdmjList([]); }
+  }, [filters.h_id, filters.s_id, filters.shop_id]);
+
+  const loadGdmr = useCallback(async (gdmj_id) => {
+    if (!filters.s_id) { setGdmrList([]); return; }
+    gdmrCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    gdmrCtrlRef.current = ctrl;
+    try {
+      const data = await apiFetchRaw('/api/goods-cret/gdmr', {
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', gdmj_id: gdmj_id || '',
+      }, { signal: ctrl.signal });
+      setGdmrList(data || []);
+    } catch (e) { if (e.name !== 'AbortError') setGdmrList([]); }
+  }, [filters.h_id, filters.s_id, filters.shop_id]);
+
+  const onGdhChange = useCallback((val) => {
+    setSelGdh(val); setSelGdmj(''); setSelGdmr(''); setGdmrList([]);
+    loadGdmj(val);
+  }, [loadGdmj]);
+
+  const onGdmjChange = useCallback((val) => {
+    setSelGdmj(val); setSelGdmr('');
+    loadGdmr(val);
+  }, [loadGdmr]);
 
   /* ── 선택된 소분류 객체 ── */
   const selectedMinor = useMemo(
@@ -114,11 +191,14 @@ const GoodsEasyCret = ({ user, onClose }) => {
     [minors, selectedMinorId],
   );
 
-  /* ── 표시용 소분류 목록 (상품 있는 분류만 필터) ── */
+  /* ── 표시용 소분류 목록 (상품 있는 분류만 + 화면보임만 필터) ── */
   const minorsView = useMemo(() => {
-    if (!onlyWithPlu) return minors;
-    return minors.filter(m => (m.plu_cnt || 0) > 0);
-  }, [minors, onlyWithPlu]);
+    let list = minors;
+    if (onlyWithPlu) list = list.filter(m => (m.plu_cnt || 0) > 0);
+    // 화면보임 필터: gdmr_dp_yn='Y' 또는 가상분류(gdtmr)는 무조건 표시
+    if (onlyDpYn) list = list.filter(m => m.flag === 'gdtmr' || m.gdmr_dp_yn === 'Y');
+    return list;
+  }, [minors, onlyWithPlu, onlyDpYn]);
 
   const isTransform = selectedMinor?.flag === 'gdtmr';
 
@@ -186,7 +266,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
     setLoading(true);
     try {
       if (minor.flag === 'gdtmr') {
-        // PLU(가상)분류: PLU + 상품마스터 병렬 조회
+        // PLU(가상)분류: PLU + 상품마스터 + 분류 캐스케이딩 옵션 병렬 조회
         const [plu, master] = await Promise.all([
           apiFetchRaw(`${API}/transform-plu`, params, opts),
           apiFetchRaw(`${API}/goods-master`, { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id }, opts),
@@ -194,6 +274,14 @@ const GoodsEasyCret = ({ user, onClose }) => {
         if (!plu) return;
         setPluItems(plu || []);
         setMasterGoods(master || []);
+        // 분류 캐스케이딩 옵션 로드 (전체 옵션을 한 번에 로드 → 대분류 미선택 상태에서도 중/소 선택 가능)
+        setSelGdh(''); setSelGdmj(''); setSelGdmr('');
+        loadGdh(filters.h_id, filters.s_id, filters.shop_id);
+        loadGdmj('');
+        loadGdmr('');
+        // 다중선택 초기화
+        setSelectedGdIds(new Set());
+        lastSelectedGdIdRef.current = null;
       } else {
         // 일반소분류: PLU만 조회
         const plu = await apiFetchRaw(`${API}/goods-plu`, params, opts);
@@ -344,24 +432,37 @@ const GoodsEasyCret = ({ user, onClose }) => {
     }
   }, [newMinorName, filters, apiFetch, doSearch]);
 
-  /* ── 상품마스터 → PLU 추가 (gdtmr 전용) ── */
+  /* ── 마스터 상품 → 신규 PLU 행으로 변환 ── */
+  const _newPluFromMaster = useCallback((m) => ({
+    _isNew: true,
+    gd_id: m.gd_id,
+    gd_nm: m.gd_nm,
+    gd_uc: m.gd_uc,
+    gd_dp_color: selectedMinor?.gdmr_dp_color ?? 0,
+    gd_dp_color_text: selectedMinor?.gdmr_dp_color_text ?? 0,
+    gd_dp_spc_yn: 'N',
+    gd_dp_yn: 'Y',
+    gd_text_bold_yn: 'Y',
+    gd_text_size: 0,
+    sort_no: 0,  // 호출 측에서 갱신
+  }), [selectedMinor]);
+
+  /* ── 상품마스터 → PLU 끝에 추가 (단일/다중) ── */
+  const addMastersToPlu = useCallback((items) => {
+    if (!isTransform || !items?.length) return;
+    setPluItems(prev => {
+      const newRows = items.map((m, i) => ({
+        ..._newPluFromMaster(m),
+        sort_no: (prev.length + i + 1) * 10,
+      }));
+      return [...prev, ...newRows];
+    });
+  }, [isTransform, _newPluFromMaster]);
+
+  /* ── 하위호환: 단일 추가 (더블클릭) ── */
   const addMasterToPlu = useCallback((masterItem) => {
-    if (!isTransform) return;
-    const newItem = {
-      _isNew: true,
-      gd_id: masterItem.gd_id,
-      gd_nm: masterItem.gd_nm,
-      gd_uc: masterItem.gd_uc,
-      gd_dp_color: selectedMinor?.gdmr_dp_color ?? 0,
-      gd_dp_color_text: selectedMinor?.gdmr_dp_color_text ?? 0,
-      gd_dp_spc_yn: 'N',
-      gd_dp_yn: 'Y',
-      gd_text_bold_yn: 'Y',
-      gd_text_size: 0,
-      sort_no: (pluItems.length + 1) * 10,
-    };
-    setPluItems(prev => [...prev, newItem]);
-  }, [isTransform, pluItems]);
+    addMastersToPlu([masterItem]);
+  }, [addMastersToPlu]);
 
   /* ── PLU 공백 추가 ── */
   const addSpacer = useCallback(async () => {
@@ -477,22 +578,94 @@ const GoodsEasyCret = ({ user, onClose }) => {
     if (needsPaging) setShowPageArrows(true);
   }, [needsPaging]);
 
-  /* ── 상품마스터 필터 ── */
+  /* ── 상품마스터 필터 (검색어 + 대/중/소 캐스케이딩) ── */
   const filteredMaster = useMemo(() => {
-    if (!masterSearch.trim()) return masterGoods;
-    const q = masterSearch.toLowerCase();
-    return masterGoods.filter(g =>
-      g.gd_nm?.toLowerCase().includes(q) || g.gd_id?.toLowerCase().includes(q)
-    );
-  }, [masterGoods, masterSearch]);
+    if (!masterGoods.length) return [];
+    const q = gdSearch.trim().toLowerCase();
+    return masterGoods.filter(g => {
+      if (q && !g.gd_nm?.toLowerCase().includes(q) && !g.gd_id?.toLowerCase().includes(q)
+          && !g.gd_barcode?.toLowerCase().includes(q)) return false;
+      // 캐스케이딩: 하위 선택값 우선 (소 > 중 > 대)
+      if (selGdmr && g.gdmr_id !== selGdmr) return false;
+      if (!selGdmr && selGdmj && g.gdmj_id !== selGdmj) return false;
+      if (!selGdmr && !selGdmj && selGdh && g.gdh_id !== selGdh) return false;
+      return true;
+    });
+  }, [masterGoods, gdSearch, selGdh, selGdmj, selGdmr]);
+
+  /* ── 다중선택 (Ctrl/Shift+click on master row) ── */
+  /** DataGrid의 onRowClick은 click 이벤트라서 드래그 시작 전 selection 갱신이 안 됨.
+   *  → wrapper div의 mousedown에서 tr 위치를 찾아 selection을 미리 갱신 (GoodsAddFctCret 패턴 응용). */
+  const filteredMasterRef = useRef(filteredMaster);
+  filteredMasterRef.current = filteredMaster;
+  const selectedGdIdsRef = useRef(selectedGdIds);
+  selectedGdIdsRef.current = selectedGdIds;
+
+  const handleMasterMouseDown = useCallback((e) => {
+    // 셀 클릭 시 발생하는 input/select 내부 클릭은 무시
+    if (e.target.closest('input, select, textarea')) return;
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    const tbody = tr.closest('tbody');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll('tr:not([aria-hidden])'));
+    const idx = rows.indexOf(tr);
+    const list = filteredMasterRef.current;
+    if (idx < 0 || !list[idx]) return;
+    const id = list[idx].gd_id;
+    const isCtrl = e.ctrlKey || e.metaKey;
+    const isShift = e.shiftKey;
+
+    setSelectedGdIds(prev => {
+      const next = new Set(prev);
+      if (isShift && lastSelectedGdIdRef.current) {
+        const ids = list.map(g => g.gd_id);
+        const a = ids.indexOf(lastSelectedGdIdRef.current);
+        const b = ids.indexOf(id);
+        if (a >= 0 && b >= 0) {
+          const [lo, hi] = a < b ? [a, b] : [b, a];
+          for (let i = lo; i <= hi; i++) next.add(ids[i]);
+        } else {
+          next.clear(); next.add(id);
+        }
+      } else if (isCtrl) {
+        if (next.has(id)) next.delete(id); else next.add(id);
+      } else if (!next.has(id)) {
+        // 일반 클릭: 이미 다중선택에 포함되어 있으면 유지(=드래그 다중), 아니면 단일 선택
+        next.clear(); next.add(id);
+      }
+      return next;
+    });
+    lastSelectedGdIdRef.current = id;
+  }, []);
 
   /* ── 드래그앤드롭: 마스터 상품 → PLU (PLU(가상)분류 전용) ── */
   const [dragOverIdx, setDragOverIdx] = useState(-1);
 
-  const handleDragStart = useCallback((e, masterItem) => {
-    e.dataTransfer.setData('application/json', JSON.stringify(masterItem));
+  /** 마스터 wrapper의 onDragStart: 현재 selectedGdIds로부터 items 배열 추출하여 전송 */
+  const handleMasterDragStart = useCallback((e) => {
+    const list = filteredMasterRef.current;
+    const sel = selectedGdIdsRef.current;
+    const items = list.filter(g => sel.has(g.gd_id));
+    if (items.length === 0) { e.preventDefault(); return; }
     e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData('application/json', JSON.stringify(items));
+    // 커스텀 드래그 이미지: 다중선택 시 건수 표시
+    let ghost = document.getElementById('__ge_drag_ghost');
+    if (!ghost) {
+      ghost = document.createElement('div');
+      ghost.id = '__ge_drag_ghost';
+      ghost.style.cssText = 'position:fixed;top:-999px;left:-999px;padding:4px 10px;border-radius:4px;font-size:12px;font-weight:600;color:#fff;background:#1976d2;box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;z-index:99999;pointer-events:none;';
+      document.body.appendChild(ghost);
+    }
+    ghost.textContent = items.length > 1 ? `${items[0].gd_nm} 외 ${items.length - 1}건` : items[0].gd_nm;
+    e.dataTransfer.setDragImage(ghost, 0, 16);
   }, []);
+
+  /** 더블클릭: 단일 행만 즉시 추가 */
+  const handleMasterDblClick = useCallback((row) => {
+    if (row) addMasterToPlu(row);
+  }, [addMasterToPlu]);
 
   const handleDragOver = useCallback((e, idx) => {
     if (e.dataTransfer.types.includes('application/json')) {
@@ -508,12 +681,14 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   const handleDrop = useCallback((e) => {
     e.preventDefault();
+    e.stopPropagation();   // 빈 슬롯 → .plu-grid-area 버블링 시 중복 추가 방지
     setDragOverIdx(-1);
     try {
-      const masterItem = JSON.parse(e.dataTransfer.getData('application/json'));
-      addMasterToPlu(masterItem);
+      const payload = JSON.parse(e.dataTransfer.getData('application/json'));
+      const items = Array.isArray(payload) ? payload : [payload];
+      addMastersToPlu(items);
     } catch { /* ignore */ }
-  }, [addMasterToPlu]);
+  }, [addMastersToPlu]);
 
   /* ── 드래그앤드롭: PLU 순서 재정렬 ── */
   const [pluDragOverIdx, setPluDragOverIdx] = useState(-1);
@@ -543,26 +718,15 @@ const GoodsEasyCret = ({ user, onClose }) => {
     e.stopPropagation();
     setPluDragOverIdx(-1);
 
-    // 마스터 상품 드롭 → 해당 위치에 삽입
+    // 마스터 상품 드롭 → 해당 위치에 삽입 (다중선택 시 여러 건 동시 삽입)
     if (e.dataTransfer.types.includes('application/json')) {
       try {
-        const masterItem = JSON.parse(e.dataTransfer.getData('application/json'));
-        const newItem = {
-          _isNew: true,
-          gd_id: masterItem.gd_id,
-          gd_nm: masterItem.gd_nm,
-          gd_uc: masterItem.gd_uc,
-          gd_dp_color: selectedMinor?.gdmr_dp_color ?? 0,
-          gd_dp_color_text: selectedMinor?.gdmr_dp_color_text ?? 0,
-          gd_dp_spc_yn: 'N',
-          gd_dp_yn: 'Y',
-          gd_text_bold_yn: 'Y',
-          gd_text_size: 0,
-          sort_no: (toActualIdx + 1) * 10,
-        };
+        const payload = JSON.parse(e.dataTransfer.getData('application/json'));
+        const items = Array.isArray(payload) ? payload : [payload];
+        const newRows = items.map(m => _newPluFromMaster(m));
         setPluItems(prev => {
           const arr = [...prev];
-          arr.splice(toActualIdx, 0, newItem);
+          arr.splice(toActualIdx, 0, ...newRows);
           return arr;
         });
         setSelectedPluIdx(toActualIdx);
@@ -580,7 +744,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
       return arr;
     });
     setSelectedPluIdx(toActualIdx);
-  }, [pluItems, selectedMinor, showMsg]);
+  }, [pluItems, _newPluFromMaster]);
 
   /* ── 드래그앤드롭: 소분류 순서 재정렬 (viewIdx 기준, 내부에서 원본 인덱스로 변환) ── */
   const [minorDragOverIdx, setMinorDragOverIdx] = useState(-1);
@@ -676,6 +840,13 @@ const GoodsEasyCret = ({ user, onClose }) => {
           <input type="checkbox" checked={onlyWithPlu}
             onChange={e => { setOnlyWithPlu(e.target.checked); setMinorOffset(0); }} />
           상품 있는 분류만
+        </label>
+        {/* 화면보임 분류만 표시 (가상분류는 무조건 표시) */}
+        <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 3 }}
+          title="화면보임(gdmr_dp_yn='Y')인 소분류만 표시 · 가상분류는 무조건 표시">
+          <input type="checkbox" checked={onlyDpYn}
+            onChange={e => { setOnlyDpYn(e.target.checked); setMinorOffset(0); }} />
+          화면보임
         </label>
       </PageToolbar>
 
@@ -898,42 +1069,57 @@ const GoodsEasyCret = ({ user, onClose }) => {
           </div>
         </div>
 
-        {/* 상품마스터 목록 (gdtmr 전용, 설정 패널 왼쪽) */}
+        {/* 상품마스터 목록 (gdtmr 전용, 설정 패널 왼쪽) — DataGrid + 분류 캐스케이딩 필터 + 다중선택 */}
         {isTransform && (
           <div className="plu-master-area">
-            <div className="plu-master-header">상품 마스터</div>
-            <div className="plu-master-search">
-              <input type="text" placeholder="상품명/ID 검색..."
-                value={masterSearch}
-                onChange={e => setMasterSearch(e.target.value)}
+            <div className="plu-master-header">
+              <span>상품 마스터</span>
+              <span style={{ fontSize: 10, fontWeight: 400, color: '#065f46' }}>
+                드래그/더블클릭 · Ctrl/Shift 다중선택
+              </span>
+            </div>
+            <div className="plu-master-search" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <ClearableInput placeholder="상품명/ID/바코드" className="placeholder-faint"
+                value={gdSearch}
+                onChange={e => setGdSearch(e.target.value)}
+                onClear={() => setGdSearch('')}
+                style={{ ...inputStyle, width: '100%' }}
+                wrapperStyle={{ display: 'flex', width: '100%' }}
               />
+              <div style={{ display: 'flex', gap: 3, minWidth: 0 }}>
+                <select value={selGdh} onChange={e => onGdhChange(e.target.value)} title="대분류"
+                  style={{ ...inputStyle, flex: 1, minWidth: 0, padding: '0 2px' }}>
+                  <option value="">대분류(전체)</option>
+                  {gdhList.map(g => <option key={g.gdh_id} value={g.gdh_id}>{g.gdh_nm}</option>)}
+                </select>
+                <select value={selGdmj} onChange={e => onGdmjChange(e.target.value)} title="중분류"
+                  style={{ ...inputStyle, flex: 1, minWidth: 0, padding: '0 2px' }}>
+                  <option value="">중분류(전체)</option>
+                  {gdmjList.map(g => <option key={g.gdmj_id} value={g.gdmj_id}>{g.gdmj_nm}</option>)}
+                </select>
+                <select value={selGdmr} onChange={e => setSelGdmr(e.target.value)} title="소분류"
+                  style={{ ...inputStyle, flex: 1, minWidth: 0, padding: '0 2px' }}>
+                  <option value="">소분류(전체)</option>
+                  {gdmrList.map(g => <option key={g.gdmr_id} value={g.gdmr_id}>{g.gdmr_nm}</option>)}
+                </select>
+              </div>
             </div>
-            <div className="plu-master-list">
-              {filteredMaster.slice(0, 200).map(g => (
-                <div
-                  key={g.gd_id}
-                  className="plu-master-item"
-                  draggable
-                  onDragStart={e => handleDragStart(e, g)}
-                  onDoubleClick={() => addMasterToPlu(g)}
-                  title={`더블클릭 또는 드래그하여 PLU에 추가\n${g.gd_id}: ${g.gd_nm}`}
-                >
-                  <span className="gd-id">{g.gd_id}</span>
-                  <span className="gd-nm">{g.gd_nm}</span>
-                  <span className="gd-uc">{numFmt(g.gd_uc)}</span>
-                </div>
-              ))}
-              {filteredMaster.length > 200 && (
-                <div style={{ padding: 8, textAlign: 'center', color: '#9ca3af', fontSize: 11 }}>
-                  +{filteredMaster.length - 200}건 더 (검색어로 필터링)
-                </div>
-              )}
-              {filteredMaster.length === 0 && (
-                <div style={{ padding: 16, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>
-                  {masterSearch ? '검색 결과 없음' : '상품 없음'}
-                </div>
-              )}
+            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', userSelect: 'none' }}
+              draggable
+              onMouseDown={handleMasterMouseDown}
+              onDragStart={handleMasterDragStart}>
+              <DataGrid menuId={MENU_ID} gridId="dw_master" columns={GOODS_MASTER_COLS}
+                data={filteredMaster}
+                rowClassName={(row) => selectedGdIds.has(row.gd_id) ? 'multi-selected' : ''}
+                onRowDblClick={handleMasterDblClick}
+                emptyMessage={searched ? '상품 없음' : '조회하세요'} />
             </div>
+            {selectedGdIds.size > 0 && (
+              <div style={{ padding: '2px 8px', fontSize: 11, color: '#1976d2',
+                           borderTop: '1px solid #e0e0e0', textAlign: 'right', flexShrink: 0 }}>
+                {selectedGdIds.size}건 선택
+              </div>
+            )}
           </div>
         )}
 
@@ -985,20 +1171,25 @@ const GoodsEasyCret = ({ user, onClose }) => {
                         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}줄</option>)}
                       </select>
                     </div>
-                    <div className="plu-settings-row">
-                      <label>바탕색</label>
-                      <input type="color"
-                        value={pbColorToCss(selectedMinor.gdmr_dp_color) || '#ffffff'}
-                        onChange={e => handleSettingChange('gdmr_dp_color', cssToPbColor(e.target.value))}
-                      />
-                    </div>
-                    <div className="plu-settings-row">
-                      <label>글자색</label>
-                      <input type="color"
-                        value={pbColorToCss(selectedMinor.gdmr_dp_color_text) || '#000000'}
-                        onChange={e => handleSettingChange('gdmr_dp_color_text', cssToPbColor(e.target.value))}
-                      />
-                    </div>
+                    {/* 가상분류는 PLU별 색상만 사용하므로 분류 바탕색/글자색 편집 제거 */}
+                    {!isTransform && (
+                      <>
+                        <div className="plu-settings-row">
+                          <label>바탕색</label>
+                          <input type="color"
+                            value={pbColorToCss(selectedMinor.gdmr_dp_color) || '#ffffff'}
+                            onChange={e => handleSettingChange('gdmr_dp_color', cssToPbColor(e.target.value))}
+                          />
+                        </div>
+                        <div className="plu-settings-row">
+                          <label>글자색</label>
+                          <input type="color"
+                            value={pbColorToCss(selectedMinor.gdmr_dp_color_text) || '#000000'}
+                            onChange={e => handleSettingChange('gdmr_dp_color_text', cssToPbColor(e.target.value))}
+                          />
+                        </div>
+                      </>
+                    )}
                     <div className="plu-settings-row">
                       <label>상품 글자크기</label>
                       <input type="number" min={8} max={20}
@@ -1091,7 +1282,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
               <div className="plu-settings-section" style={{ marginTop: 8 }}>
                 <h4>PLU(가상)분류 추가</h4>
                 <div className="plu-add-minor-row">
-                  <input type="text" placeholder="분류명 입력"
+                  <input type="text" placeholder="분류명 입력" className="placeholder-faint"
                     value={newMinorName}
                     onChange={e => setNewMinorName(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && addTransformMinor()}

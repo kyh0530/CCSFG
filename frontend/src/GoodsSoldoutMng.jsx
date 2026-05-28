@@ -13,12 +13,12 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 
 const MENU_ID = 'm_goods_soldout_mng';
 
-/* ── 셀렉트 / 입력 공통 스타일 ── */
+/* ── 셀렉트 공통 스타일 ── */
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
-const inputStyle  = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 
 /* datetime → YYYY-MM-DD HH:MM:SS */
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
@@ -307,9 +307,15 @@ export default function GoodsSoldoutMng({ user, onClose }) {
 
           {/* 상품명/ID 검색 (PB sle_gd_nm, sle_2) */}
           <span className="filter-label">상품명</span>
-          <input type="text" placeholder="상품명 검색" value={gdNm} onChange={e => setGdNm(e.target.value)} style={{ ...inputStyle, width: 130 }} />
+          <ClearableInput value={gdNm}
+            onChange={e => setGdNm(e.target.value)} onClear={() => setGdNm('')}
+            placeholder="상품명 검색" className="placeholder-faint"
+            style={{ ...inputStyle, width: 130 }} />
           <span className="filter-label">ID</span>
-          <input type="text" placeholder="ID 검색" value={gdId} onChange={e => setGdId(e.target.value.toUpperCase())} style={{ ...inputStyle, width: 100 }} />
+          <ClearableInput value={gdId}
+            onChange={e => setGdId(e.target.value.toUpperCase())} onClear={() => setGdId('')}
+            placeholder="ID 검색" className="placeholder-faint"
+            style={{ ...inputStyle, width: 100 }} />
         </PageToolbar>
       </div>
 

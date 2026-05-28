@@ -12,11 +12,49 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import InfoTip from './InfoTip';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ClearableInput from './ClearableInput';
 
 const MENU_ID = 'm_shop_cret';
 
 /* datetime → YYYY-MM-DD HH:MM:SS */
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
+
+/* ── 카카오 우편번호 + 카카오맵 services(Geocoder) 동적 로드 ──
+ * VITE_KAKAO_JS_KEY 있으면 좌표 자동 변환, 없으면 좌표 수동 입력 fallback.
+ */
+const loadScriptOnce = (src) => new Promise((resolve, reject) => {
+  if (document.querySelector(`script[src="${src}"]`)) return resolve();
+  const s = document.createElement('script');
+  s.src = src; s.async = true;
+  s.onload = () => resolve();
+  s.onerror = () => reject(new Error('script load failed: ' + src));
+  document.head.appendChild(s);
+});
+const ensureKakaoPostcode = async () => {
+  if (window.daum?.Postcode) return true;
+  try {
+    await loadScriptOnce('https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js');
+    return !!window.daum?.Postcode;
+  } catch { return false; }
+};
+/** 카카오맵 services(Geocoder) 로드. 결과: 'ok' | 'no_key' | 'sdk_fail' | 'no_services' */
+const ensureKakaoMapsServices = async () => {
+  if (window.kakao?.maps?.services?.Geocoder) return 'ok';
+  const key = import.meta.env.VITE_KAKAO_JS_KEY;
+  if (!key) return 'no_key';
+  try {
+    await loadScriptOnce(`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${key}&autoload=false&libraries=services`);
+  } catch { return 'sdk_fail'; }
+  if (!window.kakao?.maps) return 'sdk_fail';
+  try {
+    await new Promise((resolve, reject) => {
+      const tid = setTimeout(() => reject(new Error('kakao.maps.load timeout')), 5000);
+      window.kakao.maps.load(() => { clearTimeout(tid); resolve(); });
+    });
+  } catch { return 'sdk_fail'; }
+  if (!window.kakao.maps.services?.Geocoder) return 'no_services';
+  return 'ok';
+};
 
 /* ── 좌측 매장 목록 그리드 컬럼 ── */
 const LIST_COLUMNS = [
@@ -197,6 +235,55 @@ export default function ShopCret({ user, onClose }) {
     setData(prev => prev.map((r, i) =>
       i === selectedIdx ? { ...r, [key]: value, _dirty: true } : r
     ));
+  }, [selectedIdx]);
+
+  /* ── 매장 좌표 자동 찾기 (카카오 우편번호 + Geocoding) ── */
+  const handleFindCoord = useCallback(async () => {
+    if (selectedIdx < 0) { showMsg('매장을 선택하세요.', 'warning'); return; }
+    const okPostcode = await ensureKakaoPostcode();
+    if (!okPostcode) {
+      showMsg('카카오 우편번호 스크립트 로드 실패. 네트워크를 확인하세요.', 'error');
+      return;
+    }
+    const mapsState = await ensureKakaoMapsServices();
+    new window.daum.Postcode({
+      oncomplete: (d) => {
+        const addr = d.roadAddress || d.jibunAddress || '';
+        // 우편번호·주소 자동 채움 (한 번에)
+        setData(prev => prev.map((r, i) => i === selectedIdx
+          ? { ...r, shop_zip_id: d.zonecode || r.shop_zip_id, shop_ads_info: addr || r.shop_ads_info, _dirty: true }
+          : r));
+        if (mapsState !== 'ok') {
+          const reason = mapsState === 'no_key'
+              ? 'VITE_KAKAO_JS_KEY 환경변수 미설정 — frontend/.env 확인 후 npm run dev 재시작'
+              : mapsState === 'sdk_fail'
+                ? '카카오맵 SDK 로드 실패 — 카카오 콘솔에서 이 도메인이 등록되어 있는지 확인 (콘솔 로그 참고)'
+                : mapsState === 'no_services'
+                  ? '카카오맵 services 라이브러리 미로드 — 콘솔 로그 확인'
+                  : '좌표 변환 불가';
+          showMsg(`주소는 입력됐어요. 좌표는 수동 입력해주세요.\n(${reason})`, 'warning');
+          return;
+        }
+        new window.kakao.maps.services.Geocoder().addressSearch(addr, (res, status) => {
+          if (status === window.kakao.maps.services.Status.OK && res[0]) {
+            const lat = Number(res[0].y).toFixed(7);
+            const lng = Number(res[0].x).toFixed(7);
+            setData(prev => prev.map((r, i) => i === selectedIdx
+              ? {
+                  ...r,
+                  shop_lat: lat,
+                  shop_lng: lng,
+                  shop_geo_radius: r.shop_geo_radius || 100,
+                  _dirty: true,
+                }
+              : r));
+            showMsg(`좌표 변환 완료: ${lat}, ${lng}`, 'success');
+          } else {
+            showMsg('좌표 변환 실패. 위경도를 수동 입력해주세요.', 'warning');
+          }
+        });
+      },
+    }).open();
   }, [selectedIdx]);
 
   /* ── 저장 ── */
@@ -444,9 +531,10 @@ export default function ShopCret({ user, onClose }) {
             <input type="checkbox" checked={liveOnly} onChange={e => setLiveOnly(e.target.checked)} />
             활성만
           </label>
-          <input
-            type="text" placeholder="매장명 검색" value={searchText}
-            onChange={e => setSearchText(e.target.value)}
+          <ClearableInput
+            placeholder="매장명 검색" className="placeholder-faint"
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)} onClear={() => setSearchText('')}
             style={{ width: 140, height: 26, fontSize: 12, padding: '0 6px', border: '1px solid #ccc', borderRadius: 3 }}
           />
           <button type="button" className="toolbar-btn" onClick={doReSort}
@@ -512,12 +600,63 @@ export default function ShopCret({ user, onClose }) {
                   </div>
                   <div className="detail-row" style={{ gridTemplateColumns: '120px 1fr 180px' }}>
                     {renderInput('우편번호', 'shop_zip_id')}
-                    {renderInput('주소', 'shop_ads_info')}
+                    <div className="detail-field">
+                      <label style={{ display: 'flex', alignItems: 'center' }}>
+                        주소
+                        <InfoTip text={'[매장 주소]\n[📍 좌표찾기] 버튼을 누르면 {#4ade80}카카오 우편번호 검색{/}이 열립니다.\n주소 선택 시 위경도가 {#fbbf24}자동으로 채워집니다.{/}'} />
+                      </label>
+                      <div style={{ position: 'relative', width: '100%' }}>
+                        {/* CSS 셀렉터가 .detail-field > input 직접 자식만 매칭하므로,
+                            중첩 div 안의 input은 동일 스타일을 inline으로 명시 */}
+                        <input
+                          type="text"
+                          value={selected?.shop_ads_info ?? ''}
+                          disabled={!selected}
+                          onChange={e => handleDetailChange('shop_ads_info', e.target.value)}
+                          style={{
+                            width: '100%', height: 28, fontSize: 12,
+                            border: '1px solid #f4f1e9', borderRadius: 6,
+                            padding: '0 88px 0 8px',
+                            background: !selected ? '#f1f3f5' : '#fefdfa',
+                            color: !selected ? '#94a3b8' : '#1e293b',
+                            boxSizing: 'border-box', outline: 'none',
+                          }}
+                        />
+                        <button type="button"
+                                disabled={!selected}
+                                onClick={handleFindCoord}
+                                style={{
+                                  position: 'absolute',
+                                  right: 2, top: 2, bottom: 2,
+                                  padding: '0 9px',
+                                  border: 'none', borderRadius: 4,
+                                  background: !selected ? '#cbd5e1' : '#10b981',
+                                  color: '#fff', cursor: !selected ? 'not-allowed' : 'pointer',
+                                  fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap',
+                                  display: 'inline-flex', alignItems: 'center', gap: 3,
+                                  lineHeight: 1,
+                                }}
+                                title="카카오 우편번호로 주소·위경도 자동 찾기">
+                          📍 좌표찾기
+                        </button>
+                      </div>
+                    </div>
                     {renderSelect('기상관측소', 'stn_id', [
                       { value: '', label: '(미지정 → 서울)' },
                       ...weatherStnList.map(s => ({ value: s.stn_id, label: `${s.stn_nm} (${s.stn_id})` })),
                     ], false,
                       '[기상관측소]\n날씨 매출분석에서 이 매장의 **날씨 데이터**로 사용할 기상청 관측소입니다.\n\n{#fbbf24}미지정 시 서울(108){/}을 사용합니다.\n매장 위치에 가장 가까운 관측소를 선택하세요.')}
+                  </div>
+                  <div className="detail-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+                    {renderInput('위도(Lat)', 'shop_lat', {
+                      tip: '[매장 위도]\n출퇴근 GPS 검증 기준점.\n예: 37.5665000\n{#fbbf24}주소·좌표 찾기{/}로 자동 채움. 수동 보정 가능.',
+                    })}
+                    {renderInput('경도(Lng)', 'shop_lng', {
+                      tip: '[매장 경도]\n출퇴근 GPS 검증 기준점.\n예: 126.9780000',
+                    })}
+                    {renderInput('출퇴근 허용 반경(m)', 'shop_geo_radius', { type: 'number',
+                      tip: '[지오펜싱 반경]\n매장 좌표를 중심으로 이 반경(m) 안에서만 출퇴근 가능.\n{#fbbf24}기본 100m{/}.\n매장 면적·주차장 등 고려하여 조정.',
+                    })}
                   </div>
                 </DetailSection>
 
@@ -529,6 +668,8 @@ export default function ShopCret({ user, onClose }) {
                     {renderCheck('태블릿', 'tablet_use_yn')}
                     {renderCheck('QR 오더', 'qr_order_yn')}
                     {renderCheck('하이오더', 'highorder_use_yn')}
+                    {renderCheck('직원 출퇴근', 'shop_attend_use_yn',
+                      '[직원 출퇴근 사용]\n모바일 로그인 화면에 {#4ade80}직원 출퇴근 진입 링크{/}를 노출합니다.\n\n사용 전 필수:\n· 매장 {#fbbf24}위경도(lat/lng){/} 등록 → 출퇴근 GPS 검증 기준\n· SUSER 직원 마스터 등록\n\n{#94a3b8}끄면 일반 사용자에게는 진입 링크 자체가 보이지 않습니다.{/}')}
                   </div>
                   {renderInput('하이오더 콜백URL', 'highorder_callback_url', { style: { gridColumn: '1 / -1' } })}
                   <div className="detail-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>

@@ -19,7 +19,7 @@ import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import CategorySelectDialog from './CategorySelectDialog';
-import ClearableInput from './ClearableInput';
+import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 
 const MENU_ID = 'm_good_retail_cret';
 
@@ -91,7 +91,6 @@ const SHOP_COLUMNS = [
 
 /* ── 셀렉트 공통 스타일 ── */
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
-const inputStyle  = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 
 const GoodsRetailCret = ({ user, onClose }) => {
   /** 매장 사용자(ccu_st='S')는 좌측 매장 선택 패널을 숨긴다 (자기 매장 고정) */
@@ -664,7 +663,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
             value={searchGdNm}
             onChange={e => { setSavedSnapshot(null); setSearchGdNm(e.target.value); }}
             onClear={() => { setSavedSnapshot(null); setSearchGdNm(''); }}
-            placeholder="상품명 검색"
+            placeholder="상품명 검색" className="placeholder-faint"
             style={{ ...inputStyle, width: 110 }}
           />
 
@@ -673,7 +672,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
             value={searchGdId}
             onChange={e => { setSavedSnapshot(null); setSearchGdId(e.target.value); }}
             onClear={() => { setSavedSnapshot(null); setSearchGdId(''); }}
-            placeholder="ID 검색"
+            placeholder="ID 검색" className="placeholder-faint"
             style={{ ...inputStyle, width: 80 }}
           />
 
@@ -682,7 +681,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
             value={searchGdBarcode}
             onChange={e => { setSavedSnapshot(null); setSearchGdBarcode(e.target.value); }}
             onClear={() => { setSavedSnapshot(null); setSearchGdBarcode(''); }}
-            placeholder="바코드 검색"
+            placeholder="바코드 검색" className="placeholder-faint"
             style={{ ...inputStyle, width: 120 }}
           />
 

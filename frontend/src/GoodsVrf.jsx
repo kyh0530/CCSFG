@@ -14,6 +14,7 @@ import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 const MENU_ID = 'm_goods_vrf';
 
@@ -348,13 +349,13 @@ export default function GoodsVrf({ user, onClose }) {
         {(activeTab === 'goods' || activeTab === 'hist') && (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <span className="filter-label">상품명</span>
-            <input
-              type="text"
+            <ClearableInput
               value={gdNm}
               onChange={(e) => setGdNm(e.target.value)}
+              onClear={() => setGdNm('')}
               onKeyDown={(e) => e.key === 'Enter' && doSearch()}
-              placeholder="상품명 검색"
-              style={{ width: 120, padding: '2px 6px', fontSize: 13 }}
+              placeholder="상품명 검색" className="placeholder-faint"
+              style={{ ...INPUT_STYLE, width: 120 }}
             />
           </span>
         )}

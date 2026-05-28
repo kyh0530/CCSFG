@@ -339,16 +339,16 @@ def fetch_department_list(conn: pyodbc.Connection, h_id: str) -> list:
 # ──────────────────────────────────────────────
 # 화면보안 목록 조회 (idwc_sct_id)
 # ──────────────────────────────────────────────
-def fetch_sct_list(conn: pyodbc.Connection, h_id: str, s_id: str) -> list:
+def fetch_sct_list(conn: pyodbc.Connection, h_id: str, s_id: str = "ALL") -> list:
+    # security 테이블은 h_id 단위로 관리 (s_id 컬럼 없음) → s_id 인자는 호환용
     cur = conn.cursor()
     cur.execute("""
         SELECT sct_id, sct_nm
-          FROM cc_sct WITH(NOLOCK)
+          FROM security WITH(NOLOCK)
          WHERE h_id = ?
-           AND (s_id = ? OR s_id = 'ALL')
-           AND live_yn = 'Y'
-         ORDER BY sct_nm
-    """, (h_id, s_id))
+           AND ISNULL(live_yn, 'Y') = 'Y'
+         ORDER BY sort_no, sct_nm
+    """, (h_id,))
     return [{"sct_id": r[0] or "", "sct_nm": r[1] or ""} for r in cur.fetchall()]
 
 

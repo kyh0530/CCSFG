@@ -332,7 +332,7 @@ const BarcodeRuleEditor = ({ h_id, s_id, b_id, shop_id }) => {
               onChange={(e) => update('memo', e.target.value)}
               rows={2}
               style={{ ...inpStyle, width: '100%', maxWidth: 480, resize: 'vertical', minHeight: 44 }}
-              placeholder="규칙 메모 (선택)"
+              placeholder="규칙 메모 (선택)" className="placeholder-faint"
             />
           </div>
         </div>

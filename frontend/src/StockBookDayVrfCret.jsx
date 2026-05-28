@@ -5,6 +5,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { useAbort } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 /**
  * StockBookDayVrfCret – 일별 실사 등록
@@ -326,9 +327,10 @@ const StockBookDayVrfCret = ({ user, onClose }) => {
             style={{ fontSize: 12, padding: '3px 6px', border: '1px solid #d1d5db', borderRadius: 4,
                      background: searched ? '#f3f4f6' : '#fff' }} />
           <span className="filter-label">상품검색</span>
-          <input ref={searchInputRef} type="text" value={searchGd} onChange={e => setSearchGd(e.target.value)}
-            placeholder="상품ID/명/바코드"
-            style={{ width: 140, fontSize: 12, padding: '3px 6px', border: '1px solid #d1d5db', borderRadius: 4 }} />
+          <ClearableInput ref={searchInputRef} value={searchGd}
+            onChange={e => setSearchGd(e.target.value)} onClear={() => setSearchGd('')}
+            placeholder="상품ID/명/바코드" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 140 }} />
           {slotNo && (
             <span style={{ fontSize: 11, color: '#6b7280', marginLeft: 8 }}>
               슬롯: <b style={{ color: '#1d4ed8' }}>{slotNo}</b>

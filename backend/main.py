@@ -19,6 +19,7 @@ from bsnManagement import routers as bsnManagement_routers # 본사경영분석
 from etcRtv import routers as etcRtv_routers # 기타조회
 from master_data import routers as master_data_routers # 기준정보
 from stock import routers as stock_routers # 재고관리
+from product import routers as product_routers # 생산관리
 from suser_work import routers as suser_work_routers # 직원 근태/급여
 from label_print import routers as label_print_routers # 라벨 인쇄
 from shop_direct import routers as shop_direct_routers  # 매장 직접호출(키오스크/태블릿) — 토큰 인증
@@ -66,6 +67,8 @@ for r in master_data_routers:
     app.include_router(r)
 for r in stock_routers:
     app.include_router(r)
+for r in product_routers:
+    app.include_router(r)
 for r in suser_work_routers:
     app.include_router(r)
 for r in label_print_routers:
@@ -90,6 +93,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# 근태 전용 세션(SUSER_ATTEND)은 /api/attend/*, /api/auth/* 외 모든 API를 차단.
+# 매출/대시보드/매장정보 등 어떤 화면 데이터에도 접근 못 함.
+@app.middleware("http")
+async def _restrict_suser_attend_session(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and not (
+        path.startswith("/api/attend/") or path.startswith("/api/auth/")
+    ):
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if token:
+            session = _sessions.get(token)
+            if session and session.get("role") == "SUSER_ATTEND":
+                from fastapi.responses import JSONResponse
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "근태 전용 계정은 이 API를 사용할 수 없습니다."},
+                )
+    return await call_next(request)
+
 SESSION_COOKIE_NAME = "webcc_session"
 
 # 세션 무활동 만료 시간(초) — 롤링 방식: 요청이 들어올 때마다 갱신
@@ -99,6 +121,13 @@ SESSION_TIMEOUT_SEC = int((os.getenv("WEBCC_SESSION_TIMEOUT_SEC", "3600") or "36
 # NOTE: 최소 동작용(개발/전환 초기) 임시 세션 저장소입니다.
 # 서버 재시작 시 세션이 사라집니다. 추후 DB/Redis/SSO 등으로 교체하세요.
 _sessions: Dict[str, Dict[str, Any]] = {}
+
+# 매장ID → cc_id 매핑 캐시 (근태 로그인용)
+# cube_accdt에 라우팅 테이블이 사용자ID 기준이라 매장ID로는 직접 찾을 수 없음.
+# 모든 cc DB를 순회해서 한 번 찾으면 캐싱 → 다음부터 단일 DB만 조회.
+# {shop_id: (cc_id, expires_at)}
+_attend_shop_cc_cache: Dict[str, tuple] = {}
+_ATTEND_CACHE_TTL = 3600  # 1시간
 
 def _env(name: str, default: str = "") -> str:
     # 공백이 섞인 환경변수 실수를 줄이기 위해 strip
@@ -141,6 +170,15 @@ class ChangePasswordRequest(BaseModel):
     username: str
     current_password: str
     new_password: str
+
+class SuserLoginRequest(BaseModel):
+    """근태 전용 직원 로그인 요청 (모바일 출퇴근).
+    매장ID + 사번(IF_ID) + 비밀번호로 인증. h_id는 비어있으면 shop_id로 역추적.
+    ※ SUSER_ID는 자동채번 PK라 직원이 외우기 어려움 → 운영 사번(IF_ID)으로 인증."""
+    shop_id: str
+    if_id: str               # 사번 (SUSER.IF_ID)
+    password: str
+    h_id: Optional[str] = ""
 
 def _resolve_cc_id_for_rule_account(username: str) -> str:
     """
@@ -297,10 +335,10 @@ def login(payload: LoginRequest, response: Response, request: Request):
             if cc_info:
                 for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                             "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                            "p_id", "sct_rtv_st", "shop_admin_yn"):
+                            "p_id", "sct_rtv_st", "shop_admin_yn", "sct_id"):
                     if key in cc_info and cc_info[key]:
                         session_user[key] = cc_info[key]
-                print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}")
+                print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}, sct_id={session_user.get('sct_id')}")
             else:
                 print(f"[WARN] cc_user에 '{username}' 없음 — cc_id={cc_id}, DB={center_conn[:25]}")
 
@@ -342,6 +380,294 @@ def login(payload: LoginRequest, response: Response, request: Request):
         path="/",
     )
     return {"ok": True, "user": session_user}
+
+
+def _candidate_attend_cc_ids() -> list:
+    """근태 조회 대상 cc_id 후보 목록.
+    WEBCC_ATTEND_CC_ID 가 설정되어 있으면 그것만, 아니면 WEBCC_CENTER_IDS 전부.
+    """
+    explicit = _env("WEBCC_ATTEND_CC_ID", "")
+    if explicit:
+        return [explicit.strip().upper()]
+    return list(_center_ids)
+
+
+def _attend_cache_get(shop_id: str) -> Optional[str]:
+    """매장ID → cc_id 캐시 조회 (만료 체크 포함). 없거나 만료 시 None."""
+    entry = _attend_shop_cc_cache.get(shop_id)
+    if not entry:
+        return None
+    cc_id, expires = entry
+    if time.time() > expires:
+        _attend_shop_cc_cache.pop(shop_id, None)
+        return None
+    return cc_id
+
+
+def _attend_cache_set(shop_id: str, cc_id: str):
+    _attend_shop_cc_cache[shop_id] = (cc_id, time.time() + _ATTEND_CACHE_TTL)
+
+
+def _query_shop_in_cc(cc_id: str, shop_id: str, h_id_in: str = "") -> Optional[Dict[str, Any]]:
+    """특정 cc DB에서 매장 1건 조회. 매장 있으면 dict, 없으면 None.
+    None 반환 시에는 단순히 그 cc에 없는 것 (다음 cc로 진행).
+    ProgrammingError 등 SQL 오류는 위로 전파.
+    """
+    safe_cc_id = "".join([c if c.isalnum() else "_" for c in cc_id])
+    center_conn_str = _env(f"WEBCC_CENTER_DB_CONN_STR_{safe_cc_id}", "")
+    if not center_conn_str:
+        return None
+    with get_conn(center_conn_str) as conn:
+        # DB 세션 점유 최소화 — 인증 흐름이라 짧게 30초 (Depends(get_db) 외 경로용 안전망)
+        try:
+            conn.timeout = 30
+        except Exception:
+            pass
+        cur = conn.cursor()
+        # 컬럼 존재 사전 체크 (DDL 미적용 cc DB는 스킵 — 다음 cc로)
+        cur.execute("""
+            SELECT COL_LENGTH('shop', 'shop_attend_use_yn'),
+                   COL_LENGTH('shop', 'shop_lat'),
+                   COL_LENGTH('shop', 'shop_lng')
+        """)
+        crow = cur.fetchone()
+        if not crow or crow[0] is None or crow[1] is None or crow[2] is None:
+            return {"_no_ddl": True, "cc_id": cc_id}
+
+        if h_id_in:
+            cur.execute(
+                "SELECT TOP 1 h_id, s_id, ISNULL(b_id, '') AS b_id, shop_nm, "
+                "       ISNULL(shop_attend_use_yn, 'N') AS attend_yn, "
+                "       shop_lat, shop_lng "
+                "FROM shop WITH(NOLOCK) "
+                "WHERE h_id = ? AND shop_id = ? AND ISNULL(live_yn, 'Y') = 'Y'",
+                (h_id_in, shop_id),
+            )
+        else:
+            cur.execute(
+                "SELECT TOP 1 h_id, s_id, ISNULL(b_id, '') AS b_id, shop_nm, "
+                "       ISNULL(shop_attend_use_yn, 'N') AS attend_yn, "
+                "       shop_lat, shop_lng "
+                "FROM shop WITH(NOLOCK) "
+                "WHERE shop_id = ? AND ISNULL(live_yn, 'Y') = 'Y'",
+                shop_id,
+            )
+        row = cur.fetchone()
+        if not row:
+            return None
+        return {
+            "cc_id": cc_id,
+            "h_id": str(row[0]).strip() if row[0] else "",
+            "s_id": str(row[1]).strip() if row[1] else "",
+            "b_id": str(row[2]).strip() if row[2] else "",
+            "shop_nm": str(row[3]).strip() if row[3] else "",
+            "attend_yn": str(row[4]).strip() if row[4] else 'N',
+            "lat": row[5],
+            "lng": row[6],
+        }
+
+
+def _find_attend_shop(shop_id: str, h_id_in: str = "") -> Dict[str, Any]:
+    """모든 cc DB를 순회하여 매장 찾기. 매장ID→cc_id 캐시 우선 활용.
+
+    반환:
+      {found: True, cc_id, h_id, s_id, b_id, shop_nm, attend_yn, lat, lng}
+      또는
+      {found: False, reason: "...", ddl_missing_ccs: [...]}
+    """
+    candidates = _candidate_attend_cc_ids()
+    if not candidates:
+        return {"found": False, "reason": "근태 인증 설정이 누락되었습니다. (WEBCC_CENTER_IDS 확인)"}
+
+    # 1) 캐시 우선 — 해당 cc만 조회
+    cached_cc = _attend_cache_get(shop_id)
+    if cached_cc:
+        try:
+            shop = _query_shop_in_cc(cached_cc, shop_id, h_id_in)
+            if shop and not shop.get("_no_ddl"):
+                return {"found": True, **shop}
+            # 캐시는 있는데 매장이 사라졌거나 DDL 사라짐 → 캐시 무효화 후 재순회
+            _attend_shop_cc_cache.pop(shop_id, None)
+        except Exception:
+            import traceback; traceback.print_exc()
+            _attend_shop_cc_cache.pop(shop_id, None)
+
+    # 2) 모든 cc 순회
+    ddl_missing = []
+    sql_errors = []
+    matches = []
+    for cc_id in candidates:
+        try:
+            shop = _query_shop_in_cc(cc_id, shop_id, h_id_in)
+            if shop is None:
+                continue  # 이 cc에는 없음
+            if shop.get("_no_ddl"):
+                ddl_missing.append(cc_id)
+                continue
+            matches.append(shop)
+        except Exception as e:
+            import traceback; traceback.print_exc()
+            sql_errors.append(f"{cc_id}: {type(e).__name__}")
+
+    if matches:
+        # 첫 매장 사용 (옵션 ON 우선)
+        on_matches = [m for m in matches if m.get("attend_yn") == 'Y']
+        chosen = on_matches[0] if on_matches else matches[0]
+        if len(matches) > 1:
+            cc_list = ', '.join(m['cc_id'] for m in matches)
+            print(f"[WARN] shop_id={shop_id} 가 여러 cc에 존재: {cc_list} → {chosen['cc_id']} 사용")
+        _attend_cache_set(shop_id, chosen['cc_id'])
+        return {"found": True, **chosen}
+
+    # 못 찾음 — 원인 구분
+    if ddl_missing and not sql_errors:
+        return {"found": False, "reason": f"근태 컬럼이 없는 cc DB가 있습니다: {', '.join(ddl_missing)} → db_scripts/attend_mobile_ddl.sql 실행 필요"}
+    if sql_errors:
+        return {"found": False, "reason": f"DB 조회 오류: {'; '.join(sql_errors)}"}
+    return {"found": False, "reason": "매장ID가 정확하지 않습니다."}
+
+
+@app.get("/api/auth/shop-attend-check")
+def shop_attend_check(shop_id: str = "", h_id: str = ""):
+    """매장이 출퇴근 기능을 사용하는지 사전 확인 (인증 불필요).
+    모든 cc DB를 순회하여 매장ID 매칭 → 캐싱.
+    """
+    s_id_in = (shop_id or "").strip().upper()
+    h_id_in = (h_id or "").strip().upper()
+    if not s_id_in:
+        return {"usable": False, "reason": "매장ID를 입력하세요."}
+
+    result = _find_attend_shop(s_id_in, h_id_in)
+    if not result.get("found"):
+        return {"usable": False, "reason": result.get("reason", "매장ID가 정확하지 않습니다.")}
+
+    if result["attend_yn"] != 'Y':
+        return {"usable": False, "reason": "이 매장은 출퇴근 기능을 사용하지 않습니다.", "shop_nm": result["shop_nm"]}
+    if result["lat"] is None or result["lng"] is None:
+        return {"usable": False, "reason": "매장 좌표가 등록되지 않았습니다. 관리자에게 문의하세요.", "shop_nm": result["shop_nm"]}
+    return {"usable": True, "shop_nm": result["shop_nm"]}
+
+
+@app.post("/api/auth/suser-login")
+def suser_login(payload: SuserLoginRequest, response: Response, request: Request):
+    """
+    근태 전용 직원 로그인 (모바일 출퇴근).
+    인증 성공 시 세션에 role='SUSER_ATTEND' 마킹 — 미들웨어가 다른 API 차단.
+
+    인증 흐름:
+      1. _find_attend_shop(shop_id) → 모든 cc DB 순회 (캐시 우선) → 매장이 속한 cc_id 확정
+      2. SUSER 테이블에서 (H_ID, S_ID, SHOP_ID, SUSER_ID)로 조회 → SUSER_SCT_PW 평문 비교
+    """
+    shop_id = (payload.shop_id or "").strip().upper()
+    if_id = (payload.if_id or "").strip()    # 사번은 대소문자 보존 (운영 정책에 따라)
+    password = payload.password or ""
+    h_id_in = (payload.h_id or "").strip().upper()
+
+    if not shop_id:
+        raise HTTPException(status_code=400, detail="매장ID를 입력하세요.")
+    if not if_id:
+        raise HTTPException(status_code=400, detail="사번을 입력하세요.")
+    if not password:
+        raise HTTPException(status_code=400, detail="비밀번호를 입력하세요.")
+
+    # 1) 매장 찾기 (모든 cc 순회 + 캐시)
+    shop = _find_attend_shop(shop_id, h_id_in)
+    if not shop.get("found"):
+        raise HTTPException(status_code=401, detail=shop.get("reason", "매장ID가 정확하지 않습니다."))
+    if shop["attend_yn"] != 'Y':
+        raise HTTPException(status_code=403, detail="이 매장은 출퇴근 기능을 사용하지 않습니다.")
+
+    cc_id = shop["cc_id"]
+    h_id = shop["h_id"]
+    s_id = shop["s_id"]
+    b_id = shop["b_id"]
+    shop_nm = shop["shop_nm"]
+
+    # 2) SUSER 인증 — 매장이 확인된 cc DB로 접속
+    #    사번(IF_ID) 기준 조회. 동일 매장에 사번 중복 가능성 대비:
+    #    - IF_ID + LIVE_YN='Y' 조건으로 후보 추출
+    #    - 비밀번호 일치하는 행을 인증 (다중 매칭 시 자동 식별)
+    safe_cc_id = "".join([c if c.isalnum() else "_" for c in cc_id])
+    center_conn_str = _env(f"WEBCC_CENTER_DB_CONN_STR_{safe_cc_id}", "")
+    if not center_conn_str:
+        raise HTTPException(status_code=500, detail=f"DB 설정 누락: WEBCC_CENTER_DB_CONN_STR_{safe_cc_id}")
+
+    try:
+        with get_conn(center_conn_str) as conn:
+            # DB 세션 점유 최소화 — 인증 흐름이라 짧게
+            try:
+                conn.timeout = 30
+            except Exception:
+                pass
+            cur = conn.cursor()
+            # 사번(IF_ID) + 재직 직원 조회. 근태 대상 여부는 비번 인증 후 별도 체크.
+            cur.execute(
+                "SELECT SUSER_ID, SUSER_NM, SUSER_SCT_PW, "
+                "       SUSERMR_EMP_ID "
+                "FROM SUSER WITH(NOLOCK) "
+                "WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? "
+                "  AND IF_ID = ? AND ISNULL(LIVE_YN, 'Y') = 'Y'",
+                (h_id, s_id, shop_id, if_id),
+            )
+            rows = cur.fetchall()
+            if not rows:
+                raise HTTPException(status_code=401, detail="등록되지 않은 사번입니다.")
+
+            matched = None
+            for r in rows:
+                pw = str(r[2]) if r[2] is not None else ""
+                if pw == password:
+                    matched = r
+                    break
+            if not matched:
+                raise HTTPException(status_code=401, detail="비밀번호가 정확하지 않습니다.")
+
+            # 근태 대상 체크 — SUSERMR_EMP_ID(근태 분류)가 등록된 직원만 출퇴근 가능
+            emp_id_raw = matched[3]
+            emp_id = (str(emp_id_raw).strip() if emp_id_raw is not None else "")
+            if not emp_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="이 직원은 출퇴근 대상이 아닙니다. 매장 관리자에게 근태 분류 등록을 요청하세요."
+                )
+
+            suser_id = str(matched[0]).strip()
+            suser_nm = str(matched[1]).strip() if matched[1] else ""
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"로그인 처리 중 오류: {type(e).__name__}: {e}") from e
+
+    session_user = {
+        "username": if_id,           # 표시용 식별자 — 직원이 외우는 값
+        "auth_type": "suser",
+        "role": "SUSER_ATTEND",
+        "cc_id": cc_id,
+        "h_id": h_id,
+        "s_id": s_id,
+        "b_id": b_id,
+        "shop_id": shop_id,
+        "shop_nm": shop_nm,
+        "suser_id": suser_id,        # DB PK — 출퇴근 기록 시 사용
+        "if_id": if_id,              # 사번 — 표시·조회용
+        "suser_nm": suser_nm,
+        "_last_activity": time.time(),
+    }
+
+    token = secrets.token_urlsafe(32)
+    _sessions[token] = session_user
+
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=False,
+        path="/",
+    )
+    # 비밀번호·내부 상태는 제거하고 반환
+    safe_user = {k: v for k, v in session_user.items() if not k.startswith("_")}
+    return {"ok": True, "user": safe_user}
 
 
 @app.post("/api/auth/verify-password")
@@ -460,7 +786,7 @@ def select_server(payload: dict, request: Request):
         if cc_info:
             for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                         "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                        "p_id", "sct_rtv_st", "shop_admin_yn"):
+                        "p_id", "sct_rtv_st", "shop_admin_yn", "sct_id"):
                 if key in cc_info and cc_info[key]:
                     session[key] = cc_info[key]
     except Exception as e:
@@ -511,6 +837,11 @@ def me(request: Request):
         "sct_rtv_st": session.get("sct_rtv_st", ""),
         "shop_admin_yn": session.get("shop_admin_yn", "N"),
         "cc_id": session.get("cc_id", ""),
+        # 근태 전용 세션 표식 — 프론트에서 분기 처리
+        "role": session.get("role", ""),
+        "suser_id": session.get("suser_id", ""),
+        "suser_nm": session.get("suser_nm", ""),
+        "if_id": session.get("if_id", ""),
     }
     # 파트너: 서버 선택 전이면 선택 가능한 서버 목록 포함
     if session.get("cc_id") == "PARTNER":

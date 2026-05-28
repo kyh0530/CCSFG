@@ -46,6 +46,7 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
            ISNULL(gm.gdmr_hgt_row, 0) AS gdmr_hgt_row,
            ISNULL(gm.gdmr_wdt_row, 5) AS gdmr_wdt_row,
            gm.live_yn,
+           ISNULL(gm.gdmr_dp_yn, 'Y') AS gdmr_dp_yn,
            ISNULL(gm.GDMR_FOOTER_YN, 'N') AS gdmr_footer_yn,
            ISNULL(gm.GDMR_DP_ST, '') AS gdmr_dp_st,
            (SELECT COUNT(*) FROM goods g WITH(NOLOCK)
@@ -70,6 +71,7 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
            ISNULL(gtm.gdtmr_hgt_row, 0) AS gdmr_hgt_row,
            ISNULL(gtm.gdtmr_wdt_row, 5) AS gdmr_wdt_row,
            gtm.live_yn,
+           'Y' AS gdmr_dp_yn,
            ISNULL(gtm.gdtmr_footer_yn, 'N') AS gdmr_footer_yn,
            '' AS gdmr_dp_st,
            (SELECT COUNT(*) FROM goods_transform gt WITH(NOLOCK)
@@ -428,16 +430,25 @@ def delete_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
 # ──────────────────────────────────────────────
 
 def fetch_goods_master_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """상품 마스터 목록 (d_goods_rtv 기반 - 변환PLU 드래그용)"""
+    """상품 마스터 목록 (d_goods_rtv 기반 - 변환PLU 드래그용)
+    분류 캐스케이딩 필터(대/중/소)·바코드 검색에 사용하므로 gdh_id/gdmj_id/gd_barcode JOIN 포함."""
     cur = conn.cursor()
     sql = """
-    SELECT gd_id, gd_nm, gdmr_id, gd_uc,
-           ISNULL(gd_dp_color, 0) AS goods_gd_dp_color,
-           live_yn
-    FROM goods WITH(NOLOCK)
-    WHERE h_id = ? AND s_id = ? AND shop_id = ?
-      AND live_yn = 'Y'
-    ORDER BY gdmr_id, sort_no, gd_id
+    SELECT g.gd_id, g.gd_nm, g.gd_barcode,
+           g.gdmr_id, gm.gdmj_id, gj.gdh_id,
+           g.gd_uc,
+           ISNULL(g.gd_dp_color, 0) AS goods_gd_dp_color,
+           g.live_yn
+    FROM goods g WITH(NOLOCK)
+    LEFT JOIN goods_minor gm WITH(NOLOCK)
+           ON gm.h_id = g.h_id AND gm.s_id = g.s_id
+          AND gm.shop_id = g.shop_id AND gm.gdmr_id = g.gdmr_id
+    LEFT JOIN goods_major gj WITH(NOLOCK)
+           ON gj.h_id = g.h_id AND gj.s_id = g.s_id
+          AND gj.shop_id = g.shop_id AND gj.gdmj_id = gm.gdmj_id
+    WHERE g.h_id = ? AND g.s_id = ? AND g.shop_id = ?
+      AND g.live_yn = 'Y'
+    ORDER BY g.gdmr_id, g.sort_no, g.gd_id
     """
     cur.execute(sql, h_id, s_id, shop_id)
     return _rows_to_dicts(cur)

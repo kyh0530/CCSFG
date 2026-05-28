@@ -502,13 +502,20 @@ export default function VoucherCret({ user, onClose }) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       <div className="toolbar-dates-below">
         <PageToolbar
-          title="상품권 등록"
           filters={filters}
           onFilterChange={setFilters}
-          onSearch={doSearch}
-          onNew={activeTab !== 1 ? doNew : undefined}
-          onSave={activeTab !== 1 ? doSave : undefined}
-          onClose={onClose}
+          buttons={{
+            new: activeTab !== 1,
+            search: true,
+            save: activeTab !== 1,
+            close: true,
+          }}
+          onButton={(action) => {
+            if (action === 'new') doNew();
+            else if (action === 'search') doSearch();
+            else if (action === 'save') doSave();
+            else if (action === 'close') onClose?.();
+          }}
         >
           {/* 2열: 라디오(전체/사용/미사용) + vcr_st 체크박스(탭1만) */}
           <span className="toolbar-radio-group">

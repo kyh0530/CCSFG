@@ -5,6 +5,7 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ClearableInput from './ClearableInput';
 
 const MENU_ID = 'stt_bsn_gd';
 
@@ -696,14 +697,16 @@ const SttBsnGd = ({ user, onClose }) => {
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 12px',
             background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
-            <input
-              type="text" placeholder="상품명 검색" value={tab3GdNm}
-              onChange={(e) => setTab3GdNm(e.target.value)}
+            <ClearableInput
+              placeholder="상품명 검색" className="placeholder-faint"
+              value={tab3GdNm}
+              onChange={(e) => setTab3GdNm(e.target.value)} onClear={() => setTab3GdNm('')}
               style={{ width: 150, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
             />
-            <input
-              type="text" placeholder="시간대 검색" value={tab3Tm}
-              onChange={(e) => setTab3Tm(e.target.value)}
+            <ClearableInput
+              placeholder="시간대 검색" className="placeholder-faint"
+              value={tab3Tm}
+              onChange={(e) => setTab3Tm(e.target.value)} onClear={() => setTab3Tm('')}
               style={{ width: 100, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
             />
             <span style={{ color: 'red', fontSize: 12, fontWeight: 700 }}>※결제 시간 기준입니다.</span>
@@ -726,14 +729,16 @@ const SttBsnGd = ({ user, onClose }) => {
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 12px',
             background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0, flexWrap: 'wrap' }}>
-            <input
-              type="text" placeholder="상품명 검색" value={tab4GdNm}
-              onChange={(e) => setTab4GdNm(e.target.value)}
+            <ClearableInput
+              placeholder="상품명 검색" className="placeholder-faint"
+              value={tab4GdNm}
+              onChange={(e) => setTab4GdNm(e.target.value)} onClear={() => setTab4GdNm('')}
               style={{ width: 200, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
             />
-            <input
-              type="text" placeholder="상품ID 검색" value={tab4GdId}
-              onChange={(e) => setTab4GdId(e.target.value)}
+            <ClearableInput
+              placeholder="상품ID 검색" className="placeholder-faint"
+              value={tab4GdId}
+              onChange={(e) => setTab4GdId(e.target.value)} onClear={() => setTab4GdId('')}
               style={{ width: 120, padding: '4px 8px', fontSize: 13, border: '1px solid #ccc', borderRadius: 3 }}
             />
             <span style={{ color: 'red', fontSize: 11 }}>※콤마(,)를 이용해서 복수 상품 검색이 가능합니다. ex)음료수,볼펜</span>

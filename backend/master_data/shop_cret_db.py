@@ -112,7 +112,10 @@ def fetch_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str,
            shop.highorder_callback_url, shop.highorder_use_yn,
            ISNULL(shop.dn_del_pps_minor, 'N') AS dn_del_pps_minor,
            ISNULL(shop.qr_order_yn, 'N') AS qr_order_yn,
-           shop.stn_id
+           shop.stn_id,
+           shop.shop_lat, shop.shop_lng,
+           ISNULL(shop.shop_geo_radius, 100) AS shop_geo_radius,
+           ISNULL(shop.shop_attend_use_yn, 'N') AS shop_attend_use_yn
       FROM shop WITH(NOLOCK)
      WHERE shop.h_id = ?
        AND shop.s_id = ?
@@ -245,16 +248,26 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             'shop_open_dt', 'shop_close_dt',
             'qr_order_yn',
             'stn_id',
+            'shop_lat', 'shop_lng', 'shop_geo_radius',
+            'shop_attend_use_yn',
         ]
 
         # 날짜 컬럼은 빈 문자열이 오면 None으로 변환
         DATE_COLS = {'shop_open_dt', 'shop_close_dt'}
+        # 숫자 컬럼은 빈 문자열 → None (DECIMAL/INT 바인딩 오류 방지)
+        NUM_COLS = {'shop_lat', 'shop_lng', 'shop_geo_radius'}
         def _norm(col, v):
             if col in DATE_COLS:
                 if v is None or v == '':
                     return None
-                # 'YYYY-MM-DD' 또는 ISO 문자열 → datetime 처리 (SQL Server가 자동 파싱)
                 return str(v)[:10]
+            if col in NUM_COLS:
+                if v is None or v == '':
+                    return None
+                try:
+                    return float(v) if col in ('shop_lat', 'shop_lng') else int(v)
+                except (TypeError, ValueError):
+                    return None
             return v
 
         if exists:

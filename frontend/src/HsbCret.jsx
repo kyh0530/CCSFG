@@ -19,6 +19,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import ToggleSwitch from './ToggleSwitch';
 import { useAbort } from './fetchUtils';
+import ClearableInput from './ClearableInput';
 
 const MENU_ID = 'm_hsb_cret';
 
@@ -557,11 +558,11 @@ export default function HsbCret({ user, onClose }) {
           {activeTab === 'hq' && (
             <>
               <span className="filter-label">검색</span>
-              <input
-                type="text"
+              <ClearableInput
                 value={hqFilter}
                 onChange={e => setHqFilter(e.target.value.toUpperCase())}
-                className="toolbar-date"
+                onClear={() => setHqFilter('')}
+                className="toolbar-date placeholder-faint"
                 placeholder="ID / 명칭 검색"
                 style={{ width: 150 }}
               />

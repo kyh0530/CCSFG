@@ -1,0 +1,207 @@
+"""
+생산내역 등록 - DB 함수
+PRODUCT_ENTRY CRUD + 생산가능품목(PRODUCT ∪ goods.GD_PDT_YN='Y') 조회
+전일(어제) 생산/판매/폐기 참고 데이터도 함께 제공.
+"""
+import pyodbc
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+
+def _convert_value(val):
+    if val is None:
+        return val
+    if hasattr(val, 'isoformat'):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == int(val) else float(val)
+    return val
+
+
+def _rows_to_dicts(cur):
+    columns = [desc[0] for desc in cur.description]
+    return [
+        {col: _convert_value(val) for col, val in zip(columns, row)}
+        for row in cur.fetchall()
+    ]
+
+
+def _to_date_str(d):
+    if hasattr(d, 'isoformat'):
+        return d.isoformat()
+    return str(d)
+
+
+def _prev_date_str(d):
+    if isinstance(d, str):
+        try:
+            base = datetime.strptime(d[:10], '%Y-%m-%d').date()
+        except ValueError:
+            return None
+    else:
+        base = d
+    return (base - timedelta(days=1)).isoformat() if base else None
+
+
+# ────────────────── 생산가능 품목 ──────────────────
+
+def fetch_producible_goods(conn: pyodbc.Connection,
+                           h_id: str, s_id: str, shop_id: str,
+                           prd_dt: str):
+    """
+    생산가능 품목(= PRODUCT 마스터 ∪ goods.GD_PDT_YN='Y')을 0수량으로 깔고
+    당일 생산내역 + 전일 생산/판매/폐기 통계를 함께 반환한다.
+
+    반환 키:
+      src('P'=product, 'G'=goods), prd_id, prd_nm, unit_id, prd_uc(단가),
+      prd_qty(당일생산), prd_no(있으면), memo,
+      prev_prd_qty, prev_bsn_qty, prev_stkae_qty
+    """
+    cur = conn.cursor()
+    cur_dt = _to_date_str(prd_dt)
+    prev_dt = _prev_date_str(prd_dt)
+
+    sql = """
+    ;WITH pdt_src AS (
+        -- PRODUCT 마스터(반제품)
+        SELECT 'P' AS src,
+               p.prd_id, p.prd_nm,
+               'EA' AS unit_id,
+               ISNULL(p.prd_add_crg, 0) AS prd_uc,
+               ISNULL(p.sort_no, 0) AS sort_no
+          FROM product p WITH(NOLOCK)
+         WHERE p.h_id = ? AND p.s_id = ? AND p.shop_id = ?
+           AND ISNULL(p.live_yn, 'Y') = 'Y'
+        UNION ALL
+        -- goods 중 GD_PDT_YN='Y'
+        SELECT 'G' AS src,
+               g.gd_id AS prd_id, g.gd_nm AS prd_nm,
+               ISNULL(g.unit_id, 'EA') AS unit_id,
+               ISNULL(g.gd_uc, 0) AS prd_uc,
+               ISNULL(g.sort_no, 9999) AS sort_no
+          FROM goods g WITH(NOLOCK)
+         WHERE g.h_id = ? AND g.s_id = ? AND g.shop_id = ?
+           AND ISNULL(g.live_yn, 'Y') = 'Y'
+           AND ISNULL(g.gd_pdt_yn, 'N') = 'Y'
+    ),
+    pe_today AS (
+        SELECT pe.prd_id,
+               SUM(CASE WHEN pe.live_yn = 'N' THEN 0 ELSE pe.prd_qty END) AS prd_qty,
+               MIN(pe.prd_no) AS prd_no,
+               MAX(pe.memo) AS memo
+          FROM product_entry pe WITH(NOLOCK)
+         WHERE pe.h_id = ? AND pe.s_id = ? AND pe.shop_id = ? AND pe.prd_dt = ?
+         GROUP BY pe.prd_id
+    ),
+    pe_prev AS (
+        SELECT pe.prd_id,
+               SUM(CASE WHEN pe.live_yn = 'N' THEN 0 ELSE pe.prd_qty END) AS prev_prd_qty
+          FROM product_entry pe WITH(NOLOCK)
+         WHERE pe.h_id = ? AND pe.s_id = ? AND pe.shop_id = ? AND pe.prd_dt = ?
+         GROUP BY pe.prd_id
+    ),
+    sb_prev AS (
+        SELECT sb.gd_id,
+               SUM(ISNULL(sb.stk_bsn_qty,   0)) AS prev_bsn_qty,
+               SUM(ISNULL(sb.stk_stkae_qty, 0)) AS prev_stkae_qty
+          FROM stock_book sb WITH(NOLOCK)
+         WHERE sb.h_id = ? AND sb.s_id = ? AND sb.shop_id = ? AND sb.stk_dt = ?
+         GROUP BY sb.gd_id
+    )
+    SELECT s.src, s.prd_id, s.prd_nm, s.unit_id, s.prd_uc, s.sort_no,
+           ISNULL(t.prd_qty, 0) AS prd_qty,
+           t.prd_no, t.memo,
+           ISNULL(p.prev_prd_qty,   0) AS prev_prd_qty,
+           ISNULL(b.prev_bsn_qty,   0) AS prev_bsn_qty,
+           ISNULL(b.prev_stkae_qty, 0) AS prev_stkae_qty
+      FROM pdt_src s
+ LEFT JOIN pe_today t ON s.prd_id = t.prd_id
+ LEFT JOIN pe_prev   p ON s.prd_id = p.prd_id
+ LEFT JOIN sb_prev   b ON s.prd_id = b.gd_id
+     ORDER BY s.sort_no, s.prd_nm
+    """
+    cur.execute(sql, (
+        h_id, s_id, shop_id,
+        h_id, s_id, shop_id,
+        h_id, s_id, shop_id, cur_dt,
+        h_id, s_id, shop_id, prev_dt,
+        h_id, s_id, shop_id, prev_dt,
+    ))
+    return _rows_to_dicts(cur)
+
+
+# ────────────────── 저장 ──────────────────
+
+def save_product_entries(conn: pyodbc.Connection,
+                         h_id: str, s_id: str, shop_id: str,
+                         suser_id: str, prd_dt: str,
+                         rows: list, username: str):
+    """
+    생산내역 저장 (해당 매장·일자의 (suser_id) 단위 PRD_NO를 1부터 재채번하는 단순 패턴).
+    같은 키의 기존 행은 모두 LIVE_YN='N'으로 마킹 후 새로 INSERT한다.
+
+    rows: [{ prd_id, prd_qty, prd_uc(=단가), memo? }, ...]
+    저장 후 apply_stock_pdt_entry() 호출은 라우터에서 수행한다.
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    dt_str = _to_date_str(prd_dt)
+
+    # 기존 동일 (날짜, suser) 모든 행 soft delete
+    cur.execute("""
+        UPDATE product_entry SET live_yn = 'N', mod_usrid = ?, mod_dt = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND suser_id = ? AND prd_dt = ?
+    """, (username, now, h_id, s_id, shop_id, suser_id, dt_str))
+
+    next_no = 1
+    saved = 0
+    for r in rows:
+        prd_id = (r.get('prd_id') or '').strip()
+        prd_qty = float(r.get('prd_qty') or 0)
+        if not prd_id or prd_qty == 0:
+            continue
+        prd_uc = float(r.get('prd_uc') or 0)
+        prd_amt = round(prd_qty * prd_uc, 2)
+        memo = r.get('memo') or None
+
+        # 동일 PK 있으면 (재활성) UPSERT
+        cur.execute("""
+            UPDATE product_entry
+            SET prd_id = ?, prd_qty = ?, prd_amt = ?, memo = ?,
+                live_yn = 'Y', mod_usrid = ?, mod_dt = ?
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+              AND suser_id = ? AND prd_dt = ? AND prd_no = ?
+        """, (prd_id, prd_qty, prd_amt, memo, username, now,
+              h_id, s_id, shop_id, suser_id, dt_str, next_no))
+        if cur.rowcount == 0:
+            cur.execute("""
+                INSERT INTO product_entry (
+                    h_id, s_id, shop_id, suser_id, prd_dt, prd_no,
+                    prd_id, prd_qty, prd_amt, live_yn, memo,
+                    cret_usrid, cret_dt
+                ) VALUES (?, ?, ?, ?, ?, ?,
+                          ?, ?, ?, 'Y', ?,
+                          ?, ?)
+            """, (h_id, s_id, shop_id, suser_id, dt_str, next_no,
+                  prd_id, prd_qty, prd_amt, memo,
+                  username, now))
+        next_no += 1
+        saved += 1
+
+    conn.commit()
+    return {"saved": saved}
+
+
+def delete_day_entries(conn: pyodbc.Connection,
+                       h_id: str, s_id: str, shop_id: str,
+                       suser_id: str, prd_dt: str, username: str):
+    """해당 (날짜, suser) 생산내역 전체 soft delete"""
+    cur = conn.cursor()
+    cur.execute("""
+        UPDATE product_entry SET live_yn = 'N', mod_usrid = ?, mod_dt = GETDATE()
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND suser_id = ? AND prd_dt = ?
+    """, (username, h_id, s_id, shop_id, suser_id, _to_date_str(prd_dt)))
+    conn.commit()
+    return {"deleted": cur.rowcount}

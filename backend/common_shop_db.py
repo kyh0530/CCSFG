@@ -172,7 +172,8 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
             (SELECT ISNULL(p_id, '') FROM headquarters WITH(NOLOCK)
               WHERE cc_user.h_id = headquarters.h_id) AS p_id,
             ISNULL(cc_user.ccu_rtv_st, 'F') AS sct_rtv_st,
-            ISNULL(cc_user.shop_admin_yn, 'N') AS shop_admin_yn
+            ISNULL(cc_user.shop_admin_yn, 'N') AS shop_admin_yn,
+            ISNULL(cc_user.sct_id, '') AS sct_id
         FROM cc_user WITH(NOLOCK)
         WHERE ccu_id = ?
         """,

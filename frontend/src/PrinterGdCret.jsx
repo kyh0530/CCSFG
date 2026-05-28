@@ -2,8 +2,9 @@
  * 프린터상품 등록 (PrinterGdCret.jsx)
  * PB w_pos_printer_gd_cret 변환
  *
- * 구조: 좌측 상품 마스터 패널 + 우측 프린터상품 그리드
- * 좌측에서 상품 선택 후 추가 → 우측 프린터상품에 등록
+ * 구조: 메인 그리드(프린터상품) + [+ 상품 추가] 버튼 → ProductSelectDialog 팝업
+ *   · 팝업에서 선택한 상품을 현재 프린터에 추가
+ *   · 그리드에서 표시 상품명/사용 편집, 삭제, 저장
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
@@ -11,13 +12,14 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
+import ProductSelectDialog from './ProductSelectDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 
 const MENU_ID = 'm_pos_printer_gd_cret';
 
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 
-/* ── 우측: 프린터상품 그리드 컬럼 (d_pos_printer_gd_cret visible 기반) ── */
+/* ── 프린터상품 그리드 컬럼 (d_pos_printer_gd_cret visible 기반) ── */
 const PRT_GD_COLUMNS = [
   { key: 'pprt_id',      label: '프린터ID',          width: 90 },
   { key: 'ppg_no',       label: 'Key',              width: 60, type: 'num', noSum: true },
@@ -32,15 +34,6 @@ const PRT_GD_COLUMNS = [
   { key: 'mod_dt',       label: '수정일자',           width: 150, align: 'center', format: dtFmt },
 ];
 
-/* ── 좌측: 상품 마스터 그리드 컬럼 ── */
-const GOODS_COLUMNS = [
-  { key: 'gd_id',     label: '상품 ID',  width: 90 },
-  { key: 'gd_nm',     label: '상품명',    width: 200 },
-  { key: 'gd_prt_nm', label: '인쇄명',    width: 150 },
-  { key: 'gdmr_id',   label: '소분류',    width: 100 },
-];
-
-const inputStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px' };
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 160 };
 
 const PrinterGdCret = ({ user, onClose }) => {
@@ -65,35 +58,21 @@ const PrinterGdCret = ({ user, onClose }) => {
   const [pprtId, setPprtId] = useState('');
   const [liveYn, setLiveYn] = useState(true); // cbx_live: 사용조회 (기본 체크)
 
-  /* 우측 프린터상품 데이터 */
+  /* 프린터상품 데이터 */
   const [prtGdData, setPrtGdData] = useState([]);
   const uidRef = useRef(0);
 
-  /* 좌측 상품 마스터 데이터 */
-  const [goodsData, setGoodsData] = useState([]);
-  const [gdNmSearch, setGdNmSearch] = useState('');
-  const [gdIdSearch, setGdIdSearch] = useState('');
-  const [selectedGdRows, setSelectedGdRows] = useState([]);
-
-  /* 선택된 우측 행 */
+  /* 선택된 행 */
   const [selectedPrtRow, setSelectedPrtRow] = useState(null);
+
+  /* 상품 추가 팝업 */
+  const [productDlgOpen, setProductDlgOpen] = useState(false);
 
   /* ── 프린터ID별 필터 ── */
   const filteredPrtGd = useMemo(() => {
     if (!pprtId) return prtGdData;
     return prtGdData.filter(r => r.pprt_id === pprtId);
   }, [prtGdData, pprtId]);
-
-  /* 좌측 상품 필터 (이미 등록된 상품 제외 + 검색어) */
-  const filteredGoods = useMemo(() => {
-    const registeredIds = new Set(filteredPrtGd.map(r => r.gd_id));
-    return goodsData.filter(r => {
-      if (registeredIds.has(r.gd_id)) return false;
-      if (gdNmSearch && !String(r.gd_nm || '').toUpperCase().includes(gdNmSearch.toUpperCase())) return false;
-      if (gdIdSearch && String(r.gd_id || '').toUpperCase() !== gdIdSearch.toUpperCase()) return false;
-      return true;
-    });
-  }, [goodsData, filteredPrtGd, gdNmSearch, gdIdSearch]);
 
   /* filteredRef for cell change */
   const filteredRef = useRef(filteredPrtGd);
@@ -128,15 +107,10 @@ const PrinterGdCret = ({ user, onClose }) => {
     const opts = { signal: ctrl.signal };
 
     try {
-      const [prtGdRes, goodsRes] = await Promise.all([
-        apiFetchRaw('/api/printer-gd-cret/list', {
-          h_id, s_id, shop_id, live_yn: liveYn ? 'Y' : 'N',
-        }, opts),
-        apiFetchRaw('/api/printer-gd-cret/goods', { h_id, s_id, shop_id }, opts),
-      ]);
-
+      const prtGdRes = await apiFetchRaw('/api/printer-gd-cret/list', {
+        h_id, s_id, shop_id, live_yn: liveYn ? 'Y' : 'N',
+      }, opts);
       setPrtGdData((prtGdRes || []).map(r => ({ ...r, _uid: ++uidRef.current })));
-      setGoodsData(goodsRes || []);
       setSearched(true);
     } catch (e) {
       if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
@@ -147,7 +121,7 @@ const PrinterGdCret = ({ user, onClose }) => {
 
   useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
 
-  /* 매장 변경 시 프린터 드롭다운 재로드 + 자동 조회 */
+  /* 매장 변경 시 프린터 드롭다운 재로드 */
   useEffect(() => {
     const { h_id, s_id, shop_id } = filters;
     if (h_id && s_id && shop_id && shop_id !== 'ALL') {
@@ -155,7 +129,7 @@ const PrinterGdCret = ({ user, onClose }) => {
     }
   }, [filters.h_id, filters.s_id, filters.shop_id, loadPrinters]);
 
-  /* ── 셀 변경 (우측 그리드) ── */
+  /* ── 셀 변경 ── */
   const handleCellChange = useCallback((rowIdx, key, value) => {
     const target = filteredRef.current?.[rowIdx];
     if (!target || target[key] === value) return;
@@ -164,16 +138,22 @@ const PrinterGdCret = ({ user, onClose }) => {
     ));
   }, []);
 
-  /* ── 좌측 상품 선택 → 우측에 추가 ── */
-  const doAddGoods = useCallback(() => {
+  /* ── ProductSelectDialog → 우측 그리드에 추가 ── */
+  const addGoodsRows = useCallback((rows) => {
     if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
-    if (selectedGdRows.length === 0) { showMsg('추가할 상품을 선택하세요.', 'warning'); return; }
-
+    if (!rows || rows.length === 0) return;
     const { h_id, s_id, shop_id } = filters;
-    const newRows = selectedGdRows.map(idx => {
-      const gd = filteredGoods[idx];
-      if (!gd) return null;
-      return {
+
+    // 이미 추가된 (pprt_id, gd_id) 중복 제외
+    const existing = new Set(
+      prtGdData.filter(r => r.pprt_id === pprtId).map(r => r.gd_id)
+    );
+
+    let dup = 0;
+    const newRows = [];
+    for (const gd of rows) {
+      if (existing.has(gd.gd_id)) { dup += 1; continue; }
+      newRows.push({
         _uid: ++uidRef.current,
         _dirty: true,
         _isNew: true,
@@ -181,20 +161,26 @@ const PrinterGdCret = ({ user, onClose }) => {
         pprt_id: pprtId,
         ppg_no: 0,
         gd_id: gd.gd_id,
-        goods_gd_nm: gd.gd_prt_nm || gd.gd_nm || '',
-        ppg_gd_nm: gd.gd_prt_nm || gd.gd_nm || '',
+        goods_gd_nm: gd.gd_nm || '',
+        ppg_gd_nm: gd.gd_nm || '',
         live_yn: 'Y',
         stbmr_id: '', if_id: '', memo: '', info: '',
         sort_no: 0, cret_usrid: '', cret_dt: '', mod_usrid: '', mod_dt: '',
-      };
-    }).filter(Boolean);
+      });
+      existing.add(gd.gd_id);
+    }
 
-    if (newRows.length === 0) return;
+    if (newRows.length === 0) {
+      showMsg('이미 추가된 상품입니다.', 'warning');
+      return;
+    }
     setPrtGdData(prev => [...prev, ...newRows]);
-    setSelectedGdRows([]);
-  }, [pprtId, selectedGdRows, filteredGoods, filters]);
+    if (dup > 0) {
+      showMsg(`${newRows.length}건 추가, ${dup}건은 이미 추가됨`, 'info');
+    }
+  }, [pprtId, prtGdData, filters]);
 
-  /* ── 신규 행 추가 ── */
+  /* ── 신규 빈 행 추가 ── */
   const doNew = useCallback(() => {
     if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
     const { h_id, s_id, shop_id } = filters;
@@ -282,10 +268,6 @@ const PrinterGdCret = ({ user, onClose }) => {
     });
   }, [selectedPrtRow, filteredPrtGd, filters, apiFetch, doSearch]);
 
-  /* ── 좌측 패널 상태 ── */
-  const [goodsPanelOpen, setGoodsPanelOpen] = useState(true);
-  const goodsPanelWidth = goodsPanelOpen ? 420 : 40;
-
   /* ── 렌더링 ── */
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
@@ -293,14 +275,16 @@ const PrinterGdCret = ({ user, onClose }) => {
       <div className="toolbar-dates-below">
         <PageToolbar
           user={user}
-          onClose={onClose}
-          onSearch={doSearch}
-          onNew={doNew}
-          onSave={doSave}
-          onDelete={doDelete}
           filters={filters}
           onFilterChange={setFilters}
-          showShop
+          buttons={{ new: true, search: true, delete: true, save: true, close: true }}
+          onButton={(action) => {
+            if (action === 'new') doNew();
+            else if (action === 'search') doSearch();
+            else if (action === 'delete') doDelete();
+            else if (action === 'save') doSave();
+            else if (action === 'close') onClose?.();
+          }}
         >
           {/* 프린터 선택 */}
           <span className="filter-label">프린터</span>
@@ -326,96 +310,49 @@ const PrinterGdCret = ({ user, onClose }) => {
             />
             사용조회
           </label>
+
+          {/* + 상품 추가 */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
+              setProductDlgOpen(true);
+            }}
+            style={{
+              marginLeft: 8, height: 26, padding: '0 12px', fontSize: 12, fontWeight: 700,
+              background: '#2563eb', color: '#fff', border: 'none',
+              borderRadius: 3, cursor: 'pointer',
+            }}
+          >
+            + 상품 추가
+          </button>
         </PageToolbar>
       </div>
 
-      {/* ── 본문: 좌측 상품 패널 + 우측 프린터상품 그리드 ── */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
-        {/* ── 좌측: 상품 마스터 패널 ── */}
-        <div style={{
-          width: goodsPanelWidth,
-          minWidth: goodsPanelWidth,
-          transition: 'width 0.2s',
-          borderRight: '1px solid #ddd',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}>
-          {/* 토글 버튼 */}
-          <button
-            type="button"
-            onClick={() => setGoodsPanelOpen(!goodsPanelOpen)}
-            style={{
-              height: 28, border: 'none', cursor: 'pointer',
-              background: '#f0f0f0', fontSize: 11, fontWeight: 700,
-              borderBottom: '1px solid #ddd',
-            }}
-          >
-            {goodsPanelOpen ? '◀ 상품 목록' : '▶'}
-          </button>
-
-          {goodsPanelOpen && (
-            <>
-              {/* 검색 필터 */}
-              <div style={{ padding: '4px 6px', display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid #eee' }}>
-                <input
-                  style={{ ...inputStyle, flex: 1, minWidth: 80 }}
-                  placeholder="상품명 검색"
-                  value={gdNmSearch}
-                  onChange={e => setGdNmSearch(e.target.value)}
-                />
-                <input
-                  style={{ ...inputStyle, width: 80 }}
-                  placeholder="ID 검색"
-                  value={gdIdSearch}
-                  onChange={e => setGdIdSearch(e.target.value)}
-                />
-              </div>
-
-              {/* 추가 버튼 */}
-              <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee' }}>
-                <button
-                  type="button"
-                  onClick={doAddGoods}
-                  style={{
-                    width: '100%', height: 28, fontSize: 12, fontWeight: 700,
-                    background: '#3b82f6', color: '#fff', border: 'none',
-                    borderRadius: 3, cursor: 'pointer',
-                  }}
-                >
-                  선택 상품 추가 &gt;&gt;
-                </button>
-              </div>
-
-              {/* 상품 그리드 */}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid
-                  columns={GOODS_COLUMNS}
-                  data={filteredGoods}
-                  multiSelect
-                  selectedRows={selectedGdRows}
-                  onSelectedRowsChange={setSelectedGdRows}
-                  emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* ── 우측: 프린터상품 그리드 ── */}
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <DataGrid
-            menuId={MENU_ID}
-            gridId="dw_1"
-            columns={PRT_GD_COLUMNS}
-            data={filteredPrtGd}
-            onRowClick={(idx) => setSelectedPrtRow(idx)}
-            onCellChange={handleCellChange}
-            excelName="프린터상품등록"
-            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-          />
-        </div>
+      {/* ── 본문: 프린터상품 그리드 ── */}
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <DataGrid
+          menuId={MENU_ID}
+          gridId="dw_1"
+          columns={PRT_GD_COLUMNS}
+          data={filteredPrtGd}
+          onRowClick={(idx) => setSelectedPrtRow(idx)}
+          onCellChange={handleCellChange}
+          excelName="프린터상품등록"
+          emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+        />
       </div>
+
+      {/* 상품 조회 팝업 (비모달) */}
+      <ProductSelectDialog
+        show={productDlgOpen}
+        h_id={filters.h_id}
+        s_id={filters.s_id}
+        shop_id={filters.shop_id}
+        onAdd={(row) => addGoodsRows([row])}
+        onAddMany={(rows) => addGoodsRows(rows)}
+        onClose={() => setProductDlgOpen(false)}
+      />
 
       <LoadingOverlay show={loading} />
       <ConfirmDialog

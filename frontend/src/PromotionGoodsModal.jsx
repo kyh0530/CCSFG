@@ -17,6 +17,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import ProductSelectDialog from './ProductSelectDialog';
 import { apiFetchRaw } from './fetchUtils';
+import ClearableInput from './ClearableInput';
 
 /* ── 상품 그리드 컬럼 (d_promotion_goods_cret) ── */
 const GOODS_COLUMNS = [
@@ -240,11 +241,13 @@ const PromotionGoodsModal = ({ show, h_id, s_id, shop_id, pmtId, pmtNm, directio
 
         {/* ── 검색/필터 바 ── */}
         <div style={{ padding: '6px 16px', borderBottom: '1px solid #eee', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0, fontSize: 12 }}>
-          <input placeholder="통합검색(품명, ID)" value={searchText}
-            onChange={e => setSearchText(e.target.value)}
+          <ClearableInput placeholder="통합검색(품명, ID)" className="placeholder-faint"
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)} onClear={() => setSearchText('')}
             style={{ width: 170, padding: '3px 6px', border: '1px solid #ccc', borderRadius: 3, fontSize: 12 }} />
-          <input placeholder="바코드 검색" value={searchBarcode}
-            onChange={e => setSearchBarcode(e.target.value)}
+          <ClearableInput placeholder="바코드 검색" className="placeholder-faint"
+            value={searchBarcode}
+            onChange={e => setSearchBarcode(e.target.value)} onClear={() => setSearchBarcode('')}
             style={{ width: 130, padding: '3px 6px', border: '1px solid #ccc', borderRadius: 3, fontSize: 12 }} />
           <span style={{ color: '#888', marginLeft: 8 }}>상태:</span>
           {[['R', '조회'], ['N', '신규'], ['M', '수정']].map(([k, l]) => (

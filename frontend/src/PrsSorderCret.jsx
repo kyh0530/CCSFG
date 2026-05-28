@@ -5,6 +5,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { useAbort } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 /**
  * PrsSorderCret – 매장 입고 등록 (무발주입고)
@@ -528,10 +529,12 @@ const PrsSorderCret = ({ user, onClose }) => {
             <div style={{ padding: '7px 10px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb',
               display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', whiteSpace: 'nowrap' }}>상품검색</span>
-              <input ref={searchInputRef} type="text" value={searchGd} onChange={e => setSearchGd(e.target.value)}
+              <ClearableInput ref={searchInputRef} value={searchGd}
+                onChange={e => setSearchGd(e.target.value)} onClear={() => setSearchGd('')}
                 onKeyUp={handleSearchKeyUp}
-                placeholder="상품ID/명/바코드 (Enter로 등록)"
-                style={{ flex: 1, fontSize: 12, padding: '4px 6px', border: '1px solid #d1d5db', borderRadius: 4 }} />
+                placeholder="상품ID/명/바코드 (Enter로 등록)" className="placeholder-faint"
+                style={{ ...INPUT_STYLE, flex: 1, minWidth: 0 }}
+                wrapperStyle={{ flex: 1, minWidth: 0 }} />
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <DataGrid menuId={MENU_ID} gridId="prs_cret_goods"
@@ -595,7 +598,7 @@ const PrsSorderCret = ({ user, onClose }) => {
                           <td style={{ padding: '3px 6px', borderBottom: '1px solid #e0ecff' }}>
                             {isSel ? (
                               <input type="text" value={headerMemo} onChange={e => setHeaderMemo(e.target.value)}
-                                onClick={e => e.stopPropagation()} placeholder="메모"
+                                onClick={e => e.stopPropagation()} placeholder="메모" className="placeholder-faint"
                                 style={{ fontSize: 11, padding: '1px 4px', border: '1px solid #93c5fd', borderRadius: 3, width: '100%', background: '#fff' }} />
                             ) : (
                               <span style={{ color: '#6b7280' }}>{h.memo || ''}</span>

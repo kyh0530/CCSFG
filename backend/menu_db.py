@@ -7,7 +7,7 @@ menu_db.py  –  SYS_MENU 테이블 DB 접근 계층
 
 
 def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "P", ccu_st: str = "",
-                current_h_id: str = "", current_s_id: str = "") -> list:
+                current_h_id: str = "", current_s_id: str = "", sct_id: str = "") -> list:
     """
     SYS_MENU 에서 대분류 + 소분류를 조회하여 트리 구조로 반환.
     - db_conn: FastAPI Depends(get_db)를 통해 주입된 연결 객체
@@ -17,6 +17,9 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
         · 둘 다 있으면 → SUBSIDIARY 옵션 기반으로 메뉴 필터링
         · 하나라도 비면 → 필터 우회 (관리자/마스터 등 전체 메뉴 노출)
         · 브랜드 컬럼 NULL → ISNULL로 FOOD/N/N/N 디폴트 적용
+    - sct_id: 로그인 사용자의 화면보안 그룹
+        · 비어 있으면 보안 필터 우회 (제한 없음)
+        · 값이 있으면 SECURITY_DISPLAY(live_yn='N')에 등록된 메뉴는 트리에서 제외
 
     Returns:
         [
@@ -102,6 +105,28 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
 
     is_shop = ccu_st in ('S', 'U')
 
+    # ── 화면보안(SECURITY_DISPLAY) 숨김 메뉴 ID 집합 ──
+    # security_display 에 live_yn='Y' 로 등록된 메뉴는 트리에서 제외(숨김)
+    hidden_menu_ids = set()
+    _sct = (sct_id or "").strip()
+    _hid = (current_h_id or "").strip()
+    if _sct and _hid:
+        try:
+            sc = db_conn.cursor()
+            sc.execute(
+                """
+                SELECT sctd_menu_nm
+                  FROM security_display WITH(NOLOCK)
+                 WHERE h_id = ?
+                   AND sct_id = ?
+                   AND ISNULL(live_yn, 'N') = 'Y'
+                """,
+                _hid, _sct,
+            )
+            hidden_menu_ids = {(r[0] or "").strip() for r in sc.fetchall()}
+        except Exception as _e:
+            print(f"[WARN] security_display 조회 실패: {_e}")
+
     # ── 1) 대분류 / 소분류 분리 ──
     parents = []
     children_map = {}          # { parent_id: [child, ...] }
@@ -118,6 +143,10 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
 
         # 매장 권한이고 SHOP_RTV_YN='N'이면 제외
         if is_shop and shop_rtv_yn == 'N':
+            continue
+
+        # 화면보안 숨김 메뉴 제외
+        if menu_id in hidden_menu_ids:
             continue
 
         if parent_yn == "Y":
@@ -139,10 +168,12 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
                 children_map.setdefault(parent_id, []).append(child)
 
     # ── 2) 대분류에 소분류 매핑 (소분류 없는 대분류는 제거) ──
+    #    매장 권한이거나 화면보안 적용 사용자는 빈 대분류 제거
+    has_sct = bool(hidden_menu_ids)
     result = []
     for p in parents:
         p["children"] = children_map.get(p["id"], [])
-        if p["children"] or not is_shop:
+        if p["children"] or not (is_shop or has_sct):
             result.append(p)
 
     return result

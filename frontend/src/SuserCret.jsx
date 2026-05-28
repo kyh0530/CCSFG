@@ -500,11 +500,13 @@ export default function SuserCret({ user, onClose }) {
                   <div className="birth-group">
                     <label className="birth-group-label">생년월일</label>
                     <div className="birth-group-fields">
-                      <input type="text" placeholder="YYYY" value={selected?.suser_bir_yr ?? ''}
+                      <input type="text" placeholder="YYYY" className="placeholder-faint"
+                        value={selected?.suser_bir_yr ?? ''}
                         disabled={!selected} style={{ width: 60 }}
                         onChange={e => handleDetailChange('suser_bir_yr', e.target.value)} />
                       <span className="birth-sep">-</span>
-                      <input type="text" placeholder="MMDD" value={selected?.suser_bir_md ?? ''}
+                      <input type="text" placeholder="MMDD" className="placeholder-faint"
+                        value={selected?.suser_bir_md ?? ''}
                         disabled={!selected} style={{ width: 55 }}
                         onChange={e => handleDetailChange('suser_bir_md', e.target.value)} />
                       <select value={selected?.suser_bir_sl ?? 'S'} disabled={!selected}

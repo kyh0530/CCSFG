@@ -466,6 +466,38 @@
   text-align: right;
 }
 
+/* 상품 마스터에서는 셀 단위 파란 outline 제거 (행 단위 다중선택만 사용) */
+.plu-master-area .data-grid tbody td.selected-cell {
+  background: inherit;
+  outline: none;
+}
+
+/* 다중선택 행 하이라이트 (Ctrl/Shift+click) — LabelPrint 선택 표시 패턴 */
+.plu-master-area .data-grid tbody tr.multi-selected td {
+  background-color: #dbeafe !important;
+  color: #1e3a8a !important;
+  font-weight: 600 !important;
+}
+/* 좌측 4px 파란 액센트 바 + 체크표시 (첫 셀에만) */
+.plu-master-area .data-grid tbody tr.multi-selected td:first-child {
+  box-shadow: inset 4px 0 0 #2563eb;
+  position: relative;
+}
+.plu-master-area .data-grid tbody tr.multi-selected td:first-child::after {
+  content: '✓';
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #2563eb;
+  font-weight: 700;
+  font-size: 12px;
+  pointer-events: none;
+}
+.plu-master-area .data-grid tbody tr.multi-selected:hover td {
+  background-color: #bfdbfe !important;
+}
+
 /* ── 액션 버튼 바 ── */
 .plu-action-bar {
   display: flex;

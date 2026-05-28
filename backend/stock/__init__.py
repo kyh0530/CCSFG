@@ -12,6 +12,8 @@ from stock.prs_sorder_cret_router import router as prs_sorder_cret_router  # 매
 from stock.stock_adjust_entry_cret_router import router as stock_adjust_entry_cret_router  # 재고조정/폐기 등록
 from stock.stock_book_day_vrf_cret_router import router as stock_book_day_vrf_cret_router  # 일별 실사 등록
 from stock.stock_book_user_cret_router import router as stock_book_user_cret_router  # 월별 실사 등록
+from stock.stock_adjust_entry_list_router import router as stock_adjust_entry_list_router  # 일괄 폐기 등록(빵집)
+from stock.stock_move_cret_router import router as stock_move_cret_router  # 점간이동 등록
 
 routers = [
     stock_rtv_router,
@@ -21,6 +23,8 @@ routers = [
     stock_adjust_id_cret_router,
     prs_sorder_cret_router,
     stock_adjust_entry_cret_router,
+    stock_adjust_entry_list_router,
     stock_book_day_vrf_cret_router,
     stock_book_user_cret_router,
+    stock_move_cret_router,
 ]

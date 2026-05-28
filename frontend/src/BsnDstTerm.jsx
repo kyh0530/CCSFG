@@ -19,6 +19,7 @@ import DataGrid from './DataGrid';
 import AlertDialog from './AlertDialog';
 import LoadingOverlay from './LoadingOverlay';
 import { useAbort } from './fetchUtils';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 const API_BASE = '/api/bsn-dst-term';
 const MENU_ID = 'bsn_dst_term';
@@ -455,10 +456,10 @@ const BsnDstTerm = ({ user, onClose }) => {
           flexShrink: 0, fontSize: 13,
         }}>
           <span className="filter-label">직원명</span>
-          <input type="text" value={empFilter}
-            onChange={e => setEmpFilter(e.target.value)}
-            placeholder="직원명 검색"
-            style={{ width: 120, padding: '2px 6px', fontSize: 13 }}
+          <ClearableInput value={empFilter}
+            onChange={e => setEmpFilter(e.target.value)} onClear={() => setEmpFilter('')}
+            placeholder="직원명 검색" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 120 }}
           />
           <span style={{ color: '#888', fontSize: 12 }}>
             ({tab3Filtered.length} / {tab3Data.length}건)
@@ -474,22 +475,22 @@ const BsnDstTerm = ({ user, onClose }) => {
           flexShrink: 0, fontSize: 13, flexWrap: 'wrap',
         }}>
           <span className="filter-label">고객명</span>
-          <input type="text" value={orderCsNm}
-            onChange={e => setOrderCsNm(e.target.value)}
-            placeholder="고객명"
-            style={{ width: 100, padding: '2px 6px', fontSize: 13 }}
+          <ClearableInput value={orderCsNm}
+            onChange={e => setOrderCsNm(e.target.value)} onClear={() => setOrderCsNm('')}
+            placeholder="고객명" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 100 }}
           />
           <span className="filter-label">고객ID</span>
-          <input type="text" value={orderCsId}
-            onChange={e => setOrderCsId(e.target.value)}
-            placeholder="고객ID"
-            style={{ width: 100, padding: '2px 6px', fontSize: 13 }}
+          <ClearableInput value={orderCsId}
+            onChange={e => setOrderCsId(e.target.value)} onClear={() => setOrderCsId('')}
+            placeholder="고객ID" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 100 }}
           />
           <span className="filter-label">직원명</span>
-          <input type="text" value={orderSuserNm}
-            onChange={e => setOrderSuserNm(e.target.value)}
-            placeholder="직원명"
-            style={{ width: 100, padding: '2px 6px', fontSize: 13 }}
+          <ClearableInput value={orderSuserNm}
+            onChange={e => setOrderSuserNm(e.target.value)} onClear={() => setOrderSuserNm('')}
+            placeholder="직원명" className="placeholder-faint"
+            style={{ ...INPUT_STYLE, width: 100 }}
           />
           <span style={{ color: '#888', fontSize: 12 }}>
             ({tab5Filtered.length} / {tab5Data.length}건)

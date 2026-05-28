@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>직원 출퇴근 사용법 · webCC 모바일</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+    margin: 0; padding: 0; color: #1e293b; background: #f0fdfa; line-height: 1.7;
+  }
+
+  .container { max-width: 720px; margin: 0 auto; padding: 24px 18px 60px; }
+
+  /* 헤더 */
+  .header {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: #fff; padding: 28px 22px; border-radius: 16px;
+    margin-bottom: 24px; text-align: center;
+    box-shadow: 0 4px 16px rgba(16,185,129,0.25);
+  }
+  .header .emoji { font-size: 44px; display: block; margin-bottom: 6px; }
+  .header h1 { margin: 0; font-size: 24px; letter-spacing: -0.5px; }
+  .header p { margin: 6px 0 0; font-size: 14px; opacity: 0.95; }
+
+  /* 목차 카드 */
+  .toc {
+    background: #fff; border-radius: 14px; padding: 16px 18px;
+    margin-bottom: 28px; box-shadow: 0 2px 8px rgba(0,0,0,.05);
+  }
+  .toc h3 { margin: 0 0 10px; font-size: 14px; color: #6b7280; font-weight: 600; }
+  .toc ol { list-style: none; padding: 0; margin: 0; counter-reset: tocstep; }
+  .toc ol li { counter-increment: tocstep; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; }
+  .toc ol li:last-child { border-bottom: none; }
+  .toc ol li::before { content: counter(tocstep); display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: #10b981; color: #fff; font-size: 12px; font-weight: 700; align-items: center; justify-content: center; margin-right: 10px; vertical-align: middle; }
+  .toc ol li a { color: #1e3a5f; text-decoration: none; font-size: 15px; font-weight: 600; }
+  .toc ol li a:hover { color: #059669; }
+
+  /* 섹션 */
+  section {
+    background: #fff; border-radius: 16px; padding: 22px 22px 26px;
+    margin-bottom: 22px; box-shadow: 0 2px 8px rgba(0,0,0,.05);
+  }
+  section h2 {
+    font-size: 22px; margin: 0 0 6px; color: #0f172a;
+    border-left: 5px solid #10b981; padding-left: 12px; line-height: 1.3;
+  }
+  section .lead { color: #475569; font-size: 14px; margin: 0 0 18px; }
+
+  h3 { font-size: 17px; margin: 22px 0 10px; color: #1e3a5f; }
+  p  { font-size: 15px; margin: 8px 0; }
+  ul { padding-left: 22px; }
+  ul li { font-size: 15px; margin: 6px 0; }
+
+  /* 단계 */
+  ol.step { counter-reset: step; padding: 0; list-style: none; margin: 14px 0; }
+  ol.step li {
+    counter-increment: step;
+    margin: 12px 0; padding: 14px 16px 14px 60px;
+    background: #f9fafb; border-radius: 12px; position: relative;
+    font-size: 15px; line-height: 1.6;
+  }
+  ol.step li::before {
+    content: counter(step);
+    position: absolute; left: 14px; top: 14px;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: #10b981; color: #fff; font-weight: 800; font-size: 15px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  ol.step li strong { color: #059669; }
+
+  /* 알림 박스 */
+  .info  { background: #dbeafe; border-left: 5px solid #2563eb; padding: 12px 14px; margin: 14px 0; border-radius: 8px; font-size: 14.5px; }
+  .tip   { background: #d1fae5; border-left: 5px solid #10b981; padding: 12px 14px; margin: 14px 0; border-radius: 8px; font-size: 14.5px; }
+  .warn  { background: #fef3c7; border-left: 5px solid #f59e0b; padding: 12px 14px; margin: 14px 0; border-radius: 8px; font-size: 14.5px; }
+
+  /* FAQ 카드 */
+  .faq-q {
+    background: #fef2f2; border-radius: 10px; padding: 12px 14px;
+    margin-bottom: 6px; font-weight: 700; color: #b91c1c; font-size: 15px;
+  }
+  .faq-q::before { content: "❓ "; }
+  .faq-a {
+    background: #f0fdf4; border-radius: 10px; padding: 12px 16px;
+    margin-bottom: 18px; font-size: 14.5px; color: #166534;
+    border-left: 4px solid #22c55e;
+  }
+  .faq-a::before { content: "💡 "; font-weight: 700; }
+
+  /* 버튼/UI 미리보기 */
+  .btn-preview {
+    display: inline-block;
+    padding: 6px 14px; margin: 0 4px;
+    background: #10b981; color: #fff; border-radius: 8px;
+    font-size: 13px; font-weight: 700; vertical-align: middle;
+  }
+  .btn-preview.gray { background: #6b7280; }
+  .btn-preview.blue { background: #2563eb; }
+
+  /* 화면 미리보기 박스 (글자 기반) */
+  .screen {
+    background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 60%);
+    border: 1px solid #d1fae5; border-radius: 14px;
+    padding: 18px; margin: 14px 0;
+    font-family: monospace; font-size: 13.5px; color: #374151;
+    line-height: 1.8;
+  }
+  .screen .big { font-size: 22px; font-weight: 800; color: #111827; }
+  .screen .chip {
+    display: inline-block; padding: 3px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; margin: 4px 0;
+  }
+  .screen .chip.none { background: #fef3c7; color: #92400e; }
+  .screen .chip.in   { background: #d1fae5; color: #065f46; }
+  .screen .chip.out  { background: #dbeafe; color: #1e40af; }
+
+  /* 강조 */
+  .key { background: #fef3c7; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
+
+  /* 매장 관리자 섹션 — 파란색 계열로 구분 */
+  section.admin h2 { border-left-color: #2563eb; }
+  section.admin ol.step li::before { background: #2563eb; }
+  section.admin ol.step li strong { color: #1d4ed8; }
+  .role-badge {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; margin-left: 8px; vertical-align: middle;
+  }
+  .role-badge.admin { background: #dbeafe; color: #1e40af; }
+  .role-badge.user  { background: #d1fae5; color: #065f46; }
+  .menu-path {
+    display: inline-block; background: #1e3a5f; color: #fff;
+    padding: 4px 10px; border-radius: 6px; font-size: 13px; font-weight: 600;
+    margin: 4px 0;
+  }
+  .menu-path::before { content: "🖥️ PC "; opacity: 0.8; }
+
+  /* 마무리 */
+  .footer {
+    text-align: center; font-size: 13px; color: #6b7280;
+    padding: 20px; margin-top: 20px;
+  }
+
+  @media (max-width: 600px) {
+    .container { padding: 16px 12px 50px; }
+    .header { padding: 22px 16px; }
+    .header h1 { font-size: 20px; }
+    section { padding: 18px 16px 22px; }
+    section h2 { font-size: 19px; }
+    ol.step li { padding-left: 54px; font-size: 14.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- 헤더 -->
+  <div class="header">
+    <span class="emoji">⏰</span>
+    <h1>출퇴근 사용 매뉴얼</h1>
+    <p>매장 관리자 사전 설정 + 직원 출퇴근 사용법</p>
+  </div>
+
+  <!-- 목차 -->
+  <div class="toc">
+    <h3>📖 목차</h3>
+    <ol>
+      <li><a href="#admin">매장 관리자 사전 설정 <span class="role-badge admin">관리자</span></a></li>
+      <li><a href="#start">처음 시작하기 (직원) <span class="role-badge user">직원</span></a></li>
+      <li><a href="#login">로그인하기 <span class="role-badge user">직원</span></a></li>
+      <li><a href="#in">출근하기 <span class="role-badge user">직원</span></a></li>
+      <li><a href="#out">퇴근하기 <span class="role-badge user">직원</span></a></li>
+      <li><a href="#faq">자주 묻는 질문</a></li>
+    </ol>
+  </div>
+
+  <!-- ─── 0. 매장 관리자 사전 설정 ─── -->
+  <section id="admin" class="admin">
+    <h2>0. 매장 관리자 사전 설정 <span class="role-badge admin">관리자</span></h2>
+    <p class="lead">매장에 출퇴근 기능을 도입할 때 <strong>매장 관리자(점장 등)가 PC로 한 번만</strong> 설정합니다.
+       모두 마치면 직원들이 핸드폰으로 출퇴근할 수 있습니다.</p>
+
+    <h3>🗂️ 설정 5단계 한눈에 보기</h3>
+    <ol class="step">
+      <li><strong>매장직원분류 등록</strong> — 근태 분류(정직원·계약직·아르바이트 등) 미리 등록 <em>(처음 1회만)</em></li>
+      <li><strong>매장직원 등록</strong> — 직원의 사번·비밀번호·<strong>근태 분류</strong> 입력</li>
+      <li><strong>매장 위경도 등록</strong> — 매장 위치를 좌표로 저장 (출퇴근 GPS 검증용)</li>
+      <li><strong>출퇴근 허용 반경 설정</strong> — 매장에서 몇 m까지 출퇴근 허용할지 (기본 100m)</li>
+      <li><strong>직원 출퇴근 사용 토글 ON</strong> — 이게 켜져야 직원이 핸드폰으로 진입 가능</li>
+    </ol>
+
+    <h3>① 매장직원분류 등록 (처음 1회만)</h3>
+    <p>근태 분류(정직원·계약직·아르바이트 등)를 먼저 만들어두면 직원 등록 시 선택해서 사용합니다.</p>
+    <p><span class="menu-path">매장관리 → 매장직원분류 등록</span></p>
+
+    <ol class="step">
+      <li>매장을 선택하고 <strong>[신규]</strong> 버튼을 누릅니다.</li>
+      <li>근태 분류를 입력합니다 (예: <code>정직원</code>, <code>계약직</code>, <code>아르바이트</code>, <code>매니저</code>).</li>
+      <li><strong>[저장]</strong> 버튼을 누릅니다.</li>
+    </ol>
+
+    <div class="tip">
+      💡 이미 분류가 등록되어 있으면 이 단계는 건너뛰어도 됩니다. 새 매장에서만 처음 한 번 등록.
+    </div>
+
+    <h3>② 매장직원 등록</h3>
+    <p>PC webCC에서 출퇴근할 직원을 등록합니다.</p>
+    <p><span class="menu-path">매장관리 → 매장직원 등록</span></p>
+
+    <ol class="step">
+      <li>매장을 선택하고 <strong>[신규]</strong> 버튼을 누릅니다.</li>
+      <li>직원 정보를 입력합니다:
+        <ul>
+          <li><strong>사번</strong> (필수) — 직원이 외울 쉬운 번호 (예: <code>E001</code>, <code>20250001</code>)</li>
+          <li><strong>직원명</strong> — 본명</li>
+          <li><strong>비밀번호</strong> — 출퇴근 로그인용 (직원에게 별도 안내)</li>
+          <li style="background:#fef3c7; padding:6px 10px; border-radius:6px; border-left:3px solid #f59e0b;">
+            <strong>근태 분류</strong> (필수) — ①에서 만든 분류 중에서 선택<br>
+            <span style="font-size:13px; color:#92400e;">⚠ 이 값이 비어 있으면 직원이 로그인은 되지만 <strong>"출퇴근 대상이 아닙니다"</strong> 메시지가 뜹니다.</span>
+          </li>
+          <li><strong>사용여부</strong> = <code>Y</code> (재직 중)</li>
+        </ul>
+      </li>
+      <li><strong>[저장]</strong> 버튼을 누릅니다.</li>
+      <li>등록된 <strong>사번·비밀번호를 직원에게 안내</strong>합니다.</li>
+    </ol>
+
+    <div class="warn">
+      ⚠ <strong>근태 분류 미입력 시 출퇴근 불가능</strong> — POS 사용자(매출 담당)와 출퇴근 대상(근로자)을 구분하기 위함입니다.
+      두 가지 모두인 직원은 근태 분류를 채우고, POS 전용 사용자는 비워두세요.
+    </div>
+
+    <div class="warn">
+      ⚠ <strong>로그인은 사번으로 합니다.</strong> 시스템 내부 ID(자동채번)는 직원에게 알려줄 필요 없어요.
+      사번을 외우기 쉬운 번호로 부여하면 직원들이 헷갈리지 않습니다.
+    </div>
+
+    <h3>② 매장 위경도 등록 (좌표 찾기)</h3>
+    <p>출퇴근 GPS 검증의 기준점입니다. 정확하게 등록해야 합니다.</p>
+    <p><span class="menu-path">매장관리 → 매장 등록</span></p>
+
+    <ol class="step">
+      <li>해당 매장을 선택합니다.</li>
+      <li>기본 정보 섹션에서 주소 옆 <span class="btn-preview blue">📍 주소·좌표 찾기</span> 버튼을 누릅니다.</li>
+      <li>카카오 우편번호 검색 팝업이 열립니다.
+        <br>도로명 또는 지번으로 매장 주소를 검색하고 선택합니다.</li>
+      <li>우편번호·주소·<strong>위도·경도</strong>가 <strong>자동으로 채워집니다</strong>. ✨
+        <ul>
+          <li>예: 위도 <code>37.5665000</code>, 경도 <code>126.9780000</code></li>
+        </ul>
+      </li>
+      <li>위경도 값이 비정상이면(매장과 다른 위치) <strong>수동으로 수정</strong>해주세요.
+        <br>(구글맵에서 매장 위치를 우클릭하면 좌표가 복사됩니다)</li>
+    </ol>
+
+    <div class="info">
+      💡 <strong>좌표 찾기가 안 될 때</strong> — 카카오 API 키가 미설정인 환경에서는 자동 변환이 안 됩니다.
+      이 경우 위도·경도 필드에 직접 입력하세요.
+    </div>
+
+    <h3>③ 출퇴근 허용 반경 설정</h3>
+    <p>매장 좌표 중심으로 이 반경(m) 안에서만 출퇴근이 허용됩니다.</p>
+
+    <ul>
+      <li><strong>기본값: 100m</strong> (대부분 매장에 적합)</li>
+      <li>매장 면적이 크거나 주차장이 멀리 있으면 → <strong>150~200m</strong>로 늘리기</li>
+      <li>좁은 매장이라 정확하게 막고 싶으면 → <strong>50m</strong>로 줄이기</li>
+      <li>GPS 정확도가 낮은 지역(실내·지하)에서는 살짝 넉넉하게 (150m 권장)</li>
+    </ul>
+
+    <div class="warn">
+      ⚠ <strong>너무 좁게 설정하면</strong> 직원이 매장 안에 있어도 출퇴근이 거부될 수 있어요. 시작은 <strong>100m</strong>로 두고,
+      거부 사례가 잦으면 그때 늘리는 것을 권장합니다.
+    </div>
+
+    <h3>④ 직원 출퇴근 사용 토글 ON</h3>
+    <p>이 옵션을 켜야 직원이 로그인 화면에서 출퇴근 진입을 할 수 있습니다.</p>
+
+    <ol class="step">
+      <li>매장 등록 화면에서 <strong>연동 설정</strong> 섹션을 펼칩니다.</li>
+      <li><strong>[직원 출퇴근]</strong> 토글을 클릭해서 <strong>ON</strong>으로 바꿉니다.
+        <br>(다른 토글: 프로모션·모바일 조회·태블릿·QR 오더·하이오더 옆에 있음)</li>
+      <li><strong>[저장]</strong> 버튼을 누릅니다.</li>
+    </ol>
+
+    <div class="info">
+      🔒 <strong>옵션이 OFF인 매장</strong>은 모바일 로그인 화면에 출퇴근 진입 자체가 안 보입니다.
+      근태관리를 안 쓰는 매장은 OFF로 두면 됩니다 (기본값 OFF).
+    </div>
+
+    <h3>✅ 설정 완료 체크리스트</h3>
+    <p>매장 등록 화면에서 다음 4가지가 모두 채워져 있는지 확인하세요.</p>
+    <ul style="list-style:none; padding-left:0;">
+      <li style="padding:6px 10px 6px 32px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; margin:6px 0; position:relative;">
+        <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:18px; color:#2563eb; line-height:1;">☐</span>
+        <strong>매장직원</strong> — 사번·비밀번호 등록 완료
+      </li>
+      <li style="padding:6px 10px 6px 32px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; margin:6px 0; position:relative;">
+        <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:18px; color:#2563eb; line-height:1;">☐</span>
+        <strong>위도</strong>(예: <code>37.5665000</code>) — 매장 등록 화면에 값 표시
+      </li>
+      <li style="padding:6px 10px 6px 32px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; margin:6px 0; position:relative;">
+        <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:18px; color:#2563eb; line-height:1;">☐</span>
+        <strong>경도</strong>(예: <code>126.9780000</code>) — 매장 등록 화면에 값 표시
+      </li>
+      <li style="padding:6px 10px 6px 32px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; margin:6px 0; position:relative;">
+        <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:18px; color:#2563eb; line-height:1;">☐</span>
+        <strong>출퇴근 허용 반경</strong> 입력 (기본 <code>100</code>)
+      </li>
+      <li style="padding:6px 10px 6px 32px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; margin:6px 0; position:relative;">
+        <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:18px; color:#2563eb; line-height:1;">☐</span>
+        <strong>[직원 출퇴근] 토글 = ON</strong>
+      </li>
+    </ul>
+
+    <h3>📢 직원에게 안내할 정보</h3>
+    <p>설정이 끝나면 직원에게 다음을 안내해주세요:</p>
+    <ul>
+      <li><span class="key">매장ID</span> — 매장 등록의 매장ID 값</li>
+      <li><span class="key">사번</span> — 위에서 등록한 직원의 사번</li>
+      <li><span class="key">비밀번호</span> — 위에서 설정한 비밀번호</li>
+      <li>모바일 접속 주소: <code>https://www.cube-tech.co.kr/webcc-mobile/</code></li>
+    </ul>
+
+    <div class="tip">
+      💡 이 문서의 <strong>1번 섹션부터</strong>를 직원에게 보여주세요. 사용 방법이 그림과 함께 설명되어 있습니다.
+    </div>
+  </section>
+
+  <!-- ─── 1. 시작하기 ─── -->
+  <section id="start">
+    <h2>1. 처음 시작하기 (한 번만) <span class="role-badge user">직원</span></h2>
+    <p class="lead">매장 관리자에게 받은 정보를 확인하고, 핸드폰에 앱을 설치합니다.</p>
+
+    <h3>📋 매장 관리자에게 받을 정보</h3>
+    <ul>
+      <li><span class="key">매장ID</span> — 본인 매장의 번호</li>
+      <li><span class="key">사번</span> — 본인 사번 (회사에서 부여한 번호)</li>
+      <li><span class="key">비밀번호</span> — 출퇴근용 비밀번호</li>
+    </ul>
+
+    <h3>📱 핸드폰에서 접속</h3>
+    <p>핸드폰 브라우저(크롬, 사파리)에서 아래 주소를 엽니다.</p>
+    <div class="screen">
+      https://www.cube-tech.co.kr/<strong>webcc-mobile/</strong>
+    </div>
+
+    <h3>📲 앱처럼 설치하기 (권장)</h3>
+    <p>매번 주소 치기 번거로워요. <strong>홈 화면에 추가</strong>하면 앱처럼 한 번에 열 수 있습니다.</p>
+    <ul>
+      <li><strong>안드로이드</strong> : 크롬 메뉴(점 3개) → <em>"홈 화면에 추가"</em></li>
+      <li><strong>아이폰</strong> : 사파리 공유 버튼 (↗) → <em>"홈 화면에 추가"</em></li>
+    </ul>
+    <div class="tip">
+      ✨ 설치 후 홈 화면 아이콘으로 바로 실행 가능
+    </div>
+  </section>
+
+  <!-- ─── 2. 로그인 ─── -->
+  <section id="login">
+    <h2>2. 로그인하기</h2>
+    <p class="lead">로그인 화면에서 <strong>출퇴근 모드</strong>로 들어갑니다.</p>
+
+    <ol class="step">
+      <li>앱을 열면 로그인 화면이 나옵니다.</li>
+      <li>화면 <strong>맨 아래쪽</strong>에 작게 적힌 <span class="btn-preview gray">⏰ 직원 출퇴근</span> 을 누릅니다.</li>
+      <li><strong>매장ID</strong>를 입력하고 <span class="btn-preview">매장 확인</span> 버튼을 누릅니다.
+        <br><span style="color:#059669;font-weight:600">✓ 확인됨</span> 표시와 함께 매장 이름이 나오면 성공입니다.</li>
+      <li><strong>사번</strong>과 <strong>비밀번호</strong>를 입력합니다.</li>
+      <li><span class="btn-preview">출퇴근 로그인</span> 버튼을 누릅니다.</li>
+    </ol>
+
+    <div class="info">
+      🔒 출퇴근 계정으로 들어오면 <strong>출근/퇴근 버튼만</strong> 사용 가능합니다.
+      매출 조회 등 다른 화면은 자동으로 막혀 있으니 안심하고 사용하세요.
+    </div>
+  </section>
+
+  <!-- ─── 3. 출근 ─── -->
+  <section id="in">
+    <h2>3. 출근하기</h2>
+    <p class="lead">매장 근처(반경 100m 이내)에서 출근 버튼을 누릅니다.</p>
+
+    <h3>📺 화면 예시</h3>
+    <div class="screen">
+      <span class="big">09:15:32</span><br>
+      2026-05-28<br>
+      <span class="chip none">미출근</span><br>
+      ─────────────────<br>
+      출근&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; --:--<br>
+      퇴근&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; --:--<br>
+      ─────────────────<br>
+      [ 🏃 <strong>출근</strong> ]&nbsp;&nbsp;[ 🚪 퇴근 ]
+    </div>
+
+    <ol class="step">
+      <li>매장에 도착해서 앱을 엽니다.</li>
+      <li>큰 초록색 <span class="btn-preview">🏃 출근</span> 버튼을 누릅니다.</li>
+      <li>"출근하시겠습니까?" → <strong>[확인]</strong></li>
+      <li>위치 사용 권한을 묻는 창이 뜨면 <strong>[허용]</strong>을 선택합니다.
+        <br><span style="color:#6b7280;font-size:13.5px">(한 번 허용해두면 다음부터는 안 뜹니다)</span></li>
+      <li>"출근 완료" 메시지가 뜨면 끝! 출근 시각이 화면에 기록됩니다.</li>
+    </ol>
+
+    <div class="warn">
+      ⚠ <strong>매장에서 100m 이내</strong>에서만 출근이 가능합니다.<br>
+      너무 멀리 있으면 "매장에서 ###m 떨어져 있습니다" 라고 나오니, 매장 근처로 이동해서 다시 시도하세요.
+    </div>
+  </section>
+
+  <!-- ─── 4. 퇴근 ─── -->
+  <section id="out">
+    <h2>4. 퇴근하기</h2>
+    <p class="lead">근무 마칠 때 매장에서 퇴근 버튼을 누릅니다.</p>
+
+    <h3>📺 화면 예시 (근무 중)</h3>
+    <div class="screen">
+      <span class="big">18:02:11</span><br>
+      2026-05-28<br>
+      <span class="chip in">근무 중</span><br>
+      ─────────────────<br>
+      출근&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 09:15<br>
+      퇴근&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; --:--<br>
+      ─────────────────<br>
+      [ 🏃 출근 ]&nbsp;&nbsp;[ 🚪 <strong>퇴근</strong> ]
+    </div>
+
+    <ol class="step">
+      <li>근무 마치고 앱을 엽니다.</li>
+      <li>파란색 <span class="btn-preview blue">🚪 퇴근</span> 버튼을 누릅니다.</li>
+      <li>"퇴근하시겠습니까?" → <strong>[확인]</strong></li>
+      <li>"퇴근 완료" 메시지와 함께 <strong>총 근무 시간</strong>이 표시됩니다. (예: <code>8h 47m</code>)</li>
+      <li>화면 오른쪽 위 <span class="btn-preview gray">로그아웃</span>으로 나가면 됩니다.</li>
+    </ol>
+
+    <div class="tip">
+      💡 같은 날 다시 출근하면 분할 근무로 따로 기록됩니다 (점심 외출 후 복귀 등).
+    </div>
+  </section>
+
+  <!-- ─── 5. FAQ ─── -->
+  <section id="faq">
+    <h2>5. 자주 묻는 질문</h2>
+
+    <div class="faq-q">위치 권한이 거부되었다고 나와요</div>
+    <div class="faq-a">
+      핸드폰 설정에서 브라우저(크롬/사파리) 또는 앱의 <strong>위치 권한을 허용</strong>으로 바꿔주세요.
+      <ul style="margin:8px 0 0">
+        <li>안드로이드: 설정 → 사이트 설정 → 위치 → 허용</li>
+        <li>아이폰: 설정 → Safari → 위치 → 허용</li>
+      </ul>
+    </div>
+
+    <div class="faq-q">"매장에서 ###m 떨어져 있습니다"가 떠요</div>
+    <div class="faq-a">
+      매장 반경 100m를 벗어났습니다. <strong>매장 근처(주차장 포함)로 이동</strong>해서 다시 시도하세요.
+      실내·지하라서 GPS가 약하면 잠시 후 다시 시도하거나, 매장 입구 근처에서 누르세요.
+    </div>
+
+    <div class="faq-q">"이미 출근 상태입니다"가 떠요</div>
+    <div class="faq-a">
+      오늘 이미 출근했고 아직 퇴근하지 않은 상태입니다. <strong>퇴근부터 먼저</strong> 진행하세요.
+      퇴근한 뒤 다시 출근하면 새로 기록됩니다.
+    </div>
+
+    <div class="faq-q">"오늘 출근 기록이 없습니다"가 떠요 (퇴근할 때)</div>
+    <div class="faq-a">
+      오늘 출근 버튼을 안 눌렀습니다. <strong>출근부터</strong> 눌러야 퇴근이 가능합니다.
+      깜빡 잊은 경우, 매장 점장이나 관리자에게 출근 기록 보정을 요청하세요.
+    </div>
+
+    <div class="faq-q">GPS가 너무 느려요</div>
+    <div class="faq-a">
+      실내·지하 매장은 GPS 신호가 약합니다. <strong>매장 입구 근처</strong>로 이동하거나, 핸드폰 GPS를 껐다 켜보세요.
+      안드로이드는 위치 정확도 설정을 "높음"으로 바꾸면 빨라집니다.
+    </div>
+
+    <div class="faq-q">비밀번호를 모르겠어요</div>
+    <div class="faq-a">
+      매장 점장이나 관리자에게 문의하세요. 로그인 화면의 "비밀번호 변경" 버튼은 관리자용입니다 —
+      직원 비밀번호는 관리자가 변경해 줍니다.
+    </div>
+
+    <div class="faq-q">출근/퇴근 시간이 잘못 기록됐어요</div>
+    <div class="faq-a">
+      매장 점장이나 관리자에게 알려주세요. 관리자가 PC에서 <strong>시간을 직접 수정</strong>할 수 있습니다.
+    </div>
+
+    <div class="faq-q">매장ID를 모르겠어요</div>
+    <div class="faq-a">
+      매장 점장이나 관리자에게 매장ID를 물어보세요. 한 번 확인해두면 매장 등록된 매장이라
+      앱이 기억해줍니다.
+    </div>
+
+    <div class="faq-q">사번을 모르겠어요</div>
+    <div class="faq-a">
+      매장 점장이나 관리자에게 본인 사번을 물어보세요. 사번은 회사에서 부여한 직원 번호이고,
+      출퇴근 외에 급여 명세 등에도 동일하게 사용됩니다.
+    </div>
+
+    <div class="faq-q">"이 직원은 출퇴근 대상이 아닙니다"가 떠요</div>
+    <div class="faq-a">
+      사번·비밀번호는 맞지만 <strong>근태 분류</strong>가 등록되지 않은 상태입니다.
+      매장 점장이나 관리자에게 본인의 <strong>근태 분류(정직원·계약직·아르바이트 등)</strong>를 등록해 달라고 요청하세요.
+      등록 후 다시 로그인하면 출퇴근이 가능합니다.
+    </div>
+  </section>
+
+  <!-- 마무리 -->
+  <div class="footer">
+    문제가 계속되면 매장 점장이나 관리자에게 문의해주세요.<br>
+    📞 webCC 모바일 출퇴근 v1.0
+  </div>
+
+</div>
+</body>
+</html>
