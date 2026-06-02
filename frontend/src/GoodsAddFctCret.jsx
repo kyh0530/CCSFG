@@ -72,9 +72,20 @@ const BOOKMARK_COLS = [
 /* ── 특상 소분류 컬럼 (dw_1_2 = d_goods_special_minor_cret, rb_2 모드) ── */
 const SPL_MINOR_COLS = [
   { key: 'gdsmr_id', label: 'ID',      width: 80, align: 'center', editable: true },
-  { key: 'gdsmr_nm', label: '분류명',   width: 200, editable: true },
-  { key: 'sort_no',  label: '순서',     width: 60, type: 'num', editable: true, noSum: true },
+  { key: 'gdsmr_nm', label: '세트 분류명', width: 180, editable: true },
+  { key: 'gdsmr_prt_cp', label: '인쇄 자릿수', width: 80, type: 'num', editable: true, noSum: true,
+    headerTitle: '영수증/주방 인쇄 시 분류명 자릿수' },
   { key: 'live_yn',  label: '사용',     width: 50, align: 'center', type: 'checkbox' },
+  { key: 'sort_no',  label: '순서',     width: 60, type: 'num', editable: true, noSum: true },
+  { key: 'gdsmr_odr_chk_yn', label: '제한수량 검증', width: 90, align: 'center', type: 'checkbox',
+    headerTitle: '체크 시 아래 제한수량을 초과하는 주문을 차단합니다.' },
+  { key: 'gdsmr_odr_cnt', label: '제한수량(0=무제한)', width: 130, type: 'num', editable: true, noSum: true,
+    headerTitle: '제한 수량 1인 경우 상품 선택 기능' },
+  { key: 'gdsmr_one_odr_chk_yn', label: '상품별수량 1개만', width: 110, align: 'center', type: 'checkbox',
+    headerTitle: '키오스크, 태블릿 전용 옵션\n분류에 속한 상품은 1개 수량만 가능\n제한수량이 1인 경우 사용 금지' },
+  { key: 'if_id', label: '필수선택', width: 80, align: 'center', type: 'checkbox',
+    checkedValue: 'M', uncheckedValue: 'S',
+    headerTitle: '태블릿·QR 연동 전용 옵션\n체크 시 해당 분류는 필수 선택 그룹으로 동작합니다.\n분류에 상품이 1개인 경우 화면에 노출되지 않으며,\n세트상품은 1개의 필수선택 분류만 가질 수 있습니다.' },
   { key: 'cret_usrid', label: '등록ID', width: 70, align: 'center' },
   { key: 'cret_dt',    label: '등록일', width: 130, align: 'center', format: dtFmt },
   { key: 'mod_usrid',  label: '수정ID', width: 70, align: 'center' },
@@ -715,6 +726,8 @@ const GoodsAddFctCret = ({ user, onClose }) => {
           _uid: ++uidRef.current, _dirty: true,
           h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
           gdsmr_id: '', gdsmr_nm: '', sort_no: nextSort, live_yn: 'Y',
+          gdsmr_prt_cp: 0, gdsmr_odr_chk_yn: 'N', gdsmr_odr_cnt: 0,
+          gdsmr_one_odr_chk_yn: 'N', if_id: 'S',
         }];
       });
       pendingFocusRef.current = true;

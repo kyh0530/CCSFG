@@ -201,34 +201,36 @@ def fetch_gdh_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
 
 
 def fetch_gdmj_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdh_id: str):
-    """중분류 (goods_major) — gdh_id 선택시 필터. 상위 gdh_id 동반 반환."""
+    """중분류 (goods_major) — gdh_id 선택시 필터. 상위 gdh_id 동반 반환.
+    빈값(전체)일 때는 gdh_id가 NULL인 row도 포함 — CASE ... = gdh_id 패턴은 NULL=NULL이 UNKNOWN이라 누락됨."""
     sql = """
     SELECT gdh_id, gdmj_id, gdmj_nm, sort_no
     FROM goods_major WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ?
         AND shop_id = ISNULL(?, 'ALL')
-        AND gdh_id = CASE ISNULL(?, '') WHEN '' THEN gdh_id ELSE ? END
+        AND (? = '' OR gdh_id = ?)
         AND ISNULL(live_yn, 'Y') = 'Y'
     ORDER BY sort_no, gdmj_id
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, gdh_id, gdh_id))
+    cur.execute(sql, (h_id, s_id, shop_id, gdh_id or '', gdh_id or ''))
     return _rows_to_dicts(cur)
 
 
 def fetch_gdmr_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, gdmj_id: str):
-    """소분류 (goods_minor) — gdmj_id 선택시 필터. 상위 gdmj_id 동반 반환."""
+    """소분류 (goods_minor) — gdmj_id 선택시 필터. 상위 gdmj_id 동반 반환.
+    빈값(전체)일 때는 gdmj_id가 NULL인 row도 포함."""
     sql = """
     SELECT gdmj_id, gdmr_id, gdmr_nm, sort_no
     FROM goods_minor WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ? AND shop_id = ?
-        AND gdmj_id = CASE ISNULL(?, '') WHEN '' THEN gdmj_id ELSE ? END
+        AND (? = '' OR gdmj_id = ?)
         AND ISNULL(live_yn, 'Y') = 'Y'
         AND ISNULL(gdmr_bsn_yn, 'Y') = 'Y'
     ORDER BY sort_no, gdmr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id))
+    cur.execute(sql, (h_id, s_id, shop_id, gdmj_id or '', gdmj_id or ''))
     return _rows_to_dicts(cur)
 
 

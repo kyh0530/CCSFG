@@ -51,8 +51,11 @@
   .danger{ background: #fee2e2; border-left: 4px solid #dc2626; padding: 10px 14px; margin: 12px 0; border-radius: 4px; font-size: 13.5px; }
 
   ol.step { counter-reset: step; padding-left: 0; list-style: none; }
-  ol.step li { counter-increment: step; margin: 10px 0; padding: 9px 12px 9px 48px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; position: relative; font-size: 13.5px; }
-  ol.step li::before { content: counter(step); position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  ol.step > li { counter-increment: step; margin: 10px 0; padding: 9px 12px 9px 48px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; position: relative; font-size: 13.5px; }
+  ol.step > li::before { content: counter(step); position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #2563eb; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  ol.step ul { margin: 6px 0 2px; padding-left: 20px; }
+  ol.step ul li { background: transparent; padding: 3px 0; border: none; font-size: 13px; }
+  ol.step ul li::before { content: none; }
 
   .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; margin-right: 4px; vertical-align: middle; }
   .badge.pc     { background: #2563eb; color: #fff; }
@@ -152,14 +155,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
     <li><a href="#ops"          class="section">6. 관리자 운영</a></li>
     <li><a href="#o-check"      class="sub">6.1 근무 기록 확인</a></li>
-    <li><a href="#o-fix"        class="sub">6.2 누락 기록 보정</a></li>
+    <li><a href="#o-fix"        class="sub">6.2 출퇴근 기록관리</a></li>
     <li><a href="#o-adjust"     class="sub">6.3 좌표·반경 조정</a></li>
     <li><a href="#o-sql"        class="sub">6.4 의심 출퇴근 점검</a></li>
 
-    <li><a href="#tech"         class="section">7. 기술 참고</a></li>
-    <li><a href="#t-env"        class="sub">7.1 환경변수</a></li>
-    <li><a href="#t-ddl"        class="sub">7.2 DDL 적용</a></li>
-    <li><a href="#t-api"        class="sub">7.3 API 엔드포인트</a></li>
+    <li><a href="#shift"        class="section">7. 시프트 마스터</a></li>
+    <li><a href="#sh-why"       class="sub">7.1 왜 필요한가?</a></li>
+    <li><a href="#sh-cols"      class="sub">7.2 주요 컬럼</a></li>
+    <li><a href="#sh-init"      class="sub">7.3 기본마스터 불러오기</a></li>
+
+    <li><a href="#schedule"     class="section">8. 직원 근무표 관리</a></li>
+    <li><a href="#sc-overview"  class="sub">8.1 두 가지 탭 구성</a></li>
+    <li><a href="#sc-month"     class="sub">8.2 📅 월간 캘린더 탭</a></li>
+    <li><a href="#sc-week"      class="sub">8.3 📋 주간표 탭</a></li>
+    <li><a href="#sc-empty"     class="sub">8.4 시프트 팔레트 비었을 때</a></li>
+    <li><a href="#sc-save"      class="sub">8.5 저장 동작</a></li>
+
+    <li><a href="#tech"         class="section">9. 기술 참고</a></li>
+    <li><a href="#t-env"        class="sub">9.1 환경변수</a></li>
+    <li><a href="#t-ddl"        class="sub">9.2 DDL 적용</a></li>
+    <li><a href="#t-api"        class="sub">9.3 API 엔드포인트</a></li>
   </ul>
 </nav>
 
@@ -446,8 +461,56 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>위치·디바이스 정보 (DB의 <code>SUW_FM_LAT</code>, <code>SUW_FM_DEV</code> 등)</li>
 </ul>
 
-<h3 id="o-fix">6.2 누락 기록 보정</h3>
-<p>직원이 출근 버튼 누르는 것을 잊었거나 GPS 오류로 출퇴근에 실패한 경우, 관리자가 PC에서 수동 입력하여 보정할 수 있습니다.</p>
+<h3 id="o-fix">6.2 출퇴근 기록관리 (점장 보정)</h3>
+<p>모바일에서 기록된 출퇴근 시간을 매장 점장이 일별로 확인·보정합니다. 직원이 출근 버튼을 깜빡 잊었거나 GPS 오류로 잘못된 시간이 들어간 경우 점장이 PC에서 수정합니다.</p>
+<p><strong>메뉴 경로</strong>: <span class="badge pc">PC</span> 근태관리 → 출퇴근 기록관리 (<code>m_suser_work_cret</code>)</p>
+
+<h4>화면 구성</h4>
+<ul>
+  <li><strong>날짜 선택</strong> — <code>◀ / 날짜 / ▶ / 오늘</code> 버튼으로 하루 단위 이동. 브랜드·매장·날짜 변경 시 자동 조회</li>
+  <li><strong>편집 가능 셀(노란 배경)</strong> — 보정 출근·보정 퇴근·메모</li>
+  <li><strong>읽기 전용 셀(회색 배경)</strong> — 실제 출근·실제 퇴근 (모바일 GPS 기록, 감사용으로 절대 변경되지 않음)</li>
+</ul>
+
+<h4>컬럼 그룹</h4>
+<table>
+  <thead><tr><th>그룹</th><th>컬럼</th></tr></thead>
+  <tbody>
+    <tr><td>식별</td><td>ID(<code>SUSER.IF_ID</code>) / 직원명 / 직원ID / 회차(<code>SUW_NO</code>)</td></tr>
+    <tr><td>근무표 (참고)</td><td>시프트 약어 / 근무표 시작 / 근무표 종료</td></tr>
+    <tr><td>실제 GPS 기록 (회색·읽기)</td><td>실제 출근(<code>SUW_REAL_FM_TM</code>) / 실제 퇴근(<code>SUW_REAL_TO_TM</code>)</td></tr>
+    <tr><td><strong>보정 시간 (노란·편집)</strong></td><td><strong>보정 출근(<code>SUW_FM_TM</code>) / 보정 퇴근(<code>SUW_TO_TM</code>)</strong></td></tr>
+    <tr><td>합계</td><td>총(분) — 보정 시간 변경 시 자동 재계산 / 잔업 / 야간</td></tr>
+    <tr><td>판정</td><td>지각 / 조퇴 / 결근</td></tr>
+    <tr><td>위치</td><td>출근거리 / 퇴근거리 (매장 좌표 기준 m)</td></tr>
+    <tr><td><strong>메모 (노란·편집)</strong></td><td>점장이 보정 사유 기록 (예: "GPS 오류로 09:15 → 09:00 수정")</td></tr>
+    <tr><td>이력</td><td>수정자 / 수정일시</td></tr>
+  </tbody>
+</table>
+
+<h4>보정 시간 입력 방법</h4>
+<ol class="step">
+  <li>보정 출근/퇴근 셀에 시간을 숫자로 입력 (예: <code>0830</code> 또는 <code>1730</code>)</li>
+  <li>자동으로 <code>08:30</code>, <code>17:30</code> 형식으로 변환됨</li>
+  <li>총시간(분)이 실시간으로 재계산되어 표시</li>
+  <li>한 번에 여러 직원·여러 행 수정 후 <strong>[저장]</strong> 버튼으로 일괄 반영</li>
+</ol>
+
+<div class="note">
+  💡 <strong>실제 GPS 기록은 변경되지 않습니다.</strong> <code>SUW_REAL_FM_TM</code> / <code>SUW_REAL_TO_TM</code>은 감사용으로 보존되며, 보정 시간(<code>SUW_FM_TM</code> / <code>SUW_TO_TM</code>)과 총시간만 UPDATE됩니다. 추후 의심 사례 추적 시 원본 GPS 기록과 비교 가능합니다.
+</div>
+
+<div class="warn">
+  ⚠ <strong>[삭제] 버튼은 논리 삭제(LIVE_YN='N')</strong>입니다. 실제 row는 보존되며 화면에 취소선으로 표시됩니다. 잘못 삭제했을 경우 운영 DB에서 LIVE_YN='Y'로 복원 가능합니다.
+</div>
+
+<h4>일반적인 보정 시나리오</h4>
+<ul>
+  <li><strong>출근 버튼 깜빡</strong> — 직원이 늦게 출근 처리한 경우, 점장이 실제 출근 시각으로 보정 출근 컬럼을 수정 + 메모에 사유 기록</li>
+  <li><strong>퇴근 버튼 누락</strong> — 직원이 퇴근 처리를 잊은 경우, 점장이 보정 퇴근 컬럼에 실제 퇴근 시간 입력</li>
+  <li><strong>GPS 오차로 출근 거부</strong> → 직원이 매장 도착 후 늦게 출근한 경우, 매장 입장 시각으로 보정</li>
+  <li><strong>중복 출퇴근</strong> — 같은 날 회차가 여러 개인 경우, 잘못된 회차는 삭제 처리</li>
+</ul>
 
 <h3 id="o-adjust">6.3 매장 좌표·반경 조정</h3>
 <ul>
@@ -476,17 +539,147 @@ HAVING COUNT(DISTINCT SUW_FM_DEV) &gt;= 2;</pre>
 
 <hr>
 
-<!-- ─── 7. 기술 참고 ─── -->
-<h2 id="tech">7. 기술 참고</h2>
+<!-- ─── 7. 시프트 마스터 (근태 기초정보) ─── -->
+<h2 id="shift">7. 시프트 마스터 등록 (근태 기초정보)</h2>
+<p class="lead"><span class="badge pc">PC</span> <strong>근태관리 → 근태 기초정보 등록</strong> (<code>m_suser_work_skd_cret</code>) — 직원 근무표에서 사용할 시프트 카테고리(오픈/미들/마감/주휴/연차 등)를 등록·수정합니다.</p>
 
-<h3 id="t-env">7.1 환경변수</h3>
+<h3 id="sh-why">7.1 왜 필요한가?</h3>
+<p>직원 근무표(섹션 8)와 출퇴근 판정(지각·조퇴·결근)의 기준이 되는 <strong>시프트 카테고리</strong>를 정의합니다. 매장마다 영업 패턴이 다르므로 매장별로 시프트를 따로 등록합니다.</p>
+<ul>
+  <li>예) 카페형: 오픈(07~12), 미들(11~16), 마감(16~22)</li>
+  <li>예) 식당형: 오픈(09~14), 마감(17~22)</li>
+  <li>예) 24시간 매장: 야간(22~07)</li>
+</ul>
+
+<h3 id="sh-cols">7.2 주요 컬럼</h3>
+<table>
+  <thead><tr><th>컬럼</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td>코드 (<code>SUWS_ID</code>)</td><td>S00001 형식 자동 채번. 신규는 빈 값으로 두면 저장 시 부여</td></tr>
+    <tr><td>명칭 / 약어</td><td>UI에 노출되는 이름. 약어는 캘린더 뱃지에 짧게 표시</td></tr>
+    <tr><td>구분 (<code>SUWS_ST</code>)</td><td><code>T</code>=시간제 / <code>A</code>=전일제 / <code>I</code>=입사 / <code>O</code>=퇴사 / <code>D</code>=이동 / <code>X</code>=시스템 / <code>B</code>=기타(휴무류)</td></tr>
+    <tr><td>시작·종료시간</td><td><code>0830</code> 입력 → <code>08:30</code> 자동 포맷. 휴무·연차 등 시간 없는 시프트는 비워둠</td></tr>
+    <tr><td>근무일 환산 (<code>SUWS_WORK_DAY</code>)</td><td>1.0=전일 / 0.5=반차 / 0.0=미근무. 직원별 월 근무일수 합산에 사용</td></tr>
+    <tr><td>급여포함 (<code>SUWS_PAY_YN</code>)</td><td>이 시프트가 급여 계산에 포함되는지. 병가·결근은 N 권장</td></tr>
+    <tr><td>캘린더표시 (<code>SUWS_DP_YN</code>)</td><td>N이면 직원 근무표 시프트 팔레트에 노출되지 않음 (사용 중단 시 활용)</td></tr>
+    <tr><td>시간수정 (<code>SUWS_TIME_MOD_YN</code>)</td><td>일별 배정 시 시작/종료 시간을 일별로 수동 조정 가능 여부</td></tr>
+    <tr><td>배경색 / 글자색</td><td>셀 더블클릭으로 색상 피커 호출. 캘린더 뱃지 색상 결정</td></tr>
+    <tr><td>사용 (<code>LIVE_YN</code>)</td><td>N으로 변경 시 논리 삭제(취소선 표시)</td></tr>
+  </tbody>
+</table>
+
+<h3 id="sh-init">7.3 기본마스터 불러오기</h3>
+<p>매장에 시프트가 하나도 없을 때 <strong>[기본마스터 불러오기]</strong> 버튼으로 표준 시프트 13종을 일괄 추가할 수 있습니다.</p>
+<ul>
+  <li><strong>업무 시프트</strong>: 오픈(07~12) / 미들(11~16) / 마감(16~22) / 전일(09~18)</li>
+  <li><strong>휴무 종류</strong>: 주휴 / 연차 / 반차오전(09~13) / 반차오후(13~18) / 병가 / 공가 / 결근</li>
+  <li><strong>인사 이벤트</strong>: 입사 / 퇴사</li>
+</ul>
+<ul>
+  <li>이미 등록된 SUWS_ID는 건너뜀 (중복 추가 방지)</li>
+  <li>불러오기 후 색상·시간을 매장 상황에 맞게 수정 → [저장]으로 확정</li>
+</ul>
+
+<div class="warn">
+  ⚠ <strong>기본 마스터가 없는 신규 환경</strong>에서는 운영 DB에 <code>SUSER_WORK_SKD (H_ID='ALL', S_ID='ALL', SHOP_ID='ALL')</code> 행을 먼저 등록해야 합니다. <code>db_scripts/suser_work_skd_master_init.sql</code> 스크립트를 운영 DB에서 1회 실행하세요(서버마다 한 번씩).
+</div>
+
+<div class="tip">
+  💡 <strong>색상 운용 권장</strong> — 업무 시프트는 밝은 색(노란/보라/초록), 휴무·결근류는 회색·붉은색 계열로 통일하면 매니저가 한눈에 패턴을 파악할 수 있습니다.
+</div>
+
+<hr>
+
+<!-- ─── 8. 직원 근무표 관리 ─── -->
+<h2 id="schedule">8. 직원 근무표 관리</h2>
+<p class="lead"><span class="badge pc">PC</span> <strong>근태관리 → 직원 근무표 관리</strong> (<code>m_suser_work_mon</code>) — 어느 직원이 어느 날 어떤 시프트로 근무하는지 매트릭스로 배정합니다.</p>
+
+<h3 id="sc-overview">8.1 두 가지 탭 구성</h3>
+<p>화면 상단에 <strong>📅 월간 캘린더</strong>와 <strong>📋 주간표</strong> 두 탭이 있으며, 같은 데이터를 다른 시각으로 보여줍니다.</p>
+<ul>
+  <li>월간 캘린더: 한 달치를 빠르게 채워야 할 때</li>
+  <li>주간표: 시간 단위로 세밀하게 확인·조정할 때 (엑셀 주간 스케줄 양식과 동일한 가로 표)</li>
+</ul>
+<div class="tip">
+  💡 두 탭은 같은 SUSER_WORK 데이터를 가리킵니다. 한쪽에서 저장하면 다른 쪽도 재조회 시 반영됩니다.
+</div>
+
+<h3 id="sc-month">8.2 📅 월간 캘린더 탭</h3>
+
+<h4>화면 구성</h4>
+<ul>
+  <li><strong>매트릭스</strong> — 좌측 직원명 × 상단 일자(1~말일), 셀에는 시프트 카테고리 뱃지(예: <code>오픈</code>, <code>휴무</code>)가 색상으로 표시</li>
+  <li><strong>상단 시프트 팔레트</strong> — 매장에 등록된 시프트들이 색칠된 버튼으로 나열. 클릭해서 배정할 시프트를 선택</li>
+  <li><strong>🗑 해제 버튼</strong> — 팔레트 우측에 있으며 선택 후 셀을 드래그하면 그 영역의 배정이 일괄 삭제됨</li>
+  <li>우측 sticky 컬럼: 직원별 월 <strong>근무일·총시간</strong> 합계</li>
+  <li>하단 합계 행: 일별 <strong>근무자 수·시간합</strong></li>
+</ul>
+
+<h4>배정 방법 (드래그)</h4>
+<ol class="step">
+  <li>상단 팔레트에서 배정할 시프트(예: 오픈)를 클릭 → 진하게 강조됨</li>
+  <li>캘린더에서 시작 셀을 클릭하고 마우스 버튼을 누른 채 같은 직원 행의 다른 날까지 드래그</li>
+  <li>드래그 영역이 파란 외곽선으로 표시됨 → 마우스를 놓으면 일괄 배정</li>
+  <li>여러 직원·여러 시프트를 반복해서 채운 뒤 상단 <strong>[저장]</strong> 버튼으로 일괄 API 호출</li>
+</ol>
+
+<div class="warn">
+  ⚠ <strong>드래그는 같은 직원 행 내에서만 동작</strong>합니다. 다른 직원으로 넘어가지 않습니다.
+</div>
+
+<h4>배정 해제 방법</h4>
+<ol class="step">
+  <li>팔레트 우측 <strong>[🗑 해제]</strong> 버튼 클릭 → 빨간 외곽선으로 강조</li>
+  <li>해제할 셀을 드래그</li>
+  <li>마우스를 놓으면 그 영역의 배정이 제거됨 (단, 실제 출근 기록이 있는 날은 보존)</li>
+</ol>
+
+<h3 id="sc-week">8.3 📋 주간표 탭</h3>
+
+<h4>화면 구성</h4>
+<ul>
+  <li><strong>가로 표</strong> — 좌측 직원명·직급 × 월~일 7일 컬럼</li>
+  <li>각 셀: 시프트의 실제 시작/종료 시간(예: <code>08:00 / ~17:00</code>) 또는 휴무 라벨(예: <code>휴무1</code>, <code>연차2</code>)</li>
+  <li>휴무/연차 번호는 <strong>월 단위 N번째</strong>로 자동 계산 (5월 첫 번째 휴무 = 휴무1, 두 번째 = 휴무2 ...)</li>
+  <li>주 네비게이션 <code>◀ 2026년 5월 1일 ~ 7일 ▶</code> — 월요일 시작 ISO 주</li>
+  <li>우측 sticky 컬럼: 직원별 주 <strong>근무일·총시간</strong> 합계</li>
+</ul>
+
+<h4>배정 방법</h4>
+<ul>
+  <li>상단 팔레트에서 시프트 선택 → 셀 클릭으로 단건 배정</li>
+  <li>주간표는 단건 클릭만 지원 (드래그는 월간 탭에서 사용)</li>
+  <li>변경 후 <strong>[저장]</strong> 버튼으로 일괄 반영</li>
+</ul>
+
+<h3 id="sc-empty">8.4 시프트 팔레트가 비어 있을 때</h3>
+<p>매장에 시프트 마스터가 등록되지 않았으면 팔레트 영역에 노란 안내가 표시됩니다.</p>
+<div class="warn">
+  ⚠ "등록된 시프트가 없습니다. 좌측 메뉴 [근태 기초정보 등록] 화면에서 시프트(오픈/미들/마감 등)를 먼저 추가하세요."
+</div>
+<p>이 경우 <strong>섹션 7 시프트 마스터 등록</strong>으로 가서 시프트를 먼저 등록한 뒤 다시 조회하세요.</p>
+
+<h3 id="sc-save">8.5 저장 동작</h3>
+<p>화면에서 시프트를 배정하면 <strong>로컬 상태(미저장)</strong>로만 표시되며, [저장] 버튼을 눌러야 백엔드에 반영됩니다.</p>
+<ul>
+  <li>UPDATE/INSERT는 <code>SUSER_WORK</code> 테이블의 <code>(H_ID, S_ID, SHOP_ID, SUSER_ID, SUW_DT, SUW_NO=1)</code> 키 기준</li>
+  <li>기존 배정이 있으면 SUWS_ID·SUWS_FM_TM·SUWS_TO_TM만 UPDATE (실제 출근 SUW_FM_TM·SUW_TO_TM은 <strong>건드리지 않음</strong>)</li>
+  <li>배정 해제는 SUW_FM_TM이 NULL인 경우(미출근일)만 실제로 DELETE됨 → 출근 기록이 있는 날은 row 보존</li>
+</ul>
+
+<hr>
+
+<!-- ─── 9. 기술 참고 ─── -->
+<h2 id="tech">9. 기술 참고</h2>
+
+<h3 id="t-env">9.1 환경변수</h3>
 <h4><code>backend/.env</code></h4>
 <pre>WEBCC_ATTEND_CC_ID=CC1               # 근태 인증용 cc_id (미설정 시 WEBCC_CENTER_IDS 첫 번째)</pre>
 
 <h4><code>frontend/.env</code></h4>
 <pre>VITE_KAKAO_JS_KEY=발급한_카카오_JS_키   # 매장등록 좌표 자동 변환용 (선택)</pre>
 
-<h3 id="t-ddl">7.2 DDL 적용</h3>
+<h3 id="t-ddl">9.2 DDL 적용</h3>
 <p>운영DB에 1회 실행:</p>
 <pre>db_scripts/attend_mobile_ddl.sql</pre>
 
@@ -497,7 +690,9 @@ HAVING COUNT(DISTINCT SUW_FM_DEV) &gt;= 2;</pre>
   <li><code>SUSER_WORK.SUW_TO_LAT/LNG/ACC/DIST/DEV/IP</code> (퇴근 위치·디바이스)</li>
 </ul>
 
-<h3 id="t-api">7.3 API 엔드포인트</h3>
+<h3 id="t-api">9.3 API 엔드포인트</h3>
+
+<h4>모바일 출퇴근 (직원 본인)</h4>
 <table>
   <thead><tr><th>메서드</th><th>경로</th><th>용도</th><th>인증</th></tr></thead>
   <tbody>
@@ -506,6 +701,25 @@ HAVING COUNT(DISTINCT SUW_FM_DEV) &gt;= 2;</pre>
     <tr><td>GET</td><td><code>/api/attend/today</code></td><td>오늘 출퇴근 상태</td><td>SUSER_ATTEND 세션</td></tr>
     <tr><td>POST</td><td><code>/api/attend/in</code></td><td>출근</td><td>SUSER_ATTEND 세션</td></tr>
     <tr><td>POST</td><td><code>/api/attend/out</code></td><td>퇴근</td><td>SUSER_ATTEND 세션</td></tr>
+  </tbody>
+</table>
+
+<h4>PC 관리자 (시프트·근무표·보정)</h4>
+<table>
+  <thead><tr><th>메서드</th><th>경로</th><th>용도</th><th>인증</th></tr></thead>
+  <tbody>
+    <tr><td>GET</td><td><code>/api/suser-work-skd/list</code></td><td>시프트 마스터 목록</td><td>CC 세션</td></tr>
+    <tr><td>GET</td><td><code>/api/suser-work-skd/master</code></td><td>기본마스터(ALL/ALL/ALL) 조회</td><td>CC 세션</td></tr>
+    <tr><td>POST</td><td><code>/api/suser-work-skd/save</code></td><td>시프트 마스터 저장</td><td>CC 세션</td></tr>
+    <tr><td>POST</td><td><code>/api/suser-work-skd/delete</code></td><td>시프트 마스터 삭제</td><td>CC 세션</td></tr>
+    <tr><td>GET</td><td><code>/api/suser-work-mon/shifts</code></td><td>근무표용 시프트 목록</td><td>CC 세션</td></tr>
+    <tr><td>GET</td><td><code>/api/suser-work-mon/staff</code></td><td>근무표용 직원 목록</td><td>CC 세션</td></tr>
+    <tr><td>GET</td><td><code>/api/suser-work-mon/calendar</code></td><td>월간 배정 데이터</td><td>CC 세션</td></tr>
+    <tr><td>POST</td><td><code>/api/suser-work-mon/assign</code></td><td>시프트 배정 (단건)</td><td>CC 세션</td></tr>
+    <tr><td>POST</td><td><code>/api/suser-work-mon/remove</code></td><td>시프트 배정 해제</td><td>CC 세션</td></tr>
+    <tr><td>GET</td><td><code>/api/suser-work-cret/list</code></td><td>일별 출퇴근 보정 조회</td><td>CC 세션</td></tr>
+    <tr><td>POST</td><td><code>/api/suser-work-cret/save</code></td><td>보정 시간/메모 저장</td><td>CC 세션</td></tr>
+    <tr><td>POST</td><td><code>/api/suser-work-cret/delete</code></td><td>출퇴근 row 논리 삭제</td><td>CC 세션</td></tr>
   </tbody>
 </table>
 

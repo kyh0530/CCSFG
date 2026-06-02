@@ -12,7 +12,7 @@ import PageToolbar from './PageToolbar';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
-import { useAbort, apiFetchRaw } from './fetchUtils';
+import { apiFetchRaw } from './fetchUtils';
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_mon';
@@ -92,7 +92,9 @@ const S = {
 
 
 export default function SuserWorkMon({ user, onClose }) {
-  const { apiFetch } = useAbort();
+  /* ── 병렬 API 호출용 공유 AbortController (CLAUDE.md §9) ── */
+  const searchCtrlRef = useRef(null);
+  useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
 
   const [filters, setFilters] = useState({
     h_id: user?.h_id || '', s_id: user?.s_id || '',
@@ -155,10 +157,12 @@ export default function SuserWorkMon({ user, onClose }) {
       showMsg('매장을 선택하세요.', 'warning'); return;
     }
     setLoading(true);
+    searchCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    searchCtrlRef.current = ctrl;
+    const opts = { signal: ctrl.signal };
     try {
       const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
-      const ctrl = new AbortController();
-      const opts = { signal: ctrl.signal };
       const [staffRes, shiftRes, calRes] = await Promise.all([
         apiFetchRaw('/api/suser-work-mon/staff', params, opts),
         apiFetchRaw('/api/suser-work-mon/shifts', params, opts),
@@ -168,16 +172,17 @@ export default function SuserWorkMon({ user, onClose }) {
       setShifts(shiftRes || []);
       setAssignments(calRes || []);
       setSearched(true);
-      // 첫 번째 시프트 자동 선택
-      if ((shiftRes || []).length > 0 && !selectedShift) {
-        setSelectedShift(shiftRes[0]);
-      }
     } catch (e) {
       if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
     } finally {
       setLoading(false);
     }
-  }, [filters, year, month, showMsg, selectedShift]);
+  }, [filters, year, month, showMsg]);
+
+  /* ── 시프트 로드 후 첫 항목 자동 선택 (doSearch 의존성에서 분리) ── */
+  useEffect(() => {
+    if (shifts.length > 0 && !selectedShift) setSelectedShift(shifts[0]);
+  }, [shifts, selectedShift]);
 
   useEffect(() => { if (searched) doSearch(); }, [year, month]); // eslint-disable-line
   const initRef = useRef(true);
@@ -188,12 +193,16 @@ export default function SuserWorkMon({ user, onClose }) {
 
   /* ── 드래그: mousedown ── */
   const handleMouseDown = useCallback((suserId, day, e) => {
+    if (shifts.length === 0) {
+      showMsg('등록된 시프트가 없습니다. 근태 기초정보 등록 화면에서 시프트를 먼저 추가하세요.', 'warning');
+      return;
+    }
     if (!selectedShift) { showMsg('상단에서 배정할 시프트를 먼저 선택하세요.', 'info'); return; }
     e.preventDefault();
     setDragging(true);
     dragStartRef.current = { suserId, day };
     setDragCells(new Set([`${suserId}-${day}`]));
-  }, [selectedShift, showMsg]);
+  }, [selectedShift, shifts.length, showMsg]);
 
   /* ── 드래그: mouseover (같은 직원 행에서만) ── */
   const handleMouseOver = useCallback((suserId, day) => {
@@ -244,7 +253,7 @@ export default function SuserWorkMon({ user, onClose }) {
             SUWS_FM_TM: selectedShift.SUWS_FM_TM || '',
             SUWS_TO_TM: selectedShift.SUWS_TO_TM || '',
             SUW_FM_TM: '', SUW_TO_TM: '',
-            _pending: true,
+            _dirty: true,
           });
         }
       }
@@ -313,8 +322,8 @@ export default function SuserWorkMon({ user, onClose }) {
           }
           setPendingChanges(new Map());
           showMsg(`저장 완료: ${pendingChanges.size}건`, 'success');
-          // _pending 플래그 제거
-          setAssignments(prev => prev.map(a => ({ ...a, _pending: false })));
+          // _dirty 플래그 제거
+          setAssignments(prev => prev.map(a => ({ ...a, _dirty: false })));
         } catch (e) {
           if (e.name !== 'AbortError') showMsg('저장 오류: ' + e.message, 'error');
         } finally {
@@ -357,7 +366,7 @@ export default function SuserWorkMon({ user, onClose }) {
   }, [assignments, shiftMap, daysInMonth]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}>
       <div className="toolbar-dates-below">
         <PageToolbar
           user={user} filters={filters} onFilterChange={setFilters}
@@ -376,6 +385,17 @@ export default function SuserWorkMon({ user, onClose }) {
       </div>
 
       {/* ── 시프트 선택 팔레트 ── */}
+      {searched && shifts.length === 0 && (
+        <div style={{
+          display: 'flex', gap: 8, padding: '10px 16px',
+          background: '#fffbeb', borderBottom: '1px solid #fde68a',
+          alignItems: 'center', fontSize: 12, color: '#92400e',
+        }}>
+          <span style={{ fontSize: 14 }}>⚠</span>
+          <span style={{ fontWeight: 600 }}>등록된 시프트가 없습니다.</span>
+          <span>좌측 메뉴 [근태 기초정보 등록] 화면에서 시프트(오픈/미들/마감 등)를 먼저 추가하세요.</span>
+        </div>
+      )}
       {searched && shifts.length > 0 && (
         <div style={{
           display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 16px',

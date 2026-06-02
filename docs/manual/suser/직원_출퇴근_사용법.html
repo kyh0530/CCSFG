@@ -11,7 +11,40 @@
     margin: 0; padding: 0; color: #1e293b; background: #f0fdfa; line-height: 1.7;
   }
 
-  .container { max-width: 720px; margin: 0 auto; padding: 24px 18px 60px; }
+  /* ── 레이아웃 (PC: 사이드바 + 본문) ── */
+  .layout { display: flex; min-height: 100vh; }
+
+  nav.sidebar {
+    width: 280px; background: #064e3b; color: #d1fae5;
+    padding: 22px 0; position: sticky; top: 0; height: 100vh;
+    overflow-y: auto; flex-shrink: 0;
+  }
+  nav.sidebar h1 { font-size: 18px; margin: 0 20px 4px; color: #fff; letter-spacing: -0.3px; }
+  nav.sidebar .ver { font-size: 11px; color: #6ee7b7; margin: 0 20px 16px; }
+  nav.sidebar ul { list-style: none; padding: 0; margin: 0; }
+  nav.sidebar a {
+    display: block; padding: 7px 20px; color: #a7f3d0; text-decoration: none;
+    border-left: 3px solid transparent; font-size: 13px; transition: background 0.12s;
+  }
+  nav.sidebar a:hover { background: #065f46; color: #fff; border-left-color: #34d399; }
+  nav.sidebar a.section { font-weight: 700; color: #fbbf24; margin-top: 12px; font-size: 12.5px; letter-spacing: 0.3px; }
+  nav.sidebar a.sub { padding-left: 34px; font-size: 12px; color: #a7f3d0; }
+  nav.sidebar a.sub:hover { color: #fff; }
+  nav.sidebar hr { border: none; border-top: 1px solid #065f46; margin: 8px 20px; }
+
+  /* 햄버거 버튼 */
+  #nav-toggle {
+    display: none; position: fixed; top: 12px; left: 12px; z-index: 100;
+    width: 42px; height: 42px; border-radius: 8px;
+    background: #064e3b; color: #fff; border: none; font-size: 20px; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  }
+  #nav-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 40;
+  }
+  #nav-overlay.on { display: block; }
+
+  .container { max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; flex: 1; min-width: 0; }
 
   /* 헤더 */
   .header {
@@ -53,22 +86,26 @@
   ul { padding-left: 22px; }
   ul li { font-size: 15px; margin: 6px 0; }
 
-  /* 단계 */
+  /* 단계 — 1뎁스 li만 카운트 (중첩 ul/ol은 영향 없음) */
   ol.step { counter-reset: step; padding: 0; list-style: none; margin: 14px 0; }
-  ol.step li {
+  ol.step > li {
     counter-increment: step;
     margin: 12px 0; padding: 14px 16px 14px 60px;
     background: #f9fafb; border-radius: 12px; position: relative;
     font-size: 15px; line-height: 1.6;
   }
-  ol.step li::before {
+  ol.step > li::before {
     content: counter(step);
     position: absolute; left: 14px; top: 14px;
     width: 32px; height: 32px; border-radius: 50%;
     background: #10b981; color: #fff; font-weight: 800; font-size: 15px;
     display: flex; align-items: center; justify-content: center;
   }
-  ol.step li strong { color: #059669; }
+  ol.step > li strong { color: #059669; }
+  /* 중첩된 ul (예: 단계 안의 항목 나열) */
+  ol.step ul { margin: 8px 0 4px; padding-left: 20px; }
+  ol.step ul li { background: transparent; padding: 4px 0; font-size: 14.5px; }
+  ol.step ul li::before { content: none; }
 
   /* 알림 박스 */
   .info  { background: #dbeafe; border-left: 5px solid #2563eb; padding: 12px 14px; margin: 14px 0; border-radius: 8px; font-size: 14.5px; }
@@ -141,17 +178,69 @@
     padding: 20px; margin-top: 20px;
   }
 
+  /* 모바일: 사이드바 슬라이드 인 + 햄버거 */
+  @media (max-width: 900px) {
+    nav.sidebar {
+      position: fixed; top: 0; left: 0; width: 270px; z-index: 50;
+      transform: translateX(-100%); transition: transform .25s ease;
+    }
+    nav.sidebar.on { transform: translateX(0); }
+    #nav-toggle { display: flex; align-items: center; justify-content: center; }
+    .container { padding-top: 60px; }
+  }
+
   @media (max-width: 600px) {
-    .container { padding: 16px 12px 50px; }
+    .container { padding: 60px 12px 50px; }
     .header { padding: 22px 16px; }
     .header h1 { font-size: 20px; }
     section { padding: 18px 16px 22px; }
     section h2 { font-size: 19px; }
-    ol.step li { padding-left: 54px; font-size: 14.5px; }
+    ol.step > li { padding-left: 54px; font-size: 14.5px; }
   }
 </style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const toggle = document.getElementById("nav-toggle");
+  const overlay = document.getElementById("nav-overlay");
+  const sidebar = document.getElementById("sidebar");
+  const open = () => { sidebar.classList.add("on"); overlay.classList.add("on"); };
+  const close = () => { sidebar.classList.remove("on"); overlay.classList.remove("on"); };
+  toggle?.addEventListener("click", open);
+  overlay?.addEventListener("click", close);
+  sidebar?.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 900px)").matches) close();
+  }));
+});
+</script>
 </head>
 <body>
+<button id="nav-toggle" aria-label="메뉴 열기">☰</button>
+<div id="nav-overlay"></div>
+<div class="layout">
+
+<!-- ══════ 사이드바 ══════ -->
+<nav class="sidebar" id="sidebar">
+  <h1>⏰ 출퇴근 매뉴얼</h1>
+  <div class="ver">v1.1 · 2026-06</div>
+  <ul>
+    <li><a href="#admin"    class="section">0. 관리자 사전 설정</a></li>
+    <li><a href="#a-kind"     class="sub">① 매장직원분류 등록</a></li>
+    <li><a href="#a-suser"    class="sub">② 매장직원 등록</a></li>
+    <li><a href="#a-coord"    class="sub">③ 매장 위경도 등록</a></li>
+    <li><a href="#a-radius"   class="sub">④ 출퇴근 허용 반경</a></li>
+    <li><a href="#a-toggle"   class="sub">⑤ 출퇴근 사용 ON</a></li>
+    <li><a href="#a-schedule" class="sub">⑥ 직원근무표 관리</a></li>
+    <li><a href="#a-correct"  class="sub">⑦ 출퇴근 기록관리</a></li>
+    <li><a href="#a-check"    class="sub">✅ 체크리스트</a></li>
+
+    <li><a href="#start"    class="section">1. 처음 시작하기</a></li>
+    <li><a href="#login"    class="section">2. 로그인</a></li>
+    <li><a href="#in"       class="section">3. 출근</a></li>
+    <li><a href="#out"      class="section">4. 퇴근</a></li>
+    <li><a href="#faq"      class="section">5. 자주 묻는 질문</a></li>
+  </ul>
+</nav>
+
 <div class="container">
 
   <!-- 헤더 -->
@@ -161,35 +250,24 @@
     <p>매장 관리자 사전 설정 + 직원 출퇴근 사용법</p>
   </div>
 
-  <!-- 목차 -->
-  <div class="toc">
-    <h3>📖 목차</h3>
-    <ol>
-      <li><a href="#admin">매장 관리자 사전 설정 <span class="role-badge admin">관리자</span></a></li>
-      <li><a href="#start">처음 시작하기 (직원) <span class="role-badge user">직원</span></a></li>
-      <li><a href="#login">로그인하기 <span class="role-badge user">직원</span></a></li>
-      <li><a href="#in">출근하기 <span class="role-badge user">직원</span></a></li>
-      <li><a href="#out">퇴근하기 <span class="role-badge user">직원</span></a></li>
-      <li><a href="#faq">자주 묻는 질문</a></li>
-    </ol>
-  </div>
-
   <!-- ─── 0. 매장 관리자 사전 설정 ─── -->
   <section id="admin" class="admin">
     <h2>0. 매장 관리자 사전 설정 <span class="role-badge admin">관리자</span></h2>
     <p class="lead">매장에 출퇴근 기능을 도입할 때 <strong>매장 관리자(점장 등)가 PC로 한 번만</strong> 설정합니다.
        모두 마치면 직원들이 핸드폰으로 출퇴근할 수 있습니다.</p>
 
-    <h3>🗂️ 설정 5단계 한눈에 보기</h3>
+    <h3>🗂️ 설정 7단계 한눈에 보기</h3>
     <ol class="step">
       <li><strong>매장직원분류 등록</strong> — 근태 분류(정직원·계약직·아르바이트 등) 미리 등록 <em>(처음 1회만)</em></li>
       <li><strong>매장직원 등록</strong> — 직원의 사번·비밀번호·<strong>근태 분류</strong> 입력</li>
       <li><strong>매장 위경도 등록</strong> — 매장 위치를 좌표로 저장 (출퇴근 GPS 검증용)</li>
       <li><strong>출퇴근 허용 반경 설정</strong> — 매장에서 몇 m까지 출퇴근 허용할지 (기본 100m)</li>
       <li><strong>직원 출퇴근 사용 토글 ON</strong> — 이게 켜져야 직원이 핸드폰으로 진입 가능</li>
+      <li><strong>직원근무표 관리</strong> — 어느 직원이 어느 날 어떤 시프트로 일하는지 매트릭스로 배정</li>
+      <li><strong>출퇴근 기록관리</strong> — 직원이 모바일로 찍은 출퇴근 시간을 점장이 확인·보정</li>
     </ol>
 
-    <h3>① 매장직원분류 등록 (처음 1회만)</h3>
+    <h3 id="a-kind">① 매장직원분류 등록 (처음 1회만)</h3>
     <p>근태 분류(정직원·계약직·아르바이트 등)를 먼저 만들어두면 직원 등록 시 선택해서 사용합니다.</p>
     <p><span class="menu-path">매장관리 → 매장직원분류 등록</span></p>
 
@@ -203,7 +281,7 @@
       💡 이미 분류가 등록되어 있으면 이 단계는 건너뛰어도 됩니다. 새 매장에서만 처음 한 번 등록.
     </div>
 
-    <h3>② 매장직원 등록</h3>
+    <h3 id="a-suser">② 매장직원 등록</h3>
     <p>PC webCC에서 출퇴근할 직원을 등록합니다.</p>
     <p><span class="menu-path">매장관리 → 매장직원 등록</span></p>
 
@@ -235,7 +313,7 @@
       사번을 외우기 쉬운 번호로 부여하면 직원들이 헷갈리지 않습니다.
     </div>
 
-    <h3>② 매장 위경도 등록 (좌표 찾기)</h3>
+    <h3 id="a-coord">③ 매장 위경도 등록 (좌표 찾기)</h3>
     <p>출퇴근 GPS 검증의 기준점입니다. 정확하게 등록해야 합니다.</p>
     <p><span class="menu-path">매장관리 → 매장 등록</span></p>
 
@@ -258,7 +336,7 @@
       이 경우 위도·경도 필드에 직접 입력하세요.
     </div>
 
-    <h3>③ 출퇴근 허용 반경 설정</h3>
+    <h3 id="a-radius">④ 출퇴근 허용 반경 설정</h3>
     <p>매장 좌표 중심으로 이 반경(m) 안에서만 출퇴근이 허용됩니다.</p>
 
     <ul>
@@ -273,7 +351,7 @@
       거부 사례가 잦으면 그때 늘리는 것을 권장합니다.
     </div>
 
-    <h3>④ 직원 출퇴근 사용 토글 ON</h3>
+    <h3 id="a-toggle">⑤ 직원 출퇴근 사용 토글 ON</h3>
     <p>이 옵션을 켜야 직원이 로그인 화면에서 출퇴근 진입을 할 수 있습니다.</p>
 
     <ol class="step">
@@ -288,7 +366,82 @@
       근태관리를 안 쓰는 매장은 OFF로 두면 됩니다 (기본값 OFF).
     </div>
 
-    <h3>✅ 설정 완료 체크리스트</h3>
+    <h3 id="a-schedule">⑥ 직원근무표 관리</h3>
+    <p>어느 직원이 어느 날 어떤 시프트(오픈/미들/마감/휴무 등)로 일하는지 매트릭스로 배정합니다. 이 배정이 출퇴근 조회의 <strong>지각·조퇴 판정 기준</strong>이 됩니다.</p>
+    <p><span class="menu-path">근태관리 → 직원근무표 관리</span></p>
+
+    <h4>📅 월간 캘린더 탭</h4>
+    <ol class="step">
+      <li>매장을 선택하고 <strong>[조회]</strong>를 누릅니다 (한 달치 매트릭스 표시).</li>
+      <li>상단 <strong>시프트 팔레트</strong>에서 배정할 시프트를 클릭합니다 (예: 오픈).
+        <ul>
+          <li>시프트가 비어 있으면 먼저 <strong>[근태 기초정보 등록]</strong> 화면에서 시프트(오픈/미들/마감 등)를 만들어야 합니다.</li>
+          <li>해당 화면에서 <strong>[기본마스터 불러오기]</strong> 버튼으로 표준 시프트 13종을 한 번에 추가 가능합니다.</li>
+        </ul>
+      </li>
+      <li>캘린더에서 시작 셀을 클릭하고 마우스 버튼을 누른 채 같은 직원 행의 다른 날까지 드래그하면 일괄 배정됩니다.</li>
+      <li>여러 직원을 채운 뒤 <strong>[저장]</strong>으로 일괄 반영합니다.</li>
+      <li>배정을 풀려면 팔레트 우측 <strong>[🗑 해제]</strong> 선택 후 셀을 드래그합니다.</li>
+    </ol>
+
+    <h4>📋 주간표 탭</h4>
+    <ol class="step">
+      <li>주 단위 가로 표로 월~일 7일 컬럼이 보입니다.</li>
+      <li>각 셀에는 시프트의 실제 시작/종료 시간(예: <code>08:00 / ~17:00</code>) 또는 휴무 라벨(<code>휴무1</code>, <code>연차2</code>)이 표시됩니다.</li>
+      <li>휴무/연차 번호는 <strong>월 단위 N번째</strong>로 자동 계산됩니다.</li>
+      <li>주 네비게이션 <code>◀ / ▶</code>로 전주/다음주 이동.</li>
+      <li>셀 클릭으로 단건 배정/해제, <strong>[저장]</strong>으로 일괄 반영.</li>
+    </ol>
+
+    <div class="tip">
+      💡 두 탭은 같은 데이터를 공유합니다. 매니저가 빠르게 한 달치 패턴을 채울 때는 월간 캘린더,
+      시간 단위로 세밀하게 보고 싶을 때는 주간표를 쓰면 편합니다.
+    </div>
+
+    <h3 id="a-correct">⑦ 출퇴근 기록관리 (점장 보정)</h3>
+    <p>직원이 모바일로 찍은 출퇴근 시간이 잘못된 경우(출근 버튼 깜빡, GPS 오류 등) 점장이 PC에서 일별로 확인·보정합니다.</p>
+    <p><span class="menu-path">근태관리 → 출퇴근 기록관리</span></p>
+
+    <h4>화면 구조</h4>
+    <ul>
+      <li><strong>날짜 선택</strong>: <code>◀ / 날짜 / ▶ / 오늘</code> 버튼으로 하루 단위 이동, 자동 조회</li>
+      <li><strong>노란 배경 셀</strong> = 편집 가능: <strong>보정 출근 / 보정 퇴근 / 메모</strong></li>
+      <li><strong>회색 배경 셀</strong> = 읽기 전용: <strong>실제 출근 / 실제 퇴근</strong> (모바일 GPS 기록, 절대 변경되지 않음)</li>
+    </ul>
+
+    <h4>보정 절차</h4>
+    <ol class="step">
+      <li>해당 날짜와 매장을 선택합니다 (브랜드·매장·날짜 변경 시 자동 조회).</li>
+      <li>보정할 직원 행에서 <strong>보정 출근</strong> 또는 <strong>보정 퇴근</strong> 셀을 클릭합니다.</li>
+      <li>시간을 숫자만 입력합니다. 예: <code>0830</code> → <code>08:30</code>으로 자동 변환.
+        <ul>
+          <li>총시간(분)이 실시간으로 재계산되어 표시됩니다.</li>
+        </ul>
+      </li>
+      <li><strong>메모</strong> 컬럼에 보정 사유를 짧게 기록합니다. (예: "GPS 오류로 09:15 → 09:00 수정")</li>
+      <li>한 번에 여러 직원·여러 행을 수정한 뒤 <strong>[저장]</strong>으로 일괄 반영합니다.</li>
+    </ol>
+
+    <div class="info">
+      💡 <strong>실제 GPS 기록은 그대로 보존됩니다.</strong> 보정한 시간은 별도 컬럼(<code>SUW_FM_TM / SUW_TO_TM</code>)에만 저장되고,
+      원본 GPS 기록(<code>SUW_REAL_FM_TM / SUW_REAL_TO_TM</code>)은 감사용으로 절대 변경되지 않습니다.
+      수정자·수정 일시도 함께 남아 추적 가능합니다.
+    </div>
+
+    <div class="warn">
+      ⚠ <strong>[삭제] 버튼은 논리 삭제</strong>입니다. 실제 row는 그대로 두고 취소선 표시만 됩니다.
+      잘못 삭제했을 경우 운영 DB에서 <code>LIVE_YN='Y'</code>로 복원 가능합니다.
+    </div>
+
+    <h4>일반적인 보정 시나리오</h4>
+    <ul>
+      <li><strong>출근 버튼 깜빡</strong> — 직원이 늦게 출근 처리한 경우 실제 출근 시각으로 수정 + 메모 기록</li>
+      <li><strong>퇴근 버튼 누락</strong> — 직원이 퇴근 처리를 잊은 경우 보정 퇴근에 실제 퇴근 시간 입력</li>
+      <li><strong>GPS 오차로 거부</strong> — 매장 도착 후 늦게 출근한 경우 매장 입장 시각으로 보정</li>
+      <li><strong>중복 회차</strong> — 같은 날 회차가 여러 개 잘못 찍힌 경우 잘못된 회차는 삭제</li>
+    </ul>
+
+    <h3 id="a-check">✅ 설정 완료 체크리스트</h3>
     <p>매장 등록 화면에서 다음 4가지가 모두 채워져 있는지 확인하세요.</p>
     <ul style="list-style:none; padding-left:0;">
       <li style="padding:6px 10px 6px 32px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; margin:6px 0; position:relative;">
@@ -466,7 +619,10 @@
     <div class="faq-q">"오늘 출근 기록이 없습니다"가 떠요 (퇴근할 때)</div>
     <div class="faq-a">
       오늘 출근 버튼을 안 눌렀습니다. <strong>출근부터</strong> 눌러야 퇴근이 가능합니다.
-      깜빡 잊은 경우, 매장 점장이나 관리자에게 출근 기록 보정을 요청하세요.
+      깜빡 잊은 경우, 매장 점장에게 출근 기록 보정을 요청하세요.
+      <br><br>
+      💡 <strong>점장이 직접 보정해 줍니다.</strong> 점장은 PC <strong>[근태관리 → 출퇴근 기록관리]</strong> 화면에서
+      해당 날짜의 본인 행을 찾아 출근 시각을 입력 + 메모에 사유 기록 후 저장하면 됩니다.
     </div>
 
     <div class="faq-q">GPS가 너무 느려요</div>
@@ -483,7 +639,13 @@
 
     <div class="faq-q">출근/퇴근 시간이 잘못 기록됐어요</div>
     <div class="faq-a">
-      매장 점장이나 관리자에게 알려주세요. 관리자가 PC에서 <strong>시간을 직접 수정</strong>할 수 있습니다.
+      매장 점장에게 알려주세요. 점장은 PC <strong>[근태관리 → 출퇴근 기록관리]</strong> 화면에서
+      <strong>보정 출근 / 보정 퇴근</strong> 시간을 직접 수정할 수 있습니다.
+      <ul style="margin:8px 0 0">
+        <li>실제 GPS 기록은 그대로 보존되고, 보정 시간만 따로 기록됩니다.</li>
+        <li>총 근무 시간은 보정 시간 기준으로 자동 재계산됩니다.</li>
+        <li>수정자·수정 일시도 함께 남아 추적 가능합니다.</li>
+      </ul>
     </div>
 
     <div class="faq-q">매장ID를 모르겠어요</div>
@@ -509,9 +671,10 @@
   <!-- 마무리 -->
   <div class="footer">
     문제가 계속되면 매장 점장이나 관리자에게 문의해주세요.<br>
-    📞 webCC 모바일 출퇴근 v1.0
+    📞 webCC 모바일 출퇴근 v1.1
   </div>
 
+</div>
 </div>
 </body>
 </html>

@@ -100,7 +100,9 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
         gs.gds_ovp_yn, gs.gds_bs_sub_yn, gs.gds_bs_sub_qty,
         gs.live_yn, gs.if_id, gs.memo, gs.info, gs.sort_no,
         gs.cret_usrid, gs.cret_dt, gs.mod_usrid, gs.mod_dt,
-        gsm.sort_no AS gsm_sort_no, gsm.gdsmr_nm
+        gsm.sort_no AS gsm_sort_no, gsm.gdsmr_nm,
+        -- 그룹 단위 필수 여부: 'M'(Mandatory) = 필수 선택 그룹, 그 외 = 선택사항
+        ISNULL(gsm.if_id, '') AS gsm_if_id
     FROM goods_special gs WITH(NOLOCK)
     LEFT OUTER JOIN goods_special_minor gsm WITH(NOLOCK)
         ON gs.h_id = gsm.h_id AND gs.s_id = gsm.s_id
@@ -242,7 +244,8 @@ def fetch_spl_minor_cret(conn: pyodbc.Connection, h_id: str, s_id: str,
     """특상 소분류 목록 조회 (d_goods_special_minor_cret)"""
     sql = """
     SELECT h_id, s_id, shop_id, gdsmr_id, gdsmr_nm,
-           sort_no, live_yn, if_id, memo, info,
+           gdsmr_prt_cp, sort_no, live_yn, if_id, memo, info,
+           gdsmr_odr_chk_yn, gdsmr_odr_cnt, gdsmr_one_odr_chk_yn,
            cret_usrid, cret_dt, mod_usrid, mod_dt
     FROM goods_special_minor WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ? AND shop_id = ?
@@ -276,24 +279,38 @@ def save_spl_minor(conn: pyodbc.Connection, h_id: str, s_id: str,
             gdsmr_id = f"C{num:05d}"
             r['gdsmr_id'] = gdsmr_id
 
+        prt_cp = int(r.get('gdsmr_prt_cp') or 0)
+        odr_chk = r.get('gdsmr_odr_chk_yn') or 'N'
+        odr_cnt = int(r.get('gdsmr_odr_cnt') or 0)
+        one_odr_chk = r.get('gdsmr_one_odr_chk_yn') or 'N'
+        if_id_val = r.get('if_id') or 'S'
+
         cur.execute("""
             MERGE goods_special_minor AS t
             USING (SELECT ? AS h_id, ? AS s_id, ? AS shop_id, ? AS gdsmr_id) AS s
             ON t.h_id = s.h_id AND t.s_id = s.s_id AND t.shop_id = s.shop_id
                AND t.gdsmr_id = s.gdsmr_id
             WHEN MATCHED THEN UPDATE SET
-                gdsmr_nm = ?, sort_no = ?, live_yn = ?,
+                gdsmr_nm = ?, gdsmr_prt_cp = ?, sort_no = ?, live_yn = ?,
+                if_id = ?,
+                gdsmr_odr_chk_yn = ?, gdsmr_odr_cnt = ?, gdsmr_one_odr_chk_yn = ?,
                 mod_usrid = ?, mod_dt = GETDATE()
             WHEN NOT MATCHED THEN INSERT
-                (h_id, s_id, shop_id, gdsmr_id, gdsmr_nm, sort_no, live_yn,
+                (h_id, s_id, shop_id, gdsmr_id, gdsmr_nm, gdsmr_prt_cp,
+                 sort_no, live_yn, if_id,
+                 gdsmr_odr_chk_yn, gdsmr_odr_cnt, gdsmr_one_odr_chk_yn,
                  cret_usrid, cret_dt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, GETDATE());
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE());
         """, (
             h_id, s_id, shop_id, gdsmr_id,
-            r.get('gdsmr_nm', ''), r.get('sort_no', 0), r.get('live_yn', 'Y'),
+            r.get('gdsmr_nm', ''), prt_cp, r.get('sort_no', 0), r.get('live_yn', 'Y'),
+            if_id_val,
+            odr_chk, odr_cnt, one_odr_chk,
             username,
             h_id, s_id, shop_id, gdsmr_id,
-            r.get('gdsmr_nm', ''), r.get('sort_no', 0), r.get('live_yn', 'Y'),
+            r.get('gdsmr_nm', ''), prt_cp,
+            r.get('sort_no', 0), r.get('live_yn', 'Y'), if_id_val,
+            odr_chk, odr_cnt, one_odr_chk,
             username,
         ))
         saved += 1

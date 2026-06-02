@@ -76,7 +76,7 @@ const getLocation = () => new Promise((resolve, reject) => {
           : '위치 조회 시간 초과. 다시 시도하세요.';
       reject(new Error(msg));
     },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 },
   );
 });
 
@@ -161,7 +161,7 @@ const AttendMobile = ({ user, onLogout }) => {
     };
   }, [geoState]);
 
-  // 위치 권한 요청 (prompt 상태에서 사용자 버튼 클릭)
+  // 위치 권한 요청 (prompt 또는 denied 상태에서 사용자 버튼 클릭)
   const requestGeoPermission = useCallback(() => {
     if (!navigator.geolocation) { setGeoState('unsupported'); return; }
     navigator.geolocation.getCurrentPosition(
@@ -176,7 +176,7 @@ const AttendMobile = ({ user, onLogout }) => {
       (err) => {
         if (err.code === err.PERMISSION_DENIED) setGeoState('denied');
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 },
     );
   }, []);
 
@@ -204,7 +204,9 @@ const AttendMobile = ({ user, onLogout }) => {
 
     setBusy(true);
     try {
-      const loc = await getLocation();
+      // watchPosition으로 이미 잡힌 좌표를 우선 사용 (TWA에서 즉시 측위가 timeout 나는 이슈 회피).
+      // 없을 때만 getCurrentPosition 호출.
+      const loc = coord ?? await getLocation();
       const device = buildDeviceFingerprint();
       const d = await apiFetchRaw(`${API_BASE}/attend/${kind}`, null, {
         method: 'POST',
@@ -224,7 +226,7 @@ const AttendMobile = ({ user, onLogout }) => {
     } finally {
       setBusy(false);
     }
-  }, [busy, loadStatus]);
+  }, [busy, coord, loadStatus]);
 
   const askPunch = (kind) => {
     const label = kind === 'in' ? '출근' : '퇴근';
@@ -361,11 +363,15 @@ const AttendMobile = ({ user, onLogout }) => {
         {geoState === 'denied' && (
           <div style={S.geoDenied}>
             <div style={{ fontWeight: 700, marginBottom: 6 }}>⚠ 위치 권한이 거부되었습니다</div>
-            <div style={{ fontSize: 12, color: '#7f1d1d', lineHeight: 1.55 }}>
-              핸드폰 <strong>설정</strong>에서 이 사이트의 위치 권한을 허용해주세요.<br />
-              · 안드로이드: 설정 → 사이트 설정 → 위치<br />
+            <div style={{ fontSize: 12, color: '#7f1d1d', lineHeight: 1.55, marginBottom: 10 }}>
+              핸드폰 <strong>설정</strong>에서 위치 권한을 허용해주세요.<br />
+              · 안드로이드 앱: 설정 → 앱 → 큐브포스 모바일 → 권한 → 위치<br />
+              · 안드로이드 브라우저: 설정 → 사이트 설정 → 위치<br />
               · 아이폰: 설정 → Safari → 위치
             </div>
+            <button type="button" onClick={requestGeoPermission} style={{ ...S.geoBtn, background: '#ef4444' }}>
+              위치 권한 다시 시도
+            </button>
           </div>
         )}
         {geoState === 'unsupported' && (

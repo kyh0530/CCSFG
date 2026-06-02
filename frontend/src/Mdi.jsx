@@ -91,7 +91,8 @@ const SuserSalaryCret = lazy(() => import('./SuserSalaryCret'));
 const SuserScheduleCret = lazy(() => import('./SuserScheduleCret'));
 const SuserEnvCret = lazy(() => import('./SuserEnvCret'));
 const SuserWorkSkdCret = lazy(() => import('./SuserWorkSkdCret'));
-const SuserWorkMon = lazy(() => import('./SuserWorkMon'));
+const SuserWorkSchedule = lazy(() => import('./SuserWorkSchedule'));
+const SuserWorkCret = lazy(() => import('./SuserWorkCret'));
 /*재고관리*/
 const StockRtv = lazy(() => import('./StockRtv'));
 const StockTermRtv = lazy(() => import('./StockTermRtv'));
@@ -186,7 +187,8 @@ const PAGE_MAP = {
   m_suser_schedule: SuserScheduleCret,
   m_suser_env: SuserEnvCret,
   m_suser_work_skd_cret: SuserWorkSkdCret,
-  m_suser_work_mon: SuserWorkMon,
+  m_suser_work_mon: SuserWorkSchedule,
+  m_suser_work_cret: SuserWorkCret,
   m_stock_rtv: StockRtv,
   m_stock_term_rtv: StockTermRtv,
   m_prs_sorder_rtv: PrsSorderRtv,

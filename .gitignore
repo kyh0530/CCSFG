@@ -12,3 +12,10 @@ pb.export/
 dist_bak/
 외부적용/
 temp/
+
+# ===========================================
+# Bubblewrap TWA (mobile-twa) - 폴더 통째 무시
+# ===========================================
+# Bubblewrap이 자동 생성하는 Android 프로젝트 (소스·리소스·빌드 산출물)
+# keystore + 비밀번호 메모 + APK/AAB 모두 안전하게 git 외부에 보관
+mobile-twa/

@@ -56,7 +56,7 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     WHERE gm.h_id = ? AND gm.s_id = ? AND gm.shop_id = ?
       AND gm.live_yn = 'Y'
       AND ISNULL(gm.gdmr_bsn_yn, 'Y') = 'Y'
-      AND ISNULL(gm.gdmr_dp_yn, 'Y') IN ('N','Y','I','')
+      AND ISNULL(gm.gdmr_dp_yn, 'Y') IN ('N','Y','I','','C')
 
     UNION ALL
 

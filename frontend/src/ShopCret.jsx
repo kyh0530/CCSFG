@@ -104,6 +104,7 @@ export default function ShopCret({ user, onClose }) {
   const [shopptList, setShopptList] = useState([]);
   const [brandList, setBrandList] = useState([]);
   const [weatherStnList, setWeatherStnList] = useState([]);
+  const [qrToken, setQrToken] = useState({ exists: false, token: null, token_dt: null });
 
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
@@ -399,6 +400,101 @@ export default function ShopCret({ user, onClose }) {
     setSelectedIdx(realIdx >= 0 ? realIdx : idx);
   }, [data, filteredData]);
 
+  /* ── QR API 토큰: 선택 매장 변경 시 자동 조회 ── */
+  useEffect(() => {
+    if (!selected || selected._isNew) {
+      setQrToken({ exists: false, token: null, token_dt: null });
+      return;
+    }
+    const ctrl = new AbortController();
+    (async () => {
+      try {
+        const r = await apiFetchRaw('/api/shop-cret/qr-token/get', {
+          h_id: selected.h_id, s_id: selected.s_id, shop_id: selected.shop_id,
+        }, { signal: ctrl.signal });
+        if (r) setQrToken(r);
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          // 토큰 조회 실패는 alert 띄우지 않음 — 콘솔만 (선택 변경 시마다 시끄럽지 않게)
+          console.error('QR 토큰 조회 실패:', e);
+        }
+      }
+    })();
+    return () => ctrl.abort();
+  }, [selected?._uid]);
+
+  /* ── QR API 토큰: 발급/재발급 ── */
+  const handleIssueQrToken = useCallback(() => {
+    if (!selected || selected._isNew) return;
+    const isReissue = qrToken.exists;
+    setConfirmDlg({
+      show: true,
+      type: isReissue ? 'warning' : 'confirm',
+      message: isReissue
+        ? '재발급하면 기존 토큰은 즉시 무효화됩니다.\ncubeQR 재연결이 필요합니다.\n계속하시겠습니까?'
+        : 'QR API 토큰을 발급하시겠습니까?',
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading('QR 토큰 발급 중...');
+        try {
+          const r = await apiFetchRaw('/api/shop-cret/qr-token/issue', null, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ h_id: selected.h_id, s_id: selected.s_id, shop_id: selected.shop_id }),
+          });
+          if (r?.ok) {
+            setQrToken({ exists: true, token: r.token, token_dt: r.token_dt });
+            showMsg(isReissue ? 'QR 토큰 재발급 완료' : 'QR 토큰 발급 완료', 'success');
+          }
+        } catch (e) {
+          showMsg('QR 토큰 발급 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [selected, qrToken.exists]);
+
+  /* ── QR API 토큰: 회수 ── */
+  const handleRevokeQrToken = useCallback(() => {
+    if (!selected || selected._isNew || !qrToken.exists) return;
+    setConfirmDlg({
+      show: true,
+      type: 'error',
+      message: 'QR API 토큰을 회수하시겠습니까?\ncubeQR 호출이 최대 60초 후 401 거부됩니다.',
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading('QR 토큰 회수 중...');
+        try {
+          const r = await apiFetchRaw('/api/shop-cret/qr-token/revoke', null, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ h_id: selected.h_id, s_id: selected.s_id, shop_id: selected.shop_id }),
+          });
+          if (r?.ok) {
+            setQrToken({ exists: false, token: null, token_dt: null });
+            showMsg('QR 토큰 회수 완료', 'success');
+          }
+        } catch (e) {
+          showMsg('QR 토큰 회수 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [selected, qrToken.exists]);
+
+  /* ── QR API 토큰: 클립보드 복사 ── */
+  const handleCopyQrToken = useCallback(async () => {
+    if (!qrToken.token) return;
+    try {
+      await navigator.clipboard.writeText(qrToken.token);
+      showMsg('토큰을 클립보드에 복사했습니다.', 'success');
+    } catch {
+      showMsg('클립보드 복사 실패. 직접 선택해 복사하세요.', 'warning');
+    }
+  }, [qrToken.token]);
+
   /* ── 정렬번호 재부여 ── */
   const doReSort = useCallback(() => {
     setConfirmDlg({
@@ -666,11 +762,87 @@ export default function ShopCret({ user, onClose }) {
                     {renderCheck('프로모션', 'shop_promotion_yn')}
                     {renderCheck('모바일 조회', 'mobile_rtv_yn')}
                     {renderCheck('태블릿', 'tablet_use_yn')}
-                    {renderCheck('QR 오더', 'qr_order_yn')}
                     {renderCheck('하이오더', 'highorder_use_yn')}
                     {renderCheck('직원 출퇴근', 'shop_attend_use_yn',
                       '[직원 출퇴근 사용]\n모바일 로그인 화면에 {#4ade80}직원 출퇴근 진입 링크{/}를 노출합니다.\n\n사용 전 필수:\n· 매장 {#fbbf24}위경도(lat/lng){/} 등록 → 출퇴근 GPS 검증 기준\n· SUSER 직원 마스터 등록\n\n{#94a3b8}끄면 일반 사용자에게는 진입 링크 자체가 보이지 않습니다.{/}')}
                   </div>
+
+                  {/* ── QR 오더 + QR API 토큰 그룹 ── */}
+                  <fieldset className="qr-token-group">
+                    <legend>
+                      QR 오더 / API 토큰 (cubeQR)
+                      <InfoTip text={
+                        '[cubeQR 서버가 webCC API 호출 시 사용하는 매장별 토큰]\n'
+                        + '• **QR 오더 사용** 토글로 매장의 QR 오더 기능을 켜고/끕니다.\n'
+                        + '• **발급**: 새 토큰 생성 ({#f87171}기존 토큰은 즉시 무효화{/})\n'
+                        + '• **회수**: 토큰 삭제 → cubeQR 호출 401 (최대 {#fbbf24}60초 후{/} 적용, 캐시 TTL)\n'
+                        + '• 발급 후 cubeQR 어드민 설정에 입력하세요.'
+                      } />
+                    </legend>
+
+                    {/* QR 오더 on/off 토글 — 그룹 최상단 */}
+                    <div className="qr-order-toggle-row">
+                      <div className={`detail-toggle${(selected?.qr_order_yn ?? 'N') === 'Y' ? ' on' : ''}${!selected ? ' disabled' : ''}`}>
+                        <span className="detail-toggle-label">QR 오더 사용</span>
+                        <label className="toggle-switch">
+                          <input type="checkbox"
+                            checked={(selected?.qr_order_yn ?? 'N') === 'Y'}
+                            disabled={!selected}
+                            onChange={e => handleDetailChange('qr_order_yn', e.target.checked ? 'Y' : 'N')} />
+                          <span className="toggle-track" />
+                        </label>
+                      </div>
+                    </div>
+
+                    {selected._isNew ? (
+                      <div style={{ color: '#9ca3af', fontSize: 11, padding: '4px 2px' }}>
+                        매장을 먼저 저장하세요. 저장 후 QR 토큰을 발급할 수 있습니다.
+                      </div>
+                    ) : (
+                      <div className="detail-row" style={{ gridTemplateColumns: '1fr 200px auto', alignItems: 'end' }}>
+                        <div className="detail-field">
+                          <label>현재 토큰</label>
+                          <input
+                            type="text"
+                            readOnly
+                            value={qrToken.exists ? (qrToken.token || '') : '(미발급)'}
+                            style={{
+                              fontFamily: "'Consolas', 'Menlo', monospace",
+                              color: qrToken.exists ? '#111827' : '#9ca3af',
+                              background: qrToken.exists ? '#f9fafb' : '#fff',
+                            }}
+                            onFocus={(e) => qrToken.exists && e.target.select()}
+                          />
+                        </div>
+                        <div className="detail-field">
+                          <label>발급일시</label>
+                          <input
+                            type="text"
+                            readOnly
+                            value={qrToken.token_dt ? dtFmt(qrToken.token_dt) : '-'}
+                            style={{ color: '#6b7280' }}
+                          />
+                        </div>
+                        <div className="detail-field">
+                          <label>&nbsp;</label>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button type="button" className="qr-token-btn" onClick={handleIssueQrToken}>
+                              {qrToken.exists ? '재발급' : '발급'}
+                            </button>
+                            <button type="button" className="qr-token-btn revoke"
+                              onClick={handleRevokeQrToken} disabled={!qrToken.exists}>
+                              회수
+                            </button>
+                            <button type="button" className="qr-token-btn"
+                              onClick={handleCopyQrToken} disabled={!qrToken.exists}>
+                              복사
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </fieldset>
+
                   {renderInput('하이오더 콜백URL', 'highorder_callback_url', { style: { gridColumn: '1 / -1' } })}
                   <div className="detail-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
                     {renderInput('e-Tax 매장명', 'etax_shop_nm')}
@@ -1014,6 +1186,50 @@ export default function ShopCret({ user, onClose }) {
         }
         .shop-detail-panel .dn-radio-opt input[type="radio"] {
           display: none;
+        }
+        /* ── QR API 토큰 그룹박스 (연동 설정 내부) ── */
+        .shop-detail-panel .qr-token-group {
+          border: 1px solid #dbeafe;
+          border-radius: 8px;
+          padding: 8px 12px 6px;
+          margin: 4px 0;
+          background: #f5f9ff;
+        }
+        .shop-detail-panel .qr-token-group > legend {
+          font-size: 11px; font-weight: 600; color: #1e3a8a;
+          padding: 0 8px; margin-left: 4px;
+          letter-spacing: .3px;
+          display: inline-flex; align-items: center;
+        }
+        .shop-detail-panel .qr-token-group .qr-order-toggle-row {
+          display: flex; align-items: center;
+          padding: 2px 2px 6px;
+          margin-bottom: 4px;
+          border-bottom: 1px dashed #cfe0fb;
+        }
+        .shop-detail-panel .qr-token-group .qr-order-toggle-row .detail-toggle {
+          max-width: 220px;
+        }
+        /* ── QR API 토큰 버튼 ── */
+        .shop-detail-panel .qr-token-btn {
+          font-size: 11px; font-weight: 600;
+          height: 26px; padding: 0 12px;
+          border: 1px solid #cbd5e1; border-radius: 4px;
+          background: #fff; color: #1e40af;
+          cursor: pointer;
+          transition: background .12s, color .12s, border-color .12s;
+        }
+        .shop-detail-panel .qr-token-btn:hover:not(:disabled) {
+          background: #eff6ff; border-color: #93c5fd;
+        }
+        .shop-detail-panel .qr-token-btn.revoke {
+          color: #b91c1c;
+        }
+        .shop-detail-panel .qr-token-btn.revoke:hover:not(:disabled) {
+          background: #fef2f2; border-color: #fca5a5;
+        }
+        .shop-detail-panel .qr-token-btn:disabled {
+          opacity: .4; cursor: not-allowed;
         }
       `}</style>
     </div>

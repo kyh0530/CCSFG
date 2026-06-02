@@ -29,6 +29,7 @@ from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메
 from notify_setting_router import router as notify_setting_router  # 푸시 알림 구독
 from kiosk_ctrl_router import router as kiosk_ctrl_router  # 키오스크 원격 제어
 
+from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any, Dict, Optional
 from dotenv import load_dotenv
@@ -40,7 +41,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from weather_router import router as weather_router #날씨
 
-app = FastAPI(title="WebCC API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    shutdown_pool()
+
+
+app = FastAPI(title="WebCC API", version="1.0.0", lifespan=lifespan)
 app.include_router(weather_router) #날씨
 app.include_router(menu_router) # 메뉴 관련 API 라우터 등록
 app.include_router(common_router)  # 공통 API 라우터
@@ -51,10 +59,7 @@ app.include_router(bm_template_router)  # 배달 영수증 템플릿
 app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
 app.include_router(notify_setting_router)  # 푸시 알림 구독
 app.include_router(kiosk_ctrl_router)  # 키오스크 원격 제어
-@app.on_event("shutdown")
-def on_shutdown():
-    shutdown_pool()
-    
+
 for r in business_routers:
     app.include_router(r)
 for r in analysis_routers:

@@ -176,15 +176,16 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
     }
   }, [editing]);
 
-  // 체크박스: 클릭으로 토글 (col.uncheckedValue 로 미체크 값 커스텀 가능, 기본 'N')
+  // 체크박스: 클릭으로 토글 (col.checkedValue/uncheckedValue 로 on/off 값 커스텀, 기본 'Y'/'N')
   if (col.type === 'checkbox') {
+    const checkedValue = col.checkedValue ?? 'Y';
     const uncheckedValue = col.uncheckedValue ?? 'N';
     return (
-      <input type="checkbox" checked={value === 'Y' || value === true}
+      <input type="checkbox" checked={value === checkedValue || value === true}
         onChange={(e) => {
           e.stopPropagation();
           onCellClick?.(realIdx, colIdx);
-          onCellChange(realIdx, col.key, e.target.checked ? 'Y' : uncheckedValue);
+          onCellChange(realIdx, col.key, e.target.checked ? checkedValue : uncheckedValue);
         }}
         style={{ cursor: 'pointer', margin: 0 }} />
     );
@@ -364,7 +365,7 @@ const VirtualBody = memo(({
                       ? (row[col.key] === null || row[col.key] === undefined || row[col.key] === '' ? ''
                         : isNaN(Number(row[col.key])) ? row[col.key] : Math.round(Number(row[col.key])).toLocaleString())
                       : col.type === 'checkbox'
-                        ? <input type="checkbox" checked={row[col.key] === 'Y' || row[col.key] === true} disabled style={{ margin: 0 }} />
+                        ? <input type="checkbox" checked={row[col.key] === (col.checkedValue ?? 'Y') || row[col.key] === true} disabled style={{ margin: 0 }} />
                         : col.type === 'select' && col.options
                           ? (col.options.find(o => o.value === row[col.key])?.label ?? (row[col.key] ?? ''))
                           : isDtCol(col) ? autoDtFmt(row[col.key])
@@ -739,6 +740,7 @@ const DataGrid = ({
                   return (
                     <th key={col.key}
                       {...hp}
+                      title={col.headerTitle || undefined}
                       style={{
                         width: grid.colWidths[col.key], minWidth: grid.colWidths[col.key],
                         ...(freezeS || {}),

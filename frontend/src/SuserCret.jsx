@@ -58,7 +58,7 @@ const EMP_ST_MAP = { E: '정직원', C: '계약직', A: '아르바이트' };
 export default function SuserCret({ user, onClose }) {
   /* ── 필터/상태 ── */
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: user?.s_id || '', shop_id: '',
+    h_id: user?.h_id || '', s_id: user?.s_id || '', shop_id: user?.shop_id || '',
   });
   const [liveFilter, setLiveFilter] = useState('Y');
   const [data, setData]         = useState([]);
@@ -78,6 +78,8 @@ export default function SuserCret({ user, onClose }) {
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
+  const susernameInputRef = useRef(null);
+  const focusOnNewRef = useRef(false);
 
   /* ── AlertDialog / ConfirmDialog ── */
   const [alertMsg,  setAlertMsg]  = useState('');
@@ -211,7 +213,17 @@ export default function SuserCret({ user, onClose }) {
     };
     setData(prev => [...prev, newRow]);
     setSelectedIdx(data.length);
+    focusOnNewRef.current = true;
   }, [data, filters]);
+
+  /* ── 신규 행 추가 후 직원명 input에 자동 포커스 ── */
+  useEffect(() => {
+    if (focusOnNewRef.current && selected?._isNew) {
+      focusOnNewRef.current = false;
+      susernameInputRef.current?.focus();
+      susernameInputRef.current?.select?.();
+    }
+  }, [selected]);
 
   /* ── 상세 폼 필드 변경 ── */
   const handleDetailChange = useCallback((key, value) => {
@@ -322,6 +334,7 @@ export default function SuserCret({ user, onClose }) {
     <div className="detail-field" style={opts.style}>
       <label>{label}</label>
       <input
+        ref={opts.inputRef}
         type={opts.type || 'text'}
         value={selected?.[key] ?? ''}
         disabled={!selected || opts.disabled}
@@ -453,7 +466,7 @@ export default function SuserCret({ user, onClose }) {
                 <DetailSection title="기본 정보" defaultOpen>
                   <div className="detail-row">
                     {renderInput('직원ID', 'suser_id', { disabled: true })}
-                    {renderInput('직원명 *', 'suser_nm')}
+                    {renderInput('직원명 *', 'suser_nm', { inputRef: susernameInputRef })}
                     {renderSelect('고용형태', 'suser_emp_st', OPT_EMP_ST)}
                   </div>
                   <div className="detail-row">

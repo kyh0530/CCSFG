@@ -81,14 +81,22 @@ GO
 
 
 -- ============================================================
--- 4. SUSER_WORK 인덱스 (조회용)
---    오늘 출근 미퇴근 기록 조회 빈도가 높음
+-- 4. SUSER_WORK 인덱스
+--    ※ filtered index(WHERE 절 포함)는 SQL Server에서 INSERT/UPDATE 시
+--      세션의 QUOTED_IDENTIFIER=ON 을 요구함.
+--      파워빌더 등 레거시 클라이언트는 QUOTED_IDENTIFIER=OFF 로 연결되어
+--      filtered index가 있으면 INSERT가 거부되므로 사용 불가.
+--    → 기본 PK(H_ID, S_ID, SHOP_ID, SUSER_ID, SUW_DT, SUW_NO)로 충분히 빠르므로
+--      추가 인덱스 생성하지 않음.
+--
+--    ★ 만약 이전 버전을 이미 적용한 환경이면 아래 DROP 실행:
+--      IF EXISTS (SELECT 1 FROM sys.indexes
+--                  WHERE name = 'IX_SUSER_WORK_OPEN'
+--                    AND object_id = OBJECT_ID('SUSER_WORK'))
+--          DROP INDEX IX_SUSER_WORK_OPEN ON SUSER_WORK;
 -- ============================================================
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SUSER_WORK_OPEN' AND object_id = OBJECT_ID('SUSER_WORK'))
-    CREATE NONCLUSTERED INDEX IX_SUSER_WORK_OPEN
-        ON SUSER_WORK (H_ID, S_ID, SHOP_ID, SUSER_ID, SUW_DT)
-        INCLUDE (SUW_NO, SUW_FM_TM, SUW_TO_TM)
-        WHERE SUW_TO_TM IS NULL;
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_SUSER_WORK_OPEN' AND object_id = OBJECT_ID('SUSER_WORK'))
+    DROP INDEX IX_SUSER_WORK_OPEN ON SUSER_WORK;
 GO
 
 

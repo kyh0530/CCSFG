@@ -353,3 +353,95 @@ def check_erp_id_dup(conn: pyodbc.Connection, shop_id: str, erp_id: str):
         columns = [desc[0] for desc in cur.description]
         return {col: _convert_value(val) for col, val in zip(columns, row)}
     return None
+
+
+# ── QR API 토큰 (CUBEQR 단말 인증용) ──────────────────────
+# SHOP.SHOP_QR_API_TOKEN 컬럼 관리. shop_token_auth.verify_shop_token 이
+# X-Shop-App=CUBEQR 헤더 요청 시 이 컬럼을 조회한다.
+# DDL: db_scripts/shop_qr_api_token_alter.sql
+
+def fetch_qr_token(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """QR 토큰 조회. row 없거나 NULL 이면 exists=False.
+
+    토큰 값 자체를 반환하지만 ShopCret 화면에서만 호출하는 관리자 API 이므로
+    세션 인증이 보장된 경로다. 일반 조회 API 와는 다르게 의도적 노출.
+    """
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT SHOP_QR_API_TOKEN, SHOP_QR_API_TOKEN_DT
+          FROM SHOP WITH(NOLOCK)
+         WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+        """,
+        (h_id, s_id, shop_id),
+    )
+    row = cur.fetchone()
+    if not row:
+        return {"exists": False, "token": None, "token_dt": None}
+    token, dt = row[0], row[1]
+    return {
+        "exists": bool(token),
+        "token":  token,
+        "token_dt": dt.isoformat() if dt and hasattr(dt, 'isoformat') else dt,
+    }
+
+
+def issue_qr_token(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """QR 토큰 발급/재발급. NEWID() 의 hex 32자(- 제거) 를 LOWER 로 저장.
+
+    기존 토큰이 있으면 덮어씀 → 기존 cubeQR 세션은 무효화됨 (재연결 필요).
+    UPDATE 후 새 토큰을 SELECT 하여 반환 (DB 가 단일 진실원).
+    """
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE SHOP
+           SET SHOP_QR_API_TOKEN    = LOWER(REPLACE(CAST(NEWID() AS NVARCHAR(40)), '-', '')),
+               SHOP_QR_API_TOKEN_DT = GETDATE()
+         WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+        """,
+        (h_id, s_id, shop_id),
+    )
+    if cur.rowcount == 0:
+        conn.rollback()
+        return {"ok": False, "reason": "매장을 찾을 수 없습니다."}
+    conn.commit()
+
+    cur.execute(
+        """
+        SELECT SHOP_QR_API_TOKEN, SHOP_QR_API_TOKEN_DT
+          FROM SHOP WITH(NOLOCK)
+         WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+        """,
+        (h_id, s_id, shop_id),
+    )
+    row = cur.fetchone()
+    token = row[0] if row else None
+    dt    = row[1] if row else None
+    return {
+        "ok": True,
+        "token":    token,
+        "token_dt": dt.isoformat() if dt and hasattr(dt, 'isoformat') else dt,
+    }
+
+
+def revoke_qr_token(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """QR 토큰 회수 (NULL 로 설정). 발급일자도 NULL 로 초기화.
+
+    회수 후 cubeQR 측은 최대 60초 후 (shop_token_auth 캐시 TTL) 401 응답을 받기 시작.
+    """
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE SHOP
+           SET SHOP_QR_API_TOKEN    = NULL,
+               SHOP_QR_API_TOKEN_DT = NULL
+         WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+        """,
+        (h_id, s_id, shop_id),
+    )
+    if cur.rowcount == 0:
+        conn.rollback()
+        return {"ok": False, "reason": "매장을 찾을 수 없습니다."}
+    conn.commit()
+    return {"ok": True}

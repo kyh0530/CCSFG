@@ -35,7 +35,7 @@ const MINOR_COLUMNS = [
   ] },
   { key: 'gdmr_dp_color',  label: '바탕색',          width: 70,  editable: true },
   { key: 'if_id',           label: '연동ID',          width: 80,  editable: true },
-  { key: 'tablet_use_yn',  label: '태블릿연동',      width: 60,  align: 'center', type: 'checkbox' },
+  { key: 'tablet_use_yn',  label: 'QR·태블릿 연동',  width: 100, align: 'center', type: 'checkbox' },
   { key: 'memo',            label: 'Memo',           width: 160, editable: true },
   { key: 'gdmr_eng_nm',    label: '분류명(영문)',     width: 120, editable: true },
   { key: 'info',            label: 'Info',           width: 140, editable: true },
