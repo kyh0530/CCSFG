@@ -496,3 +496,32 @@ def add_transform_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     )
     conn.commit()
     return {"result": "ok", "gdtmr_id": gdtmr_id}
+
+
+# ──────────────────────────────────────────────
+# PLU(가상)분류 삭제 (분류 + 하위 변환PLU 함께 삭제)
+# ──────────────────────────────────────────────
+
+def delete_transform_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                           gdtmr_id: str, username: str):
+    """PLU(가상)분류 삭제.
+    goods_transform_minor(분류)와 goods_transform(하위 PLU)를 함께 실제 삭제한다.
+    가상분류는 표시용 매핑이므로 실제 상품(goods)·매출에는 영향 없음."""
+    cur = conn.cursor()
+    deleted = 0
+
+    # ① 하위 변환PLU 먼저 삭제 (FK 무결성 유지)
+    cur.execute("""
+        DELETE FROM goods_transform
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?
+    """, h_id, s_id, shop_id, gdtmr_id)
+    deleted = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+
+    # ② 가상분류 삭제
+    cur.execute("""
+        DELETE FROM goods_transform_minor
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdtmr_id = ?
+    """, h_id, s_id, shop_id, gdtmr_id)
+
+    conn.commit()
+    return {"result": "ok", "plu_deleted": deleted}

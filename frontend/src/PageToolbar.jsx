@@ -183,8 +183,7 @@ const PageToolbar = ({
       <div className="toolbar-left">
         <div className="toolbar-filters">
           {/* 브랜드 (s_id) - value는 'h_id|s_id' 복합키 (PK 복합키 매칭) */}
-          <label className="filter-label">
-            <span>브랜드</span>
+          <label className="filter-label" title="브랜드">
             <select
               className="filter-select"
               value={currentSubKey}
@@ -202,8 +201,7 @@ const PageToolbar = ({
 
           {/* 지사 (b_id) - branch_yn='Y'일 때만 */}
           {branch_yn === 'Y' && (
-            <label className="filter-label">
-              <span>지사</span>
+            <label className="filter-label" title="지사">
               <select
                 className="filter-select"
                 value={filters.b_id || ''}
@@ -219,8 +217,7 @@ const PageToolbar = ({
           )}
 
           {/* 매장 (shop_id) - 펼침 시 ID-매장명, 선택 후 매장명만 표시 */}
-          <label className="filter-label">
-            <span>매장</span>
+          <label className="filter-label" title="매장">
             <select
               className="filter-select"
               value={filters.shop_id || 'ALL'}

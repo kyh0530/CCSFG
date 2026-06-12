@@ -1,0 +1,270 @@
+"""
+고객 관리 등록 - DB 함수 (PB w_customer_cret / d_customer_cret 변환)
+
+개인정보 보호 설계 적용 (docs/고객관리_개인정보보호_설계.md):
+  - 이식 제외: cs_rgst_nb(주민/사업자번호), cs_bank_nb(계좌) → SELECT·INSERT·UPDATE 어디서도 다루지 않음
+  - 마스킹: 라우터에서 mask_customer() 로 처리 (여기서는 원본 SELECT)
+  - 서버 검색 + 건수 상한(TOP) — PB의 전체 retrieve 후 클라이언트 Filter() 방식 금지(대량 노출 방지)
+"""
+import pyodbc
+from decimal import Decimal
+
+# 목록 최대 반환 건수 (초과 시 truncated=True → 검색 조건 좁히도록 유도)
+MAX_LIST_ROWS = 2000
+
+
+def _convert_value(val):
+    if val is None:
+        return val
+    if hasattr(val, 'isoformat'):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return int(val) if val == int(val) else float(val)
+    return val
+
+
+def _rows_to_dicts(cur):
+    columns = [desc[0] for desc in cur.description]
+    return [
+        {col: _convert_value(val) for col, val in zip(columns, row)}
+        for row in cur.fetchall()
+    ]
+
+
+# ────────────────── 분류(csmr_id) 드롭다운 ──────────────────
+
+def fetch_minor_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """고객 분류(customer_minor) 드롭다운. shop_id 'ALL'이면 브랜드 전체에서 중복 제거."""
+    sql = """
+    SELECT csmr_id, csmr_nm, ISNULL(sort_no, 888) AS sort_no
+    FROM customer_minor WITH(NOLOCK)
+    WHERE h_id = ?
+        AND s_id = ?
+        AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
+        AND ISNULL(live_yn, 'Y') = 'Y'
+    ORDER BY ISNULL(sort_no, 888), csmr_id
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    rows = _rows_to_dicts(cur)
+    # ALL 조회 시 매장별 동일 csmr_id 중복 제거
+    seen = {}
+    for r in rows:
+        seen.setdefault(r['csmr_id'], {'csmr_id': r['csmr_id'], 'csmr_nm': r['csmr_nm']})
+    return list(seen.values())
+
+
+# ────────────────── 목록 조회 ──────────────────
+
+def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                        csmr_id: str = '', status: str = 'A',
+                        kw_nm: str = '', kw_tel: str = '', kw_id: str = '',
+                        fm_dt: str = '', to_dt: str = ''):
+    """
+    고객 목록 조회. (cs_rgst_nb·cs_bank_nb 제외)
+    status: 'A'=전체 / 'Y'=가입 / 'N'=탈퇴
+    반환: (rows, truncated)
+    """
+    kw_tel_digits = ''.join(c for c in (kw_tel or '') if c.isdigit())
+
+    # TOP 건수는 서버 상수(사용자 입력 아님) → 인라인 (레거시 드라이버 TOP 파라미터 회피)
+    sql = f"""
+    SELECT TOP ({MAX_LIST_ROWS + 1})
+        c.h_id, c.s_id, c.cs_id, c.shop_id,
+        (SELECT shop_nm FROM shop WITH(NOLOCK)
+          WHERE shop.h_id = c.h_id AND shop.s_id = c.s_id AND shop.shop_id = c.shop_id) AS shop_nm,
+        c.cs_nm, c.csmr_id,
+        c.cs_card_nb,
+        c.cs_mst_tel, c.cs_1st_tel, c.cs_2nd_tel,
+        ISNULL(c.cs_mail_id, '')
+            + CASE WHEN ISNULL(c.cs_mail_com, '') <> '' THEN '@' + c.cs_mail_com ELSE '' END AS cs_mail_id,
+        c.cs_mail_rcv_yn, c.cs_sms_rcv_yn, c.cs_info_rcv_yn,
+        c.cs_sex, c.cs_bir_yr, c.cs_bir_md, c.cs_bir_sl, c.cs_mry_yn,
+        c.cs_1st_anr_yr, c.cs_1st_anr_md,
+        c.cs_postcode, c.cs_1st_ads_info, c.cs_etc_ads_info,
+        c.cs_note, c.memo,
+        c.live_yn, c.cs_noadd_pnt_yn,
+        ISNULL(c.cs_bsn_amt, 0)        AS cs_bsn_amt,
+        ISNULL(c.cs_vst_cnt, 0)        AS cs_vst_cnt,
+        c.cs_vst_dt,
+        ISNULL(c.cs_add_pnt, 0)        AS cs_add_pnt,
+        ISNULL(c.cs_use_pnt, 0)        AS cs_use_pnt,
+        ISNULL(c.cs_avb_pnt, 0)        AS cs_avb_pnt,
+        ISNULL(c.cs_shop_tick_amt, 0)  AS cs_shop_tick_amt,
+        c.cs_bsn_fm_dt,
+        c.cret_usrid, c.cret_dt, c.mod_usrid, c.mod_dt
+    FROM customer c WITH(NOLOCK)
+    WHERE c.h_id = ?
+        AND c.s_id = ?
+        AND c.shop_id = CASE ? WHEN 'ALL' THEN c.shop_id ELSE ? END
+        AND ISNULL(c.csmr_id, '') = CASE ISNULL(?, '') WHEN '' THEN ISNULL(c.csmr_id, '') ELSE ? END
+        AND (? = 'A' OR ISNULL(c.live_yn, 'Y') = ?)
+        AND (? = '' OR c.cs_nm LIKE '%' + ? + '%')
+        AND (? = '' OR REPLACE(ISNULL(c.cs_mst_tel, ''), '-', '') LIKE '%' + ? + '%')
+        AND (? = '' OR c.cs_id LIKE '%' + ? + '%')
+        AND (? = '' OR c.cs_bsn_fm_dt >= ?)
+        AND (? = '' OR c.cs_bsn_fm_dt < DATEADD(DAY, 1, ?))
+    ORDER BY c.cs_nm, c.shop_id, c.cs_id
+    """
+    params = (
+        h_id,
+        s_id,
+        shop_id, shop_id,
+        csmr_id, csmr_id,
+        status, status,
+        kw_nm, kw_nm,
+        kw_tel_digits, kw_tel_digits,
+        kw_id, kw_id,
+        fm_dt, fm_dt,
+        to_dt, to_dt,
+    )
+    cur = conn.cursor()
+    cur.execute(sql, params)
+    rows = _rows_to_dicts(cur)
+
+    truncated = len(rows) > MAX_LIST_ROWS
+    if truncated:
+        rows = rows[:MAX_LIST_ROWS]
+    return rows, truncated
+
+
+# ────────────────── cs_id 채번 ('C' + 5자리, h_id 단위) ──────────────────
+
+def _gen_next_cs_id(conn: pyodbc.Connection, h_id: str) -> str:
+    """PB ue_dw_validation 채번 규칙: 'C' + 5자리, h_id 범위에서 MAX+1"""
+    sql = """
+    SELECT ISNULL(MAX(cs_id), 'C00000')
+    FROM customer WITH(NOLOCK)
+    WHERE h_id = ?
+        AND LEFT(cs_id, 1) = 'C'
+        AND SUBSTRING(cs_id, 2, 5) > '0'
+        AND SUBSTRING(cs_id, 2, 5) < '99999'
+    """
+    cur = conn.cursor()
+    cur.execute(sql, (h_id,))
+    row = cur.fetchone()
+    max_id = row[0] if row and row[0] else 'C00000'
+    try:
+        num = int(max_id[1:]) + 1
+    except (ValueError, IndexError):
+        num = 1
+    if num >= 99999:
+        raise ValueError("고객 ID 채번 한도 초과입니다. 관리자에게 문의하세요.")
+    return f'C{num:05d}'
+
+
+def _split_email(combined: str):
+    """SELECT에서 합쳐진 'id@domain' → (cs_mail_id, cs_mail_com)"""
+    s = (combined or '').strip()
+    if '@' in s:
+        local, domain = s.split('@', 1)
+        return local.strip(), domain.strip()
+    return s, ''
+
+
+# ────────────────── 저장 (신규 INSERT / 수정 UPDATE) ──────────────────
+
+def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                   rows: list, username: str):
+    """
+    _isNew 행 → INSERT(현재 매장), 그 외 _dirty 행 → UPDATE(h_id+cs_id 기준).
+    cs_rgst_nb·cs_bank_nb 는 절대 SET/INSERT 하지 않음(이식 제외 → 기존 값 보존).
+    """
+    cur = conn.cursor()
+    saved = 0
+    new_ids = []
+
+    for r in rows:
+        is_new = bool(r.get('_isNew'))
+        cs_nm = (r.get('cs_nm') or '').strip()
+        if not cs_nm:
+            conn.rollback()
+            raise ValueError("고객명이 입력되지 않은 항목이 있습니다.")
+
+        mail_id, mail_com = _split_email(r.get('cs_mail_id'))
+
+        # 편집 가능 컬럼 공통 바인딩 (cret/mod·키 제외)
+        common = (
+            cs_nm,
+            r.get('csmr_id', ''),
+            r.get('cs_card_nb', ''),
+            r.get('cs_mst_tel', ''),
+            r.get('cs_1st_tel', ''),
+            r.get('cs_2nd_tel', ''),
+            mail_id, mail_com,
+            r.get('cs_mail_rcv_yn', 'N'),
+            r.get('cs_sms_rcv_yn', 'N'),
+            r.get('cs_info_rcv_yn', 'N'),
+            r.get('cs_sex', ''),
+            r.get('cs_bir_yr', ''),
+            r.get('cs_bir_md', ''),
+            r.get('cs_bir_sl', 'S'),
+            r.get('cs_mry_yn', 'N'),
+            r.get('cs_1st_anr_yr', ''),
+            r.get('cs_1st_anr_md', ''),
+            r.get('cs_postcode', ''),
+            r.get('cs_1st_ads_info', ''),
+            r.get('cs_etc_ads_info', ''),
+            r.get('cs_note', ''),
+            r.get('memo', ''),
+            r.get('live_yn', 'Y'),
+            r.get('cs_noadd_pnt_yn', 'N'),
+        )
+
+        if is_new:
+            if not shop_id or shop_id == 'ALL':
+                conn.rollback()
+                raise ValueError("신규 등록은 특정 매장을 선택해야 합니다.")
+            cs_id = (r.get('cs_id') or '').strip()
+            if not cs_id:
+                cs_id = _gen_next_cs_id(conn, h_id)
+            cur.execute("""
+                INSERT INTO customer (
+                    h_id, s_id, shop_id, cs_id,
+                    cs_nm, csmr_id, cs_card_nb,
+                    cs_mst_tel, cs_1st_tel, cs_2nd_tel,
+                    cs_mail_id, cs_mail_com,
+                    cs_mail_rcv_yn, cs_sms_rcv_yn, cs_info_rcv_yn,
+                    cs_sex, cs_bir_yr, cs_bir_md, cs_bir_sl, cs_mry_yn,
+                    cs_1st_anr_yr, cs_1st_anr_md,
+                    cs_postcode, cs_1st_ads_info, cs_etc_ads_info,
+                    cs_note, memo, live_yn, cs_noadd_pnt_yn,
+                    cs_fm_dt, cs_bsn_fm_dt,
+                    cret_usrid, cret_dt, mod_usrid, mod_dt
+                ) VALUES (
+                    ?, ?, ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?,
+                    ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?, ?,
+                    GETDATE(), GETDATE(),
+                    ?, GETDATE(), ?, GETDATE()
+                )
+            """, (h_id, s_id, shop_id, cs_id) + common + (username, username))
+            new_ids.append(cs_id)
+        else:
+            cs_id = (r.get('cs_id') or '').strip()
+            if not cs_id:
+                continue
+            cur.execute("""
+                UPDATE customer SET
+                    cs_nm = ?, csmr_id = ?, cs_card_nb = ?,
+                    cs_mst_tel = ?, cs_1st_tel = ?, cs_2nd_tel = ?,
+                    cs_mail_id = ?, cs_mail_com = ?,
+                    cs_mail_rcv_yn = ?, cs_sms_rcv_yn = ?, cs_info_rcv_yn = ?,
+                    cs_sex = ?, cs_bir_yr = ?, cs_bir_md = ?, cs_bir_sl = ?, cs_mry_yn = ?,
+                    cs_1st_anr_yr = ?, cs_1st_anr_md = ?,
+                    cs_postcode = ?, cs_1st_ads_info = ?, cs_etc_ads_info = ?,
+                    cs_note = ?, memo = ?, live_yn = ?, cs_noadd_pnt_yn = ?,
+                    mod_usrid = ?, mod_dt = GETDATE()
+                WHERE h_id = ? AND cs_id = ?
+                  AND (? = 'ALL' OR ISNULL(shop_id, '') = ?)
+            """, common + (username, h_id, cs_id, shop_id, shop_id))
+        saved += 1
+
+    conn.commit()
+    return {"saved": saved, "new_ids": new_ids}

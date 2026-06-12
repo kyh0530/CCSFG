@@ -14,6 +14,7 @@ from etcRtv.PrepaidCardRtv_db import (
     fetch_prepaid_entry_sum,
     fetch_prepaid_card_list,
     save_prepaid_card,
+    insert_prepaid_cards,
     fetch_prepaid_card_entry_pop,
     fetch_prepaid_shop_config,
     save_prepaid_shop_config,
@@ -135,6 +136,40 @@ def post_card_save(
         return save_prepaid_card(conn, [r.dict() for r in body.rows], username)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"카드 저장 오류: {e}") from e
+
+
+# ─────────────────────────────────────────────
+# 탭6: 선불카드 신규 등록 (타 POS 일괄 이관 포함)
+# ─────────────────────────────────────────────
+class PrepaidCardCretItem(BaseModel):
+    shop_id: str                              # 발급(가입) 매장 ID
+    ppc_no: str                               # 선불카드 번호
+    ppc_add_amt: float = 0                    # 총 충전금액
+    ppc_use_amt: float = 0                    # 총 사용금액
+    ppc_avb_amt: Optional[float] = None       # 가용금액 (미입력 시 충전-사용)
+    ppc_cret_dt: Optional[str] = None         # 등록일 YYYY-MM-DD (미입력 시 오늘)
+    live_yn: str = "Y"                        # 사용여부
+
+
+class PrepaidCardCretRequest(BaseModel):
+    h_id: str
+    s_id: str                                 # 브랜드 (매장 유효성 검증용, 저장은 s_id='ALL')
+    rows: List[PrepaidCardCretItem]
+
+
+@router.post("/cardCret")
+def post_card_cret(
+    request: Request,
+    body: PrepaidCardCretRequest,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    username = _get_username(request)
+    try:
+        return insert_prepaid_cards(
+            conn, body.h_id, body.s_id, [r.dict() for r in body.rows], username
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"카드 등록 오류: {e}") from e
 
 
 # ─────────────────────────────────────────────

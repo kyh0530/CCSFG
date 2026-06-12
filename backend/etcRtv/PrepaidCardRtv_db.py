@@ -343,6 +343,137 @@ def fetch_prepaid_card_entry_pop(conn: pyodbc.Connection, h_id: str, ppc_no: str
     return _rows_to_list(cur)
 
 
+def _to_num(val):
+    """문자열/콤마 포함 값을 int/float로 변환 (빈값·None → 0)"""
+    if val is None or val == '':
+        return 0
+    if isinstance(val, (int, float)):
+        return val
+    try:
+        s = str(val).replace(',', '').strip()
+        if s == '':
+            return 0
+        f = float(s)
+        return int(f) if f == int(f) else f
+    except (ValueError, TypeError):
+        return 0
+
+
+# ─────────────────────────────────────────────
+# 탭6: 선불카드 신규 등록 (타 POS 일괄 이관 포함)
+#   - prepaid_card 에 INSERT (s_id='ALL' 고정), 잔액(add/use/avb) 컬럼 직접 세팅
+#   - prepaid_card_entry 에 충전(S) 1행도 함께 생성 (ppce_no=1, 이관 잔액 기록)
+#   - ppc_st='' (정상), 마일리지 0
+#   - 카드번호 중복 / 매장ID 미존재 행은 스킵하고 errors 로 반환
+# ─────────────────────────────────────────────
+def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: list, username: str):
+    """선불카드 신규 등록. 정상 INSERT 건수와 스킵된 오류 목록 반환."""
+    cur = conn.cursor()
+
+    # 1) 브랜드 매장 목록 1회 로드 (행별 SELECT 방지) → {shop_id: b_id}
+    cur.execute(
+        """
+        SELECT shop_id, ISNULL(b_id, '') AS b_id
+        FROM shop WITH(NOLOCK)
+        WHERE h_id = ?
+          AND s_id = CASE ISNULL(?, '') WHEN '' THEN s_id ELSE ISNULL(?, '') END
+          AND live_yn = 'Y'
+        """,
+        (h_id, s_id, s_id),
+    )
+    shop_map = {str(r[0]).strip(): str(r[1]).strip() for r in cur.fetchall()}
+
+    inserted = 0
+    inserted_nos = []
+    errors = []
+    for i, row in enumerate(rows):
+        ln = i + 1
+        ppc_no = str(row.get('ppc_no') or '').strip()
+        shop_id = str(row.get('shop_id') or '').strip()
+
+        if not ppc_no:
+            errors.append(f"{ln}행: 카드번호 누락"); continue
+        if not shop_id:
+            errors.append(f"{ln}행: 발급매장 누락"); continue
+        if shop_id not in shop_map:
+            errors.append(f"{ln}행: 매장ID 없음({shop_id})"); continue
+
+        # 카드번호 중복 체크 (PK 인덱스 seek)
+        cur.execute(
+            "SELECT 1 FROM prepaid_card WITH(NOLOCK) WHERE h_id = ? AND s_id = 'ALL' AND ppc_no = ?",
+            (h_id, ppc_no),
+        )
+        if cur.fetchone():
+            errors.append(f"{ln}행: 카드번호 중복({ppc_no})"); continue
+
+        b_id = shop_map[shop_id]
+        add_amt = _to_num(row.get('ppc_add_amt'))
+        use_amt = _to_num(row.get('ppc_use_amt'))
+        avb_raw = row.get('ppc_avb_amt')
+        # 가용금액 미입력 시 (충전 - 사용)으로 보정
+        avb_amt = _to_num(avb_raw) if avb_raw not in (None, '') else (add_amt - use_amt)
+        cret_dt = str(row.get('ppc_cret_dt') or '').strip() or None  # 'YYYY-MM-DD' / None→GETDATE
+        live_yn = (str(row.get('live_yn') or 'Y').strip() or 'Y')[:1]
+
+        # ① 카드 마스터 INSERT
+        cur.execute(
+            """
+            INSERT INTO prepaid_card
+                (h_id, s_id, b_id, shop_id, ppc_no, ppc_st,
+                 ppc_cret_dt, ppc_add_amt, ppc_use_amt, ppc_avb_amt,
+                 ppc_cret_suser, live_yn,
+                 ppc_m_add_pnt, ppc_m_use_pnt, ppc_m_avb_pnt,
+                 sort_no, cret_usrid, cret_dt)
+            VALUES
+                (?, 'ALL', ?, ?, ?, '',
+                 ISNULL(CONVERT(datetime, ?), GETDATE()), ?, ?, ?,
+                 ?, ?,
+                 0, 0, 0,
+                 0, ?, GETDATE())
+            """,
+            (h_id, b_id, shop_id, ppc_no,
+             cret_dt, add_amt, use_amt, avb_amt,
+             username, live_yn,
+             username),
+        )
+
+        # ② 충전이력(prepaid_card_entry) 1행 생성 — 이관 잔액을 '충전(S)' 1건으로 기록
+        #    ppce_no=1(신규 카드라 항상 첫 순번), 결제구분 현금(C)·전액 현금 충전으로 기본 처리,
+        #    누적 적립/사용/가용은 마스터 총액과 동일하게 세팅 (마일리지 0)
+        cur.execute(
+            """
+            INSERT INTO prepaid_card_entry
+                (h_id, s_id, b_id, shop_id, ppc_no, ppce_no,
+                 bsn_dt, ppce_dt, ppce_st, bc_st,
+                 ppce_amt, ppce_crg_cash_amt, ppce_crg_card_amt, ppce_crg_oln_amt,
+                 ppce_add_amt, ppce_use_amt, ppce_avb_amt,
+                 live_yn, memo, ppce_ccl_st,
+                 ppce_m_add_pnt, ppce_m_use_pnt, ppce_m_avb_pnt,
+                 cret_usrid, cret_dt)
+            VALUES
+                (?, 'ALL', ?, ?, ?, 1,
+                 ISNULL(CONVERT(datetime, ?), GETDATE()), ISNULL(CONVERT(datetime, ?), GETDATE()), 'S', 'C',
+                 ?, ?, 0, 0,
+                 ?, ?, ?,
+                 ?, ?, '',
+                 0, 0, 0,
+                 ?, GETDATE())
+            """,
+            (h_id, b_id, shop_id, ppc_no,
+             cret_dt, cret_dt,
+             add_amt, add_amt,
+             add_amt, use_amt, avb_amt,
+             live_yn, '일괄등록(이관)',
+             username),
+        )
+
+        inserted += cur.rowcount
+        inserted_nos.append(ppc_no)
+
+    conn.commit()
+    return {"inserted": inserted, "inserted_nos": inserted_nos, "errors": errors}
+
+
 def save_prepaid_shop_config(conn: pyodbc.Connection, rows: list, username: str):
     """매장별 선불카드 환경 설정 저장"""
     cur = conn.cursor()

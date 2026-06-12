@@ -112,7 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <!-- ══════ 사이드바 ══════ -->
 <nav class="sidebar" id="sidebar">
   <h1>📊 webCC</h1>
-  <div class="ver">사용자 매뉴얼 · v1.1 · 2026-05</div>
+  <div class="ver">사용자 매뉴얼 · v1.3 </div>
   <ul>
     <li><a href="#intro" class="section">1. 시작하기</a></li>
     <li><a href="#overview"     class="sub">1.1 시스템 소개</a></li>
@@ -899,7 +899,9 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td>용도</td><td>일반적인 판매 분류</td><td>시즌 이벤트·추천 상품·세트 묶음 등</td></tr>
   </tbody>
 </table>
-<div class="note"><strong>💡 PLU(가상)분류 추가</strong> — 우측 설정 패널 하단의 <strong>[PLU(가상)분류 추가]</strong> 입력란에 분류명을 적고 [추가]를 누르면 새 가상분류가 생성됩니다.</div>
+<div class="note"><strong>💡 PLU(가상)분류 추가·삭제</strong><br>
+<strong>· 추가</strong> — 우측 설정 패널 하단의 <strong>[PLU(가상)분류 추가]</strong> 입력란에 분류명을 적고 [추가]를 누르면 새 가상분류가 생성됩니다.<br>
+<strong>· 삭제</strong> — 가상분류를 선택하면 우측 설정 패널의 [소분류 설정 저장] 버튼 아래에 <strong>[🗑 가상분류 삭제]</strong> 버튼이 나타납니다. 클릭 후 확인하면 분류와 그 안에 담긴 PLU가 <strong>함께 삭제</strong>됩니다. 가상 묶음만 사라질 뿐 <strong>실제 상품·매출 데이터에는 영향이 없습니다</strong>. <strong style="color:#dc2626;">일반소분류는 삭제할 수 없습니다</strong>(상품 등록 화면에서 관리).</div>
 
 <h4>📐 그리드 레이아웃 설정 (소분류별)</h4>
 <p>각 소분류마다 다음 3가지를 독립적으로 설정할 수 있습니다 — 우측 설정 패널의 [<strong>소분류 설정 저장</strong>] 버튼을 누르면 반영됩니다.</p>
@@ -943,7 +945,8 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>상품을 드래그하여 원하는 위치로 이동시키거나, 우측 상품 마스터에서 드래그/더블클릭으로 추가합니다 (가상분류만).</li>
   <li>우측 설정 패널에서 색상·글자크기 등을 조정합니다.</li>
   <li>상단 툴바 <strong>[저장]</strong> 클릭 → 확인 메시지 → 저장 시 순서가 10단위(10, 20, 30…)로 자동 정리됩니다 (나중에 사이에 끼워 넣기 쉽도록).</li>
-  <li>PLU 행 선택 후 <strong>[비활성]</strong>(일반) 또는 <strong>[삭제]</strong>(가상) 클릭 — 아직 저장하지 않은 신규 항목은 화면에서만 빠집니다.</li>
+  <li><strong>PLU 1건 삭제</strong> — PLU 행 선택 후 그리드 아래 <strong>[비활성]</strong>(일반) 또는 <strong>[삭제]</strong>(가상) 클릭. 아직 저장하지 않은 신규 항목은 화면에서만 빠집니다.</li>
+  <li><strong>가상분류 전체 삭제</strong> — 가상분류를 선택한 뒤 우측 설정 패널의 <strong>[🗑 가상분류 삭제]</strong> 클릭. 분류와 포함된 PLU가 모두 삭제됩니다. (위 [삭제]는 <strong>PLU 1건</strong>, 이 버튼은 <strong>분류 전체</strong>를 지운다는 점에 주의)</li>
 </ol>
 
 <div class="tip"><strong>💡 미리보기 그대로 POS에 반영</strong> — 화면에 보이는 격자가 POS에서 보일 모습 그대로입니다. 드래그앤드롭으로 자유롭게 배치하고 색상·글자크기까지 미리 확인하세요.</div>

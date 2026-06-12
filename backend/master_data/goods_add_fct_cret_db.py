@@ -102,7 +102,11 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
         gs.cret_usrid, gs.cret_dt, gs.mod_usrid, gs.mod_dt,
         gsm.sort_no AS gsm_sort_no, gsm.gdsmr_nm,
         -- 그룹 단위 필수 여부: 'M'(Mandatory) = 필수 선택 그룹, 그 외 = 선택사항
-        ISNULL(gsm.if_id, '') AS gsm_if_id
+        ISNULL(gsm.if_id, '') AS gsm_if_id,
+        -- 분류 내 선택 개수 제어 (태블릿·QR 연동): 제한수량 검증/제한수량/상품별1개만
+        ISNULL(gsm.gdsmr_odr_chk_yn, 'N')     AS gsm_odr_chk_yn,
+        ISNULL(gsm.gdsmr_odr_cnt, 0)          AS gsm_odr_cnt,
+        ISNULL(gsm.gdsmr_one_odr_chk_yn, 'N') AS gsm_one_odr_chk_yn
     FROM goods_special gs WITH(NOLOCK)
     LEFT OUTER JOIN goods_special_minor gsm WITH(NOLOCK)
         ON gs.h_id = gsm.h_id AND gs.s_id = gsm.s_id

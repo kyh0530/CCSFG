@@ -114,8 +114,7 @@ def fetch_minor_list(conn: pyodbc.Connection,
         AND goods_minor.gdmj_id = CASE ISNULL(?, '') WHEN '' THEN goods_minor.gdmj_id ELSE ? END
         AND goods_minor.live_yn = CASE ? WHEN 'Y' THEN goods_minor.live_yn ELSE 'Y' END
         AND ISNULL(gdmr_bsn_yn, 'Y') = CASE ? WHEN 'Y' THEN 'Y' ELSE ISNULL(gdmr_bsn_yn, 'Y') END
-    ORDER BY goods_higher.sort_no, goods_major.gdh_id, goods_major.sort_no, goods_major.gdmj_id,
-             goods_minor.sort_no, goods_minor.gdmr_id
+    ORDER BY goods_major.sort_no, goods_major.gdmj_nm, goods_minor.sort_no, goods_minor.gdmr_nm
     """
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id, live_yn, bsn_yn))

@@ -78,6 +78,39 @@
   box-shadow: 0 0 0 2px rgba(0,200,150,0.15);
 }
 
+/* ── 브랜드·지사·매장 셀렉트를 하나의 세그먼트 그룹처럼 표시 ──
+   (.toolbar-filters 안에만 적용 → 화면별 필터(.toolbar-extra)에는 영향 없음) */
+.toolbar-filters {
+  gap: 0;
+}
+.toolbar-filters .filter-label {
+  margin-left: -1px;          /* 인접 셀렉트의 border를 1px 겹쳐 한 줄로 */
+}
+.toolbar-filters .filter-label:first-child {
+  margin-left: 0;
+}
+.toolbar-filters .filter-select {
+  border-radius: 0;           /* 가운데는 각지게 */
+  background-color: #eef1f8;  /* 은은한 navy 틴트 → 3개가 한 묶음으로 보임 */
+  border-color: #c5cee0;      /* 테두리도 옅은 navy로 통일 */
+}
+.toolbar-filters .filter-select:hover {
+  background-color: #e2e7f3;  /* 마우스 올리면 살짝 진한 navy */
+}
+.toolbar-filters .filter-label:first-child .filter-select {
+  border-top-left-radius: 5px;
+  border-bottom-left-radius: 5px;
+}
+.toolbar-filters .filter-label:last-child .filter-select {
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+.toolbar-filters .filter-select:focus {
+  position: relative;
+  z-index: 1;                 /* focus border/shadow가 인접 셀렉트 위로 */
+  background-color: #fff;     /* 선택 중인 칸만 흰색으로 또렷하게 */
+}
+
 /* ── 추가 조건 영역 (날짜, 라디오 등) ── */
 .toolbar-extra {
   display: flex;

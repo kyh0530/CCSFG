@@ -12,7 +12,8 @@ from master_data.goods_easy_cret_db import (
     fetch_minor_list, save_minor_settings, save_minor_sort,
     fetch_goods_plu_list, save_goods_plu, deactivate_goods_plu,
     fetch_transform_plu_list, save_transform_plu, delete_transform_plu,
-    fetch_goods_master_list, add_transform_minor, fetch_spacer_goods,
+    fetch_goods_master_list, add_transform_minor, delete_transform_minor,
+    fetch_spacer_goods,
 )
 
 router = APIRouter(prefix="/api/goods-easy-cret", tags=["상품PLU관리"])
@@ -265,3 +266,20 @@ def post_transform_minor(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"변환소분류 추가 오류: {e}") from e
+
+
+# ── 변환소분류 삭제 (분류 + 하위 변환PLU 함께 삭제) ──
+@router.delete("/transform-minor")
+def del_transform_minor(
+    request: Request,
+    h_id:     str = Query(..., description="본사 ID"),
+    s_id:     str = Query(..., description="브랜드 ID"),
+    shop_id:  str = Query(..., description="매장 ID"),
+    gdtmr_id: str = Query(..., description="변환소분류 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    username = _get_username(request)
+    try:
+        return delete_transform_minor(conn, h_id, s_id, shop_id, gdtmr_id, username)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"변환소분류 삭제 오류: {e}") from e

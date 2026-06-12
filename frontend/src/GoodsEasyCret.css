@@ -657,6 +657,29 @@
   transform: translateY(1px);
 }
 
+/* ── 가상분류 삭제 버튼 (danger) ── */
+.plu-delete-minor-btn {
+  width: 100%;
+  height: 30px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  background: #fff;
+  color: #dc2626;
+  letter-spacing: 0.5px;
+  transition: all 0.15s;
+}
+.plu-delete-minor-btn:hover {
+  background: #fef2f2;
+  border-color: #f87171;
+}
+.plu-delete-minor-btn:active {
+  background: #fee2e2;
+  transform: translateY(1px);
+}
+
 /* ── 초기화 버튼 ── */
 .plu-reset-btn {
   font-size: 10px;

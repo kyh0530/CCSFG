@@ -780,7 +780,7 @@ export default function ShopCret({ user, onClose }) {
                       } />
                     </legend>
 
-                    {/* QR 오더 on/off 토글 — 그룹 최상단 */}
+                    {/* QR 오더 on/off 토글 + 유형 라디오 — 그룹 최상단 */}
                     <div className="qr-order-toggle-row">
                       <div className={`detail-toggle${(selected?.qr_order_yn ?? 'N') === 'Y' ? ' on' : ''}${!selected ? ' disabled' : ''}`}>
                         <span className="detail-toggle-label">QR 오더 사용</span>
@@ -792,6 +792,50 @@ export default function ShopCret({ user, onClose }) {
                           <span className="toggle-track" />
                         </label>
                       </div>
+                      {/* QR 오더 유형 — QR 오더 사용 시에만 활성 */}
+                      {(() => {
+                        const qrTypeOn = !!selected && (selected?.qr_order_yn ?? 'N') === 'Y';
+                        const curType = (selected?.shop_qr_type || 'CHANDA');
+                        const QR_TYPES = [
+                          { value: 'CHANDA', label: '찬다' },
+                          { value: 'CUBEQR', label: '큐브QR' },
+                        ];
+                        return (
+                          <div className={`qr-type-radio${qrTypeOn ? '' : ' disabled'}`}>
+                            <span className="qr-type-radio-label">유형</span>
+                            {QR_TYPES.map(o => (
+                              <label key={o.value} className={`qr-type-opt${curType === o.value ? ' active' : ''}`}>
+                                <input type="radio" name="shop_qr_type" value={o.value}
+                                  checked={curType === o.value} disabled={!qrTypeOn}
+                                  onChange={() => handleDetailChange('shop_qr_type', o.value)} />
+                                {o.label}
+                              </label>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                      {/* QR 등록기능 사용 토글 — QR 오더 사용 ON일 때만 활성 (SHOP_QR_CARD_YN) */}
+                      {(() => {
+                        const qrOn = !!selected && (selected?.qr_order_yn ?? 'N') === 'Y';
+                        const cardOn = (selected?.shop_qr_card_yn ?? 'N') === 'Y';
+                        return (
+                          <div className={`qr-card-toggle${qrOn ? '' : ' disabled'}`}>
+                            <div className={`detail-toggle${cardOn ? ' on' : ''}${!qrOn ? ' disabled' : ''}`}>
+                              <span className="detail-toggle-label">
+                                QR등록기능 사용
+                                <InfoTip text={'[QR 등록기능]\n미리 만들어놓은 **QR카드**를 {#4ade80}테이블에 등록{/}하는 방식입니다.'} />
+                              </span>
+                              <label className="toggle-switch">
+                                <input type="checkbox"
+                                  checked={cardOn}
+                                  disabled={!qrOn}
+                                  onChange={e => handleDetailChange('shop_qr_card_yn', e.target.checked ? 'Y' : 'N')} />
+                                <span className="toggle-track" />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {selected._isNew ? (
@@ -1209,6 +1253,47 @@ export default function ShopCret({ user, onClose }) {
         }
         .shop-detail-panel .qr-token-group .qr-order-toggle-row .detail-toggle {
           max-width: 220px;
+        }
+        /* ── QR 오더 유형 라디오 (토글 옆) ── */
+        .shop-detail-panel .qr-type-radio {
+          display: flex; align-items: center; gap: 4px;
+          margin-left: 16px; padding-left: 16px;
+          border-left: 1px dashed #cfe0fb;
+        }
+        .shop-detail-panel .qr-type-radio.disabled { opacity: .45; }
+        .shop-detail-panel .qr-type-radio-label {
+          font-size: 11px; font-weight: 600; color: #1e3a8a;
+          margin-right: 4px;
+        }
+        .shop-detail-panel .qr-type-opt {
+          display: flex; align-items: center;
+          font-size: 11px; color: #475569; cursor: pointer;
+          padding: 3px 10px; border-radius: 4px;
+          border: 1px solid #dbeafe; background: #fff;
+          transition: background .12s, color .12s, border-color .12s;
+        }
+        .shop-detail-panel .qr-type-radio:not(.disabled) .qr-type-opt:hover {
+          background: #eff6ff; border-color: #93c5fd;
+        }
+        .shop-detail-panel .qr-type-opt.active {
+          background: #dbeafe; color: #1e40af; font-weight: 600;
+          border-color: #93c5fd;
+        }
+        .shop-detail-panel .qr-type-radio.disabled .qr-type-opt { cursor: not-allowed; }
+        .shop-detail-panel .qr-type-opt input[type="radio"] { display: none; }
+        /* ── QR 등록기능 사용 토글 (유형 옆) ── */
+        .shop-detail-panel .qr-card-toggle {
+          display: flex; align-items: center;
+          margin-left: 16px; padding-left: 16px;
+          border-left: 1px dashed #cfe0fb;
+        }
+        .shop-detail-panel .qr-card-toggle.disabled { opacity: .45; }
+        .shop-detail-panel .qr-card-toggle .detail-toggle {
+          width: 200px;
+        }
+        /* 라벨 + ? 아이콘이 좁은 박스에서 잘리지 않도록 */
+        .shop-detail-panel .qr-card-toggle .detail-toggle-label {
+          overflow: visible;
         }
         /* ── QR API 토큰 버튼 ── */
         .shop-detail-panel .qr-token-btn {

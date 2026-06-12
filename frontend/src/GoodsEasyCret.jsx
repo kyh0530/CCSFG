@@ -432,6 +432,41 @@ const GoodsEasyCret = ({ user, onClose }) => {
     }
   }, [newMinorName, filters, apiFetch, doSearch]);
 
+  /* ── PLU(가상)분류 삭제 (분류 + 하위 PLU 함께 삭제) ── */
+  const deleteTransformMinor = useCallback(() => {
+    if (!selectedMinor || selectedMinor.flag !== 'gdtmr') {
+      showMsg('가상분류만 삭제할 수 있습니다.');
+      return;
+    }
+    const cnt = pluItems.length;
+    setConfirmDlg({
+      show: true,
+      type: 'error',
+      message: `가상분류 [${selectedMinor.gdmr_nm}]을(를) 삭제하시겠습니까?`
+        + (cnt > 0 ? `\n포함된 PLU ${cnt}건도 함께 삭제됩니다.` : ''),
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading(true);
+        try {
+          await apiFetch(`${API}/transform-minor?` + new URLSearchParams({
+            h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+            gdtmr_id: selectedMinor.gdmr_id,
+          }), null, { method: 'DELETE' });
+          showMsg('가상분류 삭제 완료');
+          setSelectedMinorId(null);
+          setPluItems([]);
+          setSelectedPluIdx(-1);
+          setMasterGoods([]);
+          doSearch(); // 소분류 재조회
+        } catch (e) {
+          showMsg(`가상분류 삭제 오류: ${e?.message || e?.detail || String(e)}`);
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [selectedMinor, pluItems, filters, apiFetch, doSearch]);
+
   /* ── 마스터 상품 → 신규 PLU 행으로 변환 ── */
   const _newPluFromMaster = useCallback((m) => ({
     _isNew: true,
@@ -1214,6 +1249,15 @@ const GoodsEasyCret = ({ user, onClose }) => {
                         소분류 설정 저장
                       </button>
                     </div>
+                    {/* 가상분류 삭제 (PLU(가상)분류만 가능) */}
+                    {isTransform && (
+                      <div style={{ marginTop: 6 }}>
+                        <button type="button" className="plu-delete-minor-btn"
+                          onClick={deleteTransformMinor}>
+                          🗑 가상분류 삭제
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* 선택된 PLU 속성 */}
@@ -1307,6 +1351,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}
+        type={confirmDlg.type}
         onConfirm={confirmDlg.onOk}
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />

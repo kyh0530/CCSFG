@@ -14,6 +14,7 @@
  * Props:
  *   - show    : boolean (true면 표시)
  *   - message : 표시 텍스트 (기본 '조회 중...')
+ *   - icon    : 스피너 대신 표시할 아이콘(이모지 등). 지정 시 모래시계처럼 회전 애니메이션 적용
  */
 
 import React from 'react';
@@ -46,22 +47,36 @@ const messageStyle = {
   fontSize: 13,
 };
 
+const iconStyle = {
+  fontSize: 40,
+  lineHeight: 1,
+  display: 'inline-block',
+  animation: 'lo-hourglass 1.8s ease-in-out infinite',
+};
+
 /* ── 키프레임을 JS로 1회만 주입 ── */
 const STYLE_ID = 'loading-overlay-keyframes';
 if (typeof document !== 'undefined' && !document.getElementById(STYLE_ID)) {
   const style = document.createElement('style');
   style.id = STYLE_ID;
-  style.textContent = `@keyframes lo-spin { to { transform: rotate(360deg); } }`;
+  style.textContent = `
+    @keyframes lo-spin { to { transform: rotate(360deg); } }
+    @keyframes lo-hourglass {
+      0%, 20%   { transform: rotate(0deg); }
+      40%, 60%  { transform: rotate(180deg); }
+      80%, 100% { transform: rotate(360deg); }
+    }
+  `;
   document.head.appendChild(style);
 }
 
-const LoadingOverlay = ({ show = false, message = '조회 중...' }) => {
+const LoadingOverlay = ({ show = false, message = '조회 중...', icon = null }) => {
   if (!show) return null;
 
   return (
     <div style={overlayStyle}>
       <div style={{ textAlign: 'center' }}>
-        <div style={spinnerStyle} />
+        {icon ? <div style={iconStyle}>{icon}</div> : <div style={spinnerStyle} />}
         {message && <div style={messageStyle}>{message}</div>}
       </div>
     </div>

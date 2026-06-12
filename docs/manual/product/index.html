@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>생산관리 사용자 매뉴얼</title>
+<link rel="stylesheet" as="style" crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendard-variable.min.css" />
+<style>
+  :root{
+    --ink:#2C2C2A;          /* 본문 잉크 */
+    --ink-soft:#6B6A64;     /* 보조 텍스트 */
+    --ink-faint:#9A988F;    /* 캡션/비활성 */
+    --paper:#FFFFFF;
+    --paper-warm:#FAF9F6;   /* 사이드바 종이 */
+    --line:#E8E6DF;
+    --line-soft:#F0EEE8;
+    --accent:#378ADD;       /* 메인 액센트 (파랑) */
+    --accent-bg:#E6F1FB;    /* 팁/참고 배경 */
+    --beige:#F1EFE8;        /* 인라인 코드/칩 */
+    --code-bg:#2C2C2A;
+    --code-fg:#E8E8E6;
+    --warn-bg:#FAEEDA;  --warn-bd:#EF9F27;
+    --danger-bg:#FCEBEB;--danger-bd:#E24B4A;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Pretendard Variable','Pretendard',-apple-system,BlinkMacSystemFont,
+                 'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+    margin: 0; padding: 0; color: var(--ink); background: var(--paper);
+    line-height: 1.75; font-size: 15px;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  .layout { display: flex; align-items: flex-start; }
+
+  /* ─────────── 좌측 사이드바 ─────────── */
+  nav.sidebar {
+    width: 248px; flex-shrink: 0; background: var(--paper-warm);
+    border-right: 1px solid var(--line);
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    padding: 22px 0 40px;
+  }
+  nav.sidebar .brand { padding: 0 22px 14px; }
+  nav.sidebar .brand h1 {
+    font-size: 16px; font-weight: 700; letter-spacing: -0.3px; margin: 0; color: var(--ink);
+    display: flex; align-items: center; gap: 7px;
+  }
+  nav.sidebar .brand .ver { font-size: 12px; font-weight: 400; color: var(--ink-faint); margin-top: 4px; }
+
+  .nav-search-wrap { padding: 0 18px 14px; }
+  .nav-search {
+    width: 100%; border: 1px solid var(--line); background: var(--paper);
+    border-radius: 8px; padding: 7px 11px; font-size: 12.5px; color: var(--ink);
+    font-family: inherit; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .nav-search::placeholder { color: var(--ink-faint); }
+  .nav-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(55,138,221,.12); }
+
+  nav.sidebar ul { list-style: none; padding: 0; margin: 0; }
+  nav.sidebar a.section {
+    display: block; padding: 16px 22px 5px; font-size: 11px; font-weight: 700;
+    letter-spacing: .6px; text-transform: uppercase; color: #57564D;
+  }
+  nav.sidebar a.nav-link {
+    display: block; padding: 6px 22px 6px 30px; font-size: 12.5px; font-weight: 500;
+    color: #2E2E2A; line-height: 1.7; border-left: 2px solid transparent;
+    transition: color .12s, background .12s;
+  }
+  nav.sidebar a.nav-link:hover { color: var(--ink); background: var(--line-soft); }
+  nav.sidebar a.nav-link.active {
+    color: var(--accent); background: var(--accent-bg);
+    border-left-color: var(--accent); font-weight: 600;
+  }
+
+  /* ─────────── 본문 + 우측 목차 ─────────── */
+  .doc { flex: 1; min-width: 0; display: flex; justify-content: center; padding: 0 40px; }
+  .doc-inner { width: 100%; max-width: 720px; }
+
+  article { min-width: 0; padding: 46px 0 96px; }
+
+  /* ─────────── 타이포그래피 ─────────── */
+  h1.page-title { font-size: 27px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.4;
+    margin: 0 0 8px; color: var(--ink); }
+  .lead { font-size: 15px; line-height: 1.8; color: var(--ink-soft); margin: 0 0 8px; }
+
+  h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.5;
+    margin: 56px 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line);
+    color: var(--ink); scroll-margin-top: 24px; }
+  h3 { font-size: 16px; font-weight: 600; letter-spacing: 0; line-height: 1.6;
+    margin: 34px 0 8px; color: var(--ink); scroll-margin-top: 24px; }
+  h4 { font-size: 15px; font-weight: 600; margin: 22px 0 6px; color: var(--ink); }
+  p  { margin: 10px 0; font-size: 15px; line-height: 1.8; }
+  ul, ol { padding-left: 22px; margin: 10px 0; }
+  li { margin: 6px 0; font-size: 15px; line-height: 1.75; }
+
+  /* 인라인 칩(베이지) — 키 / 작은 라벨 */
+  kbd { font-family: 'SFMono-Regular',Consolas,monospace; font-size: 12.5px; color: var(--ink);
+    background: var(--beige); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+  .pill { display: inline-block; background: var(--beige); border: 1px solid var(--line);
+    color: var(--ink-soft); border-radius: 6px; padding: 1px 8px; font-size: 12.5px; font-weight: 500; }
+
+  /* ─────────── 표 ─────────── */
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 14px;
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line);
+    padding: 10px 13px; text-align: left; vertical-align: top; line-height: 1.7; }
+  th { background: var(--paper-warm); color: var(--ink); font-weight: 600; font-size: 13px; }
+  td { color: var(--ink); }
+  tr:last-child td { border-bottom: none; }
+  th:last-child, td:last-child { border-right: none; }
+  tbody tr:nth-child(even) td { background: #FCFBF9; }
+
+  /* ─────────── 콜아웃 박스 ─────────── */
+  .note, .tip, .warn, .danger {
+    border-radius: 8px; padding: 12px 16px; margin: 16px 0; font-size: 14px; line-height: 1.75;
+    border-left: 4px solid;
+  }
+  .note, .tip { background: var(--accent-bg); border-left-color: var(--accent); }
+  .warn   { background: var(--warn-bg);  border-left-color: var(--warn-bd); }
+  .danger { background: var(--danger-bg);border-left-color: var(--danger-bd); }
+  .note b, .tip b, .warn b, .danger b { color: var(--ink); }
+  .note p:first-child, .tip p:first-child, .warn p:first-child, .danger p:first-child { margin-top: 0; }
+  .note p:last-child, .tip p:last-child, .warn p:last-child, .danger p:last-child { margin-bottom: 0; }
+  .note h4, .warn h4, .danger h4 { margin-top: 0; }
+
+  /* ─────────── 단계 리스트 ─────────── */
+  ol.step { counter-reset: step; padding-left: 0; list-style: none; margin: 16px 0; }
+  ol.step li { counter-increment: step; margin: 9px 0; padding: 11px 15px 11px 50px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+    position: relative; font-size: 14.5px; line-height: 1.75; }
+  ol.step li::before { content: counter(step); position: absolute; left: 13px; top: 12px;
+    width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-weight: 600; font-size: 12.5px; display: flex; align-items: center; justify-content: center; }
+  ol.step li table { margin: 10px 0 2px; }
+
+  /* ─────────── 배지 ─────────── */
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 20px; font-size: 11px;
+    font-weight: 700; margin-right: 3px; vertical-align: middle; line-height: 1.6; }
+  .badge.pc     { background: var(--accent); color: #fff; }
+  .badge.mobile { background: #5B6CB3; color: #fff; }
+
+  /* ─────────── 흐름 카드 ─────────── */
+  .step-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px; margin: 20px 0; }
+  .step-flow > div { background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 14px; text-align: center; }
+  .step-flow .emo { font-size: 28px; display: block; margin-bottom: 8px; }
+  .step-flow h5 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .step-flow p  { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--ink-soft); }
+
+  /* ─────────── 모바일 카드 목업 (다크 코드블록) ─────────── */
+  .ui-card { margin: 16px 0; }
+  .ui-card .ui-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+  .mock { font-family: 'SFMono-Regular',Consolas,monospace; font-size: 12.5px;
+    background: var(--code-bg); color: var(--code-fg); border-radius: 10px;
+    padding: 14px 16px; white-space: pre; overflow-x: auto; line-height: 1.7; }
+  .ui-card ul { margin: 12px 0 0; }
+
+  /* ─────────── 스크린샷 ─────────── */
+  figure.shot { margin: 18px 0; text-align: center; }
+  figure.shot img { max-width: 100%; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  /* 휴대폰(세로) 캡처는 적당히 축소 + 가운데 정렬 */
+  figure.shot.phone img { max-width: 300px; }
+  figure.shot.phone.no-img { max-width: 320px; margin-left: auto; margin-right: auto; }
+  figure.shot figcaption { font-size: 12.5px; color: var(--ink-faint); margin-top: 9px; }
+  figure.shot figcaption .fname { font-family: 'SFMono-Regular',Consolas,monospace; font-size: 11.5px;
+    color: var(--ink-soft); background: var(--beige); border: 1px solid var(--line);
+    border-radius: 5px; padding: 1px 6px; margin-left: 4px; }
+  figure.shot.no-img { background: var(--paper-warm); border: 1.5px dashed var(--line);
+    border-radius: 12px; padding: 0; }
+  figure.shot.no-img::before { content: attr(data-placeholder); display: block;
+    padding: 50px 20px; color: var(--ink-faint); font-size: 13.5px; font-weight: 500; }
+  figure.shot.no-img figcaption { padding: 0 14px 14px; margin-top: 0; }
+
+  hr { border: none; border-top: 1px solid var(--line); margin: 52px 0; }
+
+  .footer-note { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line);
+    color: var(--ink-faint); font-size: 12.5px; line-height: 1.7; text-align: center; }
+
+  /* ─────────── 모바일 토글 ─────────── */
+  #nav-toggle { display: none; position: fixed; top: 12px; left: 12px; z-index: 100;
+    width: 40px; height: 40px; border-radius: 9px; background: var(--paper); color: var(--ink);
+    border: 1px solid var(--line); font-size: 18px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  #nav-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 40; }
+  #nav-overlay.on { display: block; }
+
+  @media (max-width: 900px) {
+    .doc { padding: 0 18px; }
+    article { padding: 60px 0 80px; }
+    nav.sidebar { position: fixed; top: 0; left: 0; z-index: 50;
+      transform: translateX(-100%); transition: transform .25s ease; box-shadow: 0 0 30px rgba(0,0,0,.15); }
+    nav.sidebar.on { transform: translateX(0); }
+    #nav-toggle { display: flex; align-items: center; justify-content: center; }
+    table { display: block; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<button id="nav-toggle" aria-label="메뉴 열기">☰</button>
+<div id="nav-overlay"></div>
+<div class="layout">
+
+<!-- ════════ 좌측 사이드바 ════════ -->
+<nav class="sidebar" id="sidebar">
+  <div class="brand">
+    <h1>🥐 생산관리</h1>
+    <div class="ver">사용자 매뉴얼 · 2026-06</div>
+  </div>
+  <div class="nav-search-wrap">
+    <input type="text" class="nav-search" id="nav-search" placeholder="메뉴 검색…" autocomplete="off">
+  </div>
+  <ul>
+    <li><a href="#intro"    class="section">1. 한눈에 보기</a></li>
+    <li><a href="#what"     class="nav-link">생산관리란?</a></li>
+    <li><a href="#day"      class="nav-link">하루 흐름</a></li>
+    <li><a href="#words"    class="nav-link">꼭 알아둘 3가지 말</a></li>
+
+    <li><a href="#ready"        class="section">2. 처음 한 번만 준비</a></li>
+    <li><a href="#ready-item"   class="nav-link">만드는 품목 정리</a></li>
+    <li><a href="#ready-reason" class="nav-link">버리는 이유 만들기</a></li>
+
+    <li><a href="#make"     class="section">3. 생산량 입력</a></li>
+    <li><a href="#make-mb"  class="nav-link">휴대폰으로</a></li>
+    <li><a href="#make-pc"  class="nav-link">컴퓨터로</a></li>
+    <li><a href="#make-fix" class="nav-link">잘못 입력했을 때</a></li>
+
+    <li><a href="#waste"     class="section">4. 마감: 로스입력</a></li>
+    <li><a href="#waste-mb"  class="nav-link">마감 폐기 입력</a></li>
+    <li><a href="#waste-loss"class="nav-link">'로스' 숫자 읽는 법</a></li>
+
+    <li><a href="#move"     class="section">5. 점간이동</a></li>
+    <li><a href="#move-mb"  class="nav-link">휴대폰으로</a></li>
+    <li><a href="#move-pc"  class="nav-link">컴퓨터로</a></li>
+
+    <li><a href="#etc"      class="section">6. 도움말</a></li>
+    <li><a href="#faq"      class="nav-link">자주 묻는 질문</a></li>
+    <li><a href="#check"    class="nav-link">마감 전 체크리스트</a></li>
+  </ul>
+</nav>
+
+<!-- ════════ 본문 + 우측 목차 ════════ -->
+<div class="doc">
+<div class="doc-inner">
+
+<article>
+
+<h1 class="page-title">생산관리 사용자 매뉴얼</h1>
+<p class="lead">빵집·반찬가게처럼 <b>매일 만들어 파는 매장</b>을 위한 가이드입니다. 어려운 말 없이, 화면에 보이는 그대로 따라 하시면 됩니다.</p>
+
+<!-- ════════════════════════════════════════ -->
+<h2 id="intro">1. 한눈에 보기</h2>
+
+<h3 id="what">1.1 생산관리란?</h3>
+<p>매일 <b>아침에 만든 양</b>을 적어두고, <b>저녁에 남은 것을 버리며</b> 기록하는 기능입니다. 이렇게만 해두면 "오늘 몇 개 만들어서 몇 개 팔리고, 몇 개가 남아 어디로 갔는지"가 저절로 정리됩니다.</p>
+
+<div class="step-flow">
+  <div><span class="emo">🥖</span><h5>만든 양 입력</h5><p>아침에 오늘 만든 개수를 적습니다.</p></div>
+  <div><span class="emo">🧾</span><h5>판매는 자동</h5><p>POS에서 팔리면 알아서 빠집니다.</p></div>
+  <div><span class="emo">🗑️</span><h5>남은 것 폐기</h5><p>저녁에 버린 개수를 적습니다.</p></div>
+  <div><span class="emo">🚚</span><h5>점간이동</h5><p>옆 매장에 나눠줄 때 기록합니다.</p></div>
+</div>
+
+<div class="note"><b>📌 어디서 쓰나요?</b> 빵·쿠키·반찬·도시락처럼 <b>그날 만들어 그날 파는</b> 매장에서 가장 유용합니다. 유통매장처럼 사 와서 그대로 파는 곳은 [재고관리] 기능을 그대로 쓰시면 됩니다.</div>
+
+<h3 id="day">1.2 하루 흐름</h3>
+<p>하루에 딱 두 번, 아침과 저녁만 입력하면 됩니다.</p>
+
+<table>
+  <tr><th style="width:120px">시점</th><th>할 일</th><th style="width:210px">사용하는 화면</th></tr>
+  <tr><td>🌅 <b>아침</b><br>(만든 직후)</td><td>오늘 만든 품목과 개수를 입력</td><td>생산관리 → <b>생산내역 등록</b></td></tr>
+  <tr><td>🚚 <b>낮</b><br>(필요할 때만)</td><td>다른 매장에 상품을 나눠줄 때 기록</td><td>재고관리 → <b>점간이동 등록</b></td></tr>
+  <tr><td>🌙 <b>저녁</b><br>(마감 시)</td><td>팔다 남은 것을 버리며 개수를 입력</td><td>재고관리 → <b>재고조정/폐기 등록(직접입력방식)</b></td></tr>
+</table>
+
+<div class="tip"><b>💡 순서가 중요해요.</b> 아침에 <b>만든 양</b>을 먼저 입력해야, 저녁 폐기 화면에서 "오늘 몇 개 남았는지"가 제대로 나옵니다. 만든 양을 안 적으면 남은 수가 계속 0으로 보입니다.</div>
+
+<h3 id="words">1.3 꼭 알아둘 3가지 말</h3>
+<p>매뉴얼 내내 나오는 단어 세 개만 알면 끝입니다.</p>
+<table>
+  <tr><th style="width:110px">말</th><th>쉬운 뜻</th></tr>
+  <tr><td><b>생산량</b></td><td>오늘 만든 개수. (예: 단팥빵 12개를 구웠다 → 생산량 12)</td></tr>
+  <tr><td><b>남은수량</b></td><td>지금 매장에 <b>남아 있어야 하는</b> 개수. <br>= 오늘 만든 수 − 팔린 수 (− 다른 매장에 보낸 수 + 받은 수). 시스템이 자동으로 계산해 줍니다.</td></tr>
+  <tr><td><b>로스(loss)</b></td><td>남아 있어야 할 수와 <b>실제로 버린 수</b>의 차이. "어디로 샜는지" 알려주는 숫자입니다. <br>자세한 읽는 법은 <a href="#waste-loss" style="color:var(--accent)">4.2</a>에서 설명합니다.</td></tr>
+</table>
+
+<hr>
+
+<!-- ════════════════════════════════════════ -->
+<h2 id="ready">2. 처음 한 번만 준비</h2>
+<p class="lead">아래 두 가지는 <b>처음에 한 번만</b> 해두면, 그다음부터는 매일 입력만 하면 됩니다. <span class="badge pc">PC</span> 화면에서 진행합니다.</p>
+
+<h3 id="ready-item">2.1 만드는 품목 정리</h3>
+<p>"무엇을 만드는가"에 따라 준비 방법이 다릅니다.</p>
+<table>
+  <tr><th style="width:42%">만드는 것</th><th>준비 방법</th></tr>
+  <tr>
+    <td><b>그대로 파는 완제품</b><br>(단팥빵, 식빵, 쿠키 등)</td>
+    <td>이미 <b>상품 등록</b>에 들어 있으므로 따로 만들 필요가 거의 없습니다. 상품 등록 화면에서 <b>'생산품'</b> 표시만 켜두면 생산내역 화면에 자동으로 나타납니다. <span class="pill">담당자에게 한 번만 요청</span></td>
+  </tr>
+  <tr>
+    <td><b>팔지는 않지만 만드는 재료</b><br>(반죽, 시럽, 앙금, 소스 등)</td>
+    <td>아래 <b>[생산품 등록]</b>에서 직접 추가합니다. 판매상품이 아니라서 따로 등록이 필요합니다.</td>
+  </tr>
+</table>
+
+<h4>재료(반제품) 추가하기 — 생산관리 → 생산품 등록</h4>
+<ol class="step">
+  <li>좌측 메뉴에서 <b>생산관리 → 생산품 등록</b>을 엽니다.</li>
+  <li>상단에서 <b>브랜드와 매장</b>을 고르고 <b>[조회]</b>를 누릅니다. <span class="pill">매장은 'ALL'이 아니라 실제 매장 선택</span></li>
+  <li><b>[신규]</b>를 누르면 맨 아래에 빈 줄이 하나 생깁니다.</li>
+  <li>이름과 정보를 채웁니다. 꼭 필요한 건 <b>이름</b>과 <b>사용 체크</b>뿐입니다.
+    <table>
+      <tr><th style="width:120px">칸</th><th>적는 내용</th></tr>
+      <tr><td>생산품 ID</td><td>비워두세요. 저장하면 자동으로 번호가 매겨집니다.</td></tr>
+      <tr><td><b>생산품명</b></td><td>예: "식빵 반죽", "단팥 앙금" <span class="pill">필수</span></td></tr>
+      <tr><td>기본/일 생산량</td><td>한 번에 보통 몇 개 만드는지(참고용). 몰라도 됩니다.</td></tr>
+      <tr><td>추가 단가</td><td>원가 메모용. 비워둬도 됩니다.</td></tr>
+      <tr><td>순서</td><td>화면에 보이는 정렬 순서(숫자가 작을수록 위).</td></tr>
+      <tr><td><b>사용</b></td><td>체크하면 사용 중. 더 이상 안 만들면 체크를 풀면 됩니다. <span class="pill">필수</span></td></tr>
+      <tr><td>메모</td><td>만드는 방법·주의사항 등 자유 메모.</td></tr>
+    </table>
+  </li>
+  <li>다 채웠으면 상단 <b>[저장]</b>을 누릅니다.</li>
+</ol>
+
+<div class="note"><b>📌 더 안 만드는 재료는 어떻게?</b> 지워도 되지만, 지난 기록이 있는 품목은 삭제가 막힙니다. 이럴 땐 <b>'사용' 체크만 풀고 저장</b>하세요. 화면에서 사라지지만 과거 기록은 그대로 남습니다.</div>
+
+<h3 id="ready-reason">2.2 버리는 이유 만들기</h3>
+<p>저녁에 폐기를 입력할 때 "왜 버렸는지"를 고르게 됩니다. 그 선택지를 미리 만들어 둡니다.</p>
+<ol class="step">
+  <li>좌측 메뉴에서 <b>재고관리 → 재고조정원인 등록</b>을 엽니다.</li>
+  <li>매장을 고르고 <b>[조회]</b> → <b>[신규]</b>를 누릅니다.</li>
+  <li>이유 이름을 적습니다. 예: <b>마감폐기 / 진열폐기 / 시식 / 파손·불량 / 기타</b></li>
+  <li><b>[저장]</b>을 누릅니다. 3~4개만 만들어 두면 충분합니다.</li>
+</ol>
+<div class="tip"><b>💡 추천</b> — 매일 마감 때 쓰는 <b>"마감폐기"</b>는 꼭 하나 만들어 두세요. 폐기 화면에서 가장 자주 고르게 됩니다.</div>
+
+<hr>
+
+<!-- ════════════════════════════════════════ -->
+<h2 id="make">3. 생산량 입력</h2>
+<p class="lead">오늘 만든 개수를 적는 단계입니다. 휴대폰이 가장 빠르고, 컴퓨터로도 똑같이 할 수 있습니다.</p>
+
+<h3 id="make-mb">3.1 휴대폰으로 <span class="badge mobile">모바일</span></h3>
+<ol class="step">
+  <li>휴대폰에서 webCC 모바일에 접속한 뒤 <b>☰ 메뉴 → 생산관리 → 생산내역 등록</b>을 엽니다.</li>
+  <li>위쪽에서 <b>매장</b>과 <b>날짜</b>(오늘)가 맞는지 확인하고 <b>[조회]</b>를 누릅니다.</li>
+  <li>만들 수 있는 품목이 카드로 쭉 나옵니다. 각 카드에서 <b>오늘 만든 개수</b>를 입력합니다.</li>
+  <li>입력 안 한 품목(0개)은 저장할 때 <b>자동으로 빠지니</b> 신경 쓰지 않아도 됩니다.</li>
+  <li>다 입력했으면 위쪽 <b>[저장]</b>을 누릅니다. 끝!</li>
+</ol>
+
+<div class="ui-card">
+  <div class="ui-title">📱 카드 한 장은 이렇게 생겼어요</div>
+  <figure class="shot phone">
+    <img src="images/prod_entry_mobile.png" alt="모바일 생산내역 등록 화면"
+         onerror="this.style.display='none';this.parentElement.classList.add('no-img');this.parentElement.dataset.placeholder='📸 images/prod_entry_mobile.png 파일을 넣어주세요'">
+    <figcaption>휴대폰 생산내역 등록 — 품목 카드에 오늘 만든 개수를 입력하는 모습 <span class="fname">prod_entry_mobile.png</span></figcaption>
+  </figure>
+  <ul>
+    <li><b>[ − ] [ + ]</b> 버튼이나 가운데 칸에 직접 숫자를 입력합니다.</li>
+    <li>왼쪽 작은 <b>[판]</b>은 판매상품, <b>[반]</b>은 반제품(재료)이라는 뜻입니다.</li>
+    <li>오른쪽 <b>12 · 10 · 2</b>는 <b>어제</b>의 만든 수 · 판 수 · 버린 수입니다. 오늘 얼마나 만들지 정할 때 참고하세요.</li>
+    <li>개수를 넣으면 오른쪽 금액이 자동으로 바뀝니다.</li>
+  </ul>
+</div>
+
+<div class="note"><b>📌 품목이 너무 많아요</b> — 위쪽 <b>🔍 검색창</b>에 이름 일부를 적으면 바로 걸러집니다. 품목이 수백 개여도 화면이 끊기지 않게 만들어져 있습니다.</div>
+
+<h3 id="make-pc">3.2 컴퓨터로 <span class="badge pc">PC</span></h3>
+<ol class="step">
+  <li>좌측 메뉴에서 <b>생산관리 → 생산내역 등록</b>을 엽니다.</li>
+  <li>상단에서 <b>브랜드·매장</b>을 고르고, <b>생산일자</b>(오늘)를 확인한 뒤 <b>[조회]</b>를 누릅니다.</li>
+  <li>표가 나오면 <b>'생산량'</b> 칸을 클릭해 오늘 만든 개수를 입력합니다. (다른 칸은 참고용으로 자동 표시됩니다.)</li>
+  <li>상단 <b>[저장]</b>을 누릅니다. 0개인 줄은 자동으로 빠집니다.</li>
+</ol>
+<table>
+  <tr><th style="width:160px">표의 칸</th><th>의미</th></tr>
+  <tr><td>구분</td><td>'판매'(파는 상품)인지 '반제품'(재료)인지 표시</td></tr>
+  <tr><td>품목명 / 단위 / 단가</td><td>자동으로 표시 (수정 불가)</td></tr>
+  <tr><td>전일 생산·판매·폐기</td><td>어제 실적 (참고용)</td></tr>
+  <tr><td><b>생산량</b></td><td>👉 여기에 오늘 만든 개수를 입력</td></tr>
+  <tr><td>금액 / 메모</td><td>금액은 자동 계산, 메모는 필요할 때만</td></tr>
+</table>
+<div class="tip"><b>💡 [신규] 버튼은?</b> 입력한 개수를 <b>모두 0으로 초기화</b>합니다. 처음부터 다시 입력하고 싶을 때만 사용하세요.</div>
+
+<h3 id="make-fix">3.3 잘못 입력했을 때</h3>
+<ul>
+  <li><b>개수를 고치고 싶다면</b> — 같은 날짜로 다시 <b>[조회]</b>하면 입력했던 값이 그대로 보입니다. 숫자만 고쳐서 다시 <b>[저장]</b>하면 됩니다.</li>
+  <li><b>오늘 입력을 통째로 지우고 싶다면</b> — PC 화면의 <b>[삭제]</b> 버튼을 누르면 그날 내가 입력한 생산내역이 모두 취소됩니다.</li>
+</ul>
+
+<hr>
+
+<!-- ════════════════════════════════════════ -->
+<h2 id="waste">4. 마감: 로스입력</h2>
+<p class="lead">마감 때 팔다 남은 것을 버리면서 그 개수를 입력합니다. 그러면 "있어야 할 수와 실제 버린 수가 맞는지(로스)"를 시스템이 자동으로 계산해 줍니다.</p>
+
+<h3 id="waste-mb">4.1 마감 폐기 입력 <span class="badge mobile">모바일</span></h3>
+<ol class="step">
+  <li>휴대폰에서 <b>☰ 메뉴 → 재고관리 → 재고조정/폐기 등록(직접입력방식)</b>을 엽니다.</li>
+  <li><b>매장</b>과 <b>날짜</b>를 확인하고 <b>[조회]</b>를 누릅니다.</li>
+  <li>위쪽 <b>'폐기원인'</b> 칸에서 이유를 고릅니다. (보통 <b>마감폐기</b>) — 고른 이유가 <b>전체 상품에 한꺼번에</b> 적용됩니다.</li>
+  <li>각 카드에서 <b>버린 개수</b>를 입력합니다. 입력하면 오른쪽 <b>'로'(로스)</b> 숫자가 바로 바뀝니다.</li>
+  <li>다 됐으면 위쪽 <b>[저장]</b>을 누릅니다. 안 버린 품목(0개)은 자동으로 빠집니다.</li>
+</ol>
+
+<div class="ui-card">
+  <div class="ui-title">📱 폐기 카드 보는 법</div>
+  <figure class="shot phone">
+    <img src="images/waste_card_mobile.png" alt="모바일 마감 폐기 카드"
+         onerror="this.style.display='none';this.parentElement.classList.add('no-img');this.parentElement.dataset.placeholder='📸 images/waste_card_mobile.png 파일을 넣어주세요'">
+    <figcaption>휴대폰 마감 폐기 — 위쪽에서 폐기 이유를 고르고, 카드마다 버린 개수를 입력 <span class="fname">waste_card_mobile.png</span></figcaption>
+  </figure>
+  <ul>
+    <li><b>생</b> 만든 수 · <b>판</b> 팔린 수 · <b>남</b> 남아 있어야 할 수 · <b>로</b> 로스(차이)</li>
+    <li><b>[ = 남은 ]</b> 버튼: 남은 수만큼 폐기 칸을 한 번에 채워줍니다. <b>전부 버릴 때</b> 편리합니다.</li>
+    <li>맨 위 <b>[ = 남은 일괄 ]</b>: 모든 품목을 한꺼번에 "남은 만큼 폐기"로 채웁니다. <b>[ ↺ 0 ]</b>은 전부 0으로 되돌립니다.</li>
+  </ul>
+</div>
+
+<div class="warn"><b>⚠ "= 남은" 버튼은 신중하게</b> — 일부만 버렸는데 "남은 만큼 전부 버림"으로 채우면, 실제로는 안 맞는데 로스가 0으로 잘못 기록됩니다. <b>실제로 버린 개수</b>를 적는 것이 가장 정확합니다.</div>
+
+<h3 id="waste-loss">4.2 '로스' 숫자 읽는 법</h3>
+<p>로스는 <b>남아 있어야 할 수 − 실제 버린 수</b>입니다. 이 숫자 하나로 매장이 잘 맞는지 알 수 있습니다.</p>
+<table>
+  <tr><th style="width:110px">로스</th><th>뜻</th><th>해야 할 일</th></tr>
+  <tr><td><b>0</b> 😀</td><td>딱 맞음. 남은 걸 그대로 다 버렸다는 뜻.</td><td>완벽합니다. 그대로 저장.</td></tr>
+  <tr><td><b>+ 양수</b> 🤔</td><td>버린 것보다 더 남았어야 하는데 안 보임. (시식·증정·계산 누락·분실 가능성)</td><td>시식/서비스로 나간 게 있는지 확인. 잦으면 원인 점검.</td></tr>
+  <tr><td><b>− 음수</b> 😯</td><td>남은 것보다 더 많이 버림. (만든 개수나 판 개수를 잘못 셌을 가능성)</td><td>오늘 만든 양을 빠뜨리고 입력하지 않았는지 확인.</td></tr>
+</table>
+<div class="tip"><b>💡 가장 흔한 원인</b> — 로스가 음수(−)로 자꾸 나오면, 대부분 <b>아침에 만든 양을 일부 입력하지 않은 경우</b>입니다. 만든 품목을 모두 입력했는지 먼저 확인하세요.</div>
+
+<hr>
+
+<!-- ════════════════════════════════════════ -->
+<h2 id="move">5. 점간이동</h2>
+<p class="lead">한 매장에서 다른 매장으로 상품을 옮길 때 사용합니다. <b>보내는 즉시 받는 매장 재고에 바로 반영</b>됩니다. (별도 '받기' 승인 단계는 없습니다.)</p>
+
+<h3 id="move-mb">5.1 휴대폰으로 <span class="badge mobile">모바일</span></h3>
+<ol class="step">
+  <li><b>☰ 메뉴 → 재고관리 → 점간이동 등록</b>을 엽니다.</li>
+  <li>위쪽 매장(=<b>보내는 매장</b>)을 확인하고 <b>[조회]</b>를 누릅니다.</li>
+  <li><b>입고매장</b>(=받는 매장)을 드롭다운에서 고릅니다.</li>
+  <li><b>🔍 상품</b> 버튼을 눌러 이름·바코드로 상품을 찾아 탭하면 카드로 추가됩니다.</li>
+  <li>각 카드에서 <b>[ − ] [ + ]</b> 또는 숫자로 <b>보낼 개수</b>를 정합니다. (잘못 넣었으면 카드 우측 <b>✕</b>로 삭제)</li>
+  <li>위쪽 <b>[저장]</b>을 누릅니다.</li>
+</ol>
+
+<figure class="shot phone">
+  <img src="images/stock_move_mobile.png" alt="모바일 점간이동 등록 화면"
+       onerror="this.style.display='none';this.parentElement.classList.add('no-img');this.parentElement.dataset.placeholder='📸 images/stock_move_mobile.png 파일을 넣어주세요'">
+  <figcaption>휴대폰 점간이동 — 입고매장을 고르고 🔍상품으로 추가한 뒤 보낼 개수를 입력 <span class="fname">stock_move_mobile.png</span></figcaption>
+</figure>
+
+<h3 id="move-pc">5.2 컴퓨터로 <span class="badge pc">PC</span></h3>
+<ol class="step">
+  <li>좌측 메뉴에서 <b>재고관리 → 점간이동 등록</b>을 엽니다.</li>
+  <li>상단에서 <b>보내는 매장</b>을 고르고, <b>이동일자</b>와 <b>입고매장</b>(받는 매장)을 정한 뒤 <b>[조회]</b>를 누릅니다.</li>
+  <li><b>왼쪽 목록</b>에서 보낼 상품을 <b>클릭(또는 더블클릭)</b>하면 <b>오른쪽 명세</b>로 들어갑니다. 같은 상품을 또 누르면 개수가 1씩 늘어납니다.</li>
+  <li>오른쪽에서 <b>이동수량</b>을 직접 고칠 수 있습니다. (상품명을 더블클릭하면 그 줄이 삭제됩니다.)</li>
+  <li>상단 <b>[저장]</b>을 누르면 양쪽 매장 재고에 동시에 반영됩니다.</li>
+</ol>
+
+<figure class="shot">
+  <img src="images/stock_move_pc.png" alt="PC 점간이동 등록 화면"
+       onerror="this.style.display='none';this.parentElement.classList.add('no-img');this.parentElement.dataset.placeholder='📸 images/stock_move_pc.png 파일을 넣어주세요'">
+  <figcaption>컴퓨터 점간이동 — 왼쪽에서 상품을 골라 오른쪽 이동명세에 담는 모습 <span class="fname">stock_move_pc.png</span></figcaption>
+</figure>
+
+<div class="note"><b>📌 가운데 파란 막대</b>를 마우스로 드래그하면 좌우 너비를 조절할 수 있습니다. 상품명이 길면 왼쪽을 넓혀 보세요.</div>
+<div class="warn"><b>⚠ 같은 날, 같은 받는 매장으로 다시 저장하면</b> 먼저 입력했던 이동 내역이 새 내역으로 <b>바뀝니다</b>. 다시 조회하면 기존 내역이 보이니, 거기서 수정해서 저장하세요.</div>
+
+<hr>
+
+<!-- ════════════════════════════════════════ -->
+<h2 id="etc">6. 도움말</h2>
+
+<h3 id="faq">6.1 자주 묻는 질문</h3>
+
+<h4>Q1. 만든 양을 저장했는데 재고가 안 늘어나요</h4>
+<p>대부분 그 상품이 <b>재고관리 대상이 아니거나</b>, 매장의 재고관리 설정이 꺼져 있는 경우입니다. 상품 담당자나 관리자에게 <b>"이 상품 재고관리 켜주세요"</b>라고 요청하면 해결됩니다. (반제품/재료는 통계용이라 매장 재고에는 잡히지 않는 게 정상입니다.)</p>
+
+<h4>Q2. 다음 날 출근하니 어제 남은 빵이 아직 재고에 잡혀 있어요</h4>
+<p>빵처럼 <b>그날만 세는 상품</b>은 "당일만 관리(수동)"로 설정되어 있어야 다음 날 0에서 시작합니다. 이 설정은 상품 담당자가 한 번만 바꿔주면 됩니다.</p>
+
+<h4>Q3. 로스가 자꾸 음수(−)로 나옵니다</h4>
+<p>오늘 만든 품목 중 <b>입력을 빠뜨린 게 없는지</b> 먼저 확인하세요. 그 외에 ① 마감 후에 판매 취소·반품이 들어왔거나 ② 다른 매장에서 받은 물건을 기록 안 한 경우에도 음수가 납니다. (자세한 설명은 <a href="#waste-loss" style="color:var(--accent)">4.2</a>)</p>
+
+<h4>Q4. 폐기 이유를 품목마다 다르게 넣고 싶어요</h4>
+<p>마감 폐기 화면(직접입력방식)은 <b>위에서 고른 이유 하나가 전체에 적용</b>되는 구조입니다. 품목마다 다른 이유를 넣으려면, 바코드로 한 건씩 찍는 <b>[재고조정/폐기 등록]</b> 화면을 이용하세요.</p>
+
+<h4>Q5. 폐기를 두 번 저장하면 두 배로 버려지나요?</h4>
+<p>아닙니다. 같은 날 다시 저장하면 <b>먼저 기록을 새 기록으로 바꿉니다</b>(두 배로 쌓이지 않음). 마음 편히 다시 저장해도 됩니다.</p>
+
+<h4>Q6. 점간이동에서 '보내기'와 '받기'를 나눠서 처리하고 싶어요</h4>
+<p>지금은 <b>보내는 즉시 완료</b>되는 방식만 제공합니다. 받는 매장이 따로 승인하는 단계는 없습니다.</p>
+
+<h3 id="check">6.2 마감 전 체크리스트</h3>
+<div class="danger">
+  <h4>📋 저녁 마감 전에 확인하세요</h4>
+  <ol style="margin-bottom:0">
+    <li>오늘 만든 품목을 <b>빠짐없이</b> 입력했나요? (안 적은 품목이 있으면 로스가 틀어집니다)</li>
+    <li>다른 매장에 나눠준 게 있다면 <b>점간이동</b>을 먼저 저장했나요?</li>
+    <li>폐기 화면 위쪽 이유가 <b>"마감폐기"</b>로 되어 있나요?</li>
+    <li><b>실제로 버린 개수</b>를 적었나요? ("= 남은"으로 한꺼번에 채우면 부정확할 수 있습니다)</li>
+    <li>저장 후 아래 <b>로스 합계</b>가 비정상적으로 크지 않은지 한 번 보세요.</li>
+  </ol>
+</div>
+
+<h4>관련 화면 한눈에 보기</h4>
+<table>
+  <tr><th style="width:170px">언제</th><th>화면 위치</th></tr>
+  <tr><td>처음 한 번 — 재료 등록</td><td>생산관리 → 생산품 등록 <span class="badge pc">PC</span></td></tr>
+  <tr><td>처음 한 번 — 폐기 이유</td><td>재고관리 → 재고조정원인 등록 <span class="badge pc">PC</span></td></tr>
+  <tr><td>매일 아침 — 만든 양</td><td>생산관리 → 생산내역 등록 <span class="badge pc">PC</span> <span class="badge mobile">모바일</span></td></tr>
+  <tr><td>매일 저녁 — 폐기</td><td>재고관리 → 재고조정/폐기 등록(직접입력방식) <span class="badge mobile">모바일</span></td></tr>
+  <tr><td>필요할 때 — 매장 이동</td><td>재고관리 → 점간이동 등록 <span class="badge pc">PC</span> <span class="badge mobile">모바일</span></td></tr>
+</table>
+
+<div class="footer-note">
+  webCC 생산관리 사용자 매뉴얼 · 2026-06<br>당일 상품 관리 최적화 생산 가이드
+</div>
+
+</article>
+
+</div>
+</div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  /* ── 모바일 사이드바 토글 ── */
+  const navToggle = document.getElementById("nav-toggle");
+  const navOverlay = document.getElementById("nav-overlay");
+  const sidebar = document.getElementById("sidebar");
+  const open  = () => { sidebar.classList.add("on");  navOverlay.classList.add("on");  };
+  const close = () => { sidebar.classList.remove("on"); navOverlay.classList.remove("on"); };
+  navToggle?.addEventListener("click", open);
+  navOverlay?.addEventListener("click", close);
+  sidebar?.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 900px)").matches) close();
+  }));
+
+  /* ── 사이드바 검색 필터 ── */
+  const search = document.getElementById("nav-search");
+  const links = [...sidebar.querySelectorAll("a.nav-link")];
+  const sections = [...sidebar.querySelectorAll("a.section")];
+  search?.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    links.forEach(a => { a.style.display = (!q || a.textContent.toLowerCase().includes(q)) ? "" : "none"; });
+    sections.forEach(s => { s.style.display = q ? "none" : ""; });
+  });
+});
+</script>
+</body>
+</html>

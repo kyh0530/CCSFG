@@ -5,7 +5,7 @@
  * 구조: 좌측(소분류 목록 + 상품 그리드) / 우측(이미지 미리보기 + 등록/삭제 버튼)
  * 이미지: FTP 서버에 업로드/다운로드 (백엔드 프록시)
  */
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
@@ -51,7 +51,7 @@ export default function GoodsImageCret({ user, onClose }) {
   const [alertType, setAlertType] = useState('info');
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [uploading, setUploading] = useState(false);
-  const [uploadMsg, setUploadMsg] = useState('이미지 등록 중...');
+  const [uploadMsg, setUploadMsg] = useState('이미지 등록중입니다');
 
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
@@ -61,13 +61,13 @@ export default function GoodsImageCret({ user, onClose }) {
 
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
-  /* ── 소분류 + 이미지 보유 여부 필터링 ── */
-  const filteredGoods = goodsList.filter(g => {
+  /* ── 소분류 + 이미지 보유 여부 필터링 (참조 안정화 → 업로드 등 무관한 state 변경 시 그리드 리렌더 방지) ── */
+  const filteredGoods = useMemo(() => goodsList.filter(g => {
     if (selectedMinor && g.gdmr_id !== selectedMinor) return false;
     if (imgFilter === 'Y' && !g.gd_img_path) return false;
     if (imgFilter === 'N' && g.gd_img_path) return false;
     return true;
-  });
+  }), [goodsList, selectedMinor, imgFilter]);
 
   /* ── 조회 ── */
   const doSearch = useCallback(async () => {
@@ -190,8 +190,10 @@ export default function GoodsImageCret({ user, onClose }) {
       return;
     }
 
-    setUploadMsg('이미지 등록 중...');
+    setUploadMsg('이미지 등록중입니다');
     setUploading(true);
+    // 오버레이(모래시계)가 먼저 화면에 그려진 뒤 업로드 시작 → 선택 직후 즉시 표시
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -226,7 +228,8 @@ export default function GoodsImageCret({ user, onClose }) {
       // 이미지 미리보기 갱신
       handleRowClick({ ...selectedGd, gd_img_path: result.server_file_nm });
     } catch (e) {
-      showMsg('이미지 업로드 오류: ' + e.message, 'error');
+      // 백엔드 detail이 이미 '이미지 업로드 오류:' 접두사를 포함하므로 그대로 표시
+      showMsg(e.message || '이미지 업로드에 실패했습니다.', 'error');
     } finally {
       setUploading(false);
     }
@@ -243,7 +246,7 @@ export default function GoodsImageCret({ user, onClose }) {
       message: `[${selectedGd.gd_nm}] 상품의 이미지를 삭제하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setUploadMsg('이미지 삭제 중...');
+        setUploadMsg('이미지 삭제중입니다');
         setUploading(true);
         try {
           const delShopId = selectedGd.shop_id || filters.shop_id;
@@ -271,7 +274,8 @@ export default function GoodsImageCret({ user, onClose }) {
               : g
           ));
         } catch (e) {
-          showMsg('이미지 삭제 오류: ' + e.message, 'error');
+          // 백엔드 detail이 이미 '이미지 삭제 오류:' 접두사를 포함하므로 그대로 표시
+          showMsg(e.message || '이미지 삭제에 실패했습니다.', 'error');
         } finally {
           setUploading(false);
         }
@@ -474,7 +478,7 @@ export default function GoodsImageCret({ user, onClose }) {
       </div>
 
       <LoadingOverlay show={loading} />
-      <LoadingOverlay show={uploading} message={uploadMsg} />
+      <LoadingOverlay show={uploading} message={uploadMsg} icon="⏳" />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}

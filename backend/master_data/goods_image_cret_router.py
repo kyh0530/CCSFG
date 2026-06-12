@@ -47,12 +47,20 @@ def _ftp_connect():
 
 
 def _ftp_ensure_dir(ftp, dirname):
-    """FTP 디렉토리 존재 확인, 없으면 생성"""
-    try:
-        ftp.cwd(dirname)
-    except ftplib.error_perm:
-        ftp.mkd(dirname)
-        ftp.cwd(dirname)
+    """FTP 디렉토리 존재 확인, 없으면 생성 (중첩 경로는 단계별 생성)
+
+    대부분의 FTP 서버는 MKD 로 다단계 경로(예: 'CC/0001')를 한 번에 만들지 못해
+    부모 폴더가 없으면 550(Could not create directory)을 반환한다.
+    경로를 '/'로 나눠 각 단계마다 cwd 시도 → 없으면 mkd 후 진입.
+    """
+    for part in dirname.split('/'):
+        if not part:
+            continue
+        try:
+            ftp.cwd(part)
+        except ftplib.error_perm:
+            ftp.mkd(part)
+            ftp.cwd(part)
 
 
 def _ftp_upload(file_data: bytes, server_filename: str, folder: str):

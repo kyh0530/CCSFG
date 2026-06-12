@@ -14,9 +14,9 @@ import ConfirmDialog from './ConfirmDialog';
 
 /* ── 탭 정의 ── */
 const TABS = [
-  { key: 'minor',  label: '소분류', idKey: 'gdmr_id', nmKey: 'gdmr_nm', parentLabel: '중분류' },
-  { key: 'major',  label: '중분류', idKey: 'gdmj_id', nmKey: 'gdmj_nm', parentLabel: '대분류' },
-  { key: 'higher', label: '대분류', idKey: 'gdh_id',  nmKey: 'gdh_nm',  parentLabel: null },
+  { key: 'minor',  label: '소분류', idKey: 'gdmr_id', nmKey: 'gdmr_nm', parentLabel: '중분류', parentKey: 'gdmj_id' },
+  { key: 'major',  label: '중분류', idKey: 'gdmj_id', nmKey: 'gdmj_nm', parentLabel: '대분류', parentKey: 'gdh_id' },
+  { key: 'higher', label: '대분류', idKey: 'gdh_id',  nmKey: 'gdh_nm',  parentLabel: null,     parentKey: null },
 ];
 
 const GoodsKindCretMobile = ({ user, onBack, onMenuOpen }) => {
@@ -140,6 +140,11 @@ const GoodsKindCretMobile = ({ user, onBack, onMenuOpen }) => {
       showMsg(`${tab.label}명을 입력하세요.`, 'warning');
       return;
     }
+    // 상위 분류 필수 (소분류→중분류, 중분류→대분류)
+    if (tab.parentKey && !(editItem[tab.parentKey] || '').trim()) {
+      showMsg(`${tab.parentLabel}를 선택하세요.`, 'warning');
+      return;
+    }
     const h_id = filters.h_id || user?.h_id || '';
     const s_id = filters.s_id || '';
     const shop_id = filters.shop_id || 'ALL';
@@ -151,7 +156,9 @@ const GoodsKindCretMobile = ({ user, onBack, onMenuOpen }) => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading(true);
         try {
-          const row = { ...editItem, _dirty: true };
+          const row = { ...editItem, _dirty: true, _isNew: isNew };
+          // 순서: 빈값(미입력)은 0으로 저장
+          row.sort_no = (editItem.sort_no === '' || editItem.sort_no == null) ? 0 : Number(editItem.sort_no);
           // 원본 ID 보존 (기존 행 수정 시)
           if (!isNew) {
             if (activeTab === 'higher') row._orig_gdh_id = row.gdh_id;
@@ -289,8 +296,8 @@ const GoodsKindCretMobile = ({ user, onBack, onMenuOpen }) => {
             {/* 순서 */}
             <div style={st.formGroup}>
               <label style={st.formLabel}>순서</label>
-              <input type="number" inputMode="numeric" value={editItem.sort_no ?? 0}
-                onChange={e => onFieldChange('sort_no', Number(e.target.value) || 0)}
+              <input type="number" inputMode="numeric" value={editItem.sort_no ?? ''}
+                onChange={e => onFieldChange('sort_no', e.target.value === '' ? '' : Number(e.target.value))}
                 style={st.formInput} />
             </div>
 

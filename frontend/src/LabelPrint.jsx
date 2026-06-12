@@ -160,25 +160,60 @@ const LabelPrint = ({ user, onClose }) => {
   const [fieldValues, setFieldValues] = useState({ mfr_date: today, exp_date: addDays(today, 30) });
 
   // ── 텍스트 크기 (상품명, 판매가) - localStorage 영속화 ──
+  // 허용 범위: 4 ~ 20pt
+  const FONT_SIZE_MIN = 4;
+  const FONT_SIZE_MAX = 20;
   const FONT_SIZE_KEY = 'labelPrint_fontSizes';
+  const initFontSize = (v, dflt) => {
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= FONT_SIZE_MIN && n <= FONT_SIZE_MAX) return n;
+    return dflt;
+  };
   const [fontSizes, setFontSizes] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(FONT_SIZE_KEY) || '{}');
       return {
-        gd_nm: Number(saved.gd_nm) || 9,
-        gd_uc: Number(saved.gd_uc) || 13,
+        gd_nm: initFontSize(saved.gd_nm, 9),
+        gd_uc: initFontSize(saved.gd_uc, 13),
       };
     } catch {
       return { gd_nm: 9, gd_uc: 13 };
     }
   });
+  const isValidFontSize = (v) => {
+    if (v === '' || v === null || v === undefined) return false;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= FONT_SIZE_MIN && n <= FONT_SIZE_MAX;
+  };
   useEffect(() => {
-    try { localStorage.setItem(FONT_SIZE_KEY, JSON.stringify(fontSizes)); } catch { /* noop */ }
+    try {
+      // 유효한 값만 저장 (빈 값/범위 밖은 저장하지 않음)
+      const toSave = {};
+      if (isValidFontSize(fontSizes.gd_nm)) toSave.gd_nm = Number(fontSizes.gd_nm);
+      if (isValidFontSize(fontSizes.gd_uc)) toSave.gd_uc = Number(fontSizes.gd_uc);
+      localStorage.setItem(FONT_SIZE_KEY, JSON.stringify(toSave));
+    } catch { /* noop */ }
   }, [fontSizes]);
   const changeFontSize = (key, val) => {
-    const n = Math.max(4, Math.min(40, Math.floor(Number(val) || 0)));
-    if (!n) return;
-    setFontSizes(prev => ({ ...prev, [key]: n }));
+    // 빈 값 허용 (전체 삭제 가능) — 인쇄 시 검증
+    if (val === '' || val === null || val === undefined) {
+      setFontSizes(prev => ({ ...prev, [key]: '' }));
+      return;
+    }
+    const n = Math.floor(Number(val));
+    if (Number.isNaN(n) || n < 0) return;
+    // 입력 중에는 상한만 적용 (10, 11 등 두 자리 입력 허용)
+    setFontSizes(prev => ({ ...prev, [key]: Math.min(FONT_SIZE_MAX, n) }));
+  };
+  const blurFontSize = (key) => {
+    // 포커스 아웃 시 하한 보정 (빈 값은 그대로 두어 인쇄 시 알림)
+    setFontSizes(prev => {
+      const v = prev[key];
+      if (v === '' || v === null || v === undefined) return prev;
+      const n = Math.floor(Number(v));
+      if (Number.isNaN(n)) return { ...prev, [key]: '' };
+      return { ...prev, [key]: Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, n)) };
+    });
   };
 
   // ── UI ──
@@ -321,8 +356,11 @@ const LabelPrint = ({ user, onClose }) => {
     const extra = {};
     if (enabledFields.has('mfr_date') && fieldValues.mfr_date) extra.mfr_date = fieldValues.mfr_date;
     if (enabledFields.has('exp_date') && fieldValues.exp_date) extra.exp_date = fieldValues.exp_date;
-    extra.gd_nm_size = fontSizes.gd_nm;
-    extra.gd_uc_size = fontSizes.gd_uc;
+    // 유효한 값일 때만 전달 (빈 값/범위 밖이면 템플릿 기본값 사용)
+    const nm = Number(fontSizes.gd_nm);
+    const uc = Number(fontSizes.gd_uc);
+    if (Number.isFinite(nm) && nm > 0) extra.gd_nm_size = nm;
+    if (Number.isFinite(uc) && uc > 0) extra.gd_uc_size = uc;
     return extra;
   }, [enabledFields, fieldValues, fontSizes]);
 
@@ -356,6 +394,8 @@ const LabelPrint = ({ user, onClose }) => {
   const handlePrint = async () => {
     if (cart.length === 0) return showAlert('장바구니가 비어 있습니다.', 'warning');
     if (!selectedTemplate) return showAlert('템플릿을 선택하세요.', 'warning');
+    if (!isValidFontSize(fontSizes.gd_nm)) return showAlert(`상품명 텍스트 크기를 입력하세요. (${FONT_SIZE_MIN}~${FONT_SIZE_MAX})`, 'warning');
+    if (!isValidFontSize(fontSizes.gd_uc)) return showAlert(`판매가 텍스트 크기를 입력하세요. (${FONT_SIZE_MIN}~${FONT_SIZE_MAX})`, 'warning');
     if (enabledFields.has('mfr_date') && !fieldValues.mfr_date) return showAlert('제조일을 입력하세요.', 'warning');
     if (enabledFields.has('exp_date') && !fieldValues.exp_date) return showAlert('유통기한을 입력하세요.', 'warning');
 
@@ -479,14 +519,20 @@ const LabelPrint = ({ user, onClose }) => {
               {/* 텍스트 크기 (상품명, 판매가) */}
               {selectedTemplate && (
                 <div style={{ padding: '8px 10px', borderTop: '1px solid #e5e7eb' }}>
-                  <div style={{ ...paneTitleStyle, padding: 0, marginBottom: 6 }}>🔤 텍스트 크기</div>
+                  <div style={{ ...paneTitleStyle, padding: 0, marginBottom: 6 }}>
+                    🔤 텍스트 크기
+                    <span style={{ fontSize: 11, fontWeight: 400, color: '#6b7280', marginLeft: 6 }}>
+                      ({FONT_SIZE_MIN} ~ {FONT_SIZE_MAX}pt)
+                    </span>
+                  </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <label style={fontSizeRowStyle}>
                       <span style={fontSizeLabelStyle}>상품명</span>
                       <input
-                        type="number" min={4} max={40}
+                        type="number" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX}
                         value={fontSizes.gd_nm}
                         onChange={(e) => changeFontSize('gd_nm', e.target.value)}
+                        onBlur={() => blurFontSize('gd_nm')}
                         className="no-spin"
                         style={fontSizeInputStyle}
                       />
@@ -495,9 +541,10 @@ const LabelPrint = ({ user, onClose }) => {
                     <label style={fontSizeRowStyle}>
                       <span style={fontSizeLabelStyle}>판매가</span>
                       <input
-                        type="number" min={4} max={40}
+                        type="number" min={FONT_SIZE_MIN} max={FONT_SIZE_MAX}
                         value={fontSizes.gd_uc}
                         onChange={(e) => changeFontSize('gd_uc', e.target.value)}
+                        onBlur={() => blurFontSize('gd_uc')}
                         className="no-spin"
                         style={fontSizeInputStyle}
                       />

@@ -81,14 +81,17 @@ const PriceTagSimple = ({ data = {}, extraData = {}, width_mm = 40, height_mm = 
         <div style={{ fontSize: '6pt', color: '#444', textAlign: 'right' }}>{shopName}</div>
       )}
 
-      {/* 상품명 */}
+      {/* 상품명 (최대 2줄, 초과 시 ...) */}
       <div style={{
         fontSize: `${gdNmSize}pt`,
         fontWeight: 700,
         textAlign: 'center',
         overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
+        display: '-webkit-box',
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: 'vertical',
+        lineHeight: 1.15,
+        wordBreak: 'break-word',
       }}>
         {data.gd_nm || ''}
       </div>
