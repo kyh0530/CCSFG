@@ -19,6 +19,7 @@ import AlertDialog from './AlertDialog';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import { apiFetchRaw } from './fetchUtils';
+import * as XLSX from 'xlsx';
 
 const MENU_ID = 'm_customer_cret';
 
@@ -71,15 +72,153 @@ const BASE_COLUMNS = [
   { key: 'mod_dt',         label: '수정일',     width: 130, align: 'center', format: dtFmt },
 ];
 
-const toggleBtnStyle = (on) => ({
-  height: 26, fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: '0 10px',
-  border: `1px solid ${on ? '#1976d2' : '#ccc'}`, borderRadius: 4,
-  background: on ? '#e3f2fd' : '#fff', color: on ? '#1976d2' : '#555',
-});
+/* ── 클라이언트 마스킹 (권한자: 원본 로드 → 표시만 마스킹, 셀 포커스 시 원본 노출) ──
+ * 서버 mask_utils 규칙에 준함. 원본을 화면에 보관하되 표시값만 가리고,
+ * 편집셀 클릭(포커스) 시 입력박스에 원본이 노출됨(DataGrid EditableCell 동작).
+ */
+const maskName = (v) => {
+  const s = String(v ?? '');
+  if (s.length <= 1) return s;
+  if (s.length === 2) return s[0] + '*';
+  return s[0] + '*'.repeat(s.length - 2) + s[s.length - 1];
+};
+const maskTel = (v) => {
+  const s = String(v ?? ''); if (!s) return '';
+  const d = s.replace(/[^0-9]/g, '');
+  if (d.length < 7) return '*'.repeat(s.length);
+  return `${d.slice(0, 3)}-****-${d.slice(-4)}`;
+};
+const maskEmail = (v) => {
+  const s = String(v ?? ''); const at = s.indexOf('@');
+  if (at < 1) return s ? '*'.repeat(s.length) : '';
+  return s[0] + '****' + s.slice(at);
+};
+const maskPostcode = (v) => {
+  const s = String(v ?? ''); if (!s) return '';
+  return s.length <= 2 ? s : s.slice(0, 2) + '*'.repeat(s.length - 2);
+};
+const maskAddr = (v) => {
+  const s = String(v ?? '').trim(); if (!s) return '';
+  const p = s.split(/\s+/);
+  return (p.length <= 2 ? p[0] : p.slice(0, 2).join(' ')) + ' ***';
+};
+const maskText = (v) => (String(v ?? '') ? '***' : '');
+
+const CLIENT_MASK = {
+  cs_nm: maskName,
+  cs_mst_tel: maskTel, cs_1st_tel: maskTel, cs_2nd_tel: maskTel,
+  cs_mail_id: maskEmail,
+  cs_postcode: maskPostcode,
+  cs_1st_ads_info: maskAddr, cs_etc_ads_info: maskAddr,
+  cs_note: maskText, memo: maskText,
+};
+
+/* ── 일괄등록 그리드 컬럼 (PB d_customer_cret_excel visible 필드, 주민/계좌 제외) ── */
+const BULK_FIELDS = [
+  { key: 'shop_id',        label: '가입매장',  width: 170, editable: true, type: 'select', _shopdd: true },
+  { key: 'cs_id',          label: '고객ID',    width: 90,  editable: true },   // 비우면 자동생성(C+5자리)
+  { key: 'cs_nm',          label: '고객명',    width: 100, editable: true },
+  { key: 'csmr_id',        label: '분류',      width: 110, editable: true, type: 'select', _dddw: true },
+  { key: 'cs_card_nb',     label: '카드번호',  width: 120, editable: true },
+  { key: 'cs_mst_tel',     label: '전화번호',  width: 120, editable: true },
+  { key: 'cs_sex',         label: '성별',      width: 56,  editable: true, type: 'select',
+    options: [{ value: 'M', label: '남' }, { value: 'F', label: '여' }] },
+  { key: 'cs_mail_id',     label: 'e메일',     width: 160, editable: true },
+  { key: 'cs_mail_rcv_yn', label: '메일',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
+  { key: 'cs_sms_rcv_yn',  label: '문자',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
+  { key: 'cs_info_rcv_yn', label: '개인정보',  width: 58,  editable: true, type: 'checkbox', align: 'center' },
+  { key: 'cs_bir_yr',      label: '생년',      width: 56,  editable: true },
+  { key: 'cs_bir_md',      label: '월일',      width: 50,  editable: true },
+  { key: 'cs_1st_anr_yr',  label: '기념연도',  width: 66,  editable: true },
+  { key: 'cs_1st_anr_md',  label: '기념월일',  width: 66,  editable: true },
+  { key: 'cs_1st_tel',     label: '전화1',     width: 110, editable: true },
+  { key: 'cs_2nd_tel',     label: '전화2',     width: 110, editable: true },
+  { key: 'cs_postcode',    label: '우편번호',  width: 70,  editable: true },
+  { key: 'cs_1st_ads_info', label: '주소',     width: 170, editable: true },
+  { key: 'cs_etc_ads_info', label: '세부주소', width: 140, editable: true },
+  { key: 'cs_add_pnt',     label: '총적립P',   width: 90,  editable: true, type: 'num', noSum: true },
+  { key: 'cs_use_pnt',     label: '총사용P',   width: 90,  editable: true, type: 'num', noSum: true },
+  { key: 'cs_avb_pnt',     label: '가용P',     width: 90,  editable: true, type: 'num', noSum: true },
+  { key: 'cs_bsn_amt',     label: '총매출금액', width: 110, editable: true, type: 'num', noSum: true },
+  { key: 'cs_vst_cnt',     label: '총방문횟수', width: 90,  editable: true, type: 'num', noSum: true },
+  { key: 'cs_bsn_fm_dt',   label: '가입일자',  width: 120, editable: true, type: 'date' },
+  { key: 'cs_note',        label: '특기사항',  width: 130, editable: true },
+  { key: 'memo',           label: 'Memo',      width: 130, editable: true },
+  { key: 'cs_noadd_pnt_yn', label: '적립없음', width: 58,  editable: true, type: 'checkbox', align: 'center' },
+  { key: 'live_yn',        label: '사용',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
+];
+
+/* 엑셀 헤더 → 등록 필드 매핑 (별칭 포함) */
+const CUSTOMER_HEADER_MAP = {
+  '가입매장': 'shop_id', '가입매장id': 'shop_id', '매장id': 'shop_id', '매장코드': 'shop_id', '매장': 'shop_id', 'shop_id': 'shop_id',
+  '고객id': 'cs_id', '회원id': 'cs_id', '고객번호': 'cs_id', '회원번호': 'cs_id', 'cs_id': 'cs_id',
+  '고객명': 'cs_nm', '성명': 'cs_nm', '이름': 'cs_nm', 'cs_nm': 'cs_nm',
+  '분류': 'csmr_id', '등급': 'csmr_id', '고객등급': 'csmr_id', 'csmr_id': 'csmr_id',
+  '카드번호': 'cs_card_nb', '멤버십카드': 'cs_card_nb', 'cs_card_nb': 'cs_card_nb',
+  '전화번호': 'cs_mst_tel', '전화': 'cs_mst_tel', '휴대폰': 'cs_mst_tel', '핸드폰': 'cs_mst_tel', '연락처': 'cs_mst_tel', 'cs_mst_tel': 'cs_mst_tel',
+  '성별': 'cs_sex', 'cs_sex': 'cs_sex',
+  'e메일': 'cs_mail_id', '이메일': 'cs_mail_id', '메일': 'cs_mail_id', 'email': 'cs_mail_id', 'cs_mail_id': 'cs_mail_id',
+  '메일동의': 'cs_mail_rcv_yn',
+  '문자동의': 'cs_sms_rcv_yn', 'sms동의': 'cs_sms_rcv_yn', '문자': 'cs_sms_rcv_yn',
+  '개인정보': 'cs_info_rcv_yn', '개인정보동의': 'cs_info_rcv_yn',
+  '생년': 'cs_bir_yr', '생년도': 'cs_bir_yr', 'cs_bir_yr': 'cs_bir_yr',
+  '월일': 'cs_bir_md', '생월일': 'cs_bir_md', 'cs_bir_md': 'cs_bir_md',
+  '기념연도': 'cs_1st_anr_yr', 'cs_1st_anr_yr': 'cs_1st_anr_yr',
+  '기념월일': 'cs_1st_anr_md', 'cs_1st_anr_md': 'cs_1st_anr_md',
+  '전화1': 'cs_1st_tel', 'cs_1st_tel': 'cs_1st_tel',
+  '전화2': 'cs_2nd_tel', 'cs_2nd_tel': 'cs_2nd_tel',
+  '우편번호': 'cs_postcode', 'cs_postcode': 'cs_postcode',
+  '주소': 'cs_1st_ads_info', 'cs_1st_ads_info': 'cs_1st_ads_info',
+  '세부주소': 'cs_etc_ads_info', '상세주소': 'cs_etc_ads_info', 'cs_etc_ads_info': 'cs_etc_ads_info',
+  '총적립p': 'cs_add_pnt', '적립p': 'cs_add_pnt', '총적립포인트': 'cs_add_pnt', '적립포인트': 'cs_add_pnt', '누적적립': 'cs_add_pnt', 'cs_add_pnt': 'cs_add_pnt',
+  '총사용p': 'cs_use_pnt', '사용p': 'cs_use_pnt', '총사용포인트': 'cs_use_pnt', '사용포인트': 'cs_use_pnt', '누적사용': 'cs_use_pnt', 'cs_use_pnt': 'cs_use_pnt',
+  '가용p': 'cs_avb_pnt', '가용포인트': 'cs_avb_pnt', '잔여포인트': 'cs_avb_pnt', '포인트잔액': 'cs_avb_pnt', 'cs_avb_pnt': 'cs_avb_pnt',
+  '총매출금액': 'cs_bsn_amt', '매출금액': 'cs_bsn_amt', '총매출': 'cs_bsn_amt', '누적매출': 'cs_bsn_amt', 'cs_bsn_amt': 'cs_bsn_amt',
+  '총방문횟수': 'cs_vst_cnt', '방문횟수': 'cs_vst_cnt', '방문수': 'cs_vst_cnt', '누적방문': 'cs_vst_cnt', 'cs_vst_cnt': 'cs_vst_cnt',
+  '가입일자': 'cs_bsn_fm_dt', '가입일': 'cs_bsn_fm_dt', '등록일자': 'cs_bsn_fm_dt', '가입날짜': 'cs_bsn_fm_dt', 'cs_bsn_fm_dt': 'cs_bsn_fm_dt',
+  '특기사항': 'cs_note', 'cs_note': 'cs_note',
+  'memo': 'memo', '메모': 'memo',
+  '적립없음': 'cs_noadd_pnt_yn', '적립제외': 'cs_noadd_pnt_yn',
+  '사용여부': 'live_yn', '사용': 'live_yn', 'live_yn': 'live_yn',
+};
+const resolveCustomerField = (header) => {
+  const raw = String(header || '').trim();
+  return CUSTOMER_HEADER_MAP[raw] || CUSTOMER_HEADER_MAP[raw.replace(/\s+/g, '')] || CUSTOMER_HEADER_MAP[raw.toLowerCase()] || null;
+};
+const toYN = (v, def = 'N') => {
+  const s = String(v ?? '').trim().toUpperCase();
+  if (s === '') return def;
+  return /^(Y|예|1|TRUE|동의|O)/.test(s) ? 'Y' : 'N';
+};
+const toSex = (v) => {
+  const s = String(v ?? '').trim().toUpperCase();
+  if (s.startsWith('남') || s === 'M') return 'M';
+  if (s.startsWith('여') || s === 'F') return 'F';
+  return s === '' ? 'F' : s;
+};
+const onlyDigits = (v) => String(v ?? '').replace(/[^0-9]/g, '');
+const toNum = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
+const _pad2 = (n) => String(n).padStart(2, '0');
+/* 엑셀 날짜값 → YYYY-MM-DD (Date객체/일련번호/문자열, 못 읽으면 '') */
+const normalizeDate = (v) => {
+  if (v === '' || v === null || v === undefined) return '';
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${_pad2(v.getMonth() + 1)}-${_pad2(v.getDate())}`;
+  if (typeof v === 'number' && isFinite(v)) {
+    const o = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(v) : null;
+    return (o && o.y) ? `${o.y}-${_pad2(o.m)}-${_pad2(o.d)}` : '';
+  }
+  const s = String(v).trim(); if (!s) return '';
+  const d = s.replace(/[^0-9]/g, '');
+  if (d.length === 8) return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m ? `${m[1]}-${_pad2(m[2])}-${_pad2(m[3])}` : '';
+};
 
 const CustomerCret = ({ user, onClose }) => {
   // 원본(언마스킹) 열람·편집 권한: 전체관리자(A)/본사(H)/매장관리자
-  const canUnmask = user?.ccu_st === 'A' || user?.ccu_st === 'H' || user?.shop_admin_yn === 'Y';
+  const canUnmask = ['admin', 'bixdev', 'master', 'date_pw'].includes(user?.auth_type)
+    || user?.ccu_st === 'A' || user?.ccu_st === 'H'
+    || user?.shop_admin_yn === 'Y' || user?.dpte_admin_yn === 'Y';
 
   const searchCtrlRef = useRef(null);
   const optCtrlRef = useRef(null);
@@ -102,9 +241,19 @@ const CustomerCret = ({ user, onClose }) => {
   const [data, setData] = useState([]);
   const [minorOptions, setMinorOptions] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMsg, setLoadingMsg] = useState('조회 중...');
   const [searched, setSearched] = useState(false);
-  const [editMode, setEditMode] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(-1);
+
+  /* ── 탭: 고객 목록(list) / 일괄등록(bulk) ── */
+  const [activeTab, setActiveTab] = useState('list');
+  const [bulkData, setBulkData] = useState([]);
+  const [shopOptions, setShopOptions] = useState([]);
+  const bulkUidRef = useRef(0);
+  const bulkFileRef = useRef(null);
+  const bulkDataRef = useRef([]);
+  bulkDataRef.current = bulkData;
+  const shopCtrlRef = useRef(null);
 
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [alertMsg, setAlertMsg] = useState('');
@@ -115,6 +264,7 @@ const CustomerCret = ({ user, onClose }) => {
     searchCtrlRef.current?.abort();
     optCtrlRef.current?.abort();
     saveCtrlRef.current?.abort();
+    shopCtrlRef.current?.abort();
   }, []);
 
   dataRef.current = data;
@@ -140,15 +290,31 @@ const CustomerCret = ({ user, onClose }) => {
     })();
   }, [filters.h_id, filters.s_id, filters.shop_id]);
 
-  /* ── 조회 ── */
-  const doSearch = async (modeOverride) => {
+  /* ── 일괄등록: 가입매장 select 옵션 (브랜드 변경 시) ── */
+  useEffect(() => {
+    if (!filters.h_id || !filters.s_id) { setShopOptions([]); return; }
+    shopCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    shopCtrlRef.current = ctrl;
+    (async () => {
+      try {
+        const d = await apiFetchRaw('/api/business/shops',
+          { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id || '' },
+          { signal: ctrl.signal });
+        setShopOptions((d || []).map(s => ({ value: s.value, label: `${s.label} (${s.value})` })));
+      } catch (e) {
+        if (e.name !== 'AbortError') setShopOptions([]);
+      }
+    })();
+  }, [filters.h_id, filters.s_id, filters.b_id]);
+
+  /* ── 조회 ──
+   * 권한자(canUnmask): 원본(unmask=Y)을 받아 화면에선 마스킹 표시, 셀 포커스 시 원본 노출.
+   * 비권한자: 서버 마스킹(unmask=N) 그대로, 읽기 전용.
+   */
+  const doSearch = async () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    const mode = modeOverride !== undefined ? modeOverride : editMode;
     const shopId = filters.shop_id || 'ALL';
-    if (shopId === 'ALL' && !(kwNm || kwTel || kwId)) {
-      showMsg('전체 매장 조회 시 고객명/전화/고객ID 중 하나 이상을 입력하세요.', 'warning');
-      return;
-    }
 
     searchCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -159,14 +325,14 @@ const CustomerCret = ({ user, onClose }) => {
       csmr_id: csmrId, status,
       kw_nm: kwNm, kw_tel: kwTel, kw_id: kwId,
       fm_dt: useDate ? dates.fromDate : '', to_dt: useDate ? dates.toDate : '',
-      unmask: mode ? 'Y' : 'N',
+      unmask: canUnmask ? 'Y' : 'N',
     };
 
+    setLoadingMsg('조회 중...');
     setLoading(true);
     try {
       const d = await apiFetchRaw('/api/customer-cret/list', params, { signal: ctrl.signal });
       setData(withUid(d.rows));
-      setEditMode(!!d.unmasked);
       setSelectedIdx(-1);
       setSearched(true);
       if (d.truncated) {
@@ -178,14 +344,6 @@ const CustomerCret = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  };
-
-  /* ── 보기/편집(원본) 모드 토글 ── */
-  const toggleEdit = () => {
-    if (!canUnmask) return;
-    const next = !editMode;
-    if (searched) doSearch(next);
-    else setEditMode(next);
   };
 
   /* ── 신규 행 (편집 모드 + 특정 매장) ── */
@@ -246,6 +404,7 @@ const CustomerCret = ({ user, onClose }) => {
         saveCtrlRef.current?.abort();
         const ctrl = new AbortController();
         saveCtrlRef.current = ctrl;
+        setLoadingMsg('저장 중...');
         setLoading(true);
         try {
           const qs = `h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id || 'ALL')}`;
@@ -253,7 +412,7 @@ const CustomerCret = ({ user, onClose }) => {
             method: 'POST', body: JSON.stringify({ rows: dirty }), signal: ctrl.signal,
           });
           showMsg(`저장 완료: ${res.saved}건`, 'success');
-          doSearch(editMode);
+          doSearch();
         } catch (e) {
           if (e.name === 'AbortError') return;
           showMsg('저장 오류: ' + e.message, 'error');
@@ -264,7 +423,172 @@ const CustomerCret = ({ user, onClose }) => {
     });
   };
 
+  /* ──────────────── 일괄등록 ──────────────── */
+  const defShop = () => (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : '';
+  const newBulkRow = (over = {}) => ({
+    _uid: ++bulkUidRef.current, _isNew: true, _dirty: true,
+    shop_id: defShop(), cs_id: '', cs_nm: '', csmr_id: '', cs_card_nb: '',
+    cs_mst_tel: '', cs_1st_tel: '', cs_2nd_tel: '',
+    cs_mail_id: '', cs_mail_rcv_yn: 'N', cs_sms_rcv_yn: 'N', cs_info_rcv_yn: 'N',
+    cs_sex: 'F', cs_bir_yr: '', cs_bir_md: '', cs_bir_sl: 'S',
+    cs_1st_anr_yr: '', cs_1st_anr_md: '',
+    cs_postcode: '', cs_1st_ads_info: '', cs_etc_ads_info: '',
+    cs_add_pnt: 0, cs_use_pnt: 0, cs_avb_pnt: 0,
+    cs_bsn_amt: 0, cs_vst_cnt: 0, cs_bsn_fm_dt: '',
+    cs_note: '', memo: '', live_yn: 'Y', cs_noadd_pnt_yn: 'N',
+    ...over,
+  });
+
+  const doNewBulk = () => {
+    if (!canUnmask) { showMsg('등록 권한이 없습니다.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    setBulkData(prev => [...prev, newBulkRow()]);
+  };
+
+  const handleBulkCellChange = useCallback((rowIdx, key, value) => {
+    const target = bulkDataRef.current?.[rowIdx];
+    if (!target || target[key] === value) return;
+    setBulkData(prev => prev.map(r => r._uid === target._uid ? { ...r, [key]: value, _dirty: true } : r));
+  }, []);
+
+  const parseBulkExcel = (file) => {
+    if (!canUnmask) { showMsg('등록 권한이 없습니다.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!aoa.length) { showMsg('엑셀에 데이터가 없습니다.', 'warning'); return; }
+        const colMap = (aoa[0] || []).map(resolveCustomerField);
+        if (colMap.filter(Boolean).length < 2) {
+          showMsg('헤더를 인식하지 못했습니다. [양식 다운로드]의 머리글을 사용하세요.', 'warning'); return;
+        }
+        const ynKeys = ['cs_mail_rcv_yn', 'cs_sms_rcv_yn', 'cs_info_rcv_yn', 'cs_noadd_pnt_yn'];
+        const rows = aoa.slice(1).map(arr => {
+          const o = {};
+          (arr || []).forEach((val, i) => {
+            const k = colMap[i];
+            if (k && (o[k] === undefined || o[k] === '')) o[k] = val;
+          });
+          if (!String(o.cs_nm || '').trim()) return null;
+          const row = newBulkRow({
+            shop_id: String(o.shop_id || '').trim() || defShop(),
+            cs_id: String(o.cs_id || '').trim(),
+            cs_nm: String(o.cs_nm || '').trim(),
+            csmr_id: String(o.csmr_id || '').trim(),
+            cs_card_nb: String(o.cs_card_nb || '').trim(),
+            cs_mst_tel: String(o.cs_mst_tel || '').trim(),
+            cs_sex: toSex(o.cs_sex),
+            cs_mail_id: String(o.cs_mail_id || '').trim(),
+            cs_bir_yr: onlyDigits(o.cs_bir_yr).slice(0, 4),
+            cs_bir_md: onlyDigits(o.cs_bir_md).slice(0, 4),
+            cs_1st_anr_yr: onlyDigits(o.cs_1st_anr_yr).slice(0, 4),
+            cs_1st_anr_md: onlyDigits(o.cs_1st_anr_md).slice(0, 4),
+            cs_1st_tel: String(o.cs_1st_tel || '').trim(),
+            cs_2nd_tel: String(o.cs_2nd_tel || '').trim(),
+            cs_postcode: String(o.cs_postcode || '').trim(),
+            cs_1st_ads_info: String(o.cs_1st_ads_info || '').trim(),
+            cs_etc_ads_info: String(o.cs_etc_ads_info || '').trim(),
+            cs_add_pnt: toNum(o.cs_add_pnt),
+            cs_use_pnt: toNum(o.cs_use_pnt),
+            cs_avb_pnt: toNum(o.cs_avb_pnt),
+            cs_bsn_amt: toNum(o.cs_bsn_amt),
+            cs_vst_cnt: toNum(o.cs_vst_cnt),
+            cs_bsn_fm_dt: normalizeDate(o.cs_bsn_fm_dt),
+            cs_note: String(o.cs_note || '').trim(),
+            memo: String(o.memo || '').trim(),
+            live_yn: toYN(o.live_yn, 'Y'),
+          });
+          ynKeys.forEach(k => { if (o[k] !== undefined && o[k] !== '') row[k] = toYN(o[k]); });
+          return row;
+        }).filter(Boolean);
+        if (!rows.length) { showMsg('등록할 데이터가 없습니다(고객명 필수).', 'warning'); return; }
+        setBulkData(prev => [...prev, ...rows]);
+        showMsg(`엑셀 ${rows.length}건을 불러왔습니다. 내용 확인 후 저장하세요.`, 'success');
+      } catch (err) {
+        showMsg('엑셀 파일을 읽을 수 없습니다: ' + err.message, 'error');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleBulkFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) parseBulkExcel(file);
+    e.target.value = '';
+  };
+
+  const downloadBulkSample = () => {
+    setConfirmDlg({
+      show: true, message: '고객 일괄등록 양식(엑셀)을 다운로드하시겠습니까?\n\n⚠ 양식의 머리글(헤더) 명칭을 변경하면 등록이 되지 않습니다. 반드시 헤더 명칭을 그대로 유지하세요.',
+      onOk: () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        const headers = ['가입매장', '고객ID', '고객명', '분류', '카드번호', '전화번호', '성별', 'e메일',
+          '메일동의', '문자동의', '개인정보', '생년', '월일', '기념연도', '기념월일',
+          '전화1', '전화2', '우편번호', '주소', '세부주소', '총적립P', '총사용P', '가용P',
+          '총매출금액', '총방문횟수', '가입일자',
+          '특기사항', 'memo', '적립없음', '사용여부'];
+        const shop = defShop() || '001';
+        const sample = [
+          [shop, '', '홍길동', '', '', '010-1234-5678', '남', 'hong@test.com', 'Y', 'Y', 'Y', '1990', '0101', '', '', '', '', '', '', '', 50000, 20000, 30000, 1500000, 25, '2022-03-15', '', '', 'N', 'Y'],
+          [shop, '', '김영희', '', '', '010-2222-3333', '여', '', 'N', 'Y', 'Y', '1988', '0315', '', '', '', '', '', '', '', 10000, 0, 10000, 320000, 8, '2023-07-01', '', '', 'N', 'Y'],
+        ];
+        const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+        ws['!cols'] = headers.map(() => ({ wch: 12 }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '고객');
+        XLSX.writeFile(wb, '고객일괄등록_양식.xlsx');
+      },
+    });
+  };
+
+  const doSaveBulk = () => {
+    if (!canUnmask) { showMsg('등록 권한이 없습니다.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    const rows = bulkData;
+    if (!rows.length) { showMsg('등록할 데이터가 없습니다. [신규] 또는 [엑셀 불러오기]로 추가하세요.', 'warning'); return; }
+    const bad = [];
+    rows.forEach((r, i) => {
+      if (!String(r.shop_id || '').trim() || r.shop_id === 'ALL') bad.push(`${i + 1}행: 가입매장`);
+      else if (!String(r.cs_nm || '').trim()) bad.push(`${i + 1}행: 고객명`);
+    });
+    if (bad.length) { showMsg('필수값을 입력하세요.\n' + bad.slice(0, 10).join('\n'), 'warning'); return; }
+
+    setConfirmDlg({
+      show: true, message: `${rows.length}건을 등록하시겠습니까?`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        saveCtrlRef.current?.abort();
+        const ctrl = new AbortController();
+        saveCtrlRef.current = ctrl;
+        setLoadingMsg('저장 중...');
+        setLoading(true);
+        try {
+          const qs = `h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=ALL`;
+          const res = await apiFetchRaw(`/api/customer-cret/save?${qs}`, null, {
+            method: 'POST', body: JSON.stringify({ rows }), signal: ctrl.signal,
+          });
+          showMsg(`등록 완료: ${res.saved}건`, 'success');
+          setBulkData([]);
+        } catch (e) {
+          if (e.name === 'AbortError') return;
+          showMsg('등록 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  };
+
   const onButton = (action) => {
+    if (activeTab === 'bulk') {
+      if (action === 'new') doNewBulk();
+      if (action === 'save') doSaveBulk();
+      if (action === 'close') onClose?.();
+      return;
+    }
     if (action === 'new') doNew();
     if (action === 'search') doSearch();
     if (action === 'delete') doDelete();
@@ -281,7 +605,7 @@ const CustomerCret = ({ user, onClose }) => {
 
   /* ── 셀 더블클릭: checkbox/select → 해당 행~끝까지 일괄 (PB doubleclicked) ── */
   const handleCellDblClick = useCallback((row, rowIdx, col) => {
-    if (!editMode) return;
+    if (!canUnmask) return;
     if (col.type !== 'checkbox' && col.type !== 'select') return;
     const value = row[col.key];
     setConfirmDlg({
@@ -295,7 +619,7 @@ const CustomerCret = ({ user, onClose }) => {
         setData(prev => prev.map(r => uids.has(r._uid) ? { ...r, [col.key]: value, _dirty: true } : r));
       },
     });
-  }, [editMode]);
+  }, [canUnmask]);
 
   /* ── 상단 브랜드/매장 변경 시 자동 조회 (특정 매장일 때만, PB itemchanged) ── */
   const prevKeyRef = useRef('');
@@ -307,15 +631,27 @@ const CustomerCret = ({ user, onClose }) => {
     if (filters.shop_id && filters.shop_id !== 'ALL') doSearch();
   }, [filters.s_id, filters.shop_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── 컬럼: 편집 모드 토글 + 분류 드롭다운 옵션 주입 ── */
+  /* ── 컬럼: 권한자만 편집/원본노출, PII는 클라이언트 마스킹 표시 + 분류 드롭다운 주입 ── */
   const columns = useMemo(() => {
     const opts = minorOptions.map(m => ({ value: m.csmr_id, label: m.csmr_nm }));
     return BASE_COLUMNS.map(col => {
-      const c = { ...col, editable: editMode && !!col.edit };
+      const c = { ...col, editable: canUnmask && !!col.edit };
       if (col._dddw && col.key === 'csmr_id') c.options = opts;
+      // 권한자: 원본을 받았으므로 표시값만 마스킹(포커스 시 원본). 비권한자: 서버 마스킹값 그대로.
+      if (canUnmask && CLIENT_MASK[col.key]) c.format = CLIENT_MASK[col.key];
       return c;
     });
-  }, [editMode, minorOptions]);
+  }, [canUnmask, minorOptions]);
+
+  /* ── 일괄등록 컬럼: 가입매장/분류 옵션 주입 ── */
+  const bulkColumns = useMemo(() => {
+    const minorOpts = minorOptions.map(m => ({ value: m.csmr_id, label: m.csmr_nm }));
+    return BULK_FIELDS.map(col => {
+      if (col._shopdd) return { ...col, options: shopOptions };
+      if (col._dddw && col.key === 'csmr_id') return { ...col, options: minorOpts };
+      return col;
+    });
+  }, [shopOptions, minorOptions]);
 
   const onEnter = (e) => { if (e.key === 'Enter') doSearch(); };
 
@@ -324,62 +660,92 @@ const CustomerCret = ({ user, onClose }) => {
       <div className="toolbar-dates-below">
         <PageToolbar
           user={user} filters={filters} onFilterChange={setFilters}
-          buttons={{ new: editMode, search: true, delete: editMode, save: editMode, close: true }}
+          buttons={activeTab === 'bulk'
+            ? { new: canUnmask, search: false, delete: false, save: canUnmask, close: true }
+            : { new: canUnmask, search: true, delete: canUnmask, save: canUnmask, close: true }}
           onButton={onButton}
         >
-          {/* 분류 */}
-          <label className="filter-label">분류</label>
-          <select value={csmrId} onChange={e => setCsmrId(e.target.value)} style={selectStyle}>
-            <option value="">전체</option>
-            {minorOptions.map(m => <option key={m.csmr_id} value={m.csmr_id}>{m.csmr_nm}</option>)}
-          </select>
+          {activeTab === 'bulk' ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => bulkFileRef.current?.click()} disabled={!canUnmask}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #2563eb',
+                  borderRadius: 4, background: canUnmask ? '#eff6ff' : '#f1f5f9',
+                  color: canUnmask ? '#1d4ed8' : '#94a3b8', cursor: canUnmask ? 'pointer' : 'not-allowed' }}>
+                📥 엑셀 불러오기
+              </button>
+              <button type="button" onClick={downloadBulkSample}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #22c55e',
+                  borderRadius: 4, background: '#f0fdf4', color: '#15803d', cursor: 'pointer' }}>
+                양식 다운로드
+              </button>
+              <input ref={bulkFileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: 'none' }} onChange={handleBulkFileChange} />
+              <span style={{ fontSize: 11, color: '#6b7280' }}>[신규]로 행 추가 또는 엑셀 업로드 후 [저장]. 가입매장은 행별 선택.</span>
+            </div>
+          ) : (
+            <>
+              {/* 분류 */}
+              <label className="filter-label">분류</label>
+              <select value={csmrId} onChange={e => setCsmrId(e.target.value)} style={selectStyle}>
+                <option value="">전체</option>
+                {minorOptions.map(m => <option key={m.csmr_id} value={m.csmr_id}>{m.csmr_nm}</option>)}
+              </select>
 
-          {/* 상태 */}
-          <div className="toolbar-radio-group">
-            <label><input type="radio" name="cstatus" checked={status === 'A'} onChange={() => setStatus('A')} /><span>전체</span></label>
-            <label><input type="radio" name="cstatus" checked={status === 'Y'} onChange={() => setStatus('Y')} /><span>가입</span></label>
-            <label><input type="radio" name="cstatus" checked={status === 'N'} onChange={() => setStatus('N')} /><span>탈퇴</span></label>
-          </div>
+              {/* 상태 */}
+              <div className="toolbar-radio-group">
+                <label><input type="radio" name="cstatus" checked={status === 'A'} onChange={() => setStatus('A')} /><span>전체</span></label>
+                <label><input type="radio" name="cstatus" checked={status === 'Y'} onChange={() => setStatus('Y')} /><span>가입</span></label>
+                <label><input type="radio" name="cstatus" checked={status === 'N'} onChange={() => setStatus('N')} /><span>탈퇴</span></label>
+              </div>
 
-          {/* 검색어 */}
-          <ClearableInput value={kwNm} onChange={e => setKwNm(e.target.value)} onClear={() => setKwNm('')}
-            placeholder="고객명" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 100 }} onKeyDown={onEnter} />
-          <ClearableInput value={kwTel} onChange={e => setKwTel(e.target.value)} onClear={() => setKwTel('')}
-            placeholder="전화번호" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 120 }} onKeyDown={onEnter} />
-          <ClearableInput value={kwId} onChange={e => setKwId(e.target.value)} onClear={() => setKwId('')}
-            placeholder="고객ID" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 100 }} onKeyDown={onEnter} />
+              {/* 검색어 */}
+              <ClearableInput value={kwNm} onChange={e => setKwNm(e.target.value)} onClear={() => setKwNm('')}
+                placeholder="고객명" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 100 }} onKeyDown={onEnter} />
+              <ClearableInput value={kwTel} onChange={e => setKwTel(e.target.value)} onClear={() => setKwTel('')}
+                placeholder="전화번호" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 120 }} onKeyDown={onEnter} />
+              <ClearableInput value={kwId} onChange={e => setKwId(e.target.value)} onClear={() => setKwId('')}
+                placeholder="고객ID" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 100 }} onKeyDown={onEnter} />
 
-          {/* 가입일 */}
-          <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <input type="checkbox" checked={useDate} onChange={e => setUseDate(e.target.checked)} />가입일
-          </label>
-          {useDate && (
-            <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="" />
-          )}
-
-          {/* 보기/편집 토글 (권한자만) */}
-          {canUnmask && (
-            <button type="button" onClick={toggleEdit} style={toggleBtnStyle(editMode)}
-              title="원본(편집) 모드와 마스킹(보기) 모드를 전환합니다.">
-              {editMode ? '🔓 편집(원본)' : '🔒 보기(마스킹)'}
-            </button>
+              {/* 가입일 */}
+              <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                <input type="checkbox" checked={useDate} onChange={e => setUseDate(e.target.checked)} />가입일
+              </label>
+              {useDate && (
+                <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="" />
+              )}
+            </>
           )}
         </PageToolbar>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <DataGrid
-          menuId={MENU_ID} gridId="dw_1" columns={columns}
-          data={data}
-          onCellChange={editMode ? handleCellChange : undefined}
-          onCellDblClick={handleCellDblClick}
-          onRowClick={(row, idx) => setSelectedIdx(idx)}
-          excelName="고객목록"
-          emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-        />
+      {/* ── 탭 헤더 ── */}
+      <div className="tab-header">
+        <button type="button" className={`tab-btn ${activeTab === 'list' ? 'active' : ''}`} onClick={() => setActiveTab('list')}>고객 목록</button>
+        <button type="button" className={`tab-btn ${activeTab === 'bulk' ? 'active' : ''}`} onClick={() => setActiveTab('bulk')}>일괄등록</button>
       </div>
 
-      <LoadingOverlay show={loading} />
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {activeTab === 'list' ? (
+          <DataGrid
+            menuId={MENU_ID} gridId="dw_1" columns={columns}
+            data={data}
+            onCellChange={canUnmask ? handleCellChange : undefined}
+            onCellDblClick={handleCellDblClick}
+            onRowClick={(row, idx) => setSelectedIdx(idx)}
+            excelName="고객목록"
+            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+          />
+        ) : (
+          <DataGrid
+            menuId={MENU_ID} gridId="dw_bulk" columns={bulkColumns}
+            data={bulkData}
+            onCellChange={canUnmask ? handleBulkCellChange : undefined}
+            excelName="고객일괄등록"
+            emptyMessage="[신규] 또는 [엑셀 불러오기]로 행을 추가하세요."
+          />
+        )}
+      </div>
+
+      <LoadingOverlay show={loading} message={loadingMsg} />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}

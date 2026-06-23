@@ -37,6 +37,9 @@ const OPTIONAL_COLS = [
   { key: 'UNIT_ID',       header: '단위',         width: 60 },
   { key: 'SORT_NO',       header: '순서',         width: 50,  type: 'num', noSum: true },
   { key: 'STK_ST',        header: '재고관리',     width: 80,  desc: 'N:안함/Y:자동/M:수동' },
+  { key: 'GD_OPT_ST',     header: '옵션사용',     width: 70,  desc: 'Y / N', align: 'center' },
+  { key: 'GD_OPT_YN',     header: '옵션하위',     width: 70,  desc: 'Y / N', align: 'center' },
+  { key: 'GD_PGR_YN',     header: '진동벨사용',   width: 80,  desc: 'Y / N', align: 'center' },
   { key: 'GDSPT_ID',      header: '상품유형',     width: 100 },
   { key: 'MEMO',          header: '메모',         width: 150 },
   { key: 'GD_ENG_NM',     header: '영어명',       width: 130 },
@@ -272,7 +275,7 @@ export default function GoodsExcelCret({ user, onClose }) {
           });
           const res = await apiFetch('/api/goods-excel-cret/save', null, {
             method: 'POST',
-            body: JSON.stringify({ s_id: filters.s_id, rows: cleanRows }),
+            body: JSON.stringify({ h_id: filters.h_id, s_id: filters.s_id, rows: cleanRows }),
           });
           if (!res) return;
           const errList = res.errors || [];

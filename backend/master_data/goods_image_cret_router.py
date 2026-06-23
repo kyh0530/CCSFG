@@ -25,7 +25,10 @@ FTP_PORT = 119
 FTP_USER = 'ccgftp'
 FTP_PASS = 'ccGftp202#'
 
-MAX_FILE_SIZE = 300 * 1024  # 300KB
+MAX_FILE_SIZE = 10 * 1024 * 1024   # 원본 10MB 허용 (리사이즈 후 100~200KB 수준)
+MAX_WIDTH = 800
+ASPECT_W, ASPECT_H = 4, 3
+JPEG_QUALITY = 85
 
 
 def _get_username(request: Request) -> str:
@@ -102,6 +105,47 @@ def _ftp_download(server_filename: str, folder: str) -> bytes:
         return buf.getvalue()
     finally:
         ftp.quit()
+
+
+# ── 이미지 전처리 (CubeStation 매장 표시와 동일하게: EXIF 보정 + 4:3 크롭 + 800px 리사이즈) ──
+def _prepare_image(file_bytes: bytes):
+    """원본 바이트 → EXIF 보정 + RGB 변환 + 4:3 중앙 크롭 된 PIL Image"""
+    # 지연 import: Pillow 미설치 환경에서도 앱(로그인 등) 기동을 막지 않도록 함수 내부에서 import
+    from PIL import Image, ImageOps
+    img = Image.open(io.BytesIO(file_bytes))
+    try:
+        img = ImageOps.exif_transpose(img)
+    except Exception:
+        pass
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+    w, h = img.size
+    target_ratio = ASPECT_W / ASPECT_H
+    current_ratio = w / h
+    if abs(current_ratio - target_ratio) > 0.01:
+        if current_ratio > target_ratio:
+            # 가로가 넓음 → 좌우 자르기
+            new_w = int(h * target_ratio)
+            left = (w - new_w) // 2
+            img = img.crop((left, 0, left + new_w, h))
+        else:
+            # 세로가 길음 → 상하 자르기
+            new_h = int(w / target_ratio)
+            top = (h - new_h) // 2
+            img = img.crop((0, top, w, top + new_h))
+    return img
+
+
+def _resize_image(file_bytes: bytes) -> tuple[bytes, int, int]:
+    """원본 → 4:3 크롭 + 800px 리사이즈 → JPEG bytes 반환"""
+    from PIL import Image
+    img = _prepare_image(file_bytes)
+    if img.width > MAX_WIDTH:
+        new_h = int(MAX_WIDTH * ASPECT_H / ASPECT_W)
+        img = img.resize((MAX_WIDTH, new_h), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=JPEG_QUALITY)
+    return buf.getvalue(), img.width, img.height
 
 
 # ── 소분류 목록 조회 ──
@@ -190,30 +234,31 @@ def upload_image(
 ):
     username = _get_username(request)
     try:
-        # 파일 읽기
-        file_data = file.file.read()
-        file_size = len(file_data)
+        # 원본 읽기 (크기 검증: 원본 10MB 상한)
+        raw_bytes = file.file.read()
+        if len(raw_bytes) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"원본 파일이 10MB를 초과합니다. (현재: {len(raw_bytes) // 1024}KB)")
 
-        # 파일 크기 검증
-        if file_size > MAX_FILE_SIZE:
-            raise HTTPException(status_code=400,
-                                detail=f"파일 크기가 300KB를 초과합니다. (현재: {file_size // 1024}KB)")
+        # 4:3 중앙 크롭 + 800px 리사이즈 (JPEG q85) — CubeStation 매장 표시와 동일하게 전처리
+        try:
+            processed_bytes, _w, _h = _resize_image(raw_bytes)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"이미지 처리 실패: {e}") from e
+        file_size = len(processed_bytes)
 
-        # 서버 파일명 생성: shop_id + 날짜시간 + 확장자
-        original_name = file.filename or 'image.jpg'
-        ext = ''
-        dot_pos = original_name.rfind('.')
-        if dot_pos >= 0:
-            ext = original_name[dot_pos:]
+        # 서버 파일명: shop_id + 날짜시간 + .jpg 강제 (원본 확장자 무시)
+        original_name = file.filename or 'image.jpg'   # 사용자 원본 파일명 (히스토리용)
         now_str = datetime.now().strftime('%y%m%d%H%M%S%f')[:17]
-        server_filename = f"{shop_id}{now_str}{ext}"
+        server_filename = f"{shop_id}{now_str}.jpg"
 
         # 기존 이미지 정보 조회
         existing = fetch_image_info(conn, h_id, s_id, shop_id, gd_id)
 
-        # FTP 업로드 (폴더: h_id/shop_id)
+        # FTP 업로드 (리사이즈된 결과를 업로드, 폴더: h_id/shop_id)
         ftp_folder = f"{h_id}/{shop_id}"
-        _ftp_upload(file_data, server_filename, ftp_folder)
+        _ftp_upload(processed_bytes, server_filename, ftp_folder)
 
         if existing and existing.get('file_dtl_no'):
             # 기존 이미지가 있으면 → FTP에서 이전 파일 삭제 + DB UPDATE

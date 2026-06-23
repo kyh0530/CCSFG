@@ -280,23 +280,28 @@ def _check_barcode_conflicts(cur, h_id: str, s_id: str,
             self_ids_by_bc.setdefault(bc, set()).add(gd_id)
 
     # 2) 각 대상 매장에 대해 기존 goods 테이블과 충돌 체크
-    placeholders = ','.join(['?'] * len(barcodes))
-    sql = f"""
-    SELECT gd_barcode, gd_id, gd_nm
-      FROM goods WITH(NOLOCK)
-     WHERE h_id = ? AND s_id = ? AND shop_id = ?
-       AND gd_barcode IN ({placeholders})
-    """
+    #    SQL Server는 한 EXECUTE 문에 매개변수 최대 2100개. 바코드가 많으면(대량 저장·전체
+    #    매장 분배) IN 절 파라미터가 한도를 넘으므로 1000개씩 끊어서 실행한다.
+    BATCH = 1000
     for shop_id in (target_shop_ids or []):
-        _exec_nvarchar_safe(cur, sql, (h_id, s_id, shop_id, *barcodes))
-        for existing_bc, existing_gd_id, existing_gd_nm in cur.fetchall():
-            self_ids = self_ids_by_bc.get(existing_bc, set())
-            if existing_gd_id in self_ids:
-                continue  # 자기 자신 (update 상황)
-            raise ValueError(
-                f"바코드 [{existing_bc}]가 이미 사용 중입니다. "
-                f"기존 상품: {existing_gd_id}·{existing_gd_nm or ''} (매장 {shop_id})"
-            )
+        for i in range(0, len(barcodes), BATCH):
+            chunk = barcodes[i:i + BATCH]
+            placeholders = ','.join(['?'] * len(chunk))
+            sql = f"""
+            SELECT gd_barcode, gd_id, gd_nm
+              FROM goods WITH(NOLOCK)
+             WHERE h_id = ? AND s_id = ? AND shop_id = ?
+               AND gd_barcode IN ({placeholders})
+            """
+            _exec_nvarchar_safe(cur, sql, (h_id, s_id, shop_id, *chunk))
+            for existing_bc, existing_gd_id, existing_gd_nm in cur.fetchall():
+                self_ids = self_ids_by_bc.get(existing_bc, set())
+                if existing_gd_id in self_ids:
+                    continue  # 자기 자신 (update 상황)
+                raise ValueError(
+                    f"바코드 [{existing_bc}]가 이미 사용 중입니다. "
+                    f"기존 상품: {existing_gd_id}·{existing_gd_nm or ''} (매장 {shop_id})"
+                )
 
 
 def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
@@ -315,11 +320,31 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
       - 함수 종료 시 원래 인코딩(cp949/utf-8 SQL_CHAR)으로 복원하여
         connection pool로 반환된 연결의 다른 쿼리에 영향 없게 함
     """
+    # ── 원자성 보장(전부 저장 or 전무) ──
+    # 대량 저장이 게이트웨이/쿼리 타임아웃으로 중간에 끊겨도 '일부만 저장'이 남지 않도록
+    # 명시적 트랜잭션으로 감싼다. autocommit 을 강제로 끄고(드라이버/DSN이 켜져 있더라도
+    # 행 단위 자동커밋 방지), 정상 종료 시에만 impl 내부에서 commit, 어떤 예외든 전체 rollback.
+    prev_autocommit = conn.autocommit
+    try:
+        conn.autocommit = False
+    except Exception:
+        pass
     conn.setencoding(encoding='utf-16-le')  # str → NVARCHAR (SQL_WCHAR + utf-16-le)
     try:
         return _save_goods_to_shops_impl(conn, h_id, s_id, target_shop_ids, goods_rows, username)
+    except Exception:
+        # 타임아웃 포함 모든 오류 → 부분 커밋 방지를 위해 즉시 전체 롤백
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         conn.setencoding(encoding=_PREV_ENC)  # 원래 인코딩 복원 (pool 영향 차단)
+        try:
+            conn.autocommit = prev_autocommit  # autocommit 상태 복원 (pool 영향 차단)
+        except Exception:
+            pass
 
 
 def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
@@ -388,22 +413,26 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
     new_ids = []  # 신규 채번된 gd_id 매핑 (프론트가 _uid로 행 매칭)
 
     # 신규 상품 gd_id 자동 채번 (PB: C00001~C99999, 본사+브랜드 단위)
+    # 대량 저장 시 행마다 MAX(gd_id) 스캔을 돌면 round-trip이 누적돼 게이트웨이 타임아웃
+    # (504)을 유발한다. 시작 번호를 1회만 조회하고 Python에서 증가시킨다.
+    # (goods_excel_cret_db._next_gd_id_num 과 동일 패턴)
+    _exec_nvarchar_safe(cur, """
+        SELECT ISNULL(MAX(gd_id), 'C00000')
+        FROM goods WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ?
+          AND LEFT(gd_id, 1) = 'C'
+          AND LEN(gd_id) = 6
+          AND SUBSTRING(gd_id, 2, 5) > '0'
+          AND SUBSTRING(gd_id, 2, 5) <= '99999'
+    """, (h_id, s_id))
+    _seq_row = cur.fetchone()
+    _gd_seq = [int((_seq_row[0] if _seq_row and _seq_row[0] else 'C00000')[1:])]
+
     def _next_gd_id():
-        _exec_nvarchar_safe(cur, """
-            SELECT ISNULL(MAX(gd_id), 'C00000')
-            FROM goods WITH(NOLOCK)
-            WHERE h_id = ? AND s_id = ?
-              AND LEFT(gd_id, 1) = 'C'
-              AND LEN(gd_id) = 6
-              AND SUBSTRING(gd_id, 2, 5) > '0'
-              AND SUBSTRING(gd_id, 2, 5) <= '99999'
-        """, (h_id, s_id))
-        row = cur.fetchone()
-        max_id = row[0] if row and row[0] else 'C00000'
-        next_num = int(max_id[1:]) + 1
-        if next_num > 99999:
+        _gd_seq[0] += 1
+        if _gd_seq[0] > 99999:
             raise ValueError("신규 상품 ID가 상한(C99999)을 초과합니다.")
-        return f'C{next_num:05d}'
+        return f'C{_gd_seq[0]:05d}'
 
     # ── 공통 헬퍼: validation + gd_id 보정 ──
     def _prepare(gd):
@@ -461,32 +490,49 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
         bind_vals.extend([h_id, s_id, shop_id, gd_id])
         return set_parts, bind_vals
 
-    # ── 현재 매장 저장: _isNew 플래그로 바로 INSERT/UPDATE (SELECT 없음) ──
+    # ── 변경 컬럼 추적: 프론트가 보낸 _chg(바뀐 컬럼 키 목록) 중 실제 UPDATE 가능한
+    #    컬럼만 사용. 컬럼명은 화이트리스트(update_cols)로 제한 → SQL 인젝션 방지.
+    update_cols_set = set(update_cols)
+
+    def _changed_cols(gd):
+        chg = gd.get('_chg')
+        if not chg:
+            return None
+        cols = sorted({c for c in chg if c in update_cols_set})
+        return cols or None
+
+    # 부분 UPDATE: 동일 (컬럼, 값) 그룹의 gd_id 들을 IN 절(1000개씩)로 묶어 한 번에 처리.
+    # 9천 행을 동일 값으로 바꾸는 경우 행별 9천 UPDATE → ~9개 문장으로 축소.
+    def _exec_partial_update(cols, vals, gd_ids, shop_id):
+        set_parts, base_vals = [], []
+        for c, v in zip(cols, vals):
+            if c == 'sort_no':
+                set_parts.append('sort_no = CASE ISNULL(?, 0) WHEN 0 THEN sort_no ELSE ? END')
+                base_vals.extend([v, v])
+            else:
+                set_parts.append(f'{c} = ?')
+                base_vals.append(v)
+        set_parts.append('mod_dt = GETDATE()')
+        set_parts.append('mod_usrid = ?')
+        base_vals.append(username)
+        # 파라미터 2100 한도: base_vals + WHERE 고정 3개 + IN 개수 < 2100 → IN은 1000개씩
+        for i in range(0, len(gd_ids), 1000):
+            chunk = gd_ids[i:i + 1000]
+            ph = ','.join(['?'] * len(chunk))
+            _exec_nvarchar_safe(
+                cur,
+                f"UPDATE goods SET {', '.join(set_parts)} "
+                f"WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id IN ({ph})",
+                [*base_vals, h_id, s_id, shop_id, *chunk])
+
+    # ── 현재 매장 저장: 신규=INSERT, 변경컬럼 추적행=묶음 UPDATE, 그 외=전체 UPDATE ──
     for shop_id in target_shop_ids:
         is_own_shop = (shop_id == goods_rows[0].get('shop_id'))
 
-        for gd in goods_rows:
-            was_empty = not (gd.get('gd_id') or '').strip()
-            gd_id = _prepare(gd)
-            if was_empty and is_own_shop:
-                new_ids.append({'_uid': gd.get('_uid'), 'gd_id': gd_id})
-
-            if is_own_shop and gd.get('_isNew'):
-                # 신규 행 → INSERT
-                parts, bind_vals = _insert_bind(gd, gd_id, shop_id)
-                _exec_nvarchar_safe(
-                    cur,
-                    f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})",
-                    bind_vals)
-            elif is_own_shop:
-                # 기존 행 수정 → UPDATE (SELECT 불필요)
-                set_parts, bind_vals = _update_bind(gd, gd_id, shop_id)
-                _exec_nvarchar_safe(
-                    cur,
-                    f"UPDATE goods SET {', '.join(set_parts)} WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
-                    bind_vals)
-            else:
-                # 분배(다른 매장) → MERGE 1회로 INSERT/UPDATE
+        if not is_own_shop:
+            # 분배(다른 매장) → 기존 MERGE 행별 (현재 매장 1곳 저장 시 진입 안 함)
+            for gd in goods_rows:
+                gd_id = _prepare(gd)
                 parts, ins_vals = _insert_bind(gd, gd_id, shop_id)
                 set_parts, upd_vals = _update_bind(gd, gd_id, shop_id)
                 merge_sql = f"""
@@ -499,14 +545,50 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
                     WHEN NOT MATCHED THEN
                         INSERT ({', '.join(insert_cols)}) VALUES ({', '.join(parts)});
                 """
-                # MERGE 바인드: USING(4) + UPDATE bind + INSERT bind
+                # MERGE 바인드: USING(4) + UPDATE bind(WHERE 4개 제거) + INSERT bind
                 merge_vals = [h_id, s_id, shop_id, gd_id]
-                # UPDATE bind (upd_vals에서 WHERE 4개 제거 - MERGE에서는 ON절이 대신함)
                 merge_vals.extend(upd_vals[:-4])
                 merge_vals.extend(ins_vals)
                 _exec_nvarchar_safe(cur, merge_sql, merge_vals)
+                saved_count += 1
+            continue
 
-            saved_count += 1
+        # 현재 매장: 신규 INSERT / 전체 UPDATE 는 즉시 실행, 변경컬럼 추적행은 그룹에 누적
+        partial_groups = {}   # (cols_tuple, vals_tuple) -> [gd_id]
+        for gd in goods_rows:
+            was_empty = not (gd.get('gd_id') or '').strip()
+            gd_id = _prepare(gd)
+            if was_empty:
+                new_ids.append({'_uid': gd.get('_uid'), 'gd_id': gd_id})
+
+            if gd.get('_isNew'):
+                # 신규 행 → INSERT (전체 컬럼)
+                parts, bind_vals = _insert_bind(gd, gd_id, shop_id)
+                _exec_nvarchar_safe(
+                    cur,
+                    f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})",
+                    bind_vals)
+                saved_count += 1
+                continue
+
+            cols = _changed_cols(gd)
+            if cols:
+                # 변경된 컬럼만 → 같은 (컬럼, 값) 그룹으로 묶어 뒤에서 일괄 UPDATE
+                vals = tuple(_val(c, gd.get(c)) for c in cols)
+                partial_groups.setdefault((tuple(cols), vals), []).append(gd_id)
+            else:
+                # _chg 없음(전체 편집/레거시) → 전체 컬럼 UPDATE (기존 동작)
+                set_parts, bind_vals = _update_bind(gd, gd_id, shop_id)
+                _exec_nvarchar_safe(
+                    cur,
+                    f"UPDATE goods SET {', '.join(set_parts)} WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
+                    bind_vals)
+                saved_count += 1
+
+        # 변경컬럼 그룹별 묶음 UPDATE
+        for (cols, vals), gd_ids in partial_groups.items():
+            _exec_partial_update(list(cols), list(vals), gd_ids, shop_id)
+            saved_count += len(gd_ids)
 
     conn.commit()
     return {"saved": saved_count, "shops": len(target_shop_ids), "goods": len(goods_rows), "new_ids": new_ids}

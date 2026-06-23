@@ -3,9 +3,10 @@
 PB w_customer_cret 변환
 
 권한 (개인정보 보호 설계):
-  - 화면 접근:  ccu_st in ('A','P','H')  (PB open 이벤트와 동일: 관리자/파트너/본사)
-  - 원본 열람:  ccu_st in ('A','H') 또는 shop_admin_yn='Y'  (파트너 'P'·일반매장 'S'는 마스킹)
+  - 화면 접근:  ccu_st in ('A','P','H') 또는 dpte_admin_yn='Y'  (PB open 이벤트와 동일: 관리자/파트너/본사)
+  - 원본 열람:  ccu_st in ('A','H') / shop_admin_yn='Y' / dpte_admin_yn='Y'  (파트너 'P'·일반매장 'S'는 마스킹)
   - 저장/수정:  원본 열람 권한자만 (마스킹 값 저장 방지)
+  ※ dpte_admin_yn='Y' = 일반 사용자라도 고객관리 권한 부여(cc_user 플래그, CcUserCretRtv 화면)
 """
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -31,15 +32,30 @@ def _get_session(request: Request) -> dict:
     return session
 
 
+# CC 마스터/관리자 계정(ccu_st 없음, auth_type만 보유) → 전체 권한
+_CC_MASTER = ("admin", "bixdev", "master", "date_pw")
+
+
+def _is_cc_master(session: dict) -> bool:
+    return session.get("auth_type") in _CC_MASTER
+
+
 def _require_access(session: dict):
-    """화면 접근 권한: 관리자(A)/파트너(P)/본사(H)/매장(S)/다중매장(U)"""
+    """화면 접근 권한: CC마스터 / 관리자(A)·파트너(P)·본사(H)·매장(S)·다중매장(U) / 고객관리권한(dpte_admin_yn='Y')"""
+    if _is_cc_master(session):
+        return
+    if session.get("dpte_admin_yn") == "Y":
+        return
     if session.get("ccu_st") not in ("A", "P", "H", "S", "U"):
         raise HTTPException(status_code=403, detail="고객관리 사용 권한이 없습니다.")
 
 
 def _can_unmask(session: dict) -> bool:
-    """원본(언마스킹) 열람 권한: 전체관리자(A)/본사(H)/매장관리자(shop_admin)"""
-    return session.get("ccu_st") in ("A", "H") or session.get("shop_admin_yn") == "Y"
+    """원본(언마스킹) 열람 권한: CC마스터 / 전체관리자(A)·본사(H) / 매장관리자(shop_admin) / 고객관리권한(dpte_admin)"""
+    return (_is_cc_master(session)
+            or session.get("ccu_st") in ("A", "H")
+            or session.get("shop_admin_yn") == "Y"
+            or session.get("dpte_admin_yn") == "Y")
 
 
 def _scope_shop_user(session: dict, h_id: str, s_id: str, shop_id: str):
@@ -97,12 +113,7 @@ def get_customer_list(
     _require_access(session)
     h_id, s_id, shop_id = _scope_shop_user(session, h_id, s_id, shop_id)
 
-    # 대량 노출 방지: 전체 매장(ALL) 조회는 검색어 필수
-    if shop_id == "ALL" and not (kw_nm or kw_tel or kw_id):
-        raise HTTPException(
-            status_code=400,
-            detail="전체 매장 조회 시에는 고객명/전화/고객ID 중 하나 이상을 입력하세요.",
-        )
+    # (검색어 없이도 조회 허용 — TOP 상한으로 대량 노출 방지)
 
     # 원본 조회 권한 확인 (명시 요청 + 권한 동시 충족 시에만 언마스킹)
     do_unmask = (unmask == "Y")

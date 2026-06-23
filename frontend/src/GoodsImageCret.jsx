@@ -184,9 +184,9 @@ export default function GoodsImageCret({ user, onClose }) {
       return;
     }
 
-    // 크기 검증 (300KB)
-    if (file.size > 300 * 1024) {
-      showMsg('파일 크기가 300KB를 초과합니다.\n파일 크기를 줄여서 다시 시도해주세요.', 'warning');
+    // 크기 검증 (원본 10MB) — 서버에서 4:3 크롭 + 800px JPEG로 자동 변환
+    if (file.size > 10 * 1024 * 1024) {
+      showMsg('원본 파일이 10MB를 초과합니다.\n더 작은 파일로 다시 시도해주세요.', 'warning');
       return;
     }
 
@@ -392,9 +392,9 @@ export default function GoodsImageCret({ user, onClose }) {
             <div style={{ fontWeight: 600, color: '#111827', marginBottom: 4, fontSize: 12 }}>
               이미지 등록 안내
             </div>
-            <div>- 이미지 크기는 300KB 이하</div>
+            <div>- 원본 10MB 이하 (자동으로 800×600 JPEG로 변환)</div>
             <div>- 지원 형식: BMP, GIF, JPG, JPEG, PNG</div>
-            <div>- 권장 비율: 4:3 (295 x 175px)</div>
+            <div>- 비율 무관 — 업로드 시 4:3으로 자동 중앙 크롭</div>
           </div>
 
           {/* 이미지 미리보기 */}

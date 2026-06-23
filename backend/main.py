@@ -18,6 +18,7 @@ from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
 from etcRtv import routers as etcRtv_routers # 기타조회
 from master_data import routers as master_data_routers # 기준정보
+from crm import routers as crm_routers # CRM (고객 매출믹스·마케팅 등)
 from stock import routers as stock_routers # 재고관리
 from product import routers as product_routers # 생산관리
 from suser_work import routers as suser_work_routers # 직원 근태/급여
@@ -69,6 +70,8 @@ for router in bsnManagement_routers:
 for r in etcRtv_routers:
     app.include_router(r)
 for r in master_data_routers:
+    app.include_router(r)
+for r in crm_routers:  # CRM 모듈
     app.include_router(r)
 for r in stock_routers:
     app.include_router(r)
@@ -340,7 +343,7 @@ def login(payload: LoginRequest, response: Response, request: Request):
             if cc_info:
                 for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                             "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                            "p_id", "sct_rtv_st", "shop_admin_yn", "sct_id"):
+                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id"):
                     if key in cc_info and cc_info[key]:
                         session_user[key] = cc_info[key]
                 print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}, sct_id={session_user.get('sct_id')}")
@@ -791,7 +794,7 @@ def select_server(payload: dict, request: Request):
         if cc_info:
             for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                         "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                        "p_id", "sct_rtv_st", "shop_admin_yn", "sct_id"):
+                        "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id"):
                 if key in cc_info and cc_info[key]:
                     session[key] = cc_info[key]
     except Exception as e:
@@ -841,6 +844,7 @@ def me(request: Request):
         "p_id": session.get("p_id", ""),
         "sct_rtv_st": session.get("sct_rtv_st", ""),
         "shop_admin_yn": session.get("shop_admin_yn", "N"),
+        "dpte_admin_yn": session.get("dpte_admin_yn", "N"),
         "cc_id": session.get("cc_id", ""),
         # 근태 전용 세션 표식 — 프론트에서 분기 처리
         "role": session.get("role", ""),

@@ -26,6 +26,13 @@ const MENU_ID = 'm_good_retail_cret';
 /* datetime → YYYY-MM-DD HH:MM:SS */
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 
+/* 변경된 컬럼 키 누적(중복 제거) — 저장 시 백엔드가 바뀐 컬럼만 UPDATE(대량 저장 성능) */
+const addChg = (prev, keys) => {
+  const s = new Set(prev || []);
+  keys.forEach(k => s.add(k));
+  return [...s];
+};
+
 /* ── 상품 그리드 컬럼 (SRD x좌표 순 / visible="1") ── */
 const GOODS_COLUMNS = [
   { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
@@ -362,7 +369,8 @@ const GoodsRetailCret = ({ user, onClose }) => {
           const newIdMap = new Map((result.new_ids || []).map(x => [x._uid, x.gd_id]));
           const applyNewId = (r) => {
             const newId = newIdMap.get(r._uid);
-            return newId ? { ...r, gd_id: newId, _dirty: false, _isNew: false } : { ...r, _dirty: false, _isNew: false };
+            const base = { ...r, _dirty: false, _isNew: false, _chg: undefined };
+            return newId ? { ...base, gd_id: newId } : base;
           };
           setGoodsData(prev => prev.map(r => newIdMap.has(r._uid) || dirtyGoods.some(d => d._uid === r._uid) ? applyNewId(r) : r));
           setSavedSnapshot(dirtyGoods.map(applyNewId));
@@ -565,7 +573,9 @@ const GoodsRetailCret = ({ user, onClose }) => {
     const uid = target._uid;
     const extra = key === 'gd_prs_yn' ? { gd_sorder_yn: value }
                 : key === 'gd_prs_uc' ? { gd_sorder_uc: value } : {};
-    setGoodsData(prev => prev.map(r => r._uid === uid ? { ...r, [key]: value, ...extra, _dirty: true } : r));
+    const chgKeys = [key, ...Object.keys(extra)];
+    setGoodsData(prev => prev.map(r => r._uid === uid
+      ? { ...r, [key]: value, ...extra, _dirty: true, _chg: addChg(r._chg, chgKeys) } : r));
   }, []);
 
   /* ── 셀 더블클릭: checkbox/select 컬럼 일괄 적용 (PB doubleclicked) ── */
@@ -582,8 +592,9 @@ const GoodsRetailCret = ({ user, onClose }) => {
         const targetUids = new Set();
         for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
         const extra = col.key === 'gd_prs_yn' ? { gd_sorder_yn: value } : {};
+        const chgKeys = [col.key, ...Object.keys(extra)];
         setGoodsData(prev => prev.map(r =>
-          targetUids.has(r._uid) ? { ...r, [col.key]: value, ...extra, _dirty: true } : r
+          targetUids.has(r._uid) ? { ...r, [col.key]: value, ...extra, _dirty: true, _chg: addChg(r._chg, chgKeys) } : r
         ));
       },
     });
@@ -827,7 +838,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
         </div>
       </div>
 
-      <LoadingOverlay show={loading} />
+      <LoadingOverlay show={!!loading} message={typeof loading === 'string' ? loading : '조회 중...'} />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}

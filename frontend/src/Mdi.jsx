@@ -41,6 +41,13 @@ const StoreAuditReport = lazy(() => import('./StoreAuditReport'));
 const ShopPnlSim = lazy(() => import('./ShopPnlSim'));
 const ShopPositioning = lazy(() => import('./ShopPositioning'));
 const CustRetentionAnalysis = lazy(() => import('./CustRetentionAnalysis'));
+const CustomerSalesMix = lazy(() => import('./CustomerSalesMix'));
+const CustomerProfile360 = lazy(() => import('./CustomerProfile360'));
+const CustomerPoints = lazy(() => import('./CustomerPoints'));
+const CustomerCredit = lazy(() => import('./CustomerCredit'));
+const MarketBasket = lazy(() => import('./MarketBasket'));
+const CustomerCoupon = lazy(() => import('./CustomerCoupon'));
+const CustomerVisit = lazy(() => import('./CustomerVisit'));
 const AtvTrendAnalysis = lazy(() => import('./AtvTrendAnalysis'));
 const PromoEffectAnalysis = lazy(() => import('./PromoEffectAnalysis'));
 
@@ -77,6 +84,7 @@ const VoucherCret = lazy(() => import('./VoucherCret'));
 const PrepaidCardRateCret = lazy(() => import('./PrepaidCardRateCret'));
 const ShopAuditCret = lazy(() => import('./ShopAuditCret'));
 const CustomerCret = lazy(() => import('./CustomerCret'));
+const CustomerMinorCret = lazy(() => import('./CustomerMinorCret'));
 const ShopTmMinorCret = lazy(() => import('./ShopTmMinorCret'));
 const GoodsImageCret = lazy(() => import('./GoodsImageCret'));
 const PromotionCret = lazy(() => import('./PromotionCret'));
@@ -143,6 +151,13 @@ const PAGE_MAP = {
   m_shop_pnl_sim: ShopPnlSim,
   m_shop_positioning: ShopPositioning,
   m_cust_retention: CustRetentionAnalysis,
+  m_customer_salesmix: CustomerSalesMix,
+  m_customer_profile: CustomerProfile360,
+  m_customer_points: CustomerPoints,
+  m_customer_credit: CustomerCredit,
+  m_market_basket: MarketBasket,
+  m_customer_coupon: CustomerCoupon,
+  m_customer_visit: CustomerVisit,
   m_atv_trend: AtvTrendAnalysis,
   m_promo_effect: PromoEffectAnalysis,
   m_prepaid_card_rtv: PrepaidCardRtv,
@@ -156,6 +171,7 @@ const PAGE_MAP = {
   m_good_retail_cret: GoodsRetailCret,
   m_goods_kind_cret: GoodsKindCret,
   m_customer_cret: CustomerCret,
+  m_customer_minor_cret: CustomerMinorCret,
   m_goods_easy_cret: GoodsEasyCret,
   m_goods_vrf: GoodsVrf,
   m_goods_soldout_mng: GoodsSoldoutMng,

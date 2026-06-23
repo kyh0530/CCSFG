@@ -354,7 +354,11 @@ td.dg-muted, th.dg-muted { color: #b0b0b0 !important; }
 .data-grid thead {
   position: sticky;
   top: 0;
-  z-index: 2;
+  /* ★ 가로 고정 컬럼의 본문 셀(z-index:3)보다 위에 와야 세로 스크롤 시
+     고정 컬럼 데이터가 헤더 위로 비치지 않는다. thead는 sticky+z-index로
+     스택킹 컨텍스트를 형성하므로, 내부 frozen th(z-index:4)와 무관하게
+     이 값이 본문 frozen 셀(3)보다 커야 한다. */
+  z-index: 5;
 }
 
 .data-grid thead th {

@@ -20,6 +20,13 @@ const MENU_ID = 'goods_cret';
 /* datetime → YYYY-MM-DD HH:MM:SS */
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 
+/* 변경된 컬럼 키 누적(중복 제거) — 저장 시 백엔드가 바뀐 컬럼만 UPDATE(대량 저장 성능) */
+const addChg = (prev, keys) => {
+  const s = new Set(prev || []);
+  keys.forEach(k => s.add(k));
+  return [...s];
+};
+
 /* ── 상품 그리드 컬럼 (SRD x좌표 순 / visible="1") ── */
 const GOODS_COLUMNS = [
   { key: 'flag',            label: '분배',           width: 55,  align: 'center', type: 'checkbox' },
@@ -28,36 +35,36 @@ const GOODS_COLUMNS = [
   { key: 'live_yn',         label: '사용',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'sort_no',         label: '순서',           width: 50,  type: 'num', editable: true, noSum: true },
   { key: 'gdmr_id',         label: '상품 소분류',     width: 150, type: 'select', editable: true, _dddw: true },
-  { key: 'gd_uc',           label: '판매 단가',       width: 90,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_uc_st',        label: '단가 체계',       width: 100, type: 'select', editable: true, options: [
+  { key: 'gd_uc',           label: '판매 단가',       width: 80,  type: 'num', editable: true, noSum: true },
+  { key: 'gd_uc_st',        label: '단가 체계',       width: 80, align: 'center', type: 'select', editable: true, options: [
     { value: 'N', label: '기본' }, { value: 'Y', label: '배달,포장 구분' }, { value: 'T', label: '시간별' },
   ] },
   { key: 'gd_pkg_uc',       label: '포장 단가',       width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gd_dlr_uc',       label: '배달 단가',       width: 80,  type: 'num', editable: true, noSum: true },
+  { key: 'gd_cs_uc',        label: '회원 단가',       width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gd_scale_yn',     label: '저울상품',        width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_origin_nm',    label: '원산지',          width: 100, editable: true },
-  { key: 'gd_cs_uc',        label: '회원 단가',       width: 80,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  type: 'select', editable: true, options: [
+  { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  align: 'center', type: 'select', editable: true, options: [
     { value: 'V', label: '포함' }, { value: 'Y', label: '별도' }, { value: 'F', label: '면세' }, { value: 'N', label: '미사용' },
   ] },
   { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
   { key: 'gd_bsn_yn',       label: '판매',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_pdt_yn',       label: '생산',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_yn',       label: '매입',           width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'gd_prs_uc',       label: '매입단가',        width: 90,  type: 'num', editable: true, noSum: true },
-  { key: 'stk_st',          label: '재고관리',        width: 90,  type: 'select', editable: true, options: [
+  { key: 'gd_prs_uc',       label: '매입단가',        width: 80,  type: 'num', editable: true, noSum: true },
+  { key: 'stk_st',          label: '재고관리',        width: 90,  align: 'center', type: 'select', editable: true, options: [
     { value: 'N', label: '관리 안함' }, { value: 'Y', label: '자동 관리' }, { value: 'M', label: '수동 관리' },
     { value: 'P', label: '대표 관리' }, { value: 'B', label: 'BOM 관리' },
   ] },
-  { key: 'unit_id',         label: '단위',           width: 60, editable: true },
-  { key: 'gd_dp_yn',        label: '화면보임',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_dp_spc_yn',    label: '공백상품',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_cut_yn',       label: '상품커팅',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_ea_cut_yn',    label: '수량커팅',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_nm_mod_yn',    label: '품명팝업',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_qty_mod_yn',   label: '수량팝업',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_uc_input_yn',  label: '단가팝업',        width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_st',           label: '사용방식',        width: 90,  type: 'select', editable: true, options: [
+  { key: 'unit_id',         label: '단위',           width: 55, editable: true },
+  { key: 'gd_dp_yn',        label: '화면보임',        width: 70,  align: 'center', type: 'checkbox' },
+  { key: 'gd_dp_spc_yn',    label: '공백상품',        width: 70,  align: 'center', type: 'checkbox' },
+  { key: 'gd_cut_yn',       label: '상품커팅',        width: 70,  align: 'center', type: 'checkbox' },
+  { key: 'gd_ea_cut_yn',    label: '수량커팅',        width: 70,  align: 'center', type: 'checkbox' },
+  { key: 'gd_nm_mod_yn',    label: '품명팝업',        width: 70,  align: 'center', type: 'checkbox' },
+  { key: 'gd_qty_mod_yn',   label: '수량팝업',        width: 70,  align: 'center', type: 'checkbox' },
+  { key: 'gd_uc_input_yn',  label: '단가팝업(싯가)',        width: 86,  align: 'center', type: 'checkbox' },
+  { key: 'gd_st',           label: '사용방식',        width: 80,  align: 'center', type: 'select', editable: true, options: [
     { value: 'N', label: '정상' }, { value: 'M', label: '메시지' }, { value: 'E', label: '환경금' },
     { value: 'S', label: '봉사료' }, { value: 'B', label: '화면메시지' },
   ] },
@@ -66,15 +73,15 @@ const GOODS_COLUMNS = [
   { key: 'gd_pnt_yn',       label: '포인트 적립',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt_crg_yn',   label: '포인트 결제',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt',          label: '포인트 점수',     width: 70,  type: 'num', editable: true, noSum: true },
-  { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 80,  align: 'center', type: 'checkbox' },
   { key: 'gd_prt_nm',       label: '상품 인쇄 명칭',   width: 120, editable: true },
-  { key: 'gd_env_crg_st',   label: '환경부담금 유형',  width: 110, type: 'select', editable: true, options: [
+  { key: 'gd_env_crg_st',   label: '환경부담금 유형',  width: 90, align: 'center', type: 'select', editable: true, options: [
     { value: 'N', label: '사용안함' }, { value: 'P', label: '포장판매만' }, { value: 'H', label: '매장판매만' },
     { value: 'D', label: '배달판매만' }, { value: 'Y', label: '전체판매' },
   ] },
   { key: 'gd_env_crg_dval', label: '환경부담금 금액',  width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gdspt_id',        label: '상품 유형',       width: 100, type: 'select', editable: true, _dddw: true },
-  { key: 'gd_pgr_yn',       label: '호출기 사용',     width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pgr_yn',       label: '진동벨 사용',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_kds_yn',       label: 'KDS 출력',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_opt_st',       label: '옵션 사용',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_opt_yn',       label: '옵션 하위',       width: 75,  align: 'center', type: 'checkbox' },
@@ -318,7 +325,8 @@ const GoodsCret = ({ user, onClose }) => {
           const newIdMap = new Map((result.new_ids || []).map(x => [x._uid, x.gd_id]));
           const applyNewId = (r) => {
             const newId = newIdMap.get(r._uid);
-            return newId ? { ...r, gd_id: newId, _dirty: false, _isNew: false } : { ...r, _dirty: false, _isNew: false };
+            const base = { ...r, _dirty: false, _isNew: false, _chg: undefined };
+            return newId ? { ...base, gd_id: newId } : base;
           };
           setGoodsData(prev => prev.map(r => newIdMap.has(r._uid) || dirtyGoods.some(d => d._uid === r._uid) ? applyNewId(r) : r));
           setSavedSnapshot(dirtyGoods.map(applyNewId));
@@ -474,7 +482,9 @@ const GoodsCret = ({ user, onClose }) => {
     const uid = target._uid;
     const extra = key === 'gd_prs_yn' ? { gd_sorder_yn: value }
                 : key === 'gd_prs_uc' ? { gd_sorder_uc: value } : {};
-    setGoodsData(prev => prev.map(r => r._uid === uid ? { ...r, [key]: value, ...extra, _dirty: true } : r));
+    const chgKeys = [key, ...Object.keys(extra)];
+    setGoodsData(prev => prev.map(r => r._uid === uid
+      ? { ...r, [key]: value, ...extra, _dirty: true, _chg: addChg(r._chg, chgKeys) } : r));
   }, []);
 
   /* ── 셀 더블클릭: checkbox/select 컬럼 일괄 적용 (PB doubleclicked) ── */
@@ -491,8 +501,9 @@ const GoodsCret = ({ user, onClose }) => {
         const targetUids = new Set();
         for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
         const extra = col.key === 'gd_prs_yn' ? { gd_sorder_yn: value } : {};
+        const chgKeys = [col.key, ...Object.keys(extra)];
         setGoodsData(prev => prev.map(r =>
-          targetUids.has(r._uid) ? { ...r, [col.key]: value, ...extra, _dirty: true } : r
+          targetUids.has(r._uid) ? { ...r, [col.key]: value, ...extra, _dirty: true, _chg: addChg(r._chg, chgKeys) } : r
         ));
       },
     });
@@ -613,7 +624,7 @@ const GoodsCret = ({ user, onClose }) => {
         </div>
       </div>
 
-      <LoadingOverlay show={loading} />
+      <LoadingOverlay show={!!loading} message={typeof loading === 'string' ? loading : '조회 중...'} />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}

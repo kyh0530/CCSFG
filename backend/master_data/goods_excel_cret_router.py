@@ -52,6 +52,7 @@ def get_existing_ids(
 class ExcelSaveBody(BaseModel):
     s_id: str
     rows: list[dict]
+    h_id: str = ""
 
 
 @router.post("/save")
@@ -63,7 +64,8 @@ def save_excel_goods(
     """엑셀 데이터 일괄 저장 (각 행의 SHOP_ID별 처리, ALL=본사상품)"""
     try:
         username = _get_username(request)
-        h_id = _get_h_id(request)
+        # 본사 ID: 프론트(툴바 선택)값 우선, 없으면 세션 (마스터 계정은 세션 h_id 없음)
+        h_id = (body.h_id or "").strip() or _get_h_id(request)
         if not h_id:
             raise HTTPException(status_code=400, detail="본사 ID가 설정되지 않았습니다.")
         if not body.s_id:

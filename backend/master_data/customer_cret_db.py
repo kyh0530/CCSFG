@@ -10,7 +10,8 @@ import pyodbc
 from decimal import Decimal
 
 # 목록 최대 반환 건수 (초과 시 truncated=True → 검색 조건 좁히도록 유도)
-MAX_LIST_ROWS = 2000
+# 조건 없이 전체 조회 허용에 맞춰 1만 건까지. DataGrid 가상스크롤로 렌더 부담 적음.
+MAX_LIST_ROWS = 10000
 
 
 def _convert_value(val):
@@ -21,6 +22,18 @@ def _convert_value(val):
     if isinstance(val, Decimal):
         return int(val) if val == int(val) else float(val)
     return val
+
+
+def _to_num(v):
+    """문자/콤마/빈값 → 숫자(없으면 0). 포인트 잔액 이관용."""
+    s = str(v if v is not None else '').replace(',', '').strip()
+    if s == '':
+        return 0
+    try:
+        f = float(s)
+        return int(f) if f == int(f) else f
+    except (ValueError, TypeError):
+        return 0
 
 
 def _rows_to_dicts(cur):
@@ -212,12 +225,22 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
         )
 
         if is_new:
-            if not shop_id or shop_id == 'ALL':
+            # 행별 가입매장(일괄등록) 우선, 없으면 파라미터 매장(단건등록)
+            eff_shop = (r.get('shop_id') or '').strip() or shop_id
+            if not eff_shop or eff_shop == 'ALL':
                 conn.rollback()
-                raise ValueError("신규 등록은 특정 매장을 선택해야 합니다.")
+                raise ValueError("신규 등록은 특정 가입매장을 선택해야 합니다.")
             cs_id = (r.get('cs_id') or '').strip()
             if not cs_id:
                 cs_id = _gen_next_cs_id(conn, h_id)
+            # 잔액·실적(타 POS 이관용) — INSERT 에만 포함. UPDATE 는 미변경(누적 보존).
+            add_pnt = _to_num(r.get('cs_add_pnt'))
+            use_pnt = _to_num(r.get('cs_use_pnt'))
+            avb_pnt = _to_num(r.get('cs_avb_pnt'))
+            bsn_amt = _to_num(r.get('cs_bsn_amt'))
+            vst_cnt = _to_num(r.get('cs_vst_cnt'))
+            # 가입일자: 엑셀값 있으면 사용, 없으면 GETDATE()
+            bsn_fm_dt = (r.get('cs_bsn_fm_dt') or '').strip() or None
             cur.execute("""
                 INSERT INTO customer (
                     h_id, s_id, shop_id, cs_id,
@@ -229,6 +252,7 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     cs_1st_anr_yr, cs_1st_anr_md,
                     cs_postcode, cs_1st_ads_info, cs_etc_ads_info,
                     cs_note, memo, live_yn, cs_noadd_pnt_yn,
+                    cs_add_pnt, cs_use_pnt, cs_avb_pnt, cs_bsn_amt, cs_vst_cnt,
                     cs_fm_dt, cs_bsn_fm_dt,
                     cret_usrid, cret_dt, mod_usrid, mod_dt
                 ) VALUES (
@@ -241,10 +265,12 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     ?, ?,
                     ?, ?, ?,
                     ?, ?, ?, ?,
-                    GETDATE(), GETDATE(),
+                    ?, ?, ?, ?, ?,
+                    GETDATE(), ISNULL(?, GETDATE()),
                     ?, GETDATE(), ?, GETDATE()
                 )
-            """, (h_id, s_id, shop_id, cs_id) + common + (username, username))
+            """, (h_id, s_id, eff_shop, cs_id) + common
+                 + (add_pnt, use_pnt, avb_pnt, bsn_amt, vst_cnt, bsn_fm_dt, username, username))
             new_ids.append(cs_id)
         else:
             cs_id = (r.get('cs_id') or '').strip()

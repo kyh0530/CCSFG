@@ -471,8 +471,10 @@ const GoodsKindCret = ({ user, onClose }) => {
         _uid: ++uidRef.current, _dirty: true, _isNew: true, flag: 'N',
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
         gdmr_id: '', gdmr_nm: '', gdmj_id: filterGdmj || '',
-        gdmr_dp_yn: 'Y', gdmr_dp_color: 0, gdmr_bsn_yn: 'Y', gdmr_prs_yn: 'N',
-        gdmr_footer_yn: 'N', gdmr_hgt_row: 0, gdmr_wdt_row: 0,
+        // PB w_goods_kind_cret 신규 소분류 기본값. 색상 3컬럼은 NULL(0 아님)
+        gdmr_dp_yn: 'Y', gdmr_dp_color: null, gdmr_dp_color_fcs: null, gdmr_dp_color_text: null,
+        gdmr_text_size: 10, gdmr_dp_aln: 'C', gdmr_bsn_yn: 'Y', gdmr_prs_yn: 'Y',
+        gdmr_footer_yn: 'N', gdmr_hgt_row: null, gdmr_wdt_row: 5,
         gdmr_dp_st: '0', tablet_use_yn: 'N', gdt_dn_yn: 'N', gdmr_eng_nm: '',
         live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: nextSort,
       }]);

@@ -25,6 +25,14 @@ def _rows_to_dicts(cur):
     ]
 
 
+def _num_or_none(v):
+    """숫자(long) 컬럼 바인딩용: None·빈문자 → NULL, 그 외 값은 그대로.
+    소분류 색상(gdmr_dp_color/_fcs/_text)은 미지정 시 0이 아닌 NULL 로 저장."""
+    if v is None or v == '':
+        return None
+    return v
+
+
 # ────────────────── 조회 ──────────────────
 
 def fetch_higher_list(conn: pyodbc.Connection,
@@ -286,8 +294,8 @@ def save_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
     saved = 0
     _minor_bind = lambda r: (
         r.get('gdmr_nm', ''), r.get('gdmj_id', ''),
-        r.get('gdmr_dp_yn', 'Y'), r.get('gdmr_dp_color', 0),
-        r.get('gdmr_dp_color_fcs', 0), r.get('gdmr_dp_color_text', 0),
+        r.get('gdmr_dp_yn', 'Y'), _num_or_none(r.get('gdmr_dp_color')),
+        _num_or_none(r.get('gdmr_dp_color_fcs')), _num_or_none(r.get('gdmr_dp_color_text')),
         r.get('gdmr_text_size', 0), r.get('gdmr_dp_aln', ''),
         r.get('gdmr_bsn_yn', 'Y'), r.get('gdmr_prs_yn', 'N'),
         r.get('gdmr_hgt_row', 0), r.get('gdmr_wdt_row', 0),
@@ -464,8 +472,8 @@ def _upsert_minor(cur, h_id, s_id, shop_id, r, username):
                 ?, GETDATE(), ?, GETDATE())
         """, (h_id, s_id, shop_id, gdmr_id,
               r.get('gdmr_nm', ''), r.get('gdmj_id', ''),
-              r.get('gdmr_dp_yn', 'Y'), r.get('gdmr_dp_color', 0),
-              r.get('gdmr_dp_color_fcs', 0), r.get('gdmr_dp_color_text', 0),
+              r.get('gdmr_dp_yn', 'Y'), _num_or_none(r.get('gdmr_dp_color')),
+              _num_or_none(r.get('gdmr_dp_color_fcs')), _num_or_none(r.get('gdmr_dp_color_text')),
               r.get('gdmr_text_size', 0), r.get('gdmr_dp_aln', ''),
               r.get('gdmr_bsn_yn', 'Y'), r.get('gdmr_prs_yn', 'N'),
               r.get('gdmr_hgt_row', 0), r.get('gdmr_wdt_row', 0),
@@ -489,8 +497,8 @@ def _upsert_minor(cur, h_id, s_id, shop_id, r, username):
                 sort_no = ?, mod_usrid = ?, mod_dt = GETDATE()
             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?
         """, (r.get('gdmr_nm', ''), r.get('gdmj_id', ''),
-              r.get('gdmr_dp_yn', 'Y'), r.get('gdmr_dp_color', 0),
-              r.get('gdmr_dp_color_fcs', 0), r.get('gdmr_dp_color_text', 0),
+              r.get('gdmr_dp_yn', 'Y'), _num_or_none(r.get('gdmr_dp_color')),
+              _num_or_none(r.get('gdmr_dp_color_fcs')), _num_or_none(r.get('gdmr_dp_color_text')),
               r.get('gdmr_text_size', 0), r.get('gdmr_dp_aln', ''),
               r.get('gdmr_bsn_yn', 'Y'), r.get('gdmr_prs_yn', 'N'),
               r.get('gdmr_hgt_row', 0), r.get('gdmr_wdt_row', 0),

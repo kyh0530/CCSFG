@@ -112,7 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <!-- ══════ 사이드바 ══════ -->
 <nav class="sidebar" id="sidebar">
   <h1>📊 webCC</h1>
-  <div class="ver">사용자 매뉴얼 · v1.3 </div>
+  <div class="ver">사용자 매뉴얼 · v1.4 </div>
   <ul>
     <li><a href="#intro" class="section">1. 시작하기</a></li>
     <li><a href="#overview"     class="sub">1.1 시스템 소개</a></li>
@@ -238,7 +238,18 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#m-goods"      class="sub">12.7 상품 등록</a></li>
     <li><a href="#m-kiosk"      class="sub">12.8 키오스크 장비관리</a></li>
 
-    <li><a href="#faq" class="section">13. FAQ</a></li>
+    <li><a href="#crm" class="section">13. 고객관리 (CRM)</a></li>
+    <li><a href="#c-cret"     class="sub">13.1 고객 정보관리</a></li>
+    <li><a href="#c-minor"    class="sub">13.2 고객 분류(등급) 등록</a></li>
+    <li><a href="#c-profile"  class="sub">13.3 고객 360 프로필</a></li>
+    <li><a href="#c-salesmix" class="sub">13.4 고객 매출믹스 대시보드</a></li>
+    <li><a href="#c-visit"    class="sub">13.5 고객 방문분석</a></li>
+    <li><a href="#c-points"   class="sub">13.6 고객 포인트 관리</a></li>
+    <li><a href="#c-credit"   class="sub">13.7 고객 외상·선불 관리</a></li>
+    <li><a href="#c-basket"   class="sub">13.8 장바구니/교차구매 분석</a></li>
+    <li><a href="#c-coupon"   class="sub">13.9 고객 쿠폰</a></li>
+
+    <li><a href="#faq" class="section">14. FAQ</a></li>
   </ul>
 </nav>
 
@@ -1901,7 +1912,141 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
-<h2 id="faq">13. FAQ</h2>
+<h2 id="crm">13. 고객관리 (CRM)</h2>
+<p class="lead">고객 마스터를 등록·관리하고, 매출·방문·포인트·외상/선불 데이터를 고객 관점에서 분석하며, 쿠폰을 발행하는 CRM 영역입니다. 좌측 메뉴 <strong>「고객관리」</strong> 아래에 모여 있습니다.</p>
+
+<div class="note">
+  <strong>🔒 개인정보 보호</strong> — 고객 화면의 전화·이메일·생년월일 등은 기본적으로 <strong>마스킹</strong>되어 표시됩니다(예: 010-****-5678). 원본은 <strong>고객관리 권한이 있는 사용자</strong>(또는 매장관리자·CC 마스터 계정)에게만 보입니다.
+  <strong>주민등록번호·계좌번호</strong>는 webCC에서 취급·저장하지 않습니다.
+</div>
+
+<!-- ── 13.1 고객 정보관리 ── -->
+<h3 id="c-cret"><span class="badge admin">관리</span> 13.1 고객 정보관리</h3>
+<p>고객 마스터를 조회·등록·수정하는 화면입니다. 상단이 <strong>두 개의 탭</strong>으로 구성됩니다.</p>
+<div class="tab-list">
+  <span class="tab-item">고객 목록</span>
+  <span class="tab-item">일괄등록</span>
+</div>
+
+<h4>고객 목록 탭</h4>
+<ul>
+  <li>브랜드·매장을 선택하고 [조회]를 누르면 고객 목록이 나옵니다. <strong>검색어(고객명·전화·고객ID) 없이도 조회</strong>할 수 있으며, 이 경우 최대 <strong>1만 건</strong>까지 표시됩니다(초과 시 안내 표시).</li>
+  <li>전화·이메일 등 개인정보 셀은 마스킹되어 보이며, 권한자가 <strong>해당 셀을 클릭(포커스)하면 그 항목만 원본</strong>이 표시됩니다. 별도의 보기/편집 전환 없이 동작합니다.</li>
+  <li>행을 더블클릭하면 상세를 수정할 수 있습니다. 기존 고객은 삭제되지 않으며, <strong>탈퇴 처리</strong>는 ‘사용’ 체크를 해제하고 저장합니다.</li>
+</ul>
+
+<h4>일괄등록 탭 <span style="font-weight:400;color:#64748b;font-size:13px;">(권한자 전용)</span></h4>
+<p>다른 POS를 쓰다가 자사 POS로 <strong>교체할 때 기존 고객을 한꺼번에 옮기는</strong> 용도입니다. 그리드에 직접 입력하거나 엑셀로 불러와 한 번에 등록합니다.</p>
+<ol class="step">
+  <li><strong>[신규]</strong>로 빈 행을 추가하거나, <strong>[양식 다운로드]</strong>로 받은 엑셀에 데이터를 채워 <strong>[엑셀 불러오기]</strong>로 가져옵니다.</li>
+  <li><strong>가입매장</strong>을 행마다 선택합니다(여러 매장을 한 번에 등록 가능). 가입매장과 고객명은 필수입니다.</li>
+  <li><strong>고객ID</strong>는 비워 두면 저장 시 자동 생성(<code>C</code>+5자리)됩니다. 이전 POS의 고객코드를 그대로 쓰려면 직접 입력하세요.</li>
+  <li>이관용 누적값 — <strong>총적립P·총사용P·가용P·총매출금액·총방문횟수·가입일자</strong> — 를 입력하면 그대로 승계됩니다(가입일자를 비우면 등록일이 가입일이 됩니다).</li>
+  <li><strong>[저장]</strong>을 누르면 입력한 매장별로 신규 고객이 등록됩니다.</li>
+</ol>
+<div class="warn"><strong>⚠ 엑셀 머리글(헤더) 명칭을 바꾸지 마세요.</strong> [양식 다운로드]로 받은 엑셀의 헤더 명칭이 달라지면 항목을 인식하지 못해 등록되지 않습니다. 반드시 헤더 명칭을 그대로 유지하세요.</div>
+<div class="note">고객ID를 직접 입력할 때 같은 본사 안에 <strong>이미 있는 ID</strong>면 중복 오류로 해당 묶음 전체가 저장되지 않습니다. 중복 코드는 미리 정리하세요. 이관 누적값(포인트·매출·방문·가입일)은 <strong>신규 등록 시에만</strong> 반영되며, 기존 고객을 수정할 때는 덮어쓰지 않습니다.</div>
+
+<!-- ── 13.2 고객 분류(등급) 등록 ── -->
+<h3 id="c-minor"><span class="badge admin">관리</span> 13.2 고객 분류(등급) 등록</h3>
+<p>고객 등급·분류(예: 일반·VIP·임직원)를 등록하는 마스터 화면입니다. 고객 정보관리·발행 화면의 ‘분류(등급)’ 드롭다운이 여기서 만든 값으로 채워집니다.</p>
+<ul>
+  <li>분류ID는 신규 행 저장 시 <strong>자동 채번</strong>(<code>C</code>+5자리)됩니다.</li>
+  <li>분류명·기본분류 여부·사용·정렬순서와 함께 <strong>적립율(현금/카드/기타)·가입포인트·유료회원/유료금액·유효기간·기본회원분류</strong> 등을 설정합니다.</li>
+  <li>한 셀을 더블클릭하면 그 행부터 아래 끝까지 동일 값으로 <strong>일괄 적용</strong>됩니다. ‘전체조회’를 체크하면 미사용(비활성) 분류도 함께 보입니다.</li>
+</ul>
+
+<!-- ── 13.3 고객 360 프로필 ── -->
+<h3 id="c-profile">13.3 고객 360 프로필</h3>
+<p>한 고객의 모든 활동을 한 화면에서 보는 종합 프로필입니다.</p>
+<ul>
+  <li><strong>좌측</strong>: 고객 검색·목록(최근방문일 포함). 고객을 선택하면 <strong>우측</strong>에 해당 고객의 360 정보가 나타납니다.</li>
+  <li>상단 <strong>KPI</strong>: 누적 매출·총 방문수·가용 포인트·최종 방문일 등 핵심 지표.</li>
+  <li><strong>탭</strong>: ① 방문/거래 이력(최근순) ② 구매 상품 TOP·카테고리 믹스.</li>
+</ul>
+<div class="note">표시되는 전화·이메일 등은 마스킹되며, 권한자만 원본을 확인할 수 있습니다.</div>
+
+<!-- ── 13.4 고객 매출믹스 대시보드 ── -->
+<h3 id="c-salesmix">13.4 고객 매출믹스 대시보드</h3>
+<p>매출을 <strong>고객 속성별로 쪼개어</strong> 보는 분석 화면입니다. 어떤 고객층이 매출을 만드는지 한눈에 파악합니다.</p>
+<ul>
+  <li><strong>회원 vs 비회원</strong> 매출 비중과 객단가</li>
+  <li><strong>등급별</strong> 매출·구매 인원·객단가</li>
+  <li><strong>성별·연령대</strong> 매출 믹스</li>
+  <li><strong>신규 vs 재방문</strong> 매출 비중, <strong>상위 고객 집중도</strong>(상위 10·20% 고객의 매출 점유율)</li>
+</ul>
+<div class="tip">금액은 <strong>만원 단위</strong>로 표시됩니다. 데이터가 많을 수 있으니 <strong>매장을 지정</strong>해 조회하면 더 빠릅니다.</div>
+
+<!-- ── 13.5 고객 방문분석 ── -->
+<h3 id="c-visit">13.5 고객 방문분석</h3>
+<p>회원의 방문 패턴을 분석합니다. 상단 탭으로 보기 단위를 바꿉니다.</p>
+<div class="tab-list">
+  <span class="tab-item">일자별</span>
+  <span class="tab-item">매장별</span>
+  <span class="tab-item">고객별</span>
+  <span class="tab-item">세부내역</span>
+</div>
+<p><strong>방문수·방문 일수·구매금액·최종방문일</strong> 등을 기간 안에서 집계해, 자주 오는 고객과 매장별 방문 추이를 확인할 수 있습니다.</p>
+
+<!-- ── 13.6 고객 포인트 관리 ── -->
+<h3 id="c-points">13.6 고객 포인트 관리</h3>
+<p>포인트 적립·사용 현황과 <strong>소멸 임박 포인트</strong>를 관리합니다.</p>
+<ul>
+  <li><strong>월별 적립 vs 사용</strong> 추이 차트와 <strong>등급별 포인트</strong> 분포</li>
+  <li><strong>소멸 임박</strong>: 적립 후 1년이 지나 곧 소멸되는 포인트가 있는 고객 수와 소멸예정 포인트·소멸예정일</li>
+</ul>
+<div class="tip">소멸 임박 고객은 <strong>고객 쿠폰</strong>·알림톡 발송으로 재방문을 유도하는 마케팅 대상이 됩니다.</div>
+
+<!-- ── 13.7 고객 외상·선불 관리 ── -->
+<h3 id="c-credit">13.7 고객 외상·선불 관리</h3>
+<p>고객의 미수(외상)와 선불 잔액을 조회합니다. 상단 탭으로 구분됩니다.</p>
+<div class="tab-list">
+  <span class="tab-item">고객별 미수</span>
+  <span class="tab-item">외상 상세</span>
+  <span class="tab-item">선불·미선수금 잔액</span>
+</div>
+<ul>
+  <li><strong>고객별 미수</strong>: 외상총액·미수잔액을 고객 단위로 집계. 기본은 <strong>미납만 보기</strong>이며, 해제하면 완납 건도 함께 표시됩니다.</li>
+  <li><strong>외상 상세</strong>: 외상 거래 건별 내역.</li>
+  <li><strong>선불·미선수금 잔액</strong>: 고객이 보유한 선불/미선수금 잔액.</li>
+</ul>
+<div class="note">이 화면은 <strong>조회 전용</strong>입니다. 실제 수금 처리는 POS 또는 별도 절차로 이루어집니다.</div>
+
+<!-- ── 13.8 장바구니/교차구매 분석 ── -->
+<h3 id="c-basket">13.8 장바구니/교차구매 분석</h3>
+<p>한 영수증에서 <strong>함께 팔린 상품</strong>을 분석해 번들·추천·진열의 근거를 제공합니다.</p>
+<ul>
+  <li><strong>빈출 상품 TOP</strong>: 거래(영수증)에 자주 등장하는 상품</li>
+  <li><strong>연관규칙</strong>: 함께 산 상품쌍의 지지도(support)·신뢰도(confidence)·향상도(lift). 향상도가 높을수록 “A를 사면 B도 살” 가능성이 큽니다.</li>
+</ul>
+<div class="tip">향상도(lift)가 1보다 크게 높은 상품쌍은 <strong>세트 상품·교차 쿠폰·진열 인접 배치</strong>의 좋은 후보입니다.</div>
+
+<!-- ── 13.9 고객 쿠폰 ── -->
+<h3 id="c-coupon">13.9 고객 쿠폰</h3>
+<p>할인 쿠폰을 만들고, 대상 고객에게 발행하며, 사용 현황을 추적합니다. 발행된 쿠폰은 <strong>POS에서 그대로 상환(사용)</strong>됩니다. 상단 탭으로 구성됩니다.</p>
+<div class="tab-list">
+  <span class="tab-item">쿠폰 마스터</span>
+  <span class="tab-item">고객 발행</span>
+  <span class="tab-item">사용현황</span>
+</div>
+
+<h4>① 쿠폰 마스터</h4>
+<p>쿠폰의 종류를 정의합니다. <strong>정액 할인(원) 또는 정률 할인(%)</strong>, 최소 구매금액, 유효기간(시작~종료), 사용 가능 요일·시간대 등을 설정합니다.</p>
+
+<h4>② 고객 발행</h4>
+<ol class="step">
+  <li>발행할 <strong>쿠폰(마스터)</strong>을 선택합니다.</li>
+  <li><strong>대상 고객</strong>을 정합니다 — ⓐ 마케팅 세그먼트(생일·휴면·VIP 등) ⓑ 직접 검색해서 추가 ⓒ 엑셀/CSV로 고객ID 목록 업로드.</li>
+  <li>[발행]하면 고객마다 <strong>고유 쿠폰번호</strong>가 생성되어 발급됩니다. 필요 시 <strong>알림톡</strong>으로 함께 안내합니다.</li>
+</ol>
+<div class="warn"><strong>발송 동의·권한 확인</strong> — 알림톡 발송은 <strong>수신 동의 고객</strong>에게만, 그리고 <strong>발송 권한이 있는 사용자</strong>만 보낼 수 있습니다. 발송은 비용이 발생할 수 있으므로 발행 전 건수를 확인하세요.</div>
+
+<h4>③ 사용현황</h4>
+<p>발급·사용·미사용·사용률·만료 등 KPI와 함께, 쿠폰별 사용 내역(사용 매장·일시)을 확인합니다. 사용 처리는 POS에서 이루어지므로 이 탭은 조회 전용입니다.</p>
+
+<hr>
+<!-- ══════════════════════════════════════════ -->
+<h2 id="faq">14. FAQ</h2>
 
 <h4>Q1. 조회 버튼을 눌렀는데 데이터가 나오지 않아요.</h4>
 <ul>
