@@ -708,37 +708,57 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       message: `${rows.length}건을 등록하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading('등록 중입니다. 잠시만 기다려주세요...');
+        // 대량 등록은 1,000건씩 청크로 나눠 순차 전송 → 청크마다 별도 트랜잭션 커밋.
+        // 504(타임아웃)·단일 거대 트랜잭션 전체 롤백 방지. 앞 청크는 즉시 확정 저장됨.
+        const ctrl = new AbortController();
+        const CHUNK = 1000;
+        const total = rows.length;
+        let inserted = 0;
+        const okSet = new Set();      // 등록 성공한 카드번호 (그리드에서 제거)
+        const allErrors = [];         // 스킵/실패 누적
+        let fatal = '';               // 청크 전송 자체 실패 메시지 (있으면 중단)
+        setLoading(`등록 중... 0 / ${numFmt(total)}건`);
         try {
-          const payload = rows.map(r => ({
-            shop_id: String(r.shop_id).trim(),
-            ppc_no: String(r.ppc_no).trim(),
-            ppc_add_amt: Number(r.ppc_add_amt) || 0,
-            ppc_use_amt: Number(r.ppc_use_amt) || 0,
-            ppc_avb_amt: (r.ppc_avb_amt === '' || r.ppc_avb_amt == null) ? null : (Number(r.ppc_avb_amt) || 0),
-            ppc_cret_dt: r.ppc_cret_dt || null,
-            live_yn: r.live_yn || 'Y',
-          }));
-          const res = await apiFetch(`${API_BASE}/cardCret`, null, {
-            method: 'POST',
-            body: JSON.stringify({ h_id: filters.h_id, s_id: filters.s_id, rows: payload }),
-          });
-          if (!res) return;
-          const errs = res.errors || [];
-          // 등록 성공분만 그리드에서 제거 (실패분은 수정 후 재시도)
-          const okSet = new Set(res.inserted_nos || []);
-          setDataCret(prev => prev.filter(r => !okSet.has(String(r.ppc_no).trim())));
-          if (!okSet.size) setCretFileName('');
-          if (errs.length) {
-            showMsg(`등록 ${res.inserted}건 완료.\n\n스킵 ${errs.length}건 (수정 후 재시도):\n${errs.slice(0, 15).join('\n')}`, 'warning');
-          } else {
-            showMsg(`${res.inserted}건이 등록되었습니다.`, 'success');
-            setCretFileName('');
+          for (let i = 0; i < total; i += CHUNK) {
+            const chunk = rows.slice(i, i + CHUNK);
+            const to = Math.min(i + CHUNK, total);
+            setLoading(`등록 중... ${numFmt(to)} / ${numFmt(total)}건`);
+            const payload = chunk.map(r => ({
+              shop_id: String(r.shop_id).trim(),
+              ppc_no: String(r.ppc_no).trim(),
+              ppc_add_amt: Number(r.ppc_add_amt) || 0,
+              ppc_use_amt: Number(r.ppc_use_amt) || 0,
+              ppc_avb_amt: (r.ppc_avb_amt === '' || r.ppc_avb_amt == null) ? null : (Number(r.ppc_avb_amt) || 0),
+              ppc_cret_dt: r.ppc_cret_dt || null,
+              live_yn: r.live_yn || 'Y',
+            }));
+            let res;
+            try {
+              res = await apiFetchRaw(`${API_BASE}/cardCret`, null, {
+                method: 'POST', signal: ctrl.signal,
+                body: JSON.stringify({ h_id: filters.h_id, s_id: filters.s_id, rows: payload }),
+              });
+            } catch (e) {
+              if (e.name === 'AbortError') break;       // 취소: 앞 청크는 저장됨
+              fatal = `${numFmt(i + 1)}~${numFmt(to)}행 전송 실패: ${e.message}`;
+              break;                                     // 이후 청크 중단(앞 청크는 확정 저장됨)
+            }
+            inserted += res?.inserted || 0;
+            (res?.inserted_nos || []).forEach(n => okSet.add(String(n).trim()));
+            (res?.errors || []).forEach(er => allErrors.push(er));
           }
-        } catch (e) {
-          showMsg('등록 오류: ' + e.message, 'error');
         } finally {
           setLoading(false);
+        }
+        // 등록 성공분만 그리드에서 제거 (실패/스킵분은 수정 후 재시도)
+        setDataCret(prev => prev.filter(r => !okSet.has(String(r.ppc_no).trim())));
+        if (fatal) {
+          showMsg(`등록 ${numFmt(inserted)}건 완료 후 중단되었습니다.\n· ${fatal}\n이미 저장된 건은 유지됩니다. 남은 건을 확인 후 다시 [저장]하세요.`, 'error');
+        } else if (allErrors.length) {
+          showMsg(`등록 ${numFmt(inserted)}건 완료.\n\n스킵 ${numFmt(allErrors.length)}건 (수정 후 재시도):\n${allErrors.slice(0, 15).join('\n')}`, 'warning');
+        } else {
+          showMsg(`${numFmt(inserted)}건이 등록되었습니다.`, 'success');
+          setCretFileName('');
         }
       },
     });
@@ -867,21 +887,6 @@ const PrepaidCardRtv = ({ user, onClose }) => {
     Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
   , []);
 
-  /* ── 탭 스타일 ── */
-  const tabStyle = (isActive) => ({
-    padding: '8px 16px',
-    cursor: 'pointer',
-    borderBottom: isActive ? '2px solid #1976d2' : '2px solid transparent',
-    color: isActive ? '#1976d2' : '#666',
-    fontWeight: isActive ? 600 : 400,
-    fontSize: 13,
-    background: 'none',
-    border: 'none',
-    borderBottomWidth: 2,
-    borderBottomStyle: 'solid',
-    borderBottomColor: isActive ? '#1976d2' : 'transparent',
-    whiteSpace: 'nowrap',
-  });
 
   const filterBoxStyle = {
     display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
@@ -987,9 +992,9 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       </div>
 
       {/* ── 탭 바 ── */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e0e0e0', background: '#fafafa', paddingLeft: 8 }}>
+      <div className="tab-header">
         {TAB_LIST.map(t => (
-          <button type="button" key={t.key} style={tabStyle(activeTab === t.key)} onClick={() => handleTabChange(t.key)}>
+          <button type="button" key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`} onClick={() => handleTabChange(t.key)}>
             {t.label}
           </button>
         ))}
@@ -1220,7 +1225,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
         </div>
       )}
 
-      <LoadingOverlay show={loading} />
+      <LoadingOverlay show={!!loading} message={typeof loading === 'string' ? loading : '조회 중...'} />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}

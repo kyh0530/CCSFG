@@ -7,7 +7,13 @@ CubeStation/CubeKiosk 등 매장 측 프로세스가 세션 로그인 없이 매
 
 엔드포인트:
   GET  /api/shop-direct/sorder/goods-by-barcode   바코드로 상품 1건 조회 (현재고 포함)
+  GET  /api/shop-direct/sorder/goods-list         입고용 상품 목록 (상품명 검색·추가용)
+  GET  /api/shop-direct/sorder/day-goods-qty      그 영업일 gd별 입고합계 (매장 로컬 재고 반영용)
+  GET  /api/shop-direct/sorder/header-list        입고일 기준 입고장 헤더 목록
+  GET  /api/shop-direct/sorder/detail-list        입고장 1건 상세 목록
   POST /api/shop-direct/sorder/save               헤더 자동 생성 + 상세 저장 + 재고 반영
+  POST /api/shop-direct/sorder/cancel-detail      상세 1건 취소(live_yn='N') + 재고 역반영
+  POST /api/shop-direct/sorder/delete             입고장 삭제 + 재고 역반영
 
 인증:
   X-Shop-Token / X-CC-Id / X-H-Id / X-S-Id / X-Shop-Id  (shop_token_auth)
@@ -27,9 +33,15 @@ from pydantic import BaseModel
 from shop_token_auth import verify_shop_token, get_shop_db
 from stock.prs_sorder_cret_db import (
     fetch_goods_for_sorder_by_barcode,
+    fetch_goods_for_sorder,
+    fetch_sorder_header_list,
+    fetch_sorder_detail_list,
+    fetch_sorder_day_goods_qty,
     create_sorder_header,
     save_sorder_detail,
     apply_stock_sorder,
+    cancel_sorder_detail,
+    delete_sorder,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,6 +69,27 @@ class SoDirectSavePayload(BaseModel):
     so_no: int | None = None              # None/0 이면 신규 헤더 생성
     memo: str = ""
     detail_list: List[SoDetailItem]
+
+
+class SoCancelPayload(BaseModel):
+    """입고 상세 1건 취소 요청."""
+    so_dt: str                            # YYYY-MM-DD
+    so_no: int
+    sog_no: int
+
+
+class SoDeletePayload(BaseModel):
+    """입고장 삭제 요청."""
+    so_dt: str                            # YYYY-MM-DD
+    so_no: int
+
+
+def _parse_so_dt(so_dt_str: str) -> date:
+    """'YYYY-MM-DD' 문자열 → date. 형식 오류는 400."""
+    try:
+        return datetime.strptime((so_dt_str or "").strip(), "%Y-%m-%d").date()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"날짜 형식 오류(YYYY-MM-DD): {so_dt_str}") from e
 
 
 # ── 1) 바코드로 입고용 상품 1건 조회 ───────────────────────
@@ -148,3 +181,135 @@ def post_save(
         # 부분 commit 가능성 — 호출자에게 명확히 전달, 매장 측이 재시도/안내
         logger.exception("[shop-direct] sorder/save 실패")
         raise HTTPException(status_code=500, detail=f"입고 저장 오류: {e}") from e
+
+
+# ── 3) 입고용 상품 목록 (상품명 검색·추가용) ───────────────
+@router.get("/goods-list")
+def get_goods_list(
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """입고 대상 상품 전체 목록 (gd_sorder_yn='Y').
+
+    CDPos 가 최초 1회 로드 → 상품명/바코드/ID 클라이언트 필터로 추가.
+    반환 행에 gd_sorder_uc/gd_tax_st 포함 → 추가 시 부가 조회 불필요.
+    """
+    try:
+        data = fetch_goods_for_sorder(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"])
+        return {"code": 0, "data": data}
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/goods-list 실패")
+        raise HTTPException(status_code=500, detail=f"상품 목록 조회 오류: {e}") from e
+
+
+# ── 3-2) 그 영업일 gd별 입고합계 (매장 로컬 재고 반영용) ────
+@router.get("/day-goods-qty")
+def get_day_goods_qty(
+    so_dt: str = Query(..., description="입고일 YYYY-MM-DD"),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """그 영업일 gd별 입고수량 절대합계. cubestation 이 저장/취소/삭제 후 호출해
+    cdpos 로컬 stock_book 당일행 STK_PRS_QTY 로 반영(멱등)."""
+    try:
+        so_dt_obj = _parse_so_dt(so_dt)
+        data = fetch_sorder_day_goods_qty(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"], so_dt_obj)
+        return {"code": 0, "data": data}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/day-goods-qty 실패")
+        raise HTTPException(status_code=500, detail=f"입고합계 조회 오류: {e}") from e
+
+
+# ── 4) 입고장 헤더 목록 (날짜별) ───────────────────────────
+@router.get("/header-list")
+def get_header_list(
+    so_dt: str = Query(..., description="입고일 YYYY-MM-DD"),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """입고일 기준 입고장 목록 + so_goods 품목수/수량 집계."""
+    try:
+        so_dt_obj = _parse_so_dt(so_dt)
+        data = fetch_sorder_header_list(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"], so_dt_obj)
+        return {"code": 0, "data": data}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/header-list 실패")
+        raise HTTPException(status_code=500, detail=f"입고장 조회 오류: {e}") from e
+
+
+# ── 5) 입고장 상세 목록 ────────────────────────────────────
+@router.get("/detail-list")
+def get_detail_list(
+    so_dt: str = Query(..., description="입고일 YYYY-MM-DD"),
+    so_no: int = Query(..., description="입고번호"),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """입고장 1건의 상세 상품 목록 (live_yn='Y')."""
+    try:
+        so_dt_obj = _parse_so_dt(so_dt)
+        data = fetch_sorder_detail_list(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"], so_dt_obj, so_no)
+        return {"code": 0, "data": data}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/detail-list 실패")
+        raise HTTPException(status_code=500, detail=f"입고 상세 조회 오류: {e}") from e
+
+
+# ── 6) 입고 상세 1건 취소 (soft delete) + 재고 역반영 ──────
+@router.post("/cancel-detail")
+def post_cancel_detail(
+    payload: SoCancelPayload = Body(...),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """상세 1건 live_yn='N' 처리 후 apply_stock_sorder 로 재고 역반영."""
+    try:
+        so_dt_obj = _parse_so_dt(payload.so_dt)
+        h_id, s_id, shop_id, username = (
+            ctx["h_id"], ctx["s_id"], ctx["shop_id"], ctx["username"],
+        )
+        result = cancel_sorder_detail(
+            conn, h_id, s_id, shop_id, so_dt_obj, payload.so_no, payload.sog_no, username,
+        )
+        if result.get("code") != 0:
+            raise HTTPException(status_code=500, detail=result.get("message", "취소 실패"))
+        ret = apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt_obj, username)
+        if ret != 0:
+            raise HTTPException(status_code=500, detail="재고 역반영 실패")
+        return {"code": 0, "message": "취소 완료"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/cancel-detail 실패")
+        raise HTTPException(status_code=500, detail=f"입고 취소 오류: {e}") from e
+
+
+# ── 7) 입고장 삭제 (soft delete) + 재고 역반영 ─────────────
+@router.post("/delete")
+def post_delete(
+    payload: SoDeletePayload = Body(...),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """입고장 + 소속 상세 전체 live_yn='N' 처리 후 재고 역반영."""
+    try:
+        so_dt_obj = _parse_so_dt(payload.so_dt)
+        h_id, s_id, shop_id, username = (
+            ctx["h_id"], ctx["s_id"], ctx["shop_id"], ctx["username"],
+        )
+        result = delete_sorder(conn, h_id, s_id, shop_id, so_dt_obj, payload.so_no, username)
+        if result.get("code") != 0:
+            raise HTTPException(status_code=500, detail=result.get("message", "삭제 실패"))
+        apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt_obj, username)
+        return {"code": 0, "message": "삭제 완료"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/delete 실패")
+        raise HTTPException(status_code=500, detail=f"입고 삭제 오류: {e}") from e

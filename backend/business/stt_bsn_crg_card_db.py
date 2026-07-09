@@ -226,7 +226,7 @@ def fetch_tab1_ppc(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to_dt):
 SELECT '선불카드' AS flag,
        prepaid_card_entry.bsn_dt, prepaid_card_entry.ppce_no AS bsn_no, prepaid_card_entry.acq_id,
        ISNULL(card_nm, '카드단말기') AS card_nm,
-       ppce_amt AS bc_amt, NULL AS bc_card_nb,
+       ppce_crg_card_amt AS bc_amt, NULL AS bc_card_nb,
        prepaid_card_entry.live_yn AS bc_crg_pt,
        ppce_dt AS bc_apv_dt, NULL AS bc_biz_no,
        ppce_apv_nb AS bc_apv_nb, NULL AS bc_apv_ver, NULL AS pos_id
@@ -361,7 +361,7 @@ UNION ALL
 SELECT '선불카드' AS flag,
        bsn_dt, ppce_no AS bsn_no, acq_id,
        ISNULL(card_nm,'카드단말기') AS card_nm,
-       ppce_amt AS bc_amt, NULL AS bc_card_nb,
+       ppce_crg_card_amt AS bc_amt, NULL AS bc_card_nb,
        CASE prepaid_card_entry.live_yn WHEN 'Y' THEN 'L' ELSE 'D' END AS bc_crg_pt,
        ppce_dt AS bc_apv_dt, NULL AS bc_biz_no, ppce_apv_nb AS bc_apv_nb, NULL AS bc_apv_ver,
        NULL AS pos_id, prepaid_card_entry.live_yn
@@ -516,7 +516,7 @@ UNION ALL
 SELECT 'D' AS flag,
        prepaid_card_entry.bsn_dt, ppce_no AS bsn_no, prepaid_card_entry.acq_id,
        ISNULL(card_nm,'카드단말기') AS card_nm,
-       ppce_amt AS bc_amt, NULL AS bc_card_nb,
+       ppce_crg_card_amt AS bc_amt, NULL AS bc_card_nb,
        CASE prepaid_card_entry.live_yn WHEN 'Y' THEN 'L' ELSE 'D' END AS bc_crg_pt,
        ppce_dt AS bc_apv_dt, NULL AS bc_biz_no, ppce_apv_nb AS bc_apv_nb, NULL AS bc_apv_ver,
        NULL AS pos_id, prepaid_card_entry.live_yn,

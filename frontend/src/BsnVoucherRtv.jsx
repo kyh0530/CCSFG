@@ -171,21 +171,6 @@ const BsnVoucherRtv = ({ user, onClose }) => {
 
   const getGridId = () => TAB_LIST.find(t => t.key === activeTab)?.gridId || 'dw_1';
 
-  /* ── 탭 스타일 ── */
-  const tabStyle = (isActive) => ({
-    padding: '8px 16px',
-    cursor: 'pointer',
-    color: isActive ? '#1976d2' : '#666',
-    fontWeight: isActive ? 600 : 400,
-    fontSize: 13,
-    background: 'none',
-    border: 'none',
-    borderBottomWidth: 2,
-    borderBottomStyle: 'solid',
-    borderBottomColor: isActive ? '#1976d2' : 'transparent',
-    whiteSpace: 'nowrap',
-  });
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       <PageToolbar
@@ -204,9 +189,9 @@ const BsnVoucherRtv = ({ user, onClose }) => {
       </PageToolbar>
 
       {/* ── 탭 바 ── */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e0e0e0', background: '#fafafa', paddingLeft: 8 }}>
+      <div className="tab-header">
         {TAB_LIST.map(t => (
-          <button key={t.key} style={tabStyle(activeTab === t.key)} onClick={() => handleTabChange(t.key)}>
+          <button type="button" key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`} onClick={() => handleTabChange(t.key)}>
             {t.label}
           </button>
         ))}

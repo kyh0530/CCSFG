@@ -617,8 +617,10 @@ const DataGrid = ({
       e.preventDefault();
       setSelectedCell({ row: nextRow, col: nextCol });
       setSelectedRow(nextRow);
+      // 키보드로 행이 바뀌면 부모에 알림 (마스터-디테일 동기화: 클릭과 동일하게 onRowClick 호출)
+      if (nextRow !== row) onRowClick?.(sortedData[nextRow], nextRow);
     }
-  }, [selectedCell, sortedData, cols]);
+  }, [selectedCell, sortedData, cols, onRowClick]);
 
   // 상하 이동 후 자동 편집 진입
   useEffect(() => {

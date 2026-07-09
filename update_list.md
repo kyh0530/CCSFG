@@ -6,6 +6,309 @@
 
 ---
 
+## 2026-07-09
+
+### [2026-07-09.03] 상품 엑셀 등록 — 다운로드 양식(.xlsx)에 코드 설명 내장 (헤더 메모 + 입력안내 시트)
+- **파일**: `frontend/src/GoodsExcelCret.jsx`
+- **내용**: [2026-07-09.02] 후속. 화면뿐 아니라 **다운로드한 엑셀 양식에서도** 어떤 값을 넣을지 보이도록 `downloadSample` 재작성. ① **헤더 셀 메모(코멘트)**: 각 헤더에 마우스 올리면 "컬럼명 (필수) + 허용값/설명"(예: VAT방식 → `V:포함/F:면세`) 표시. ② **예시 2행을 유효 코드로 채움**: `GD_TAX_ST='V'`, `GD_UC_ST/STK_ST/GD_OPT_*='N'`, `UNIT_ID='EA'` 등 → 예시가 올바른 형식을 시연(기존엔 코드 컬럼이 빈칸이라 참고 불가). ③ **`입력안내` 별도 시트** 추가: `컬럼 | 필수 | 허용값·설명 | 예시` 표 + 상단 안내문("VAT방식은 포함이 아니라 V"). ④ 헤더/예시/안내 셀 **스타일**(필수=빨강·선택=파랑 헤더, 예시=회색 이탤릭). 라이브러리는 `xlsx`→`xlsx-js-style`(vite alias) 0.18.5로 코멘트(`comments1.xml`)·다중시트·셀스타일 쓰기 지원 확인. 파싱은 첫 시트(`상품`)만 읽으므로 `입력안내` 시트는 업로드 파싱에 무간섭(node+openpyxl로 왕복 검증). 부수: 추가 컬럼 `단위/원산지/바코드`에 `desc` 보강, 기본 컬럼 `상품명` desc `'필수'`→`'상품 이름'`(required 마커와 중복 제거).
+
+### [2026-07-09.02] 상품 엑셀 등록 — 추가 컬럼 버튼에 입력값(코드) 설명 표시
+- **파일**: `frontend/src/GoodsExcelCret.jsx`
+- **내용**: 사용자가 올린 엑셀의 `VAT방식` 컬럼에 코드 대신 한글 "포함"(7,377건)/"면세"(178건)가 들어 있어, 이 값이 `GD_TAX_ST`(스키마 `varchar(1)`, `V`/`F`)에 매핑되며 SQL 8152(문자열 잘림) 오류 발생 → 첫 데이터 행부터 INSERT 실패. `외부적용/db스키마/goods.sql`로 확정(`GD_TAX_ST varchar(1)`). 값 자동 치환 대신 **"어떤 값을 넣어야 하는지" 화면 안내**를 강화. `OPTIONAL_COLS`에 이미 정의돼 있으나 화면에 노출되지 않던 `desc`(VAT방식=`V:포함/F:면세`, 단가체계=`N:기본/Y:구분/T:시간별`, 재고관리=`N:안함/Y:자동/M:수동`, 옵션류=`Y / N`)를 추가 컬럼 선택 버튼에 소형 회색 텍스트로 상시 표시 + `title` 툴팁 병행. 버튼을 `flex-column`으로 바꿔 헤더 아래 설명이 오도록 함. (앞서 2차 후보로 봤던 바코드 14자리는 `GD_BARCODE varchar(50)`이라 문제없음으로 정정.)
+- **파일**: `backend/suser_work/suser_work_skd_cret_db.py`
+- **내용**: `fetch_work_skd_list`의 매장 필터가 `SHOP_ID = CASE ISNULL(?,'ALL') WHEN 'ALL' THEN SHOP_ID ELSE ? END`이라, 매장 미선택(`shop_id='ALL'`) 시 **전 매장 행을 모두** 반환했음. 반면 저장(`save_work_skd`)·삭제(`delete_work_skd`)는 전달된 `shop_id`를 **그대로 SHOP_ID로** 사용(미선택 시 `SHOP_ID='ALL'` 브랜드 기본 마스터에 기록)해 조회와 비대칭 → 매장별 행이 있으면 동일 `SUWS_ID` 중복 표시·편집 대상 모호 버그. 요청("매장 선택없이 조회하면 shop_id=ALL로 조회")에 따라 조회 조건을 `AND SHOP_ID = ISNULL(?, 'ALL')`(단일 바인딩)로 변경해 저장/삭제와 대칭. 프론트(PageToolbar)는 '전체' 선택 시 항상 문자열 `'ALL'`을 전송하므로 무변경.
+
+### [2026-07-08.21] 직원 등록 — 판매/근태분류 dddw 스코프 수정 (자기매장 + ALL, '전체(A)' 타입 포함)
+- **파일**: `backend/master_data/suser_cret_db.py`
+- **내용**: `fetch_suser_options`의 판매분류(`minor_bsn`)·근태분류(`minor_emp`) 조회가 **`shop_id` 필터 없이** 브랜드 전체 매장의 분류를 다 끌어오고(과다 노출), `susermr_st = 'B'`/`'E'`만 매칭해 **'전체(A)' 타입을 누락**하고 있었음. PB `d_suser_minor_dddw_list.srd`의 retrieve SQL을 근거로 ① `shop_id IN (?, 'ALL')`(자기매장 + 본사공통) 스코프 추가, ② `(susermr_st = 'A' OR susermr_st = 'B'/'E')`로 '전체' 타입 포함하도록 수정. (PB 원본은 `shop.DN_SUSER_MINOR` 플래그로 자기매장 OR ALL 택1 로직이지만, 요청에 따라 둘 다 노출하는 단순 구조로 구현.)
+
+### [2026-07-08.20] 직원분류 등록 — 매장 미선택 시 본사(ALL) 등록 허용
+- **파일**: `frontend/src/SuserMinorCret.jsx`
+- **내용**: 기존 `doNew`가 `!filters.shop_id || filters.shop_id === 'ALL'`이면 "매장을 선택하세요" 경고로 신규 행 생성을 막았음. 요청에 따라 이 검사를 제거해 **매장 미선택 시 본사 레벨(shop_id='ALL')로 직원분류 등록**을 허용. 프론트 `doSearch`/`doSave`는 이미 `shopId = filters.shop_id || 'ALL'`을 전송하고, 백엔드(`suser_minor_cret_db.py`)도 전달된 `shop_id`를 그대로 INSERT/채번(`get_next_susermr_id`)하므로 ALL 스코프 등록이 정상 동작. 브랜드(`s_id`) 필수 검사는 유지.
+
+### [2026-07-08.19] 직원 근무표 — 엑셀 전환(색상 포함) 추가 + `xlsx`→`xlsx-js-style` 교체
+- **파일**: `frontend/vite.config.js`, `frontend/package.json`, `frontend/src/SuserWorkMon.jsx`
+- **내용**: 월간 근무표 캘린더(`SuserWorkMon.jsx`)는 DataGrid를 쓰지 않아 엑셀 내보내기가 없었음. `BsnMstMonth.jsx`와 동일한 **우클릭 → "엑셀 전환" 컨텍스트 메뉴** 패턴으로 커스텀 `exportExcel()` 추가. 화면 행렬(직원 × 1~N일 + 근무일/총시간 요약열 + 하단 근무자/시간합 합계행)을 그대로 재현하고, **시프트 배경/글자색을 엑셀 셀 색상으로 재현**(기존 `getShiftColors()` 재사용), 주말 헤더 색(일=적/토=청)·합계행 색까지 반영. 기존 `xlsx`(SheetJS 커뮤니티판)는 셀 스타일 쓰기를 지원하지 않으므로, **API가 동일한 스타일 지원 포크 `xlsx-js-style`(1.2.0)** 를 설치하고 `vite.config.js`의 `resolve.alias`로 `xlsx`→`xlsx-js-style` 매핑. 이로써 DataGrid 등 기존 모든 `import * as XLSX from 'xlsx'` 화면은 코드 무변경으로 스타일 지원판을 사용(엑셀 라이브러리 1개 유지, 번들 크기 거의 불변). 드래그 배정과 우클릭 충돌 방지를 위해 `handleMouseDown`에 `e.button !== 0` 좌클릭 가드 추가.
+
+### [2026-07-08.18] 직원 등록 — 직원ID 직접 입력 허용 (비어 있으면 기존처럼 자동 채번)
+- **파일**: `frontend/src/SuserCret.jsx`, `backend/master_data/suser_cret_db.py`
+- **내용**: 기존에는 직원ID(`suser_id`)가 항상 `disabled`라 사용자가 지정할 수 없고 저장 시 `S00001` 형식으로만 자동 채번됐음. 요청에 따라 **신규 행(`_isNew`)에 한해** 직원ID input 편집 가능하도록 변경(기존 행은 PK라 계속 비활성). 프론트: `renderInput`에 `placeholder`/`className` 전달 추가, 직원ID 필드에 `placeholder="비어있으면 자동 생성"` + `placeholder-faint` 적용. 백엔드 `save_suser`: 사용자가 직접 입력한 신규 ID는 `_suser_id_exists()`(신규 헬퍼)로 DB 중복 검사 + 같은 배치 내 중복(`seen_ids`) 검사 후 충돌 시 `ValueError`(→400)로 친절한 메시지 반환. 자동 채번 시에도 같은 배치에서 수동 입력한 ID를 건너뛰도록 보정. 빈 값이면 종전 자동 채번 로직 그대로 유지.
+
+### [2026-07-08.17] 탭 표준화 후 미사용 `tabStyle` 헬퍼 정리 (죽은 코드 제거)
+- **파일**: `frontend/src/BsnMstHqRtv.jsx`, `frontend/src/BsnVoucherRtv.jsx`, `frontend/src/GoodsKindCret.jsx`, `frontend/src/HsbCret.jsx`, `frontend/src/LabelPrint.jsx`, `frontend/src/PrepaidCardRtv.jsx`, `frontend/src/ProductEntryRtv.jsx`, `frontend/src/ShopAuditCret.jsx`, `frontend/src/StockAdjustIdCret.jsx`
+- **내용**: 탭 표준화([.10]~[.15])로 호출부가 모두 사라진 인라인 탭 스타일 헬퍼(`tabStyle`/`tabActiveStyle`/`tabBaseStyle`) 정의를 제거. `SuserWorkSchedule.jsx`의 `tabStyle`은 월/주 뷰 토글에 여전히 사용 중이라 유지(표준화 대상 아님).
+
+### [2026-07-08.16] 공용 탭 헤더 배경색 추가 — 본문·그리드헤더와 구분 (가시성)
+- **파일**: `frontend/src/page-common.css`
+- **내용**: `.tab-header`가 흰 본문과 구분이 안 돼 배경 추가. 초기 회색 틴트(`#eef1f6`)는 그리드헤더(`.data-grid thead th` `#f0f1f4`)·필터 셀렉트 그룹(`#eef1f8`)과 같은 회색-네이비 계열이라 여전히 묻힘 → **브랜드 teal 틴트(`background:#dff2ec`, `border-bottom:#b8e6da`)**로 변경해 hue 자체를 달리함. 활성 탭은 흰색(`#fff`)+상단 라운드(`6px 6px 0 0`)로 본문과 연결돼 teal 헤더 위에서 도드라짐. 공용 CSS 1곳 수정으로 표준 탭 쓰는 모든 화면에 일괄 적용.
+
+### [2026-07-08.15] 탭 헤더 표준화 — 인라인 블루 → 공용 teal `.tab-btn` (StockAdjustIdCret·DiscountCret·HsbCret·PrepaidCardRtv·ProductEntryRtv)
+- **파일**: `frontend/src/StockAdjustIdCret.jsx`, `frontend/src/DiscountCret.jsx`, `frontend/src/HsbCret.jsx`, `frontend/src/PrepaidCardRtv.jsx`, `frontend/src/ProductEntryRtv.jsx`
+- **내용**: [.10]~[.14]와 동일 취지. 5개 화면의 페이지 탭 헤더가 인라인 스타일 + 파란색(`#1976d2`/`#1d4ed8`)으로 구현돼 표준과 달랐음. 공용 `page-common.css`의 `.tab-header`/`.tab-btn`(브랜드 teal)로 교체하고 컨테이너·탭의 인라인 `style` 전부 제거. 활성 조건식(StockAdjustIdCret·PrepaidCardRtv·ProductEntryRtv `activeTab===t.key`, DiscountCret `activeTab===t.id`, HsbCret 하드코딩 `activeTab==='hq'/'sub'/'branch'`)·onClick·key·라벨은 그대로 보존. HsbCret 탭 바는 `canManageHq &&` 조건부 프래그먼트(본사/브랜드 등록) 구조 유지. DiscountCret 탭 버튼은 `2행: 탭+보조필터` 행 내부의 별도 탭 버튼 div만 `.tab-header`로 교체하고 구분선·소분류 필터 select는 유지. ProductEntryRtv 탭 헤더 우측의 건수/합계 표시 span(`marginLeft:auto`)은 보존. 각 파일의 `tabStyle` 헬퍼는 미변경 원칙에 따라 삭제하지 않고 미사용으로 남김. ProductEntryRtv의 `기간별 합산/일자별 내역`은 grid를 전환하는 실제 페이지 탭 스트립으로 확인(조회조건용 뷰 토글 아님)돼 변환 대상에 포함.
+
+### [2026-07-08.14] 탭 헤더 표준화 — 인라인 블루 → 공용 teal `.tab-btn` (LabelPrint·ShopAuditCret·BsnVoucherRtv)
+- **파일**: `frontend/src/LabelPrint.jsx`, `frontend/src/ShopAuditCret.jsx`, `frontend/src/BsnVoucherRtv.jsx`
+- **내용**: [.10]~[.13]와 동일 취지. 3개 화면의 페이지 탭 헤더가 인라인 스타일 + 파란색(`#1976d2`)으로 구현돼 표준과 달랐음. 공용 `page-common.css`의 `.tab-header`/`.tab-btn`(브랜드 teal)로 교체하고 컨테이너·탭의 인라인 `style` 전부 제거. 활성 조건식(LabelPrint `activeTab==='label'/'barcode_rule'`, ShopAuditCret `activeTab===0/1/2` 인덱스, BsnVoucherRtv `activeTab===t.key`)·onClick·key·라벨은 그대로 보존. BsnVoucherRtv 탭 버튼에 누락돼 있던 `type="button"` 보강. 각 파일의 `tabStyle` 헬퍼는 탭 본문 외 로직 미변경 원칙에 따라 삭제하지 않고 미사용 상태로 남김. BmTemplateConfig는 이미 전용 CSS 클래스(`bmt-tab-bar`/`bmt-tab`) + 템플릿명 span을 가진 커스텀 탭 바라 표준 교체 시 부가요소가 손실되므로 제외(needs-review).
+
+### [2026-07-08.13] 탭 헤더 표준화 4종 — 인라인 블루 → 공용 teal `.tab-btn` (SctDpCret·SttBsnCrgCard·BsnMstHqRtv·GoodsKindCret)
+- **파일**: `frontend/src/SctDpCret.jsx`, `frontend/src/SttBsnCrgCard.jsx`, `frontend/src/BsnMstHqRtv.jsx`, `frontend/src/GoodsKindCret.jsx`
+- **내용**: [.10]~[.12]와 동일 취지. 4개 화면의 페이지 탭 헤더가 인라인 스타일 + 파란색(`#1890ff`/`#1976d2`)으로 구현돼 표준과 달랐음. 공용 `page-common.css`의 `.tab-header`/`.tab-btn`(브랜드 teal)로 교체하고 컨테이너·탭의 인라인 `style` 전부 제거. 활성 조건식(SctDpCret·SttBsnCrgCard `activeTab===t.id`, BsnMstHqRtv `activeTab===tab.key`, GoodsKindCret `activeTab===t.key`)·onClick·key·라벨은 그대로 보존. SttBsnCrgCard 탭 버튼에 `type="button"` 보강, 그리드 표(`className="cross-tab"`)는 페이지 탭이 아니므로 미변경. GoodsKindCret은 탭 버튼 묶음이 필터 wrapper(구분선·대/중분류 select) 내부에 중첩돼 있어 탭 버튼 div만 `.tab-header`로 교체하고 wrapper·필터는 유지.
+
+### [2026-07-08.12] 탭 헤더 표준화 — 인라인 블루 → 공용 teal `.tab-btn` (VoucherCret·BsnDstTerm·GoodsVrf·BsnCclTermAnalysis)
+- **파일**: `frontend/src/VoucherCret.jsx`, `frontend/src/BsnDstTerm.jsx`, `frontend/src/GoodsVrf.jsx`, `frontend/src/BsnCclTermAnalysis.jsx`
+- **내용**: [.10]·[.11]과 동일 취지. 4개 화면의 탭 헤더가 각각 인라인 스타일 + 파란색(`#2563eb`/`#1976d2`/`#1d4ed8`/`#2196F3`)으로 구현돼 표준과 달랐음. 공용 `page-common.css`의 `.tab-header`/`.tab-btn`(브랜드 teal)로 교체하고 컨테이너·탭의 인라인 `style` 전부 제거. 활성 조건식(VoucherCret `activeTab===0/1/2`, 나머지 `activeTab===tab.key`)·onClick·key·라벨은 그대로 보존. VoucherCret는 하드코딩 `<button>` 3개라 `tabStyle(idx)` 헬퍼도 함께 제거(사용처 없음). BsnCclTermAnalysis 탭 버튼에 누락돼 있던 `type="button"` 보강.
+
+### [2026-07-08.11] 상품조회(SttBsnGd) 탭 디자인 표준화 — 인라인 블루 → 공용 teal `.tab-btn`
+- **파일**: `frontend/src/SttBsnGd.jsx`
+- **내용**: [.10]과 동일 취지. SttBsnGd 탭 바가 인라인 스타일 + 파란색(`#2196F3`) `<div>`로 구현돼 표준과 달랐음. 공용 `.tab-header`/`.tab-btn`(브랜드 teal)로 교체, `<div onClick>` → `<button type="button">`으로 시맨틱 개선.
+
+### [2026-07-08.10] 결제분석(SttBsnCrg) 탭 디자인 표준화 — 인라인 블루 → 공용 teal `.tab-btn`
+- **파일**: `frontend/src/SttBsnCrg.jsx`
+- **내용**: SttBsnCrg만 탭 헤더를 **인라인 스타일 + 파란색(`#1976d2`) + `flex:1` 전체너비**로 구현해 나머지 12개+ 화면(SttBsnTm·BsnMstTerm·CustomerCret 등)과 디자인이 튀었음. `page-common.css`의 **공용 표준 `.tab-header`/`.tab-btn`**(브랜드 teal: 활성 글자 `#00836a`·밑줄 `#00c896`, hover·transition 포함, 자연 너비 좌측 정렬)로 교체. 인라인 스타일 블록 제거하고 `className={\`tab-btn ${active?'active':''}\`}` 적용, `type="button"` 명시(§5).
+
+### [2026-07-08.09] 싱글 날짜선택 공통화 — raw `<input type=date>` → 공통 `SingleDatePicker` (조회 화면)
+- **파일**: `frontend/src/DateRangePicker.jsx`, `frontend/src/DayBsnRtv.jsx`, `frontend/src/BsnMstHqRtv.jsx`, `frontend/src/DashboardShop.jsx`, `frontend/src/DashboardHQ.jsx`
+- **내용**: 기간 달력(`DateRangePicker`, react-datepicker 커스텀)은 디자인이 좋은데 **싱글 날짜는 각 화면이 브라우저 기본 `<input type="date">`를 직접 써서 못생기고 제각각**이던 문제. `DateRangePicker`에 이미 있던 `hideToDate`(싱글 모드, 디자인 동일)를 감싸 **공통 `SingleDatePicker` 컴포넌트 신설**(`value`/`onChange(dateStr)` 간단 API, `showPreset` 기본 false). export는 `DateRangePicker.jsx`에 추가. 조회계 화면의 raw 싱글 input을 전부 교체 — DayBsnRtv(날짜), BsnMstHqRtv(탭1·2 조회일, 탭3 기간은 기존 DateRangePicker 유지), DashboardShop/DashboardHQ(대시보드 헤더 조회일, `dash-date-input` 제거). CSS는 `SingleDatePicker`→`DateRangePicker.jsx`가 `DateRangePicker.css`/`page-common.css`를 import하므로 자동 적용. 등록/재고 화면(ProductEntry·PrsSorder·Stock*·SuserWork·BbsCret·LabelPrint 등)은 동작 민감·비조회라 이번 범위서 제외. 향후 싱글 날짜는 raw input 대신 `SingleDatePicker` 사용.
+
+### [2026-07-08.08] 일매출현황(PC DayBsnRtv) — '총 금액' 다음에 '취소(반품) 금액' 컬럼 추가
+- **파일**: `backend/business/bsn_day_db.py`, `frontend/src/DayBsnRtv.jsx`
+- **내용**: PC 일매출현황 그리드에 취소(반품)금액 컬럼 신설(사용자 요청, 전매장 실시간 현황 `BsnMstHqRtv` 탭1 매장별 매출과 동일 방식). ① 백엔드 `fetch_day_bsn` SELECT에 `ISNULL(bsn_mst.b_ccl_amt,0) AS b_ccl_amt`, `ISNULL(bsn_mst.b_rtn_amt,0) AS b_rtn_amt` 추가(기존 미조회). ② 프론트 `COLUMNS`의 `b_amt`('총 금액') 바로 뒤에 `{ key:'cal_rtn_amt', label:'취소(반품) 금액', type:'num' }` 삽입, `doSearch` 매핑에서 `cal_rtn_amt = b_rtn_amt - b_ccl_amt` 계산(레퍼런스 `BsnMstHqRtv.jsx:158` `sb_rtn_amt + sb_ccl_amt*-1`와 동일 식). `/api/business/day-bsn`은 모바일과 공유하나 모바일은 추가 필드 미사용이라 무영향. 요청자가 연 `mobile-frontend/src/DayBsnRtv.jsx`는 App.jsx PAGE_MAP 미등록(=DayBsnRtvMobile 사용) 미사용 중복파일이라 대상서 제외.
+
+### [2026-07-08.07] 매출화면 취소(live_yn) 제외 교차감사 — `bsn_mst`(원장) 기준 화면만 대상 (전제 정정)
+- **파일**: (감사/문서화 — 코드 변경 없음. [.05] DayBsnRtvMobile만 실제 수정 유지)
+- **내용**: [.05](DayBsnRtvMobile 취소 제외)에 이어 다른 모바일 매출 화면도 취소를 일관 제외하는지 교차감사. **초기엔 `stt_bsn_mst`(집계)에도 `live_yn='N'` 무효행이 섞여 있다고 오판**하여 SttBsnMstMobile 프론트 필터·`bsn_mst_shop_term_db.py` 백엔드 필터를 넣었으나, **사용자 정정: `stt_bsn_mst`는 `bsn_mst`를 이미 취소 제외하여 집계한 데이터라 `live_yn='N'`이 존재하지 않음**. 따라서 그 수정들은 항상 참인 no-op이자 잘못된 전제 → **모두 원복**. 결론: **`live_yn` 취소 체크는 원장 `bsn_mst`를 직접 읽는 화면에서만 필요**. `stt_bsn_mst`/`stt_bsn_tm`/`stt_bsn_gd` 등 집계테이블 기반 화면(대시보드·요일별·기간매출분석·매장별기간매출·날씨별매출·종합그래프 등)은 무조치. bsn_mst 원장 기반 모바일 화면 판정 — DayBsnRtv=수정완료[.05] / SttBsnCrg=CASE로 이미 제외 / BsnCclTerm=취소전용 / **BsnMstHqRtv(실시간 탭1매장·탭2지사)=금액합계에 live_yn 미필터(주문건수만 제외)이나 사용자 확인결과 금액 정상/의도 → 무조치**. 최종: 이번 취소정합 작업의 실제 코드변경은 [.05] DayBsnRtvMobile 1건뿐.
+
+### [2026-07-08.06] 모바일 상단 헤더 — iOS 노치/상태바 밑에 깔려 햄버거 메뉴 터치 안 되던 문제 (safe-area-inset-top 누락)
+- **파일**: `mobile-frontend/src/MobileToolbar.jsx`, `mobile-frontend/src/App.jsx`, `mobile-frontend/src/DashboardShopMobile.jsx`, `mobile-frontend/src/DashboardHQMobile.jsx`
+- **내용**: 아이폰(노치/다이나믹 아일랜드)에서 상단 헤더가 iOS **상태바(시계·신호·배터리) 밑까지 내려와** 좌상단 ☰ 햄버거 버튼이 상태바에 가려 터치가 잘 안 되는 증상. **iOS 버그가 아니라 우리 CSS 누락 문제.** 원인=`index.html`이 `viewport-fit=cover` + `apple-mobile-web-app-status-bar-style=black-translucent` + standalone PWA 조합이라 웹 콘텐츠가 상태바 영역까지 꽉 차게(edge-to-edge) 렌더되는데, 앱 루트(`App.jsx st.root`)가 `position:fixed; top:0`이고 **상단 헤더 스타일들에 `env(safe-area-inset-top)` 여백이 빠져** 있어 헤더 내용물이 상태바 아래로 밀려 들어감. 코드베이스가 하단은 `env(safe-area-inset-bottom)`을 광범위하게 쓰는데 상단만 누락(기존엔 `BarcodeScanner.jsx`만 top inset 사용). 해결=하단과 동일한 `padding` + `padding{Top}` 오버라이드 패턴으로 공용 상단 헤더 5곳에 `paddingTop:'calc(기존값 + env(safe-area-inset-top))'` 추가 → ① `MobileToolbar.header`(모든 업무화면 공통), ② `DashboardShopMobile.header`(매장 대시보드), ③ `DashboardHQMobile.header`(본사/브랜드 대시보드), ④ `App.subHeader`(준비중 화면), ⑤ `App.panelHeader`(좌측 슬라이드 메뉴 드로어). 헤더 배경색은 상태바 밑까지 그대로 채우고 내용물만 상태바 아래로 내려오도록 처리. 로그인(중앙 카드)·BarcodeScanner(이미 적용)는 무관.
+
+### [2026-07-08.05] 모바일 일매출현황(DayBsnRtvMobile) — 총금액 등 합계에 취소금액 포함되던 문제 (PC와 불일치 수정)
+- **파일**: `mobile-frontend/src/DayBsnRtvMobile.jsx`
+- **내용**: 모바일 일매출현황 상단 요약바의 **총금액에 취소된 매출(`live_yn='N'`)의 `b_amt`까지 합산**되어 PC(webcc)와 값이 달랐다. 원인=모바일은 `totals`를 `displayData` 대상으로 직접 `reduce`하는데 취소행 제외 없이 전부 더했고, 취소필터 기본값이 `'Y'`(취소포함)이라 `cancelFilteredData=전체 데이터`가 그대로 합산됨. 반면 PC는 `DataGrid`의 footer 합계가 `row[cancelField]!=='N'`(→ `live_yn`) 조건으로 **취소행을 항상 제외**(`DataGrid.jsx:519`)하고, 취소포함/제외 라디오는 리스트 표시 여부만 제어. 해결=모바일도 PC와 동일하게 **취소행을 모든 합계에서 항상 제외**. ① 결제수단 칩·할인·미방출 집계 기준을 `cancelFilteredData`→신규 `validData`(`cancelFilteredData`에서 `live_yn!=='N'`만)로 교체, ② 요약바 `totals` reduce 선두에 `if (r.live_yn === 'N') return acc;` 가드 추가(건수/총금액/할인/실매출 모두 취소 제외). 취소포함 라디오는 이제 취소 카드를 **리스트에만** 노출(PC와 동작 일치). `displayData`(리스트용)는 그대로 유지.
+
+### [2026-07-08.04] 할인분석(BsnDstTerm) 탭5 할인 주문 분석 — 주문할인명 빈칸 수정 (컬럼 alias 대소문자 불일치)
+- **파일**: `backend/business/bsn_dst_term_db.py`
+- **내용**: 탭5(할인 주문 분석)에서 **주문할인명 컬럼이 항상 빈칸**으로 나오는 문제. 원인=`fetch_dst_bm_rtv`의 Part1 SELECT에서 `DST_NM,`에 alias가 없어 결과 컬럼명이 **대문자 `DST_NM`**로 반환됨. 다른 컬럼(`shop_nm`/`cs_nm`/`suser_nm` 등)은 모두 소문자 alias인데 이 줄만 누락. `_rows_to_list`는 `cur.description` 컬럼명을 그대로 dict 키로 사용 → 키가 `DST_NM`(대문자)가 되고, 프론트 그리드 컬럼 키는 소문자 `dst_nm`이라 `undefined`→빈칸. UNION ALL은 **첫 SELECT의 컬럼명**이 결과명을 결정하므로 Part1이 원인(Part2의 `'' AS DST_NM`은 결과 무영향). 해결=Part1 `DST_NM AS dst_nm`, Part2도 일관성 위해 `'' AS dst_nm`으로 소문자 통일. 단품할인명(`dst_gd_nm`)은 원래 소문자 alias라 정상 표시되던 상태.
+
+### [2026-07-08.03] 조회 리포트 매장 선택 — 단일 → 멀티선택 확장 (공용 헬퍼 + PageToolbar, 파일럿 2화면)
+- **파일**: `backend/common_db.py`, `backend/business/bsn_day_db.py`, `backend/business/stt_bsn_gd_db.py`, `frontend/src/PageToolbar.jsx`, `frontend/src/DayBsnRtv.jsx`, `frontend/src/SttBsnGd.jsx`
+- **내용**: 리포트 상단 매장 dddw를 **여러 매장 부분집합 조회**가 가능하도록 확장. 기존 쿼리는 `shop_id = CASE ISNULL(?,'ALL') … ELSE ? END`처럼 매장을 **단일 스칼라로 2회 바인딩**해 콤마 문자열을 넣으면 `shop_id='S001,S002'`가 되어 **에러 없이 0행**이 되는 구조라, WHERE를 `IN (…)`으로 바꿔야만 함. STRING_SPLIT은 **SQL Server 2008 호환/레거시 드라이버** 제약으로 배제하고, `stock_alert.py`의 검증된 동적 IN 파싱을 **공용 헬퍼 `build_shop_filter(shop_id_str, col)`**(→ `('', [])` / `('AND col = ?', [id])` / `('AND col IN (?,?)', ids)` / 빈집합 `('AND 1=0', [])`)로 승격해 재사용. 라우터는 `shop_id: str` 문자열 그대로 통과라 **무변경**.
+  - **프론트 공용**: `PageToolbar`에 `multiShop` prop 추가 — true면 매장 셀렉트를 **체크박스 드롭다운**(전체(ALL)+매장별)으로 렌더링, `filters.shop_id`는 `'ALL'`/`'S001'`/`'S001,S002'` **문자열 유지**(다운스트림 무수정). 매장 권한(`ccu_st` S/U) 잠금이 우선이라 잠기면 단일 고정 표시. 외부클릭 닫기 처리.
+  - **게이팅**: 백엔드를 헬퍼로 전환한 화면에서만 `multiShop`을 켠다(미전환 화면은 콤마를 만들 수 없어 '조용한 0행' 함정 원천 차단).
+  - **파일럿 A `DayBsnRtv`**: `fetch_day_bsn`의 Python 조건분기를 헬퍼로 교체. 검증(`shop_id==='ALL'` 거부)은 멀티 문자열이 ALL이 아니므로 그대로 통과.
+  - **파일럿 B `SttBsnGd`**: `stt_bsn_gd_db.py` 9개 함수(tab1, tab2×4, tab3, tab4×2, tab5는 서브쿼리 2곳)의 shop CASE를 헬퍼로 전환(SQL은 f-string, `shop_id, shop_id` 이중 바인딩을 `*shop_params`로 대체, **`?`수=파라미터수 정합 ALL/단일/멀티 전 케이스 검증 완료**). 분류 드롭다운(`goods-higher/major/minor`)은 단일 매칭이라 멀티 시 프론트에서 `shopIdForClass='ALL'`(분류 합집합)로 전달.
+  - **후속(미적용)**: 마스터 CRUD 라우터의 콤마 400 가드 — 현재 CRUD 화면엔 `multiShop`이 꺼져 있어 노출 없음. 향후 CRUD에 멀티 확장 시 방어용으로 추가 예정.
+
+### [2026-07-08.02] 상품조회(SttBsnGd) 탭1·탭5 — "선택 분류 제외" 체크 시 미등록만 보이는 문제 (조회 시 서버 분류 미전달)
+- **파일**: `frontend/src/SttBsnGd.jsx`
+- **내용**: [.01] 이후 테스트에서 **"선택 분류 제외" 체크 시 목록이 전부 "미등록 상품"** 으로 나오는 잔여 버그. 원인=조회 시 서버로 분류값을 넘기면 RETRIEVE의 `LEFT JOIN goods … ON … gdmr_id=선택값` 이 **선택 분류 밖 상품명을 그 시점에 NULL('미등록')로 잘라서** 내려줌 → 프론트 제외필터가 남기는 게 이미 이름 잘린 미등록 행뿐. 포함(체크 해제)은 선택 분류만 남겨 정상이었지만, 제외 모드는 실제 상품명이 없어 불가능. 해결=`doSearch`의 **탭1·탭5 조회에서 서버로 분류 파라미터를 넘기지 않음**(`{ ...base }`만 전달, 라우터 기본값 `''` → ON절 필터 무효화 → goods 완전조인 → 모든 상품이 실제 이름·분류로 내려옴). 분류 필터는 100% 프론트(`tab1Filtered`/`tab5Filtered`)에서 처리하므로 포함·제외 모두 정상. 서버는 LEFT JOIN이라 행 수는 동일(성능 영향 없음). 탭2·탭4는 서버 필터가 유효 의미라 그대로 `classParams` 전달 유지.
+
+### [2026-07-08.01] 상품조회(SttBsnGd) 탭1·탭5 — 상단 분류 선택 시 "미등록 상품" 다량 노출 수정 (PB ue_filter 반영)
+- **파일**: `frontend/src/SttBsnGd.jsx`
+- **내용**: 상품 분석(탭1)에서 상단 대/중/소 분류를 선택하면 목록이 **거의 전부 "미등록 상품"** 으로 표시되는 문제. 원인=RETRIEVE SQL(`d_stt_bsn_gd.srd`)이 분류 조건을 `LEFT OUTER JOIN goods … ON … gdmr_id=…` 처럼 **ON절**에 두어, 선택 분류 밖 판매상품도 `gd_nm=NULL→'미등록 상품'`(gdmr_id='')으로 함께 내려옴. PB 원본은 조회 후 `w_stt_bsn_gd.srw`의 **`ue_filter()`** 이벤트에서 `SetFilter("gdmr_id='X'")` 로 이 미등록 행을 걸러냈으나, React 변환 시 **RETRIEVE만 이식되고 클라이언트 필터가 누락**됨. 해결=조회 시점의 분류값을 `appliedClass` 스냅샷으로 보관하고, `tab1Filtered`에서 선택 대/중/소 각 레벨을 AND로 포함 필터(=PB 기본). 미사용 상태였던 **`tab1ClassExcl`("선택 분류 제외" 체크=PB `cbx_2`)** 도 함께 배선 → 체크 시 `<>`(제외) 필터로 동작. 동일 패턴(ON절 분류필터)인 **세트상품 분석(탭5)** 도 `tab5Filtered`(포함 전용) 신설로 수정. 탭4·탭2 매장별은 이미 백엔드 WHERE절로 필터되어 정상.
+
+### [2026-07-07.02] 선불카드 일괄등록 — 충전이력(prepaid_card_entry) ppce_amt를 가용금액으로 변경
+- **파일**: `backend/etcRtv/PrepaidCardRtv_db.py`
+- **내용**: 선불카드 신규 일괄등록(`insert_prepaid_cards`) 시 함께 생성하는 충전이력 1행(`ppce_st='S'`, 이관)의 `ppce_amt`에 **총충전금액(add_amt)** 이 들어가고 있었음. 이관 시점의 **실제 잔액**을 기록하도록 `ppce_amt`를 **가용금액(avb_amt)** 으로 변경. 나머지(`ppce_crg_cash_amt`=충전액, `ppce_add_amt`/`ppce_use_amt`/`ppce_avb_amt`=마스터 총액과 동일)는 그대로 유지. INSERT 위 주석도 실제 매핑에 맞게 보강.
+
+### [2026-07-07.01] 카드사별 분석(SttBsnCrgCard) 선불카드 구매 — 결제금액을 카드충전액으로 변경
+- **파일**: `backend/business/stt_bsn_crg_card_db.py`
+- **내용**: 선불카드 구매 상세의 `결제 금액`(그리드 `bc_amt`) 컬럼이 선불카드 **전체 충전금액** `ppce_amt`로 매핑되어 있었으나, 본 화면은 카드사별(매입/승인) 분석이므로 카드로 결제된 금액만 표시해야 함. `prepaid_card_entry`의 **카드 충전분** `ppce_crg_card_amt AS bc_amt`로 변경. 적용 위치 3곳: `fetch_tab1_ppc`(선불카드 구매 라디오 — tab2/tab3 ppc가 이 함수에 위임), `fetch_tab2_all`·`fetch_tab3_all`의 선불카드 UNION 브랜치(전체 라디오에서도 동일 레코드가 같은 금액으로 보이도록 일관 처리). `ppce_amt`는 현금+카드+온라인 합계, `ppce_crg_card_amt`는 카드 부분(PrepaidCardRtv 컬럼 매핑 근거).
+
+## 2026-07-06
+
+### [2026-07-06.16] InfoTip 툴팁 — KPI 아래 리포트(fadeUp 애니메이션) 툴팁이 안 뜨는 문제 (Portal 처리)
+- **파일**: `frontend/src/InfoTip.jsx`
+- **내용**: [.14] 이후에도 **KPI 카드 아래 리포트 섹션들의 `?` 툴팁이 hover해도 안 나오고 위치가 이상**한 증상. 원인=해당 리포트 카드들이 `animation:'fadeUp ... both'`를 사용하는데, fadeUp의 `to`가 `transform:translateY(0)`(=**non-none transform**, `fill-mode:both`로 유지)이라 그 카드가 **`position:fixed`의 containing block**이 됨 → 툴팁의 뷰포트 좌표(`top/left`)가 뷰포트가 아닌 **카드 기준**으로 해석되어 화면 밖으로 밀림. KPI 카드 그리드는 애니메이션이 없어 정상 동작했던 것. 해결=공용 `InfoTip`의 툴팁 `<div>`를 **`createPortal(..., document.body)`** 로 렌더(= `DataGrid.jsx`의 커스텀 드롭다운과 동일 기법). body는 어떤 transform 조상에도 속하지 않아 fixed가 항상 뷰포트 기준으로 배치됨. 컴포넌트 상단 주석에 이유 명시.
+
+### [2026-07-06.15] 본사 대시보드 비교 파이 — 금액 범례 추가(PC) + 0원 항목 범례 제외(PC·모바일)
+- **파일**: `frontend/src/DashboardHQ.jsx`, `mobile-frontend/src/DashboardHQMobile.jsx`
+- **내용**: PC 본사 대시보드의 3번째 파이(지사/브랜드/결제수단)는 범례가 없어 소액·0원 수단이 라벨 임계값(3% 미만은 라벨 숨김)에 걸려 안 보였음("현금이 안 보인다" 문의). 매장 대시보드와 동일한 금액 범례(`dash-pay-legend` CSS 재사용)를 파이 아래에 추가(수단명·금액·비율%). PC·모바일 모두 **범례는 0원 항목 제외**(`filter(d => d.amt > 0)`) — 색상은 각 항목의 `d.color`를 쓰므로 필터 후에도 매핑 유지. `branchTotal`로 비율 산출.
+
+### [2026-07-06.14] InfoTip 툴팁 화면 밖 이탈 수정 — 로컬 복제본 제거 + 공용 컴포넌트 강화
+- **파일**: `frontend/src/InfoTip.jsx`, `frontend/src/AbcMenuReport.jsx`, `frontend/src/DashboardShop.jsx`
+- **내용**: ABC분석(파레토 법칙) 리포트의 **타이틀 InfoTip 툴팁이 화면 위로 벗어나는** 문제. 원인=`AbcMenuReport.jsx`·`DashboardShop.jsx`가 공용 `InfoTip.jsx`를 안 쓰고 **오래된 로컬 복제본**을 각자 정의 — 이 복제본은 툴팁을 항상 위(`translate(-50%,-100%)`, `top:rect.top-8`)로만 띄우고 **위/아래 flip·좌우 clamp가 없어** 화면 상단·좌우 끝의 `?`는 툴팁이 뷰포트 밖으로 나감. CLAUDE.md §4(공용 모듈 우선)에 따라 두 파일의 로컬 `InfoTip`+`parseRichText`/`parseInline` 복제본을 삭제하고 `import InfoTip from './InfoTip'`로 통일(미사용 `useRef` import도 정리). 겸사겸사 공용 `InfoTip.jsx`도 보강: ① 계산만 하고 미적용이던 `maxH`를 `maxHeight`+`overflowY:auto`로 실제 적용(긴 툴팁 세로 넘침 방지) ② 좌우 clamp를 하드코딩 `150`이 아닌 **툴팁 실제 반너비(customWidth/2) 기준**으로 변경. 이로써 공용 InfoTip을 쓰는 25개 화면 전부 flip+clamp+스크롤 혜택.
+- **파일**: `backend/dashboard_db.py`, `frontend/src/DashboardHQ.jsx`, `frontend/src/DashboardShop.jsx`, `mobile-frontend/src/DashboardHQMobile.jsx`, `mobile-frontend/src/DashboardShopMobile.jsx`
+- **내용**: 결제수단 비중 파이의 `sb_pnt_amt`(=`today_pnt`) 항목을 매장 대시보드(PC·모바일)가 "포인트"로 표기했으나, `sb_pnt_amt`는 조회 화면(BsnMst*)들과 동일하게 **간편결제**가 맞음(별개 컬럼 `sb_cs_pnt_amt`가 '고객포인트'). 결제수단 파이 관련 5곳(HQ 신규 파이 백엔드 라벨·PC/모바일 `PAY_COLOR` 키·모바일 툴팁 문구·매장 대시보드 PC/모바일 name·매장 PC InfoTip 색상범례)을 '간편결제'로 통일. `PAY_COLOR` 매핑 키도 함께 변경해 색상 정상 유지.
+
+### [2026-07-06.12] 메인 대시보드(본사) — 지사 미사용 브랜드는 '지사별 매출' 대신 '결제수단 비중' 표시
+- **파일**: `backend/dashboard_db.py`, `backend/dashboard_router.py`, `frontend/src/DashboardHQ.jsx`, `mobile-frontend/src/DashboardHQMobile.jsx`
+- **내용**: 세 번째 파이 패널이 브랜드 로그인 시 무조건 **지사별 매출 비교**로 나와, 지사를 안 쓰는 본사/브랜드는 모든 매장 `b_id`가 비어 'N/A' 한 조각짜리 무의미한 차트가 됨. 지사 사용 여부는 이미 `headquarters.branch_yn`(세션·`user`에 존재)으로 관리되므로 이를 재사용해 패널 모드를 분기.
+  - **백엔드**: `fetch_dash_hq_payment_mix()` 신규(금일 `stt_bsn_mst`의 현금/카드/상품권/포인트/온라인 합계 → 파이용 `[{name,amt}]`, 0원 수단 제외). 라우터에 `_pick_compare(session)` 헬퍼 추가 — `s_id` 없음→brand, `s_id`+`branch_yn='Y'`→branch, `s_id`+지사 미사용→payment. `/hq/charts`·`/hq` 응답의 `branch` 키를 `{mode, rows}` 객체로 변경(모드에 따라 지사/브랜드/결제수단 rows).
+  - **프론트(PC·모바일)**: 새 `{mode, rows}` 응답을 해석해 mode='payment'면 '결제수단 비중' 파이(매장 대시보드 `PAY_COLORS`와 동일 색)로 표시, 아니면 기존 지사/브랜드 파이. 과거 배열 응답(캐시 잔존분)도 `Array.isArray` 하위호환 처리. PC 스켈레톤 제목도 `branch_yn`으로 미리 분기.
+
+### [2026-07-06.11] 장바구니/교차구매 분석 — '총 구매횟수'(기준상품 A 거래건수) 열 추가
+- **파일**: `backend/crm/market_basket_db.py`, `frontend/src/MarketBasket.jsx`
+- **내용**: '함께 잘 팔리는 조합' 표에 왼쪽 기준상품(A)의 **총 구매(거래) 횟수** 열 추가 요청. 백엔드 `fetch_basket` 규칙 dict에 `lhs_tx`(= 기준상품 거래출현수 `tx_map[lhs]`) 추가 — 이미 popular에서 계산된 값이라 추가 쿼리 없음. 프론트 RULE_COLS에 `총 구매횟수`(type:num) 열을 `함께 산 횟수` 앞에 배치(총 → 그중 함께 → 확률 순으로 읽힘). `함께 살 확률 = 함께 산 횟수 ÷ 총 구매횟수` 관계가 표에 그대로 드러남. 카드 툴팁에 열 설명 추가, 컬럼 폭 소폭 조정.
+
+### [2026-07-06.10] 장바구니/교차구매 분석 — 함께 살 확률·추천 강도 열 정렬 버그 수정
+- **파일**: `frontend/src/MarketBasket.jsx`
+- **내용**: `함께 살 확률`·`추천 강도` 열 제목 클릭 시 정렬 순서가 뒤죽박죽이던 문제. 원인=[.07]에서 두 열을 `type:'num'`에서 빼고 `format`만 지정 → DataGrid가 `type:'num'`이 아닌 열을 **문자열로 정렬**([DataGrid.jsx:485])하여 "8%">"57%"처럼 뒤집힘. 두 열에 `type:'num'` 복원(표시는 `format`이 우선하므로 %·별점 유지, `noSum:true`로 합계 제외). 부수효과로 두 열은 우측 정렬됨(숫자 열 표준).
+
+### [2026-07-06.09] 장바구니/교차구매 분석 — 옵션상품 제외 옵션 + 기본체크 + 인기상품 왼쪽 정렬
+- **파일**: `frontend/src/MarketBasket.jsx`, `backend/crm/market_basket_router.py`, `backend/crm/market_basket_db.py`
+- **내용**: 사용자 요청 3건 반영.
+  - ① **옵션상품 제외 체크박스 추가**: `gd_opt_yn='Y'`(옵션하위 상품, 예 'L 사이즈업')를 분석에서 제외. 백엔드 `fetch_basket(exclude_opt=True)` → 빈출 TOP-N(popular) 쿼리의 goods 조인에 `ISNULL(g.gd_opt_yn,'N')<>'Y'` WHERE 추가. popular의 `top_ids`가 상품쌍 쿼리로 전파되므로 옵션 상품이 쌍에서도 자동 제외(추가 파라미터·조인 불필요). 라우터 `exclude_opt: bool = Query(True)`.
+  - ② **두 옵션 기본값 체크**: `excludeZero`·`excludeOpt` 초기 state `true`, 라우터 `exclude_zero`/`exclude_opt` 기본값도 `True`.
+  - ③ **연관규칙 방향 규칙 변경**: 기존 '신뢰도 높은 방향(=덜 팔리는 상품이 왼쪽)' → **더 많이 팔리는(대중) 상품을 왼쪽(기준)에** 두도록 변경(`ta>tb` 우선, 동률 시 신뢰도). "인기상품 → 곁들임"으로 읽혀 표가 직관적. 신뢰도(함께 살 확률)는 '기준(왼쪽) 산 고객 중 오른쪽도 산 비율'로 의미 유지. 향상도(★)·정렬은 불변.
+
+### [2026-07-06.08] 상품 이미지 등록 — 우측 미리보기에 등록일시·수정일시·변환파일명 표시
+- **파일**: `frontend/src/GoodsImageCret.jsx`
+- **내용**: 우측 이미지 미리보기 하단 정보(원본파일명·크기) 아래에 **등록일시(cret_dt)**·**수정일시(mod_dt)**·**변환파일명(server_file_nm)** 추가. 백엔드 `fetch_image_info`가 이미 세 값을 반환 중이라 프론트 표시만 추가(백엔드 변경 없음). `fmtDateTime` 헬퍼로 `2026-06-26T09:14:46.x` → `2026-06-26 09:14:46` 변환. 각 값 존재 시에만 노출, 변환파일명은 `wordBreak:'break-all'`로 줄바꿈 처리.
+
+### [2026-07-06.07] 장바구니/교차구매 분석 — 초보자용 대시보드로 재구성(전문용어 제거)
+- **파일**: `frontend/src/MarketBasket.jsx`
+- **내용**: 지지도·신뢰도·향상도 등 전문지표가 많아 "한눈에 파악하기 어렵다"는 피드백 반영. ① 타이틀 `🧺 함께 잘 팔리는 상품 찾기`로 변경 + 한 줄 사용안내(왼쪽=많이 팔리는 상품/오른쪽=함께 사면 좋은 조합) 추가. ② **💡 추천 배너 신설** — `동시구매×향상도` 균형점수 상위 3개 조합을 "**A** 산 고객 **17%**가 **B**도 구매 → 세트로 묶거나 나란히 진열" 자연어 문장으로 제시. ③ 연관규칙 표 컬럼을 쉬운 말로: `이 상품을 사면`/`함께 삽니다(→표시)`/`함께 산 횟수`/`함께 살 확률(%)`/`추천 강도(★★★)`. **지지도 컬럼 제거**(항상 0%라 혼란), 향상도→별점(`strengthStars`, lift≥4=★★★/≥2=★★☆/그외=★☆☆), 기본 정렬을 `함께 산 횟수` 내림차순(열 제목 클릭으로 변경 가능). ④ KPI 라벨을 `살펴본 영수증`/`인기 상품`/`발견한 조합`/`최고 궁합(★+배수)`로 변경하고 툴팁을 초보자 문장으로 재작성. 백엔드/데이터 구조 변경 없음(프론트 표시·정렬만). 미사용 `fmtPct` import 정리.
+
+### [2026-07-06.06] 고객 360 프로필 — 거래·포인트 이력에 수동 적립내역이 안 나오던 버그 수정
+- **파일**: `backend/crm/customer_profile_db.py`
+- **내용**: `CustomerProfile360` 거래·포인트 이력에서 **수동 적립(cse_input_st='M')·일괄적립 등 브랜드단위 조정분**이 조회되지 않던 문제. 원인=이력 쿼리가 날짜를 `cse_bsn_dt`(POS 영수증 일시)로 필터/정렬하는데, 수동 적립분은 영수증이 없어 `cse_bsn_dt`가 **NULL** → 날짜 반열림구간에서 통째로 탈락(입력구분 필터 `IN('O','M')`은 이미 M 포함이라 그대로였음). `customer_entry`에는 항상 채워지는 거래일 `bsn_dt`가 있으므로(CustomerVisit이 사용) 필터·정렬·표시(`일시`)를 `COALESCE(cse_bsn_dt, bsn_dt)`로 통일 → 판매 건은 기존과 동일, 수동 적립분은 `bsn_dt` 기준으로 노출. 매장명도 `cse_shop_id` NULL 시 `shop_id` 폴백. 방문일수(`visit_days`)는 실제 구매(구매액≠0) 건만 카운트하도록 보정해 수동 적립(구매액 0)이 방문일수를 부풀리지 않게 함.
+
+### [2026-07-06.05] 장바구니/교차구매 분석 — 상단 '0원상품 제외' 옵션 추가
+- **파일**: `frontend/src/MarketBasket.jsx`, `backend/crm/market_basket_router.py`, `backend/crm/market_basket_db.py`
+- **내용**: 툴바 2열(최소 동시구매 옆)에 `0원상품 제외` 체크박스 추가. 체크 시 증정·서비스 등 **단가가 0원(`BG_UC = 0`)인 상품 라인**을 분석에서 제외하여 연관규칙·빈출상품 결과를 정제. 백엔드 `fetch_basket`에 `exclude_zero` 파라미터 추가 → 총 거래수/빈출TOP-N/상품쌍 3개 쿼리 공통으로 `AND BG_UC > 0` 필터 적용(체크 시에만). 라우터에 `exclude_zero: bool = Query(False)` 추가. 프론트는 `excludeZero` state + `doSearch` 의존성 반영.
+
+### [2026-07-06.04] 고객 360 프로필 — KPI 툴팁을 고객 친화적 마크업으로 교체(DB 컬럼명 제거)
+- **파일**: `frontend/src/CustomerProfile360.jsx`
+- **내용**: 우측 KPI 5개(누적 매출/누적 방문/가용 포인트/선불·외상 잔액/기간 구매)의 InfoTip 툴팁이 `cs_bsn_amt`, `cs_vst_cnt` 등 **DB 컬럼명을 그대로 노출**하고 있었음. 고객이 보는 화면이라 컬럼명은 의미가 없으므로 제거하고, `[헤더]`/`**볼드**`/`{#색상}...{/}` 리치 마크업으로 각 지표의 의미를 쉬운 설명으로 재작성.
+
+### [2026-07-06.03] 상품 PLU 관리 — 1024×768 POS에서 하단 액션바(공백생성/삭제/화살표) 잘림 수정
+- **파일**: `frontend/src/GoodsEasyCret.css`, `frontend/src/GoodsEasyCret.jsx`
+- **내용**: 액션바가 `.plu-grid-middle`(overflow:hidden) 안에서 고정높이(335~435px) 그리드 아래에 위치 → 화면이 짧으면 그리드가 공간을 다 차지하고 액션바가 overflow로 잘리던 문제. `.plu-grid-area`를 `flex-shrink:0; overflow:hidden` → `flex:1 1 auto; min-height:0; overflow-y:auto`로 변경하여, 남는 높이를 그리드가 차지하고 넘칠 때만 그리드 내부에서 스크롤 → **액션바는 항상 바닥에 고정 표시**. POS 픽셀 그리드 크기는 유지. 추가로 최상단 `소분류` 섹션 타이틀(`.plu-section-title`)을 제거해 수직 공간 ~17px 확보.
+
+### [2026-07-06.02] 고객 360 프로필 — 헤더 분류코드를 분류명으로 표시
+- **파일**: `frontend/src/CustomerProfile360.jsx`, `backend/crm/customer_profile_db.py`
+- **내용**: 우측 상세 카드 상단 전화번호 앞 파란 배지가 고객 분류코드(`csmr_id`)만 표시하던 것을 분류명(`csmr_nm`)으로 변경. `fetch_profile`에 `customer_minor`(h_id, s_id, csmr_id → csmr_nm) LEFT JOIN 추가하여 `csmr_nm` 반환. 프론트는 `csmr_nm || csmr_id`로 폴백 표시.
+
+### [2026-07-06.01] 고객 360 프로필 — 기간 기본값 최근 3개월로 변경
+- **파일**: `frontend/src/CustomerProfile360.jsx`, `frontend/src/DateRangePicker.jsx`
+- **내용**: 기간 기본값이 오늘~오늘(`getDefaultDates`)이던 것을 최근 3개월로 변경. `DateRangePicker.jsx`에 기존 '최근3개월' 프리셋과 동일 로직의 `getRecent3Months()` 헬퍼를 export로 추가하고, CustomerProfile360 초기 `dates` state에 적용.
+
+## 2026-07-01
+
+### [2026-07-01.08] 상품 PLU 관리 — 가상분류 공백생성이 엉뚱한 상품 참조하던 버그 수정
+- **파일**: `backend/master_data/goods_easy_cret_db.py`
+- **내용**: 가상분류에서 '공백생성' 시 `fetch_spacer_goods`가 `SELECT TOP 1 ... WHERE gd_dp_spc_yn='Y'`를 **ORDER BY 없이** 조회 → 공백상품이 300건 이상인 매장에서 물리적 첫 행(실제상품 '블랙슈가라떼', gd_id 'G'로 시작)을 임의로 물어와 공백으로 참조하던 문제.
+  - **수정**: 조건에 `AND LEFT(gd_id,1)='S'`(시스템 자동생성 공백 SCCxxx만 대상, 실제 상품 gd_id 제외) 추가 + `ORDER BY ISNULL(mod_dt, cret_dt) DESC`로 가장 최근 생성/수정 공백 1건을 결정적으로 선택. TOP 1 유지.
+
+### [2026-07-01.07] 상품 PLU 관리 — 선택상품 아래 상품ID 표시
+- **파일**: `frontend/src/GoodsEasyCret.jsx`
+- **내용**: 좌측 PLU 그리드에서 상품 클릭 시 우측 설정 패널 '속성 적용' 섹션의 '선택상품' 이름 아래에 **상품ID(`gd_id`)** 행을 추가 표시. gd_id가 빈 값(신규 공백 등)이면 `-`로 표기.
+
+### [2026-07-01.06] 고객 360 프로필 — 거래·포인트 이력 '매장' 컬럼 ID→명칭 표시
+- **파일**: `backend/crm/customer_profile_db.py`, `frontend/src/CustomerProfile360.jsx`
+- **내용**: 잔여P 옆 '매장' 컬럼이 매장 ID(`cse_shop_id`)로 노출되던 것을 매장 명칭으로 변경.
+  - **백엔드**: entries 쿼리에 `LEFT JOIN shop s ON (h_id, s_id, shop_id=ce.cse_shop_id)` 추가, `ISNULL(s.shop_nm, ce.cse_shop_id) AS cse_shop_nm` 반환(매장 미매칭·'ALL' 조정행은 id로 폴백). `customer_visit_db`의 shop 조인 패턴과 동일, WITH(NOLOCK).
+  - **프론트**: `ENTRY_COLUMNS`의 매장 컬럼 key를 `cse_shop_id`→`cse_shop_nm`으로 교체, 명칭 길이 감안 width 80→120.
+
+### [2026-07-01.05] 고객 360 프로필 — 거래·포인트 이력/구매상품 조회 안됨 수정 (등록매장 과잉 필터 제거)
+- **파일**: `backend/crm/customer_profile_db.py`
+- **내용**: `CustomerProfile360`에서 거래·포인트 이력(customer_entry)·구매상품(bsn_gd/bsn_mst) 두 탭이 0건으로 나오던 버그 수정.
+  - **원인**: `fetch_360_detail`이 이력·상품을 **등록매장(`cust.shop_id`)** 으로 필터(`ce.shop_id = ?`, `m.shop_id = ?`)했음. 그러나 `cs_id`는 **h_id 단위 유일**하게 채번(`customer_cret_db` 채번 로직)되고, `customer_entry`/`bsn_mst`의 `shop_id`는 **거래(방문) 매장**이라 고객 등록매장과 다를 수 있음. `customer_visit_db`가 customer_entry를 `(h_id, cs_id)`로만 조인하는 것과 동일한 이유. 등록매장 외 매장에서 거래한 고객은 전부 누락 → 프로필 KPI(마스터 롤업)는 정상인데 탭만 빈 상태.
+  - **수정1**: entries·goods_top 쿼리의 `shop_id` 필터 제거 → `(h_id, s_id, cs_id)`로 고객 전체(다매장) 이력 조회. goods의 goods 마스터 조인은 거래행 자신의 `d.shop_id` 사용이라 변경 없음. (`fetch_360_detail`의 `shop_id` 인자는 시그니처 호환용 유지, 필터 미사용)
+  - **수정2**: `cse_bsn_dt`는 **datetime**(receipt_db의 `CONVERT(date, CSE_bsn_dt)` 근거)이라 `BETWEEN ? AND to_dt`가 종료일 당일 주간 거래를 잘라냄 → `ce.cse_bsn_dt >= ? AND < DATEADD(DAY,1,?)` 반열림구간으로 교체(SARGable, 당일 포함). goods의 `bsn_mst.bsn_dt`는 date라 BETWEEN 유지.
+  - **참고**: bsn_mst를 `cs_id`(shop_id 없이)로 조회하므로 `cs_id` 인덱스 유무 점검 권장(대량 테이블 스캔 방지).
+
+### [2026-07-01.04] 일 매출 통합현황 — 간편결제(bsn_crg.bc_st='P') 반영: 좌측 그리드 컬럼 + 우측 영수증
+- **파일**: `frontend/src/BmBgBcBdDay.jsx`, `backend/business/bm_bg_bc_bd_day_db.py`, `backend/business/receipt_db.py`
+- **내용**: `bsn_crg.bc_st='P'`가 **간편결제**임을 화면에 반영(사용자 지시 + 메모리 `stt-bsn-crg-payment-codes`·참조 `stt_bsn_crg_card_db`의 `WHEN bc_st='P' THEN '간편결제'`와 일치).
+  - **좌측 그리드**: `b_pnt_amt`를 **간편결제** 컬럼으로 분리 추가(선불카드 우측). 기존 `b_etc_amt`(선불카드) 합계식이 `b_pnt_amt`를 포함하고 있어 **이중 계상**되던 것을 합계에서 제외(`b_vcr_amt + b_tick_amt + b_oln_amt + b_etc_amt`). `bm_bg_bc_bd_day_db`에 `b_pnt_amt` 단독 SELECT 추가.
+  - **우측 영수증**(`receipt_db._fetch_payments`): `bc_st='P'` 분기를 기존 `충전포인트/한국선불카드`(kd_st 분기)에서 **간편결제**로 통일. 명칭은 `acq_nm` → 없으면 `isu_nm` → `bc_otd_nm` 순 fallback으로 `간편결제(명칭)` 표기. 결제정보로 `승인번호(bc_apv_nb)`·마스킹 `카드번호(bc_card_nb)` 표시. SELECT에 `isu_nm` 추가.
+- **파일**: `backend/etcRtv/PrepaidCardRtv_db.py`, `frontend/src/PrepaidCardRtv.jsx`
+- **내용**: 선불카드 등록(`doSaveCret` → `/api/etcRtv/prepaidCard/cardCret`)에서 5,709건에도 504 발생. customer(5만9천건)보다 적은데 막힌 원인은 **행마다 중복체크 SELECT + INSERT 2건(prepaid_card + prepaid_card_entry) = 요청당 ~1.7만 왕복**을 단일 트랜잭션으로 처리했기 때문([2026-07-01.02]와 동일한 단일요청·단일트랜잭션 구조 + 행별 SELECT 부담).
+  - **백엔드**: 행별 중복체크 `SELECT 1 ... WHERE ppc_no=?`(요청당 수천 회)를 **1회 일괄 조회**(`_existing_ppc_nos`: 들어온 카드번호를 `IN (...)` 1000개씩 끊어 조회 → set)로 대체하고 Python set으로 중복 판정(기존 `shop_map` 프리로드와 동일 패턴). 청크 내부 중복은 `seen` set으로 차단. `SAVE_BATCH=1000` 배치 커밋 추가(`in_batch` 카운터). `executemany` 미사용(레거시 드라이버 바인딩 버그) — 행별 execute 유지.
+  - **프론트**: `doSaveCret`을 1,000건씩 청크로 잘라 **순차 전송**(`apiFetchRaw` + 공유 AbortController). `inserted`·`inserted_nos`·`errors` 누적, 성공 카드만 그리드에서 제거(실패/스킵분 잔존 → 재시도). 진행률 표시(`등록 중... 3,000 / 5,709건`) — `LoadingOverlay`에 `message` 전달(기존엔 `show`만 넘겨 메시지 미표시였음, boolean 조회 케이스는 '조회 중...' 유지).
+  - **청크 간 중복 정합성**: 순차 전송 + 배치 커밋이라 다음 청크의 `_existing_ppc_nos`가 앞 청크의 커밋된 카드를 반영 → 청크 간 중복도 차단.
+  - 참고: 백엔드 errors의 `N행`은 청크 내 상대 행번호지만 메시지에 카드번호가 포함돼 식별 가능.
+
+### [2026-07-01.02] 고객 일괄등록 — 배치 커밋 + 프론트 청크 전송 (대량 504·전체롤백 방지)
+- **파일**: `backend/master_data/customer_cret_db.py`, `frontend/src/CustomerCret.jsx`
+- **내용**: 5만+ 건을 HTTP 1요청·단일 트랜잭션으로 INSERT하던 구조([2026-07-01.01] 분석)를 개선.
+  - **백엔드(#1)**: `save_customers`에 `SAVE_BATCH=1000` 배치 커밋 추가(`in_batch` 카운터 → 1,000건마다 `conn.commit()` + 마지막 잔여분 commit). 단일 거대 트랜잭션을 쪼개 ① 504 후에도 부분 저장 보존 ② 막판 실패 전체 롤백 방지 ③ 트랜잭션 로그·락 점유 최소화. **`executemany`/`fast_executemany`는 운영 레거시 'SQL Server' 드라이버 + pyodbc 5.x 바인딩 버그(`goods_cret_db._exec_nvarchar_safe` 주석 참고) 때문에 미사용** — 행별 execute + 배치 commit로 동일 목적 달성(드라이버 안전).
+  - **프론트(#2)**: `doSaveBulk`를 1,000건씩 청크로 잘라 **순차 전송**(`apiFetchRaw` await 루프, 공유 AbortController). 청크마다 별도 트랜잭션이라 앞 청크는 즉시 확정 저장. LoadingOverlay에 진행률 표시(`저장 중... 3,000 / 59,686건`). 중간 실패 시 `savedCount`·중단 위치 안내 + **실패 청크부터 `bulkData`에 남겨 재시도 가능**(`setBulkData(rows.slice(stopIdx))`), 앞 청크는 유지. `numFmt` import 추가.
+  - **채번 정합성**: 청크는 순차 전송 + 배치 커밋이라, 다음 청크의 `_fetch_max_cs_num`이 앞 청크의 커밋된 cs_id를 반영 → 자동채번(cs_id 빈 값) 시에도 청크 간 충돌 없음.
+  - (선택, 미적용) 해당 엔드포인트 Nginx `proxy_read_timeout` 상향은 청크 전송으로 불필요해짐.
+
+### [2026-07-01.01] 고객 일괄등록 저장 504(타임아웃) 수정 — cs_id 채번 반복 풀스캔 제거
+- **파일**: `backend/master_data/customer_cret_db.py`
+- **내용**: 고객 일괄등록(`doSaveBulk`) 저장 시 `등록 오류: HTTP 504` 발생. 원인은 `_gen_next_cs_id`가 **신규 행마다** 호출되고, 쿼리가 `LEFT(cs_id,1)`·`SUBSTRING(cs_id,2,5)`로 비SARGable이라 호출마다 `customer`(h_id 단위) **풀스캔**을 반복 → 행 수가 많으면 Nginx proxy 타임아웃(~60s) 초과.
+  - `_gen_next_cs_id`(행별 호출)를 `_fetch_max_cs_num`(현재 MAX 순번 반환)으로 교체하고, `save_customers`에서 **루프 전 1회만** 조회 후 Python에서 `+1` 증가시켜 채번(N회 스캔 → 1회).
+  - 쿼리도 `cs_id LIKE 'C[0-9][0-9][0-9][0-9][0-9]'`로 변경(‘C’ prefix seek 가능, 6자리 고정폭 zero-pad라 문자열 MAX==숫자 MAX).
+  - 단건 저장(`doSave`)도 동일 경로 사용 → 1회 조회로 동일 개선. 채번 한도(99999) 초과 시 `conn.rollback()` 후 ValueError(→400) 유지.
+  - ⚠ **실제 INC 브랜드 5만 9천건 사고 분석 결과**: 그날 504는 위 채번 때문이 **아님**. 엑셀에 `cs_id`를 직접 넣어(8자리 숫자형, `C#####` 아님) 채번 경로를 안 탔고, 원인은 **5만+ 건을 HTTP 1요청·단일 트랜잭션으로 순차 INSERT**해 Nginx ~60s 타임아웃 초과. 백엔드는 화면 504와 무관하게 끝까지 INSERT 후 커밋 → `SELECT COUNT(*) WHERE h_id='INC'`(NOLOCK 없이) = 59,686 즉시 반환으로 **정상 커밋 확인**. (NOLOCK 조회는 미커밋 dirty read라 커밋 여부 판별 불가 → 검증은 반드시 NOLOCK 빼고.) 위 채번 수정은 "cs_id 비워 자동채번하는 경로"에 유효한 별개 개선.
+  - 대량등록 구조 개선은 **[2026-07-01.02]** 에서 처리.
+
+## 2026-06-30
+
+### [2026-06-30.02] 상품권 조회(탭1) — vcr_nm NULL 시 bsn_crg.vcr_id 표시
+- **파일**: `backend/etcRtv/BsnVoucherRtv_db.py`
+- **내용**: 탭1(매장별 회수 내역) `vcr_nm` STUFF 서브쿼리에서 `voucher` 테이블에 매칭이 없으면(LEFT JOIN) `v2.vcr_nm`이 NULL이 되어 FOR XML 결과에서 누락됨. `ISNULL(v2.vcr_nm, CAST(c2.vcr_id AS NVARCHAR(50)))`로 fallback 처리하여 상품권명이 없을 경우 `bsn_crg.vcr_id`가 표시되도록 수정.
+
+### [2026-06-30.01] 할인 등록 — 저장 시 DST_SYS_YN NOT NULL 오류 수정
+- **파일**: `backend/master_data/discount_cret_db.py`
+- **내용**: 할인 신규 INSERT 시 `discount.DST_SYS_YN`(NOT NULL) 컬럼을 누락하여 `열 'DST_SYS_YN'에 NULL 값을 삽입할 수 없습니다 (515)` 오류 발생. `save_discount_rows`의 INSERT 컬럼/VALUES에 `dst_sys_yn` 추가하여 **저장 시 무조건 'Y'** 로 채움. UPDATE에도 `dst_sys_yn='Y'`(리터럴) 추가해 수정 저장 시에도 동일하게 Y 유지.
+
+## 2026-06-29
+
+### [2026-06-29.06] 할인분류 등록 — 분배 기능 제거 (단일 그리드화)
+- **파일**: `frontend/src/DiscountMinorCret.jsx`, `backend/master_data/discount_minor_cret_router.py`, `backend/master_data/discount_minor_cret_db.py`
+- **내용**: 할인분류 등록 화면에는 다매장 분배가 불필요하다는 요청에 따라 분배 관련 일체 제거. 상단 매장 선택(특정매장/ALL) → 해당 매장에 저장하는 단순 등록 화면으로 정리.
+  - **프론트**: 좌측 매장 선택 패널 전체 삭제(`shopData`/`shopPanelOpen`/`buildShopPanel`/`handleShopCell`/`toggleAllShops`/`doDistribute`), `flag`(분배) 컬럼·`SHOP_COLUMNS` 제거, 조회 시 `/shop-sel` 병렬 호출 제거(단일 `/list`), `COLUMNS` 상수화(매장선택 시 flag 필터링 useMemo 제거). 저장 대상 분기(`isShopSelected`: 특정매장/ALL)는 유지.
+  - **백엔드**: 라우터 `/shop-sel`·`/distribute` 엔드포인트 및 `DistributeRequest` 제거, DB `fetch_shop_sel_list`·`distribute_to_shops`·`_upsert` 함수 제거, `fetch_list` SELECT의 `'N' AS flag` 제거. list/save/delete 3개 엔드포인트만 잔존. `py_compile` 통과.
+
+### [2026-06-29.05] 상품 PLU 관리 — 속성 브러시(클릭 적용) + 설정 패널 재구성
+- **파일**: `frontend/src/GoodsEasyCret.jsx`, `frontend/src/GoodsEasyCret.css`
+- **내용**: PB `w_goods_easy_cret`(is_command/st_color_set 방식) 참고.
+  - **PLU 속성 → 속성 브러시**: 우측에서 속성(바탕색/글자크기/굵기)을 먼저 고른 뒤 **좌측 상품을 클릭하면 그 속성이 적용**됨(`applyBrush`, grid onClick 변경). 활성 속성 라벨 강조 + 현재 적용 속성 표시. 선택 상품의 공백상품 토글은 유지.
+  - **바탕색 추천 팔레트**: POS용 7색(`POS_COLORS`) 스와치 + 커스텀 color input + 기본(×, null=상위 상속) 버튼.
+  - **PLU(가상)분류 추가**를 설정 패널 **맨 위**로 이동.
+  - 설정 내 **3개 서브섹션**(가상분류 추가 / 소분류 설정 / 속성 적용) 헤더 우측에 **▼/▶ 접기 토글** 추가(`openSec`).
+- **검증**: esbuild transform 통과.
+
+### [2026-06-29.04] 상품 PLU 관리 — 우측 설정 패널 컴팩트화
+- **파일**: `frontend/src/GoodsEasyCret.jsx`, `frontend/src/GoodsEasyCret.css`
+- **내용**: 소분류 설정 영역을 6행→3행으로 압축(분류ID+유형 / 가로칸수+세로줄수 / 바탕색+글자색을 각각 한 행). 설정 패널 폭 280→220px, 행 라벨 min-width 70→56px. 두 컨트롤이 한 행에서 `flex:1`로 나뉘며 색상/줄수는 title 툴팁로 구분.
+  - 좌우 넘침/스크롤바 방지: `.plu-settings-body`에 `overflow-x:hidden`(세로 auto일 때 가로가 auto로 계산되는 것 차단), `.plu-add-minor-row input`에 `min-width:0`+`box-sizing:border-box` → 'PLU 분류 추가'의 입력칸이 줄어 '추가' 버튼이 패널 밖으로 안 넘어감.
+
+### [2026-06-29.03] 상품 PLU 관리 — 상품마스터 스크롤 후 선택오류 + 가상분류 설정저장/footer/글자크기 수정
+- **파일**: `frontend/src/GoodsEasyCret.jsx`, `backend/master_data/goods_easy_cret_db.py`
+- **① 상품마스터 선택 오류(원래 신고 건)**: 우측 상품마스터(DataGrid는 가상스크롤)에서 스크롤을 내린 뒤 상품을 클릭하면 **항상 맨 위 상품만** 선택됨. 원인: `handleMasterMouseDown`이 `tbody`의 DOM 행 위치(`rows.indexOf(tr)`)를 전체 목록 인덱스로 사용 → 가상스크롤로 보이는 행만 렌더되므로 스크롤 후 window-상대 인덱스가 맨 위 항목으로 매핑됨. 조치: 각 행에 `rowProps={(row)=>({'data-gd-id':row.gd_id})}`로 gd_id를 심고, mousedown에서 `tr.dataset.gdId`로 **직접 식별**(인덱스 매핑 제거).
+  - ※ 직전에 PLU 그리드를 스크롤화했던 변경은 오신고(대상 화면이 PLU가 아니라 상품마스터)여서 **revert**, PLU 그리드는 원복.
+- **② 가상분류 설정 저장 누락**: 색상 등을 바꾸고 상단 저장만 누르면 설정이 저장되지 않던 문제 → 상단 저장(`savePlu`)이 **소분류 설정(`postMinorSettings`)도 함께 저장**하도록 변경. 저장 버튼이 둘이라 헷갈리던 원인이라 설정 패널의 '소분류 설정 저장' 버튼은 **제거**하고 상단 저장으로 일원화(안내 문구만 표기). 백엔드 `save_minor_settings`에 **rowcount=0 가드** 추가(키/shop_id 불일치 시 조용히 성공처럼 보이는 것 방지).
+- **③ 상품 화살표(GDTMR_FOOTER_YN) 토글 OFF 고정**: `fetch_minor_list`가 gdmr/gdtmr 모두 `gdmr_footer_yn`(별칭)으로 내려주는데 프론트가 flag별 키(`gdtmr_footer_yn`)로 읽어 항상 undefined→OFF였음. **통일 키 `gdmr_footer_yn`으로 읽기/쓰기** 수정. 상품 갯수로 강제 ON 하던 `needsPaging` useEffect 제거 → **오직 FOOTER_YN 컬럼으로 on/off 결정**.
+- **④ 상품 글자크기 음수 저장**: `save_minor_settings`에서 글자크기를 `-abs(int(...))`로 저장(예: 9→-9). 화면 표시는 기존대로 `ABS`. (PB `ue_dw_validation`·`add_transform_minor`(-10)와 동일 규약)
+- **검증**: esbuild transform / py_compile 통과.
+
+### [2026-06-29.02] 상품 PLU 관리 — 가상분류도 바탕색·글자색·상품색상효과 수정 가능
+- **파일**: `frontend/src/GoodsEasyCret.jsx`, `backend/master_data/goods_easy_cret_db.py`
+- **내용**: 소분류 설정 패널에서 **가상분류(gdtmr)일 때 숨겨져 있던 바탕색/글자색 편집을 복원**하고(`!isTransform` 게이트 제거 → 일반·가상 공통 노출), **상품색상 효과(단색/투톤) 선택 컨트롤을 신규 추가**(일반·가상 공통).
+  - PB `w_goods_transform_minor_cret_pop.srw`(PLU 분류 등록)·`w_goods_easy_cret`의 '상품색상 효과' 토글 근거. 가상분류 색상효과 코드: **단색=`'1'`, 투톤=`'0'`**(사용자 확인). 일반분류 투톤은 PB 원본대로 `''` 유지(둘 다 POS에서 `<>'1'` → 투톤 동일 동작).
+  - 백엔드 `fetch_minor_list`: gdtmr 분기에서 하드코딩 `'' AS gdmr_dp_st` → `ISNULL(gtm.gdtmr_dp_st, '0')`로 실제 컬럼 반환. `save_minor_settings` gdtmr UPDATE에 `gdtmr_dp_st = ?` 추가(`settings.get('gdmr_dp_st', '0')`). gdmr 분기·저장 페이로드는 기존에 `gdmr_dp_st` 이미 처리 중이라 변경 없음.
+  - 근거: `pb.export/d_goods_transform_minor_cret.srd`에 `gdtmr_dp_st`(values 단색1/이미지2/투톤0) 업데이트 컬럼 존재.
+
+### [2026-06-29.01] 매장등록 — QR 오더 연동(찬다/큐브QR) admin 페이지 QR 추가
+- **파일**: `frontend/src/ShopCret.jsx`, `frontend/package.json`
+- **내용**: 연동 설정 QR 오더 그룹에 **운영자 admin 페이지 QR**을 신설. QR 오더 사용(`qr_order_yn='Y'`) ON일 때만 QR 토글/유형 라디오 아래에 인라인으로 노출되며, **QR 오더 유형(`shop_qr_type`)에 따라 절대 URL을 분기**해 인코딩한다.
+  - 찬다(`CHANDA`) → `https://cd.cube-tech.co.kr/admin/login`, 큐브QR(`CUBEQR`) → `https://www.cube-tech.co.kr/qr-admin/login` (상수 `ADMIN_QR_URLS`). admin 페이지는 **로그인 시 매장이 자동 결정**되므로 URL에 매장 식별자/토큰을 붙이지 않는 고정 절대 URL.
+  - QR 이미지 + URL 입력칸 + **[URL 복사]·[PNG 다운로드]·[열기↗]** 버튼 제공(사용자 선택: 인라인+복사/PNG). PNG 파일명 `admin_qr_{유형}_{shop_id}.png`. 라벨 옆 InfoTip로 동작 설명.
+  - QR 생성 라이브러리가 없어(기존 `jsbarcode`는 1D 바코드 전용) **`qrcode@^1.5.4`** 의존성 추가. `import('qrcode')` **동적 import**로 로드해 미설치/로드 실패 시에도 화면이 깨지지 않고 'QR 라이브러리 미설치' 안내만 표시(`qrLibMissing`). `QRCode.toDataURL`로 dataURL 생성 후 `<img>` 표시·다운로드에 재사용.
+  - 검증: esbuild transform 구문검사 통과, `npm install qrcode` 설치 완료.
+
+### [2026-06-25.02] 일 매출현황(모바일) — 상단 결제수단 칩에 할인·미방출 추가 + 칩 클릭 필터
+- **파일**: `mobile-frontend/src/DayBsnRtvMobile.jsx`
+- **내용**: 합계 바 아래 결제수단 칩 영역(`paySumBar`)에 **할인(🏷️)·미방출(⚠️)** 칩을 추가하고, 모든 칩을 **클릭 시 해당 행만 필터**(다시 클릭 시 ALL 해제)되도록 변경.
+  - 기존엔 칩이 표시 전용이고 필터는 필터패널의 결제수단 라디오로만 가능 → 칩 자체를 토글 필터로 전환. 중복·동기화 어긋남 방지를 위해 필터패널의 결제수단 라디오 행은 제거(취소포함/제외 라디오는 유지).
+  - 필터 키 일반화: 결제수단(`b_{key}_amt>0`) + `dst`(할인=`b_dst_amt+b_gd_dst_amt>0`) + `pbs`(미방출=`b_pbs_tax_amt>0`). `matchFilter()` 헬퍼로 판정, `payFilter`가 결과에서 사라지면 ALL 리셋(`filterKeys` 의존).
+  - 할인·미방출 칩은 값 있을 때만 노출, 빨강 톤 스타일(`paySumChipRed`/`paySumChipRedActive`) 추가. 할인 칩은 `-` 부호 표기.
+
+### [2026-06-25.01] 직원 등록 — 좌측 그리드 키보드 이동 시 상세 동기화 + 사번 trim 저장
+- **파일**: `frontend/src/DataGrid.jsx`, `frontend/src/SuserCret.jsx`, `backend/master_data/suser_cret_db.py`
+- **내용**:
+  - **키보드 이동 시 상세 화면 미변경 버그 수정**: DataGrid `handleGridKeyDown`이 방향키/Tab로 행이 바뀌어도 내부 `selectedRow`/`selectedCell`만 갱신하고 `onRowClick`을 호출하지 않아, 마스터-디테일 화면(SuserCret)의 부모 `selectedIdx`가 갱신되지 않음 → 상세 폼이 안 바뀜. 행이 바뀔 때(`nextRow !== row`) 클릭과 동일하게 `onRowClick?.(sortedData[nextRow], nextRow)` 호출하도록 수정(useCallback deps에 `onRowClick` 추가). 모든 마스터-디테일 화면에 공통 적용.
+  - SuserCret이 DataGrid에 잘못된 prop명 `selectedRow`(무시됨)로 넘기던 것을 `selectedRowIndex`로 수정 → 조회 직후/키보드 이동 시 그리드 하이라이트도 선택 행과 동기화.
+  - **사번 trim 저장**: 직원 저장 시 `if_id`(연동ID·사번)를 `(v('if_id') or '').strip()`으로 앞뒤 공백 제거 후 저장(`save_suser` INSERT/UPDATE 공통 바인딩).
+- **검증**: `py_compile`(suser_cret_db) 통과.
+
 ## 2026-06-23
 
 ### [2026-06-23.03] 상품분류 등록 — 소분류 신규행 기본값 정비 (색상 3컬럼 NULL)

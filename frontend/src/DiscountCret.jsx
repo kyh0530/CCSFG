@@ -668,7 +668,7 @@ export default function DiscountCret({ user, onClose }) {
         borderBottom: '1px solid #e0e0e0', background: '#f9fafb', flexWrap: 'wrap', minHeight: 34,
       }}>
         {/* 탭 버튼 */}
-        <div style={{ display: 'flex', gap: 2 }}>
+        <div className="tab-header">
           {[
             { id: 'master', label: '할인 마스터' },
             { id: 'goods',  label: '할인 상품' },
@@ -676,14 +676,8 @@ export default function DiscountCret({ user, onClose }) {
             <button
               key={t.id}
               type="button"
+              className={`tab-btn ${activeTab === t.id ? 'active' : ''}`}
               onClick={() => handleTabChange(t.id)}
-              style={{
-                padding: '3px 12px', fontSize: 12, cursor: 'pointer',
-                border: '1px solid #ccc', borderRadius: 3,
-                background: activeTab === t.id ? '#1d4ed8' : '#f3f4f6',
-                color:      activeTab === t.id ? '#fff'    : '#374151',
-                fontWeight: activeTab === t.id ? 700       : 400,
-              }}
             >{t.label}</button>
           ))}
         </div>

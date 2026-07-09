@@ -7,6 +7,7 @@ import {
 import { numFmt, shortAmt } from './formatUtils';
 import { apiFetchRaw } from './fetchUtils';
 import './page-common.css';
+import { SingleDatePicker } from './DateRangePicker';
 
 /**
  * DashboardHQ – 본사/브랜드/지사 권한 대시보드
@@ -19,6 +20,8 @@ import './page-common.css';
 
 const COLORS = ['#00c896','#2563eb','#f59e0b','#ef4444','#8b5cf6','#ec4899',
                 '#06b6d4','#84cc16','#f97316','#6366f1'];
+// 결제수단 비중 파이 색상 (매장 대시보드 PAY_COLORS와 동일)
+const PAY_COLOR = { '현금':'#00c896', '카드':'#2563eb', '상품권':'#f59e0b', '간편결제':'#8b5cf6', '온라인':'#06b6d4' };
 
 
 
@@ -162,11 +165,23 @@ const DashboardHQ = ({ user }) => {
     amt: Number(r.amt) || 0,
   }));
 
-  const branch = (charts?.branch || []).map(r => ({
-    name: r.b_nm || r.b_id || '미지정',
-    amt: Number(r.amt) || 0,
-    shop_cnt: Number(r.shop_cnt) || 0,
-  }));
+  /* 비교 파이 패널 – 백엔드가 mode(brand/branch/payment)와 rows를 함께 반환.
+     지사 미사용 브랜드는 mode='payment'로 결제수단 비중을 대신 표시. */
+  const cmpRaw = charts?.branch;
+  const cmpMode = Array.isArray(cmpRaw)
+    ? (user?.s_id ? 'branch' : 'brand')            // 하위호환: 과거 배열 응답
+    : (cmpRaw?.mode || (user?.s_id ? 'branch' : 'brand'));
+  const cmpRows = Array.isArray(cmpRaw) ? cmpRaw : (cmpRaw?.rows || []);
+  const cmpTitle = cmpMode === 'payment' ? '결제수단 비중'
+                 : cmpMode === 'brand'   ? '브랜드별 매출 비교'
+                 :                         '지사별 매출 비교';
+  const branch = cmpRows.map((r, i) => (
+    cmpMode === 'payment'
+      ? { name: r.name, amt: Number(r.amt) || 0, color: PAY_COLOR[r.name] || COLORS[i % COLORS.length] }
+      : { name: r.b_nm || r.b_id || '미지정', amt: Number(r.amt) || 0, color: COLORS[i % COLORS.length],
+          shop_cnt: Number(r.shop_cnt) || 0 }
+  ));
+  const branchTotal = branch.reduce((a, b) => a + b.amt, 0);
 
   const topUp = (charts?.delta?.top_up || []).filter(r =>
     (Number(r.today_amt) || 0) > 0 && (Number(r.yest_amt) || 0) > 0
@@ -185,8 +200,7 @@ const DashboardHQ = ({ user }) => {
           <span className="dash-subtitle">{bsnDt}</span>
         </div>
         <div className="dash-header-right">
-          <input type="date" value={bsnDt} onChange={e => setBsnDt(e.target.value)}
-            className="dash-date-input" />
+          <SingleDatePicker value={bsnDt} onChange={setBsnDt} />
           <button className="dash-refresh-btn" onClick={fetchDashboard}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -267,12 +281,12 @@ const DashboardHQ = ({ user }) => {
           </div>
         )}
 
-        {/* 지사별 비교 */}
+        {/* 지사별/브랜드별 비교 (지사 미사용 브랜드는 결제수단 비중) */}
         {chartsLoading ? (
-          <ChartSkeleton title={user?.s_id ? '지사별 매출 비교' : '브랜드별 매출 비교'} height={260} />
+          <ChartSkeleton title={user?.s_id ? (user?.branch_yn === 'Y' ? '지사별 매출 비교' : '결제수단 비중') : '브랜드별 매출 비교'} height={260} />
         ) : (
           <div className="dash-chart-card">
-            <div className="dash-chart-title">{user?.s_id ? '지사별 매출 비교' : '브랜드별 매출 비교'}</div>
+            <div className="dash-chart-title">{cmpTitle}</div>
             {branch.length > 0 ? (
               <ResponsiveContainer width="100%" height={260}>
                 <PieChart>
@@ -282,8 +296,8 @@ const DashboardHQ = ({ user }) => {
                       percent > 0.03 ? `${name} ${(percent * 100).toFixed(0)}%` : ''}
                     labelLine={{ stroke: '#999', strokeWidth: 0.5 }}
                     style={{ fontSize: 11 }}>
-                    {branch.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                    {branch.map((d, i) => (
+                      <Cell key={i} fill={d.color || COLORS[i % COLORS.length]} />
                     ))}
                   </Pie>
                   <Tooltip formatter={(v) => numFmt(v)} />
@@ -291,6 +305,21 @@ const DashboardHQ = ({ user }) => {
               </ResponsiveContainer>
             ) : (
               <div className="grid-empty" style={{ height: 260 }}>데이터 없음</div>
+            )}
+            {/* 금액 범례 (0원 항목 제외) */}
+            {branch.some(d => d.amt > 0) && (
+              <div className="dash-pay-legend">
+                {branch.filter(d => d.amt > 0).map((d, i) => (
+                  <div key={i} className="dash-pay-item">
+                    <span className="dash-pay-dot" style={{ background: d.color || COLORS[i % COLORS.length] }} />
+                    <span className="dash-pay-name">{d.name}</span>
+                    <span className="dash-pay-amt">{numFmt(d.amt)}</span>
+                    <span className="dash-pay-pct">
+                      {branchTotal > 0 ? (d.amt / branchTotal * 100).toFixed(1) + '%' : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}

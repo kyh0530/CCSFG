@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   ComposedChart, Bar, Line,
   XAxis, YAxis, CartesianGrid, Tooltip,
@@ -10,6 +10,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { numFmt, fmtW, fmtMan } from './formatUtils';
 import { useAbort } from './fetchUtils';
+import InfoTip from './InfoTip';
 
 /* ── 메뉴 ID ───────────────────────────────────────────────── */
 const MENU_ID = 'ABC_MENU';
@@ -61,90 +62,6 @@ function calcABC(rawList) {
 
 const SAMPLE_DATA = calcABC(SAMPLE_RAW);
 
-
-
-/* ══════════════════════════════════════════════════════════════
-   Rich-text 파서 — InfoTip 내부에서 사용
-══════════════════════════════════════════════════════════════ */
-const parseInline = (text) => {
-  const parts = [];
-  const regex = /\*\*(.+?)\*\*|\{(#[0-9a-fA-F]{3,8})\}(.+?)\{\/\}/g;
-  let lastIdx = 0;
-  let match;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIdx) parts.push(text.slice(lastIdx, match.index));
-    if (match[1]) {
-      parts.push(<b key={match.index} style={{ color:'#fff', fontWeight:700 }}>{match[1]}</b>);
-    } else if (match[2] && match[3]) {
-      parts.push(<span key={match.index} style={{ color:match[2], fontWeight:600 }}>{match[3]}</span>);
-    }
-    lastIdx = match.index + match[0].length;
-  }
-  if (lastIdx < text.length) parts.push(text.slice(lastIdx));
-  return parts.length ? parts : text;
-};
-
-const parseRichText = (text) => {
-  if (!text) return null;
-  const lines = text.split('\n');
-  return lines.map((line, li) => {
-    const hdrMatch = line.match(/^\[(.+?)\](.*)$/);
-    if (hdrMatch) {
-      return (
-        <div key={li} style={{ marginTop: li > 0 ? 6 : 0, marginBottom: 2 }}>
-          <span style={{ color:'#fbbf24', fontWeight:700, fontSize:11.5 }}>{hdrMatch[1]}</span>
-          {hdrMatch[2] && <span>{parseInline(hdrMatch[2])}</span>}
-        </div>
-      );
-    }
-    return <div key={li}>{parseInline(line)}</div>;
-  });
-};
-
-/* ══════════════════════════════════════════════════════════════
-   InfoTip — KPI·차트 헤더용 툴팁 (position:fixed 필수)
-══════════════════════════════════════════════════════════════ */
-const InfoTip = ({ text }) => {
-  const [show, setShow] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
-  const ref = useRef(null);
-
-  const handleEnter = () => {
-    if (ref.current) {
-      const rect = ref.current.getBoundingClientRect();
-      setPos({ top: rect.top - 8, left: rect.left + rect.width / 2 });
-    }
-    setShow(true);
-  };
-
-  return (
-    <span ref={ref} style={{ display:'inline-flex', alignItems:'center', marginLeft:4 }}
-          onMouseEnter={handleEnter} onMouseLeave={() => setShow(false)}>
-      <span style={{
-        width:14, height:14, borderRadius:'50%', background:'#e5e7eb',
-        display:'inline-flex', alignItems:'center', justifyContent:'center',
-        fontSize:9, fontWeight:700, color:'#6b7280', cursor:'help', lineHeight:1,
-      }}>?</span>
-      {show && (
-        <div style={{
-          position:'fixed', top: pos.top, left: pos.left,
-          transform:'translate(-50%, -100%)',
-          background:'#1f2937', color:'#d1d5db', fontSize:11, lineHeight:'1.6',
-          padding:'10px 14px', borderRadius:8, whiteSpace:'pre-line', width:280,
-          boxShadow:'0 4px 16px rgba(0,0,0,.2)', zIndex:9999, fontWeight:400,
-          pointerEvents:'none',
-        }}>
-          {parseRichText(text)}
-          <div style={{
-            position:'absolute', top:'100%', left:'50%', transform:'translateX(-50%)',
-            width:0, height:0, borderLeft:'5px solid transparent',
-            borderRight:'5px solid transparent', borderTop:'5px solid #1f2937',
-          }} />
-        </div>
-      )}
-    </span>
-  );
-};
 
 /* ══════════════════════════════════════════════════════════════
    커스텀 Tooltip

@@ -60,18 +60,6 @@ const fieldKeysOf = (arr) => {
   return arr.map(f => typeof f === 'string' ? f : f?.field).filter(Boolean);
 };
 
-/* ── 탭 스타일 ── */
-const tabStyle = (active) => ({
-  padding: '8px 20px',
-  cursor: 'pointer',
-  fontWeight: active ? 700 : 500,
-  fontSize: 13,
-  background: 'transparent',
-  border: 'none',
-  borderBottom: `2px solid ${active ? '#1976d2' : 'transparent'}`,
-  color: active ? '#1976d2' : '#555',
-});
-
 /* ── 템플릿 썸네일 (선택된 1개) ── */
 const TemplateThumbPreview = ({ template, placeholderData, extraData }) => {
   const Comp = getTemplateComponent(template.component_name);
@@ -446,13 +434,10 @@ const LabelPrint = ({ user, onClose }) => {
       />
 
       {/* 탭 바 */}
-      <div style={{
-        display: 'flex', gap: 4, padding: '6px 12px 0',
-        borderBottom: '1px solid #e5e7eb', background: '#fafafa',
-      }}>
-        <button type="button" style={tabStyle(activeTab === 'label')}
+      <div className="tab-header">
+        <button type="button" className={`tab-btn ${activeTab === 'label' ? 'active' : ''}`}
           onClick={() => setActiveTab('label')}>🖨️ 라벨 인쇄</button>
-        <button type="button" style={tabStyle(activeTab === 'barcode_rule')}
+        <button type="button" className={`tab-btn ${activeTab === 'barcode_rule' ? 'active' : ''}`}
           onClick={() => setActiveTab('barcode_rule')}>🏷️ 상품바코드 자동생성 규칙</button>
       </div>
 

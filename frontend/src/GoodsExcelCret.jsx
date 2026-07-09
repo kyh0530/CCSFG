@@ -18,7 +18,7 @@ const MENU_ID = 'm_good_excel_cret';
 const BASE_COLS = [
   { key: 'SHOP_ID', header: '매장코드',  width: 90,  desc: 'ALL=본사상품', required: true },
   { key: 'GD_ID',   header: '상품ID',   width: 90,  desc: '비우면 자동채번' },
-  { key: 'GD_NM',   header: '상품명',    width: 200, desc: '필수', required: true },
+  { key: 'GD_NM',   header: '상품명',    width: 200, desc: '상품 이름', required: true },
   { key: 'GD_UC',   header: '상품단가',  width: 90,  desc: '숫자', type: 'num', noSum: true },
   { key: 'GDMR_ID', header: '분류코드',  width: 100, desc: '소분류 ID', required: true },
   { key: 'LIVE_YN', header: '사용여부',  width: 60,  desc: 'Y / N', align: 'center' },
@@ -32,9 +32,9 @@ const OPTIONAL_COLS = [
   { key: 'GD_CS_UC',      header: '회원단가',     width: 80,  type: 'num', noSum: true },
   { key: 'GD_UC_ST',      header: '단가체계',     width: 80,  desc: 'N:기본/Y:구분/T:시간별' },
   { key: 'GD_TAX_ST',     header: 'VAT방식',     width: 70,  desc: 'V:포함/F:면세' },
-  { key: 'GD_BARCODE',    header: '바코드',       width: 120 },
-  { key: 'GD_ORIGIN_NM',  header: '원산지',       width: 100 },
-  { key: 'UNIT_ID',       header: '단위',         width: 60 },
+  { key: 'GD_BARCODE',    header: '바코드',       width: 120, desc: '바코드 숫자 (선택)' },
+  { key: 'GD_ORIGIN_NM',  header: '원산지',       width: 100, desc: '원산지명 (예: 국산)' },
+  { key: 'UNIT_ID',       header: '단위',         width: 60,  desc: '단위코드 (예: EA)' },
   { key: 'SORT_NO',       header: '순서',         width: 50,  type: 'num', noSum: true },
   { key: 'STK_ST',        header: '재고관리',     width: 80,  desc: 'N:안함/Y:자동/M:수동' },
   { key: 'GD_OPT_ST',     header: '옵션사용',     width: 70,  desc: 'Y / N', align: 'center' },
@@ -133,31 +133,81 @@ export default function GoodsExcelCret({ user, onClose }) {
     { key: '_error', label: '검증결과', width: 250 },
   ], [activeCols]);
 
-  /* ── 양식 다운로드 ── */
+  /* ── 양식 다운로드 (헤더 메모 + 예시 + 입력안내 시트) ── */
   const downloadSample = useCallback(() => {
+    const thin = { style: 'thin', color: { rgb: 'D1D5DB' } };
+    const BORDER = { top: thin, bottom: thin, left: thin, right: thin };
+    const headerStyle = (req) => ({
+      font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+      fill: { fgColor: { rgb: req ? 'DC2626' : '2563EB' } },   // 필수=빨강 / 선택=파랑
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+      border: BORDER,
+    });
+    const exStyle = { font: { italic: true, color: { rgb: '9CA3AF' } }, border: BORDER };
+
+    // 예시값 (유효 코드로 채워 형식 시연)
+    const EX = [
+      { SHOP_ID: 'ALL', GD_NM: '아메리카노', GD_UC: 4500, GDMR_ID: 'C00001', LIVE_YN: 'Y',
+        GD_TAX_ST: 'V', GD_UC_ST: 'N', STK_ST: 'N', GD_OPT_ST: 'N', GD_OPT_YN: 'N', GD_PGR_YN: 'N',
+        UNIT_ID: 'EA', SORT_NO: 1, GD_ORIGIN_NM: '국산' },
+      { SHOP_ID: '001', GD_NM: '카페라떼', GD_UC: 5000, GDMR_ID: 'C00001', LIVE_YN: 'Y',
+        GD_TAX_ST: 'V', GD_UC_ST: 'N', STK_ST: 'N', GD_OPT_ST: 'N', GD_OPT_YN: 'N', GD_PGR_YN: 'N',
+        UNIT_ID: 'EA', SORT_NO: 2, GD_ORIGIN_NM: '국산' },
+    ];
+    const exVal = (c, i) => (c.key in EX[i] ? EX[i][c.key] : (c.type === 'num' ? 0 : ''));
+
+    // ── 상품 시트 (헤더 + 예시 2행) ──
     const headers = activeCols.map(c => c.header);
-    const sample1 = activeCols.map(c => {
-      if (c.key === 'SHOP_ID') return 'ALL';
-      if (c.key === 'GD_NM') return '아메리카노';
-      if (c.key === 'GD_UC') return 4500;
-      if (c.key === 'LIVE_YN') return 'Y';
-      if (c.key === 'SORT_NO') return 1;
-      if (c.type === 'num') return 0;
-      return '';
-    });
-    const sample2 = activeCols.map(c => {
-      if (c.key === 'SHOP_ID') return '001';
-      if (c.key === 'GD_NM') return '카페라떼';
-      if (c.key === 'GD_UC') return 5000;
-      if (c.key === 'LIVE_YN') return 'Y';
-      if (c.key === 'SORT_NO') return 2;
-      if (c.type === 'num') return 0;
-      return '';
-    });
-    const ws = XLSX.utils.aoa_to_sheet([headers, sample1, sample2]);
+    const ws = XLSX.utils.aoa_to_sheet([headers, activeCols.map(c => exVal(c, 0)), activeCols.map(c => exVal(c, 1))]);
     ws['!cols'] = activeCols.map(c => ({ wch: Math.max(10, Math.ceil(c.width / 8)) }));
+    activeCols.forEach((c, i) => {
+      const hAddr = XLSX.utils.encode_cell({ r: 0, c: i });
+      if (ws[hAddr]) {
+        ws[hAddr].s = headerStyle(c.required);
+        // 헤더에 마우스 올리면 뜨는 메모(코멘트)
+        ws[hAddr].c = [{ a: 'WebCC', t: `${c.header}${c.required ? ' (필수)' : ''}${c.desc ? '\n' + c.desc : ''}` }];
+        ws[hAddr].c.hidden = true;
+      }
+      [1, 2].forEach(r => {
+        const addr = XLSX.utils.encode_cell({ r, c: i });
+        if (ws[addr]) ws[addr].s = exStyle;
+      });
+    });
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '상품');
+
+    // ── 입력안내 시트 ──
+    const noteText = '※ 코드값은 반드시 아래 설명대로 입력하세요. 예) VAT방식은 "포함"이 아니라 V, 면세는 F 입력.  예시행(2·3행)은 지우고 실제 데이터를 입력하세요.';
+    const guideRows = [
+      [noteText, '', '', ''],
+      ['컬럼', '필수', '허용값 / 설명', '예시'],
+      ...activeCols.map(c => [c.header, c.required ? '필수' : '', c.desc || '', exVal(c, 0)]),
+    ];
+    const gws = XLSX.utils.aoa_to_sheet(guideRows);
+    gws['!cols'] = [{ wch: 16 }, { wch: 6 }, { wch: 48 }, { wch: 14 }];
+    gws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }];
+    gws['!rows'] = [{ hpt: 30 }];
+    if (gws['A1']) gws['A1'].s = {
+      font: { bold: true, color: { rgb: 'B45309' }, sz: 11 },
+      fill: { fgColor: { rgb: 'FEF3C7' } }, alignment: { wrapText: true, vertical: 'center' },
+    };
+    ['A2', 'B2', 'C2', 'D2'].forEach(a => { if (gws[a]) gws[a].s = {
+      font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '334155' } },
+      alignment: { horizontal: 'center' }, border: BORDER,
+    }; });
+    for (let r = 2; r < guideRows.length; r++) {
+      const req = guideRows[r][1] === '필수';
+      ['A', 'B', 'C', 'D'].forEach(col => {
+        const a = `${col}${r + 1}`;
+        if (!gws[a]) return;
+        const st = { border: BORDER, alignment: { vertical: 'center', wrapText: col === 'C' } };
+        if (req && col === 'B') st.font = { bold: true, color: { rgb: 'DC2626' } };
+        gws[a].s = st;
+      });
+    }
+    XLSX.utils.book_append_sheet(wb, gws, '입력안내');
+
     XLSX.writeFile(wb, '상품등록_양식.xlsx');
   }, [activeCols]);
 
@@ -379,16 +429,25 @@ export default function GoodsExcelCret({ user, onClose }) {
                     type="button"
                     key={c.key}
                     onClick={() => toggleOpt(c.key)}
+                    title={c.desc ? `${c.header} — ${c.desc}` : c.header}
                     style={{
-                      ...TAG_BASE,
+                      display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1,
+                      padding: '4px 10px', borderRadius: 4,
                       border: active ? '1px solid #3b82f6' : '1px solid #cbd5e1',
                       background: active ? '#eff6ff' : '#fff',
                       color: active ? '#1d4ed8' : '#64748b',
                       cursor: 'pointer', transition: 'all 0.15s',
                     }}
                   >
-                    {active && <span style={{ fontSize: 13 }}>✓</span>}
-                    {c.header}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600 }}>
+                      {active && <span style={{ fontSize: 13 }}>✓</span>}
+                      {c.header}
+                    </span>
+                    {c.desc && (
+                      <span style={{ fontSize: 10, fontWeight: 400, color: active ? '#3b82f6' : '#94a3b8' }}>
+                        {c.desc}
+                      </span>
+                    )}
                   </button>
                 );
               })}

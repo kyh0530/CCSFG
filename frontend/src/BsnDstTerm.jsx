@@ -402,26 +402,13 @@ const BsnDstTerm = ({ user, onClose }) => {
       </PageToolbar>
 
       {/* ── 탭 바 ── */}
-      <div style={{
-        display: 'flex', borderBottom: '1px solid #ddd', background: '#f5f5f5',
-        padding: '0 8px', flexShrink: 0,
-      }}>
+      <div className="tab-header">
         {TABS.map(t => (
           <button
             type="button"
             key={t.key}
+            className={`tab-btn ${activeTab === t.key ? 'active' : ''}`}
             onClick={() => { setActiveTab(t.key); setDetailOpen(false); }}
-            style={{
-              padding: '7px 16px',
-              border: 'none',
-              borderBottom: activeTab === t.key ? '2px solid #1976d2' : '2px solid transparent',
-              background: activeTab === t.key ? '#fff' : 'transparent',
-              color: activeTab === t.key ? '#1976d2' : '#666',
-              fontWeight: activeTab === t.key ? 600 : 400,
-              cursor: 'pointer',
-              fontSize: 13,
-              marginRight: 2,
-            }}
           >
             {t.label}
           </button>

@@ -102,26 +102,29 @@ def fetch_suser_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     """, (h_id, s_id, shop_id))
     result['mgr'] = [{'value': r[0], 'label': r[1]} for r in cur.fetchall()]
 
-    # 판매분류 (susermr_st = 'B')
+    # 판매분류 (susermr_st = 'B' 또는 'A'=전체) — 자기매장 + 본사(ALL) 공통
+    # PB d_suser_minor_dddw_list.srd 기준: 자기매장/ALL 분류 + '전체(A)' 타입 포함
     cur.execute("""
         SELECT susermr_id, susermr_nm
         FROM suser_minor WITH(NOLOCK)
         WHERE h_id = ? AND s_id = ?
-          AND susermr_st = 'B'
+          AND shop_id IN (?, 'ALL')
+          AND (susermr_st = 'A' OR susermr_st = 'B')
           AND (live_yn IS NULL OR live_yn = 'Y')
         ORDER BY sort_no, susermr_nm
-    """, (h_id, s_id))
+    """, (h_id, s_id, shop_id))
     result['minor_bsn'] = [{'value': r[0], 'label': r[1]} for r in cur.fetchall()]
 
-    # 근태분류 (susermr_st = 'E')
+    # 근태분류 (susermr_st = 'E' 또는 'A'=전체) — 자기매장 + 본사(ALL) 공통
     cur.execute("""
         SELECT susermr_id, susermr_nm
         FROM suser_minor WITH(NOLOCK)
         WHERE h_id = ? AND s_id = ?
-          AND susermr_st = 'E'
+          AND shop_id IN (?, 'ALL')
+          AND (susermr_st = 'A' OR susermr_st = 'E')
           AND (live_yn IS NULL OR live_yn = 'Y')
         ORDER BY sort_no, susermr_nm
-    """, (h_id, s_id))
+    """, (h_id, s_id, shop_id))
     result['minor_emp'] = [{'value': r[0], 'label': r[1]} for r in cur.fetchall()]
 
     return result
@@ -142,25 +145,47 @@ def _get_next_suser_id(cur: pyodbc.Cursor, h_id: str, s_id: str, shop_id: str) -
     return int(last_id[1:]) + 1
 
 
+def _suser_id_exists(cur: pyodbc.Cursor, h_id: str, s_id: str, shop_id: str, suser_id: str) -> bool:
+    """직원 ID 중복 여부 (사용자가 직접 입력한 ID 검증용)"""
+    cur.execute("""
+        SELECT 1
+        FROM suser WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND suser_id = ?
+    """, (h_id, s_id, shop_id, suser_id))
+    return cur.fetchone() is not None
+
+
 def save_suser(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                rows: list, username: str) -> int:
     """직원 저장 (신규 INSERT / 수정 UPDATE, dirty 행만)"""
     cur = conn.cursor()
     next_id = None
     saved = 0
+    seen_ids = set()  # 이번 저장 배치 내에서 사용된 신규 ID (중복 방지)
 
     for row in rows:
         suser_id = (row.get('suser_id') or '').strip()
         is_new = row.get('_isNew', False)
 
-        # 신규 행 ID 자동 채번
+        if is_new and suser_id:
+            # 사용자가 직접 입력한 ID → 중복 검증
+            if suser_id in seen_ids or _suser_id_exists(cur, h_id, s_id, shop_id, suser_id):
+                raise ValueError(f"직원 ID '{suser_id}'가 이미 존재합니다. 다른 ID를 입력하세요.")
+
+        # 신규 행 ID 자동 채번 (비어 있을 때만)
         if is_new and not suser_id:
             if next_id is None:
                 next_id = _get_next_suser_id(cur, h_id, s_id, shop_id)
+            # 같은 배치에서 수동 입력한 ID와 겹치지 않도록 건너뜀
+            while next_id <= 99999 and f'S{next_id:05d}' in seen_ids:
+                next_id += 1
             if next_id > 99999:
                 raise ValueError("직원 ID가 최대치(S99999)를 초과했습니다.")
             suser_id = f'S{next_id:05d}'
             next_id += 1
+
+        if is_new:
+            seen_ids.add(suser_id)
 
         def v(key, default=''):
             val = row.get(key)
@@ -181,7 +206,7 @@ def save_suser(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
             v('suser_rgst_nb'), v('suser_bir_yr'), v('suser_bir_md'), v('suser_bir_sl', 'S'),
             v('suser_tel_nb'), v('suser_tel_sub_nb'), v('suser_ads'),
             v('suser_hcard_nb'), vn('suser_hcard_fm_dt'), vn('suser_hcard_to_dt'),
-            v('live_yn', 'Y'), v('if_id'), v('memo'), v('info'),
+            v('live_yn', 'Y'), (v('if_id') or '').strip(), v('memo'), v('info'),
             row.get('sort_no') or 0,
             v('suser_otd_id'), vn('suser_style_id'),
             vn('suser_attb_id1'), vn('suser_attb_id2'),

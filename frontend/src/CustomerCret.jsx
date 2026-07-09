@@ -19,6 +19,7 @@ import AlertDialog from './AlertDialog';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import { apiFetchRaw } from './fetchUtils';
+import { numFmt } from './formatUtils';
 import * as XLSX from 'xlsx';
 
 const MENU_ID = 'm_customer_cret';
@@ -557,26 +558,53 @@ const CustomerCret = ({ user, onClose }) => {
     if (bad.length) { showMsg('필수값을 입력하세요.\n' + bad.slice(0, 10).join('\n'), 'warning'); return; }
 
     setConfirmDlg({
-      show: true, message: `${rows.length}건을 등록하시겠습니까?`,
+      show: true, message: `${numFmt(rows.length)}건을 등록하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         saveCtrlRef.current?.abort();
         const ctrl = new AbortController();
         saveCtrlRef.current = ctrl;
-        setLoadingMsg('저장 중...');
         setLoading(true);
+        // 대량 등록은 1,000건씩 청크로 나눠 순차 전송 → 청크마다 별도 트랜잭션 커밋.
+        // 504(타임아웃) 방지 + 단일 거대 트랜잭션이 막판에 전체 롤백되는 사고 차단.
+        // 앞 청크는 즉시 확정 저장되므로, 중간 실패 시 남은 분만 다시 시도하면 됨.
+        const CHUNK = 1000;
+        const total = rows.length;
+        const qs = `h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=ALL`;
+        let savedCount = 0;
+        let stopIdx = -1;        // 실패한 청크의 시작 인덱스(0-base). -1=전부 성공
+        let errMsg = '';
         try {
-          const qs = `h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=ALL`;
-          const res = await apiFetchRaw(`/api/customer-cret/save?${qs}`, null, {
-            method: 'POST', body: JSON.stringify({ rows }), signal: ctrl.signal,
-          });
-          showMsg(`등록 완료: ${res.saved}건`, 'success');
-          setBulkData([]);
-        } catch (e) {
-          if (e.name === 'AbortError') return;
-          showMsg('등록 오류: ' + e.message, 'error');
+          for (let i = 0; i < total; i += CHUNK) {
+            const chunk = rows.slice(i, i + CHUNK);
+            const to = Math.min(i + CHUNK, total);
+            setLoadingMsg(`저장 중... ${numFmt(to)} / ${numFmt(total)}건`);
+            try {
+              const res = await apiFetchRaw(`/api/customer-cret/save?${qs}`, null, {
+                method: 'POST', body: JSON.stringify({ rows: chunk }), signal: ctrl.signal,
+              });
+              savedCount += (res?.saved || 0);
+            } catch (e) {
+              if (e.name === 'AbortError') return;   // 취소: 앞 청크는 이미 저장됨
+              stopIdx = i; errMsg = e.message;
+              break;                                  // 이후 청크 중단(앞 청크는 확정 저장됨)
+            }
+          }
         } finally {
           setLoading(false);
+        }
+        if (stopIdx >= 0) {
+          setBulkData(rows.slice(stopIdx));           // 실패 청크부터 남겨 재시도 가능
+          showMsg(
+            `일부만 저장되었습니다.\n` +
+            `· 저장 완료: ${numFmt(savedCount)}건\n` +
+            `· ${numFmt(stopIdx + 1)}번째 행 부근 청크에서 중단\n` +
+            `· 오류: ${errMsg}\n` +
+            `이미 저장된 건은 유지됩니다. 남은 ${numFmt(total - stopIdx)}건을 점검 후 다시 [저장]하세요.`,
+            'error');
+        } else {
+          showMsg(`등록 완료: ${numFmt(savedCount)}건`, 'success');
+          setBulkData([]);
         }
       },
     });

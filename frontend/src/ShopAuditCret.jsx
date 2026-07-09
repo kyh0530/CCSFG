@@ -94,13 +94,6 @@ const ST_RADIOS = [
   { value: 'M', label: '월별' },
 ];
 
-const tabStyle = (active) => ({
-  padding: '6px 16px', cursor: 'pointer', fontSize: 13, fontWeight: active ? 700 : 400,
-  background: 'transparent', border: 'none',
-  borderBottom: `2px solid ${active ? '#1976d2' : 'transparent'}`,
-  color: active ? '#1976d2' : '#6b7280',
-});
-
 const ShopAuditCret = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
@@ -533,10 +526,10 @@ const ShopAuditCret = ({ user, onClose }) => {
       </div>
 
       {/* 탭 헤더 */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', padding: '0 8px' }}>
-        <button type="button" style={tabStyle(activeTab === 0)} onClick={() => handleTabChange(0)}>체크리스트 등록</button>
-        <button type="button" style={tabStyle(activeTab === 1)} onClick={() => handleTabChange(1)}>체크 분류 등록</button>
-        <button type="button" style={tabStyle(activeTab === 2)} onClick={() => handleTabChange(2)}>체크 중분류 등록</button>
+      <div className="tab-header">
+        <button type="button" className={`tab-btn ${activeTab === 0 ? 'active' : ''}`} onClick={() => handleTabChange(0)}>체크리스트 등록</button>
+        <button type="button" className={`tab-btn ${activeTab === 1 ? 'active' : ''}`} onClick={() => handleTabChange(1)}>체크 분류 등록</button>
+        <button type="button" className={`tab-btn ${activeTab === 2 ? 'active' : ''}`} onClick={() => handleTabChange(2)}>체크 중분류 등록</button>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

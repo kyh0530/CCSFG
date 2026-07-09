@@ -26,8 +26,8 @@ const COLUMNS = [
   { key: 'susermr_st', label: '분류 구분', width: 70,  editable: true, type: 'select', options: OPT_ST },
   { key: 'live_yn',    label: '사용',      width: 50,  editable: true, type: 'checkbox', align: 'center' },
   { key: 'sort_no',    label: '순서',      width: 55,  editable: true, type: 'num', noSum: true },
-  { key: 'cret_usrid', label: '생성ID',    width: 80 },
-  { key: 'cret_dt',    label: '생성일시',  width: 135 },
+  { key: 'cret_usrid', label: '등록ID',    width: 80 },
+  { key: 'cret_dt',    label: '등록일시',  width: 135 },
   { key: 'mod_usrid',  label: '수정ID',    width: 80 },
   { key: 'mod_dt',     label: '수정일시',  width: 135 },
   { key: 'if_id',      label: '인터페이스ID', width: 90, editable: true },
@@ -85,8 +85,8 @@ export default function SuserMinorCret({ user, onClose }) {
 
   /* ── 신규 ── */
   const doNew = useCallback(() => {
-    if (!filters.s_id)                                 { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.', 'warning');   return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    // 매장 미선택(ALL) 시 본사(shop_id='ALL') 레벨로 등록 허용
     const newRow = {
       susermr_id: '',
       susermr_nm: '',

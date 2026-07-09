@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DateRangePicker, { getDefaultDates, SingleDatePicker } from './DateRangePicker';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { numFmt } from './formatUtils';
@@ -103,26 +103,6 @@ const TABS = [
 
 /* ─── 오늘 날짜 ─── */
 const today = () => new Date().toISOString().slice(0, 10);
-
-/* ─── 탭 스타일 ─── */
-const tabBaseStyle = {
-  padding: '6px 20px',
-  cursor: 'pointer',
-  fontSize: 13,
-  fontWeight: 600,
-  borderBottom: '2px solid transparent',
-  color: '#666',
-  background: 'none',
-  border: 'none',
-  borderBottomWidth: 2,
-  borderBottomStyle: 'solid',
-  borderBottomColor: 'transparent',
-};
-const tabActiveStyle = {
-  ...tabBaseStyle,
-  color: '#1976d2',
-  borderBottomColor: '#1976d2',
-};
 
 const BsnMstHqRtv = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
@@ -307,11 +287,9 @@ const BsnMstHqRtv = ({ user, onClose }) => {
         {activeTab !== 'goods' ? (
           <div className="toolbar-date">
             <label className="filter-label">조회일</label>
-            <input
-              type="date"
+            <SingleDatePicker
               value={dates.fromDate}
-              onChange={(e) => setDates({ fromDate: e.target.value, toDate: e.target.value })}
-              style={{ fontSize: 12, padding: '2px 4px' }}
+              onChange={(v) => setDates({ fromDate: v, toDate: v })}
             />
           </div>
         ) : (
@@ -325,12 +303,12 @@ const BsnMstHqRtv = ({ user, onClose }) => {
       </PageToolbar>
 
       {/* ─── 탭 ─── */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e0e0e0', background: '#fafafa',
-                    padding: '0 12px', flexShrink: 0 }}>
+      <div className="tab-header">
         {TABS.map(tab => (
           <button
+            type="button"
             key={tab.key}
-            style={activeTab === tab.key ? tabActiveStyle : tabBaseStyle}
+            className={`tab-btn ${activeTab === tab.key ? 'active' : ''}`}
             onClick={() => handleTabChange(tab.key)}
           >
             {tab.label}

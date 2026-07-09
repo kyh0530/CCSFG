@@ -11,7 +11,12 @@ PB 원본: d_customer_entry_rtv, d_customer_entry_goods_rtv,
   · goods_top — 구매 상품 TOP (bsn_gd → goods)
   · category  — 상품 대분류 믹스
 
-스코프: (h_id, s_id, shop_id, cs_id) — 고객 마스터 PK와 동일 → 인덱스 Seek
+스코프:
+  · profile   — (h_id, s_id, shop_id, cs_id) 마스터 PK Seek (등록매장 1행)
+  · entries/goods — (h_id, s_id, cs_id) 만으로 조회. cs_id 는 h_id 단위 유일이고
+    customer_entry/bsn_mst 의 shop_id 는 '거래(방문) 매장'이라 등록매장과 다를 수 있으므로
+    shop_id 로 제한하면 타매장 방문 내역이 누락됨 → 고객 전체(다매장) 이력을 보여줌.
+    (fetch_360_detail 의 shop_id 인자는 시그니처 호환용으로 유지, 필터에는 미사용)
 """
 
 import pyodbc
@@ -26,6 +31,7 @@ def fetch_profile(conn: pyodbc.Connection, h_id: str, s_id: str,
     """customer 마스터 1행 (라우터에서 mask_customer 처리)."""
     sql = """
     SELECT c.h_id, c.s_id, c.shop_id, c.cs_id, c.cs_nm, c.csmr_id,
+           ISNULL(cm.csmr_nm,'') AS csmr_nm,
            c.cs_card_nb, c.cs_mst_tel, c.cs_1st_tel,
            ISNULL(c.cs_mail_id,'')
              + CASE WHEN ISNULL(c.cs_mail_com,'')<>'' THEN '@'+c.cs_mail_com ELSE '' END AS cs_mail_id,
@@ -43,6 +49,8 @@ def fetch_profile(conn: pyodbc.Connection, h_id: str, s_id: str,
            ISNULL(c.cs_shop_tick_amt,0) AS cs_shop_tick_amt,
            c.cs_bsn_fm_dt, c.live_yn
     FROM customer c WITH(NOLOCK)
+    LEFT JOIN customer_minor cm WITH(NOLOCK)
+           ON cm.h_id = c.h_id AND cm.s_id = c.s_id AND cm.csmr_id = c.csmr_id
     WHERE c.h_id = ? AND c.s_id = ? AND c.shop_id = ? AND c.cs_id = ?
     """
     cur = conn.cursor()
@@ -62,22 +70,33 @@ def fetch_360_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
     cur = conn.cursor()
 
     # ── 거래/포인트 원장 (customer_entry, 최근순) ──
+    # cs_id 는 h_id 단위 유일 → shop_id(등록매장)로 제한하지 않고 고객 전체 거래를 조회.
+    #   customer_entry.shop_id 는 '거래(방문) 매장'이라 등록매장과 다를 수 있음(다매장 방문 누락 방지).
+    # 날짜: cse_bsn_dt 는 'POS 영수증 일시'라 판매(O) 건에만 채워짐.
+    #   수동 적립(M)·일괄적립 등 브랜드단위 조정분은 영수증이 없어 cse_bsn_dt 가 NULL →
+    #   cse_bsn_dt 만으로 필터/정렬하면 수동 적립 내역이 통째로 누락됨.
+    #   → 항상 채워지는 거래일 bsn_dt 를 폴백(COALESCE)으로 사용해 필터·정렬·표시 통일.
+    #   (종료일 당일 포함 위해 반열림구간 >= fm, < to+1일. cs_id seek 후 소량이라 성능 무해)
     sql_entry = f"""
     SELECT TOP ({entry_limit})
-           ce.cse_bsn_dt, ce.cse_bsn_no, ce.cse_input_st,
+           COALESCE(ce.cse_bsn_dt, ce.bsn_dt) AS cse_bsn_dt, ce.cse_bsn_no, ce.cse_input_st,
            ISNULL(ce.cse_amt,0)     AS cse_amt,
            ISNULL(ce.cse_add_pnt,0) AS cse_add_pnt,
            ISNULL(ce.cse_use_pnt,0) AS cse_use_pnt,
            ISNULL(ce.cse_avb_pnt,0) AS cse_avb_pnt,
-           ce.cse_shop_id
+           ce.cse_shop_id,
+           ISNULL(s.shop_nm, ISNULL(ce.cse_shop_id, ce.shop_id)) AS cse_shop_nm
     FROM customer_entry ce WITH(NOLOCK)
-    WHERE ce.h_id = ? AND ce.s_id = ? AND ce.shop_id = ? AND ce.cs_id = ?
-      AND ce.cse_bsn_dt BETWEEN ? AND ?
+    LEFT JOIN shop s WITH(NOLOCK)
+           ON s.h_id = ce.h_id AND s.s_id = ce.s_id AND s.shop_id = ce.cse_shop_id
+    WHERE ce.h_id = ? AND ce.s_id = ? AND ce.cs_id = ?
+      AND COALESCE(ce.cse_bsn_dt, ce.bsn_dt) >= ?
+      AND COALESCE(ce.cse_bsn_dt, ce.bsn_dt) < DATEADD(DAY, 1, ?)
       AND ce.cse_input_st IN ('O','M')
       AND ISNULL(ce.live_yn,'Y') = 'Y'
-    ORDER BY ce.cse_bsn_dt DESC, ce.cse_no DESC
+    ORDER BY COALESCE(ce.cse_bsn_dt, ce.bsn_dt) DESC, ce.cse_no DESC
     """
-    cur.execute(sql_entry, [h_id, s_id, shop_id, cs_id, fm_dt, to_dt])
+    cur.execute(sql_entry, [h_id, s_id, cs_id, fm_dt, to_dt])
     entries = rows_to_dicts(cur)
 
     # ── 구매 상품 TOP (bsn_gd → goods) ──
@@ -100,19 +119,21 @@ def fetch_360_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
           ON gmj.h_id=gmr.h_id AND gmj.s_id=gmr.s_id AND gmj.shop_id=gmr.shop_id AND gmj.gdmj_id=gmr.gdmj_id
     LEFT JOIN goods_higher gh WITH(NOLOCK)
           ON gh.h_id=gmj.h_id AND gh.s_id=gmj.s_id AND gh.shop_id=gmj.shop_id AND gh.gdh_id=gmj.gdh_id
-    WHERE m.h_id=? AND m.s_id=? AND m.shop_id=? AND m.cs_id=?
+    WHERE m.h_id=? AND m.s_id=? AND m.cs_id=?
       AND m.bsn_dt BETWEEN ? AND ?
     GROUP BY d.gd_id, g.gd_nm, gh.gdh_nm
     ORDER BY amt DESC
     """
-    cur.execute(sql_goods, [h_id, s_id, shop_id, cs_id, fm_dt, to_dt])
+    cur.execute(sql_goods, [h_id, s_id, cs_id, fm_dt, to_dt])
     goods_top = rows_to_dicts(cur)
 
     # ── 기간 집계 + 카테고리 믹스 (Python) ──
     period_amt = sum(float(r['cse_amt'] or 0) for r in entries)
     period_add = sum(float(r['cse_add_pnt'] or 0) for r in entries)
     period_use = sum(float(r['cse_use_pnt'] or 0) for r in entries)
-    visit_days = len(set((r['cse_bsn_dt'] or '')[:10] for r in entries if r.get('cse_bsn_dt')))
+    # 방문일수: 실제 구매(구매액≠0) 건만 카운트 → 수동 적립(구매액 0)은 방문으로 세지 않음
+    visit_days = len(set((r['cse_bsn_dt'] or '')[:10] for r in entries
+                         if r.get('cse_bsn_dt') and float(r.get('cse_amt') or 0) != 0))
 
     cat_agg = defaultdict(float)
     for g in goods_top:

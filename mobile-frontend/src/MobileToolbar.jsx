@@ -381,6 +381,7 @@ const st = {
   header: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
     padding: '10px 12px',
+    paddingTop: 'calc(10px + env(safe-area-inset-top))',   // iOS 노치/상태바 겹침 방지
     background: 'linear-gradient(135deg, #00a87e 0%, #007a5e 100%)',
     flexShrink: 0,
   },

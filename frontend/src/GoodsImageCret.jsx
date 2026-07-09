@@ -16,6 +16,9 @@ import { numFmt } from './formatUtils';
 
 const MENU_ID = 'm_goods_image_cret';
 
+/* ── 등록일시 포맷 (isoformat '2026-06-26T09:14:46.x' → '2026-06-26 09:14:46') ── */
+const fmtDateTime = (val) => (val ? String(val).replace('T', ' ').slice(0, 19) : '');
+
 /* ── 상품 그리드 컬럼 (d_goods_image_cret_rtv 기반) ── */
 const GOODS_COLUMNS = [
   { key: 'gdmr_nm',      label: '분류',      width: 100 },
@@ -416,7 +419,16 @@ export default function GoodsImageCret({ user, onClose }) {
                 {imageInfo && (
                   <div style={{ marginTop: 8, fontSize: 11, color: '#6b7280' }}>
                     <div>{imageInfo.local_file_nm}</div>
+                    {imageInfo.server_file_nm && (
+                      <div style={{ color: '#9ca3af', wordBreak: 'break-all' }}>변환파일명: {imageInfo.server_file_nm}</div>
+                    )}
                     <div>{imageInfo.file_size ? `${numFmt(imageInfo.file_size)} bytes` : ''}</div>
+                    {imageInfo.cret_dt && (
+                      <div style={{ marginTop: 2 }}>등록일시: {fmtDateTime(imageInfo.cret_dt)}</div>
+                    )}
+                    {imageInfo.mod_dt && (
+                      <div>수정일시: {fmtDateTime(imageInfo.mod_dt)}</div>
+                    )}
                   </div>
                 )}
               </div>

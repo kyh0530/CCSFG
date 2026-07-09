@@ -359,12 +359,40 @@ def _to_num(val):
         return 0
 
 
+# 저장 배치 커밋 단위. 이 건수마다 commit 하여 단일 거대 트랜잭션을 방지한다.
+# (대량 등록 시 504 후에도 부분 저장 보존 · 막판 실패 전체 롤백 방지 · 락/로그 점유 최소화)
+# 프론트 청크 전송 단위와 맞춰 둠.
+SAVE_BATCH = 1000
+
+
+def _existing_ppc_nos(cur, h_id: str, card_nos: list) -> set:
+    """주어진 카드번호들 중 prepaid_card 에 이미 존재하는 것만 set 으로 반환.
+
+    행별 중복체크 SELECT(요청당 수천 회 왕복 → 504 원인)를 대체.
+    IN 절은 파라미터 한도/길이를 고려해 1000개씩 끊어 조회.
+    """
+    existing = set()
+    nos = [n for n in {c for c in card_nos if c}]  # 중복 제거
+    for i in range(0, len(nos), 1000):
+        chunk = nos[i:i + 1000]
+        ph = ','.join('?' * len(chunk))
+        cur.execute(
+            f"SELECT ppc_no FROM prepaid_card WITH(NOLOCK) "
+            f"WHERE h_id = ? AND s_id = 'ALL' AND ppc_no IN ({ph})",
+            (h_id, *chunk),
+        )
+        for r in cur.fetchall():
+            existing.add(str(r[0]).strip())
+    return existing
+
+
 # ─────────────────────────────────────────────
 # 탭6: 선불카드 신규 등록 (타 POS 일괄 이관 포함)
 #   - prepaid_card 에 INSERT (s_id='ALL' 고정), 잔액(add/use/avb) 컬럼 직접 세팅
 #   - prepaid_card_entry 에 충전(S) 1행도 함께 생성 (ppce_no=1, 이관 잔액 기록)
 #   - ppc_st='' (정상), 마일리지 0
 #   - 카드번호 중복 / 매장ID 미존재 행은 스킵하고 errors 로 반환
+#   - SAVE_BATCH 마다 커밋 (단일 거대 트랜잭션·504 방지). 프론트는 1000건 청크 전송.
 # ─────────────────────────────────────────────
 def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: list, username: str):
     """선불카드 신규 등록. 정상 INSERT 건수와 스킵된 오류 목록 반환."""
@@ -383,9 +411,14 @@ def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: li
     )
     shop_map = {str(r[0]).strip(): str(r[1]).strip() for r in cur.fetchall()}
 
+    # 2) 카드번호 중복을 1회 일괄 조회 (행별 SELECT 방지 → 504 원인 제거)
+    existing = _existing_ppc_nos(cur, h_id, [str(r.get('ppc_no') or '').strip() for r in rows])
+    seen = set()  # 이번 호출(청크) 내부 중복 차단
+
     inserted = 0
     inserted_nos = []
     errors = []
+    in_batch = 0  # 현재 미커밋 배치 행 수 (SAVE_BATCH 마다 commit)
     for i, row in enumerate(rows):
         ln = i + 1
         ppc_no = str(row.get('ppc_no') or '').strip()
@@ -398,13 +431,10 @@ def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: li
         if shop_id not in shop_map:
             errors.append(f"{ln}행: 매장ID 없음({shop_id})"); continue
 
-        # 카드번호 중복 체크 (PK 인덱스 seek)
-        cur.execute(
-            "SELECT 1 FROM prepaid_card WITH(NOLOCK) WHERE h_id = ? AND s_id = 'ALL' AND ppc_no = ?",
-            (h_id, ppc_no),
-        )
-        if cur.fetchone():
+        # 카드번호 중복 체크 (DB 기존분 + 이번 호출 내 중복) — 메모리 set 조회
+        if ppc_no in existing or ppc_no in seen:
             errors.append(f"{ln}행: 카드번호 중복({ppc_no})"); continue
+        seen.add(ppc_no)
 
         b_id = shop_map[shop_id]
         add_amt = _to_num(row.get('ppc_add_amt'))
@@ -438,7 +468,8 @@ def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: li
         )
 
         # ② 충전이력(prepaid_card_entry) 1행 생성 — 이관 잔액을 '충전(S)' 1건으로 기록
-        #    ppce_no=1(신규 카드라 항상 첫 순번), 결제구분 현금(C)·전액 현금 충전으로 기본 처리,
+        #    ppce_no=1(신규 카드라 항상 첫 순번), 결제구분 현금(C) 기본 처리,
+        #    ppce_amt = 가용금액(avb_amt) — 이관 시점 실제 잔액을 기록,
         #    누적 적립/사용/가용은 마스터 총액과 동일하게 세팅 (마일리지 0)
         cur.execute(
             """
@@ -461,7 +492,7 @@ def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: li
             """,
             (h_id, b_id, shop_id, ppc_no,
              cret_dt, cret_dt,
-             add_amt, add_amt,
+             avb_amt, add_amt,
              add_amt, use_amt, avb_amt,
              live_yn, '일괄등록(이관)',
              username),
@@ -469,8 +500,12 @@ def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: li
 
         inserted += cur.rowcount
         inserted_nos.append(ppc_no)
+        in_batch += 1
+        if in_batch >= SAVE_BATCH:   # 배치 단위 커밋 → 단일 거대 트랜잭션 방지
+            conn.commit()
+            in_batch = 0
 
-    conn.commit()
+    conn.commit()  # 마지막 배치 잔여분
     return {"inserted": inserted, "inserted_nos": inserted_nos, "errors": errors}
 
 

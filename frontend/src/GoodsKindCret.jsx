@@ -94,13 +94,6 @@ const TAB_LIST = [
   { key: 'higher', label: '상품 대분류' },
 ];
 
-const tabStyle = (active) => ({
-  padding: '6px 16px', cursor: 'pointer', fontWeight: active ? 700 : 400,
-  fontSize: 13, background: 'transparent', border: 'none',
-  borderBottom: `2px solid ${active ? '#1976d2' : 'transparent'}`,
-  color: active ? '#1976d2' : '#555',
-});
-
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
 
 const GoodsKindCret = ({ user, onClose }) => {
@@ -613,9 +606,10 @@ const GoodsKindCret = ({ user, onClose }) => {
 
       {/* ── 탭 바 + 필터 ── */}
       <div style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #e0e0e0', background: '#fafafa', padding: '0 10px', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 0 }}>
+        <div className="tab-header">
           {TAB_LIST.map(t => (
-            <button type="button" key={t.key} style={tabStyle(activeTab === t.key)}
+            <button type="button" key={t.key}
+              className={`tab-btn ${activeTab === t.key ? 'active' : ''}`}
               onClick={() => { setActiveTab(t.key); setSearched(false); }}>
               {t.label}
             </button>

@@ -15,19 +15,26 @@ import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import InfoTip from './InfoTip';
-import { numFmt, fmtPct } from './formatUtils';
+import { numFmt } from './formatUtils';
 import { apiFetchRaw } from './fetchUtils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 const MENU_ID = 'm_market_basket';
 
+// 향상도(lift) → 초보자용 별점(★). 우연 대비 얼마나 자주 함께 팔리는지의 강도.
+const strengthStars = (lift) => {
+  const n = lift >= 4 ? 3 : lift >= 2 ? 2 : 1;
+  return '★'.repeat(n) + '☆'.repeat(3 - n);
+};
+
+// 전문용어(지지도/신뢰도/향상도) 대신 쉬운 말 + 자연어/별점으로 표시
 const RULE_COLS = [
-  { key: 'lhs_nm',     label: '구매 상품 (A)', width: 180 },
-  { key: 'rhs_nm',     label: '함께 산 상품 (B)', width: 180 },
-  { key: 'pair_cnt',   label: '동시구매', width: 80,  type: 'num', noSum: true },
-  { key: 'support',    label: '지지도%',  width: 80,  type: 'num', noSum: true },
-  { key: 'confidence', label: '신뢰도%',  width: 80,  type: 'num', noSum: true },
-  { key: 'lift',       label: '향상도',   width: 80,  type: 'num', noSum: true },
+  { key: 'lhs_nm',     label: '이 상품을 사면', width: 185 },
+  { key: 'rhs_nm',     label: '함께 삽니다',    width: 185, format: v => '→ ' + v },
+  { key: 'lhs_tx',     label: '총 구매횟수',    width: 95,  type: 'num', noSum: true },
+  { key: 'pair_cnt',   label: '함께 산 횟수',   width: 95,  type: 'num', noSum: true },
+  { key: 'confidence', label: '함께 살 확률',   width: 95,  type: 'num', noSum: true, format: v => Math.round(v) + '%' },
+  { key: 'lift',       label: '추천 강도',      width: 85,  type: 'num', noSum: true, format: v => strengthStars(v) },
 ];
 
 const MarketBasket = ({ user, onClose }) => {
@@ -44,6 +51,8 @@ const MarketBasket = ({ user, onClose }) => {
   });
   const [dates, setDates] = useState(getDefaultDates());
   const [minSup, setMinSup] = useState(3);
+  const [excludeZero, setExcludeZero] = useState(true);
+  const [excludeOpt, setExcludeOpt] = useState(true);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [data, setData] = useState(null);
@@ -58,6 +67,7 @@ const MarketBasket = ({ user, onClose }) => {
       const d = await apiFetchRaw('/api/market-basket/data', {
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
         fm_dt: dates.fromDate, to_dt: dates.toDate, min_support_cnt: minSup,
+        exclude_zero: excludeZero, exclude_opt: excludeOpt,
       }, { signal: ctrl.signal });
       setData(d || null);
     } catch (e) {
@@ -66,7 +76,7 @@ const MarketBasket = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [filters, dates, minSup]);
+  }, [filters, dates, minSup, excludeZero, excludeOpt]);
 
   const onButton = useCallback((action) => {
     if (action === 'search') {
@@ -80,6 +90,12 @@ const MarketBasket = ({ user, onClose }) => {
   const popular = useMemo(() => (data?.popular || []).slice(0, 15).map(p => ({
     ...p, label: (p.gd_nm || '').length > 10 ? p.gd_nm.slice(0, 10) + '…' : p.gd_nm,
   })), [data]);
+  // 볼륨(함께 산 횟수) × 궁합(향상도) 균형 점수로 뽑은 상위 추천 조합 3개 → 자연어 배너
+  const highlights = useMemo(() => [...(data?.rules || [])]
+    .sort((a, b) => (b.pair_cnt * b.lift) - (a.pair_cnt * a.lift)).slice(0, 3), [data]);
+  // 초보자 기본 정렬: 실제로 함께 많이 팔린 순(열 제목 클릭으로 변경 가능)
+  const rulesForGrid = useMemo(() => [...(data?.rules || [])]
+    .sort((a, b) => b.pair_cnt - a.pair_cnt), [data]);
   const kpi = data?.kpi;
 
   return (
@@ -96,17 +112,33 @@ const MarketBasket = ({ user, onClose }) => {
               <option value={5}>5건↑</option><option value={10}>10건↑</option>
             </select>
           </div>
+          <label className="toolbar-date" style={{ cursor:'pointer', userSelect:'none' }}>
+            <input type="checkbox" checked={excludeZero}
+              onChange={e => setExcludeZero(e.target.checked)}
+              style={{ cursor:'pointer', margin:0 }} />
+            <span>0원상품 제외</span>
+          </label>
+          <label className="toolbar-date" style={{ cursor:'pointer', userSelect:'none' }}
+            title="L 사이즈업 등 옵션하위 상품(gd_opt_yn=Y) 제외">
+            <input type="checkbox" checked={excludeOpt}
+              onChange={e => setExcludeOpt(e.target.checked)}
+              style={{ cursor:'pointer', margin:0 }} />
+            <span>옵션상품 제외</span>
+          </label>
         </PageToolbar>
       </div>
 
       <div style={{ flex:1, minHeight:0, overflow:'auto', background:'#f3f4f6', padding:'6px 16px' }}>
         <div style={st.header}>
           <div style={st.headerTitle}>
-            🧺 장바구니 / 교차구매 분석
-            <InfoTip text={"[장바구니 / 교차구매 분석]\n같은 영수증에서 **함께 구매되는 상품쌍**을 찾아 {#60a5fa}크로스셀·번들·진열{/}에 활용합니다.\n\n[핵심 지표]\n· **지지도** = 두 상품 동시구매 비율(전체 거래 대비)\n· **신뢰도** = A 구매자 중 B도 산 비율\n· {#4ade80}향상도(lift){/} = 우연 대비 동시구매 강도\n  → {#4ade80}1 초과{/} 연관성↑ · {#fbbf24}2 이상{/} 강한 연관\n\n[성능]\n빈출 상품 **TOP-N** 내에서만 분석(조합 폭 제한)"} />
+            🧺 함께 잘 팔리는 상품 찾기
+            <InfoTip text={"[이 화면은?]\n같은 영수증에 **함께 담기는 상품 짝**을 찾아 드려요.\n\n· **왼쪽** — 많이 팔리는 상품\n· **오른쪽** — 함께 사면 좋은 상품 조합\n\n💡 표 위의 추천을 그대로 **세트·진열·쿠폰**에 활용하시면 됩니다."} />
             <span style={{ fontSize:12, fontWeight:400, color:'#9ca3af', marginLeft:8 }}>Market Basket Analysis</span>
           </div>
           <span style={st.chip}>{dates.fromDate} ~ {dates.toDate}</span>
+        </div>
+        <div style={st.guide}>
+          왼쪽은 <b style={{ color:'#374151' }}>많이 팔리는 상품</b>, 오른쪽은 <b style={{ color:'#374151' }}>함께 사면 좋은 상품 조합</b>이에요. 아래 <b style={{ color:'#b45309' }}>💡 추천</b>을 그대로 써 보세요.
         </div>
 
         {!searched ? (
@@ -116,19 +148,36 @@ const MarketBasket = ({ user, onClose }) => {
         ) : (
           <>
             <div style={st.kpiRow}>
-              <Kpi label="분석 거래수" value={numFmt(kpi.total_tx) + '건'} accent="#2563eb"
-                tip={"[분석 거래수]\n기간 내 **고유 거래(영수증)** 수\n지지도 계산의 분모"} />
-              <Kpi label="분석 상품수" value={numFmt(kpi.product_cnt) + '개'} accent="#059669"
-                tip={"[분석 상품수]\n거래 출현 빈도 상위 **TOP-N** 상품\n이 상품들 안에서만 쌍을 분석(성능·조합 폭 제한)"} />
-              <Kpi label="연관규칙 수" value={numFmt(kpi.rule_cnt) + '개'} accent="#7c3aed"
-                tip={"[연관규칙 수]\n**최소 동시구매** 기준을 만족하는 상품쌍 수\n많을수록 교차구매 패턴이 다양"} />
-              <Kpi label="최고 향상도" value={kpi.max_lift + '배'} accent="#ef4444"
-                tip={"[최고 향상도]\n가장 강한 연관 상품쌍의 **lift**\n{#4ade80}1 초과{/} 우연보다 자주 함께 구매 · {#fbbf24}2 이상{/} 강한 연관"} />
+              <Kpi label="살펴본 영수증" value={numFmt(kpi.total_tx) + '건'} accent="#2563eb"
+                tip={"[살펴본 영수증]\n이 기간에 발생한 **거래(영수증)** 건수예요.\n이만큼의 장바구니를 들여다봤습니다."} />
+              <Kpi label="인기 상품" value={numFmt(kpi.product_cnt) + '개'} accent="#059669"
+                tip={"[인기 상품]\n가장 많이 팔린 **상위 상품**만 골라 분석했어요.\n(전부 보면 너무 느려서 인기 상품 위주로 봅니다)"} />
+              <Kpi label="발견한 조합" value={numFmt(kpi.rule_cnt) + '개'} accent="#7c3aed"
+                tip={"[발견한 조합]\n**함께 자주 팔리는 상품 짝**을 이만큼 찾았어요.\n오른쪽 표에서 확인할 수 있습니다."} />
+              <Kpi label="최고 궁합" value={strengthStars(kpi.max_lift) + '  ' + kpi.max_lift + '배'} accent="#ef4444"
+                tip={"[최고 궁합]\n가장 잘 붙는 짝은 우연히 함께 팔릴 때보다 **" + kpi.max_lift + "배** 더 자주 함께 팔려요.\n★가 많을수록 강한 짝({#fbbf24}★★★{/}=아주 강함)."} />
             </div>
+
+            {highlights.length > 0 && (
+              <div style={st.tipBanner}>
+                <div style={st.tipBannerTitle}>💡 이렇게 해보세요 — 가장 잘 팔리는 조합</div>
+                <div style={st.tipList}>
+                  {highlights.map((r, i) => (
+                    <div key={i} style={st.tipItem}>
+                      <span style={st.tipRank}>{i + 1}</span>
+                      <span>
+                        <b>{r.lhs_nm}</b> 산 고객 <b style={{ color:'#2563eb' }}>{Math.round(r.confidence)}%</b>가 <b>{r.rhs_nm}</b>도 함께 구매
+                        <span style={st.tipAction}> → 세트로 묶거나 나란히 진열해 보세요</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div style={{ display:'grid', gridTemplateColumns:'1fr 1.4fr', gap:10 }}>
               <div style={st.card}>
-                <CardHead title="🔥 빈출 상품 TOP" tip={"[빈출 상품]\n**거래(영수증) 출현 빈도** 상위 상품\n막대 길이 = 해당 상품이 포함된 거래 수"} desc="막대=거래 출현수" />
+                <CardHead title="🔥 많이 팔리는 상품" tip={"[많이 팔리는 상품]\n**막대가 길수록** 많이 팔린 상품이에요.\n(몇 건의 영수증에 담겼는지를 보여줍니다)"} desc="막대가 길수록 많이 팔림" />
                 <div style={{ flex:1, minHeight:0 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={popular} layout="vertical" margin={{ top:5, right:20, bottom:0, left:10 }}>
@@ -145,12 +194,12 @@ const MarketBasket = ({ user, onClose }) => {
               </div>
 
               <div style={{ ...st.card, height:'auto' }}>
-                <CardHead title={`🔗 연관규칙 (${numFmt(kpi.rule_cnt)})`}
-                  tip={"[연관규칙 보는 법]\n**A를 산 고객이 B도 구매**한 패턴 (향상도 높은 순)\n\n[컬럼 설명]\n· **구매 상품(A)** — 기준 상품\n· **함께 산 상품(B)** — 같은 영수증에서 함께 구매된 상품\n· {#60a5fa}동시구매{/} — A·B를 함께 산 거래 건수\n· {#60a5fa}지지도%{/} — 전체 거래 중 A·B 동시구매 비율\n· {#60a5fa}신뢰도%{/} — A 구매자 중 B도 구매한 비율\n· {#4ade80}향상도{/} — 우연 대비 동시구매 강도\n   ({#4ade80}1 초과{/} 연관↑ · {#fbbf24}2 이상{/} 강함)\n\n[활용] 신뢰도·향상도 높은 쌍 → **번들·진열·교차 쿠폰** 설계"} desc="향상도 내림차순" />
+                <CardHead title="🛒 함께 잘 팔리는 조합"
+                  tip={"[표 보는 법]\n**\"이 상품을 사면 → 이것도 삽니다\"** 형태로, 실제로 함께 팔린 상품 짝이에요.\n\n· **총 구매횟수** — 왼쪽 상품이 전체 기간 팔린 거래(영수증) 수\n· **함께 산 횟수** — 그 중 오른쪽 상품과 같은 영수증에 담긴 횟수\n· **함께 살 확률** — 함께 산 횟수 ÷ 총 구매횟수 (왼쪽 산 손님 100명 중 몇 명이 오른쪽도)\n· **추천 강도(★)** — 우연보다 얼마나 자주 붙는지 ({#fbbf24}★★★{/} 아주 강함)\n\n[활용] ★ 많고 함께 산 횟수 큰 짝 → **세트·진열·쿠폰**에 활용\n열 제목을 누르면 정렬을 바꿀 수 있어요."} desc="함께 많이 팔린 순 · 열 제목 클릭으로 정렬" />
                 <div style={{ height: 360 }}>
                   <DataGrid menuId={MENU_ID} gridId="dw_rules" columns={RULE_COLS}
-                    data={data.rules || []} excelName="연관규칙"
-                    emptyMessage="기준을 만족하는 연관규칙이 없습니다." />
+                    data={rulesForGrid} excelName="함께_잘_팔리는_조합"
+                    emptyMessage="함께 팔리는 상품 짝을 찾지 못했어요. 기간을 넓혀 보세요." />
                 </div>
               </div>
             </div>
@@ -183,6 +232,13 @@ const st = {
   header: { display:'flex', alignItems:'flex-end', justifyContent:'space-between', paddingBottom:3, borderBottom:'1px solid #e5e7eb', marginBottom:6 },
   headerTitle: { fontSize:20, fontWeight:800, letterSpacing:-0.5, color:'#111827', display:'flex', alignItems:'center', gap:6 },
   chip: { fontSize:11, fontWeight:500, color:'#4b5563', background:'#eef0f4', padding:'4px 10px', borderRadius:16 },
+  guide: { fontSize:12.5, color:'#6b7280', marginBottom:8 },
+  tipBanner: { background:'#fffaf0', border:'1px solid #fde68a', borderRadius:12, padding:'10px 14px', marginBottom:8 },
+  tipBannerTitle: { fontSize:12.5, fontWeight:700, color:'#b45309', marginBottom:6 },
+  tipList: { display:'flex', flexDirection:'column', gap:5 },
+  tipItem: { fontSize:13, color:'#374151', display:'flex', alignItems:'center', gap:8, lineHeight:1.5 },
+  tipRank: { flexShrink:0, width:18, height:18, borderRadius:'50%', background:'#f59e0b', color:'#fff', fontSize:11, fontWeight:700, display:'flex', alignItems:'center', justifyContent:'center' },
+  tipAction: { color:'#059669', fontWeight:600 },
   kpiRow: { display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:10, marginBottom:8 },
   kpiCard: { background:'#fff', border:'1px solid rgba(0,0,0,.04)', borderRadius:12, padding:'13px 12px 11px', boxShadow:'0 1px 3px rgba(0,0,0,.05)', position:'relative', overflow:'visible' },
   kpiAccent: { position:'absolute', top:0, left:0, right:0, height:3, borderRadius:'12px 12px 0 0' },

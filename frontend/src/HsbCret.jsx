@@ -167,17 +167,6 @@ const BRANCH_COLUMNS = [
   { key: 'mod_dt',     label: '수정일',   width: 130 },
 ];
 
-// ── 탭 버튼 스타일 (GoodsVrf/SctDpCret 패턴과 통일) ─────────────
-const tabStyle = (active) => ({
-  padding: '8px 20px',
-  fontSize: 13, fontWeight: active ? 700 : 400,
-  color: active ? '#1d4ed8' : '#6b7280',
-  background: active ? '#fff' : 'transparent',
-  border: 'none',
-  borderBottom: active ? '2px solid #1d4ed8' : '2px solid transparent',
-  cursor: 'pointer',
-  marginBottom: -2,
-});
 
 
 export default function HsbCret({ user, onClose }) {
@@ -596,17 +585,14 @@ export default function HsbCret({ user, onClose }) {
       </div>
 
       {/* 탭 바 (PageToolbar 아래 별도 행) */}
-      <div style={{
-        display: 'flex', borderBottom: '2px solid #e5e7eb', background: '#f9fafb',
-        padding: '0 12px', flexShrink: 0,
-      }}>
+      <div className="tab-header">
         {canManageHq && (
           <>
-            <button type="button" style={tabStyle(activeTab === 'hq')}  onClick={() => setActiveTab('hq')}>본사 등록</button>
-            <button type="button" style={tabStyle(activeTab === 'sub')} onClick={() => setActiveTab('sub')}>브랜드 등록</button>
+            <button type="button" className={`tab-btn ${activeTab === 'hq' ? 'active' : ''}`}  onClick={() => setActiveTab('hq')}>본사 등록</button>
+            <button type="button" className={`tab-btn ${activeTab === 'sub' ? 'active' : ''}`} onClick={() => setActiveTab('sub')}>브랜드 등록</button>
           </>
         )}
-        <button type="button" style={tabStyle(activeTab === 'branch')} onClick={() => setActiveTab('branch')}>지사 등록</button>
+        <button type="button" className={`tab-btn ${activeTab === 'branch' ? 'active' : ''}`} onClick={() => setActiveTab('branch')}>지사 등록</button>
       </div>
 
       {/* 그리드 */}

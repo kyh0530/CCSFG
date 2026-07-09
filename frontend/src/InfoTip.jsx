@@ -1,10 +1,14 @@
 /**
  * InfoTip – 공통 툴팁 컴포넌트
  * position: fixed + getBoundingClientRect() 사용 (absolute 금지 - 부모 overflow에 잘림)
+ * createPortal(document.body) 필수 — 조상에 transform/animation(예: fadeUp)이 있으면
+ *   그 조상이 fixed의 containing block이 되어 툴팁이 뷰포트가 아닌 카드 기준으로 배치됨(=화면 밖).
+ *   포털로 body에 렌더해 항상 뷰포트 기준 고정.
  * zIndex: 9999
  * 뷰포트 경계 내 자동 배치 (위/아래 flip + maxHeight 스크롤)
  */
 import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 const parseInline = (text) => {
   // 1차: {#color}...{/} 색상 마크업 처리
@@ -86,9 +90,10 @@ const InfoTip = ({ text, width: customWidth }) => {
       // 아래 공간이 더 넓으면 아래로, 아니면 위로
       const flip = spaceBelow > spaceAbove;
 
-      // left가 뷰포트 밖으로 넘어가지 않도록 clamp
+      // left가 뷰포트 밖으로 넘어가지 않도록 clamp (툴팁 실제 반너비 기준)
+      const halfW = (customWidth || 280) / 2;
       const rawLeft = rect.left + rect.width / 2;
-      const left = Math.max(150, Math.min(rawLeft, window.innerWidth - 150));
+      const left = Math.max(halfW + margin, Math.min(rawLeft, window.innerWidth - halfW - margin));
 
       if (flip) {
         const maxH = Math.min(spaceBelow - margin, 400);
@@ -109,13 +114,14 @@ const InfoTip = ({ text, width: customWidth }) => {
         display:'inline-flex', alignItems:'center', justifyContent:'center',
         fontSize:9, fontWeight:700, color:'#6b7280', cursor:'help', lineHeight:1,
       }}>?</span>
-      {show && (
+      {show && createPortal(
         <div style={{
           position:'fixed', top: pos.top, left: pos.left,
           transform: pos.flip ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
           background:'#1f2937', color:'#d1d5db', fontSize:11, lineHeight:'1.6',
           padding:'10px 14px', borderRadius:8, whiteSpace:'pre-line',
           width: customWidth || 280, maxWidth: customWidth ? customWidth + 100 : 380,
+          maxHeight: pos.maxH, overflowY: 'auto',
           boxShadow:'0 4px 16px rgba(0,0,0,.2)', zIndex:9999, fontWeight:400,
           pointerEvents:'none',
         }}>
@@ -131,7 +137,8 @@ const InfoTip = ({ text, width: customWidth }) => {
                   borderRight:'5px solid transparent', borderTop:'5px solid #1f2937' }
             ),
           }} />
-        </div>
+        </div>,
+        document.body
       )}
     </span>
   );

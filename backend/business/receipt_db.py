@@ -203,6 +203,7 @@ def _fetch_payments(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
             CONVERT(VARCHAR(19), bsn_crg.bc_dt, 120) AS bc_dt,
             CONVERT(VARCHAR(19), bsn_crg.bc_apv_dt, 120) AS bc_apv_dt,
             ISNULL(bsn_crg.acq_nm,'')           AS acq_nm,
+            ISNULL(bsn_crg.isu_nm,'')           AS isu_nm,
             ISNULL(bsn_crg.bc_apv_info,'')  AS bc_apv_info,
             ISNULL(bsn_crg.bc_otd_nm,'')    AS bc_otd_nm
           FROM bsn_crg WITH(NOLOCK)
@@ -236,19 +237,14 @@ def _fetch_payments(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
             label = '현금'
         elif bc_st == 'V':  # 상품권/쿠폰
             label = _s(r.get('vcr_nm')) or '상품권'
-        elif bc_st == 'P':  # 포인트
-            if kd_st == 'PREPAID':
-                label = '충전포인트'
-                detail.append(f'사용: {bc_amt:,.0f}')
-                if r.get('bc_otd_use_amt'): detail.append(f'잔여: {_d(r["bc_otd_use_amt"]):,.0f}')
-            elif kd_st == 'LOOPCARD':
-                label = '한국선불카드'
-                card  = _s(r.get('bc_card_nb'))
-                if card: detail.append(f'카드: {card[:4]}-****-****-{card[-4:]}')
-                detail.append(f'사용: {bc_amt:,.0f}')
-                if r.get('bc_otd_use_amt'): detail.append(f'잔여: {_d(r["bc_otd_use_amt"]):,.0f}')
-            else:
-                label = '충전포인트'
+        elif bc_st == 'P':  # 간편결제 (bsn_crg.bc_st='P' → 간편결제)
+            nm = _s(r.get('acq_nm')) or _s(r.get('isu_nm')) or _s(r.get('bc_otd_nm'))
+            label = f'간편결제({nm})' if nm else '간편결제'
+            apv  = _s(r.get('bc_apv_nb'))
+            card = _s(r.get('bc_card_nb'))
+            if apv:  detail.append(f'승인번호: {apv}')
+            if card and len(card) >= 8:
+                detail.append(f'카드번호: {card[:4]}-{card[4:6]}**-****-{card[-4:]}')
         else:
             label = '기타'
 

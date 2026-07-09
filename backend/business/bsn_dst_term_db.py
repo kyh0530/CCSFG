@@ -480,7 +480,7 @@ def fetch_dst_bm_rtv(
                (SELECT CS_NM FROM CUSTOMER WITH(NOLOCK)
                  WHERE CUSTOMER.H_ID = BSN_MST.H_ID
                    AND CS_ID = BSN_MST.CS_ID) AS cs_nm,
-               DST_NM,
+               DST_NM AS dst_nm,
                ISNULL((SELECT SUSER_NM FROM SUSER WITH(NOLOCK)
                         WHERE H_ID = SHOP.H_ID
                           AND IF_ID = SDD.BD_SUSER_ID
@@ -548,7 +548,7 @@ def fetch_dst_bm_rtv(
                (SELECT CS_NM FROM CUSTOMER WITH(NOLOCK)
                  WHERE CUSTOMER.H_ID = BSN_MST.H_ID
                    AND CS_ID = BSN_MST.CS_ID) AS CS_NM,
-               '' AS DST_NM,
+               '' AS dst_nm,
                ISNULL((SELECT SUSER_NM FROM SUSER WITH(NOLOCK)
                         WHERE H_ID = SHOP.H_ID
                           AND IF_ID = BSN_MST.B_OTD_FCT

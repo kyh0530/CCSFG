@@ -7,6 +7,8 @@ import {
 import './page-common.css';
 import { numFmt, shortAmt } from './formatUtils';
 import { useAbort } from './fetchUtils';
+import InfoTip from './InfoTip';
+import { SingleDatePicker } from './DateRangePicker';
 
 /**
  * DashboardShop – 매장 권한 대시보드
@@ -23,85 +25,6 @@ import { useAbort } from './fetchUtils';
 const COLORS = ['#00c896','#2563eb','#f59e0b','#ef4444','#8b5cf6','#ec4899',
                 '#06b6d4','#84cc16','#f97316','#6366f1'];
 const PAY_COLORS = { cash: '#00c896', card: '#2563eb', vcr: '#f59e0b', pnt: '#8b5cf6', oln: '#06b6d4' };
-
-/* ── 리치 텍스트 파서 ── */
-const parseRichText = (text) => {
-  if (!text) return null;
-  const lines = text.split('\n');
-  return lines.map((line, li) => {
-    const hdrMatch = line.match(/^\[(.+?)\](.*)$/);
-    if (hdrMatch) {
-      return (
-        <div key={li} style={{ marginTop: li > 0 ? 6 : 0, marginBottom: 2 }}>
-          <span style={{ color:'#fbbf24', fontWeight:700, fontSize:11.5 }}>{hdrMatch[1]}</span>
-          {hdrMatch[2] && <span>{parseInline(hdrMatch[2])}</span>}
-        </div>
-      );
-    }
-    return <div key={li}>{parseInline(line)}</div>;
-  });
-};
-
-const parseInline = (text) => {
-  const parts = [];
-  const regex = /\*\*(.+?)\*\*|\{(#[0-9a-fA-F]{3,8})\}(.+?)\{\/\}/g;
-  let lastIdx = 0;
-  let match;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIdx) parts.push(text.slice(lastIdx, match.index));
-    if (match[1]) {
-      parts.push(<b key={match.index} style={{ color:'#fff', fontWeight:700 }}>{match[1]}</b>);
-    } else if (match[2] && match[3]) {
-      parts.push(<span key={match.index} style={{ color:match[2], fontWeight:600 }}>{match[3]}</span>);
-    }
-    lastIdx = match.index + match[0].length;
-  }
-  if (lastIdx < text.length) parts.push(text.slice(lastIdx));
-  return parts.length ? parts : text;
-};
-
-/* ── InfoTip 툴팁 컴포넌트 (position:fixed, overflow 영역 밖에서도 표시) ── */
-const InfoTip = ({ text }) => {
-  const [show, setShow] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
-  const ref = React.useRef(null);
-
-  const handleEnter = () => {
-    if (ref.current) {
-      const rect = ref.current.getBoundingClientRect();
-      setPos({ top: rect.top - 8, left: rect.left + rect.width / 2 });
-    }
-    setShow(true);
-  };
-
-  return (
-    <span ref={ref} style={{ display:'inline-flex', alignItems:'center', marginLeft:4 }}
-          onMouseEnter={handleEnter} onMouseLeave={() => setShow(false)}>
-      <span style={{
-        width:14, height:14, borderRadius:'50%', background:'#e5e7eb',
-        display:'inline-flex', alignItems:'center', justifyContent:'center',
-        fontSize:9, fontWeight:700, color:'#6b7280', cursor:'help', lineHeight:1,
-      }}>?</span>
-      {show && (
-        <div style={{
-          position:'fixed', top: pos.top, left: pos.left,
-          transform:'translate(-50%, -100%)',
-          background:'#1f2937', color:'#d1d5db', fontSize:11, lineHeight:'1.6',
-          padding:'10px 14px', borderRadius:8, whiteSpace:'pre-line', width:280,
-          boxShadow:'0 4px 16px rgba(0,0,0,.2)', zIndex:9999, fontWeight:400,
-          pointerEvents:'none',
-        }}>
-          {parseRichText(text)}
-          <div style={{
-            position:'absolute', top:'100%', left:'50%', transform:'translateX(-50%)',
-            width:0, height:0, borderLeft:'5px solid transparent',
-            borderRight:'5px solid transparent', borderTop:'5px solid #1f2937',
-          }} />
-        </div>
-      )}
-    </span>
-  );
-};
 
 /* 증감 뱃지 */
 const DeltaBadge = ({ curr, prev, suffix = '' }) => {
@@ -218,7 +141,7 @@ const DashboardShop = ({ user }) => {
     { name: '현금', value: Number(s.today_cash) || 0, color: PAY_COLORS.cash },
     { name: '카드', value: Number(s.today_card) || 0, color: PAY_COLORS.card },
     { name: '상품권', value: Number(s.today_vcr) || 0, color: PAY_COLORS.vcr },
-    { name: '포인트', value: Number(s.today_pnt) || 0, color: PAY_COLORS.pnt },
+    { name: '간편결제', value: Number(s.today_pnt) || 0, color: PAY_COLORS.pnt },
     { name: '온라인', value: Number(s.today_oln) || 0, color: PAY_COLORS.oln },
   ].filter(d => d.value > 0);
 
@@ -233,8 +156,7 @@ const DashboardShop = ({ user }) => {
           <span className="dash-subtitle">{bsnDt}</span>
         </div>
         <div className="dash-header-right">
-          <input type="date" value={bsnDt} onChange={e => setBsnDt(e.target.value)}
-            className="dash-date-input" />
+          <SingleDatePicker value={bsnDt} onChange={setBsnDt} />
           <button className="dash-refresh-btn" onClick={fetchDashboard}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -330,7 +252,7 @@ const DashboardShop = ({ user }) => {
         </div>
 
         <div className="dash-chart-card">
-          <div className="dash-chart-title">결제수단별 비중 <InfoTip text={"[결제수단별 비중]\n해당 영업일 **결제수단별** 매출 비중\n{#4ade80}현금{/} · {#60a5fa}카드{/} · {#fbbf24}상품권{/} · {#8b5cf6}포인트{/} · {#06b6d4}온라인{/}\n카드 비중이 {#fbbf24}80% 이상{/}이면 수수료 부담 점검"} /></div>
+          <div className="dash-chart-title">결제수단별 비중 <InfoTip text={"[결제수단별 비중]\n해당 영업일 **결제수단별** 매출 비중\n{#4ade80}현금{/} · {#60a5fa}카드{/} · {#fbbf24}상품권{/} · {#8b5cf6}간편결제{/} · {#06b6d4}온라인{/}\n카드 비중이 {#fbbf24}80% 이상{/}이면 수수료 부담 점검"} /></div>
           <ResponsiveContainer width="100%" height={220}>
             <PieChart>
               <Pie data={payData} dataKey="value" nameKey="name"

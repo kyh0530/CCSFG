@@ -316,24 +316,16 @@ export default function SctDpCret({ user, onClose }) {
       />
 
       {/* 탭 바 */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 0, padding: '0 12px',
-        background: '#fff', borderBottom: '1px solid #e2e8f0', flexShrink: 0,
-      }}>
+      <div className="tab-header">
         {[
           { id: 'tab1', label: '보안그룹-메뉴 매칭' },
           { id: 'tab2', label: '보안그룹 등록' },
         ].map(t => (
           <button
-            key={t.id}
             type="button"
+            key={t.id}
+            className={`tab-btn ${activeTab === t.id ? 'active' : ''}`}
             onClick={() => setActiveTab(t.id)}
-            style={{
-              padding: '8px 18px', fontSize: 13, fontWeight: activeTab === t.id ? 700 : 400,
-              color: activeTab === t.id ? '#1890ff' : '#555',
-              background: 'transparent', border: 'none', cursor: 'pointer',
-              borderBottom: activeTab === t.id ? '2px solid #1890ff' : '2px solid transparent',
-            }}
           >
             {t.label}
           </button>

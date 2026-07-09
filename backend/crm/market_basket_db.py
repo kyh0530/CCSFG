@@ -20,16 +20,25 @@ MAX_PAIRS = 200          # 반환 연관규칙 수
 
 def fetch_basket(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                  fm_dt: str, to_dt: str, top_n: int = TOP_N_DEFAULT,
-                 min_support_cnt: int = 3) -> dict:
+                 min_support_cnt: int = 3, exclude_zero: bool = False,
+                 exclude_opt: bool = True) -> dict:
     cur = conn.cursor()
     top_n = max(5, min(int(top_n or TOP_N_DEFAULT), 80))
 
+    # 0원 상품(증정·서비스 등 단가 0) 제외 필터 – 세 쿼리 공통 적용
+    zero_filter = " AND BG_UC > 0" if exclude_zero else ""
+
+    # 옵션하위 상품(gd_opt_yn='Y', 예: 'L 사이즈업' 같은 옵션 모디파이어) 제외.
+    #   빈출 TOP-N(popular)에서만 걸어도, 그 결과 top_ids 가 상품쌍 쿼리로 전파되어
+    #   자동 제외됨(추가 파라미터·조인 불필요). goods 미매칭(NULL)은 옵션 아님으로 간주.
+    opt_where = "WHERE ISNULL(g.gd_opt_yn,'N') <> 'Y'" if exclude_opt else ""
+
     # ── 총 트랜잭션 수 ──
-    cur.execute("""
+    cur.execute(f"""
         SELECT COUNT(*) FROM (
             SELECT DISTINCT bsn_dt, bsn_no
             FROM bsn_gd WITH(NOLOCK)
-            WHERE h_id=? AND s_id=? AND shop_id=? AND bsn_dt BETWEEN ? AND ?
+            WHERE h_id=? AND s_id=? AND shop_id=? AND bsn_dt BETWEEN ? AND ?{zero_filter}
         ) z
     """, [h_id, s_id, shop_id, fm_dt, to_dt])
     total_tx = int(cur.fetchone()[0] or 0)
@@ -43,7 +52,7 @@ def fetch_basket(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
             SELECT DISTINCT bsn_dt, bsn_no, gd_id
             FROM bsn_gd WITH(NOLOCK)
             WHERE h_id=? AND s_id=? AND shop_id=? AND bsn_dt BETWEEN ? AND ?
-              AND gd_id IS NOT NULL AND gd_id <> ''
+              AND gd_id IS NOT NULL AND gd_id <> ''{zero_filter}
         )
         SELECT TOP ({top_n})
                t.gd_id,
@@ -52,6 +61,7 @@ def fetch_basket(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
         FROM txall t
         LEFT JOIN goods g WITH(NOLOCK)
                ON g.h_id=? AND g.s_id=? AND g.shop_id=? AND g.gd_id=t.gd_id
+        {opt_where}
         GROUP BY t.gd_id, g.gd_nm
         ORDER BY tx_cnt DESC
     """, [h_id, s_id, shop_id, fm_dt, to_dt, h_id, s_id, shop_id])
@@ -71,7 +81,7 @@ def fetch_basket(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
             SELECT DISTINCT bsn_dt, bsn_no, gd_id
             FROM bsn_gd WITH(NOLOCK)
             WHERE h_id=? AND s_id=? AND shop_id=? AND bsn_dt BETWEEN ? AND ?
-              AND gd_id IN ({ph})
+              AND gd_id IN ({ph}){zero_filter}
         )
         SELECT a.gd_id AS gd_a, b.gd_id AS gd_b, COUNT(*) AS pair_cnt
         FROM tx a
@@ -94,15 +104,18 @@ def fetch_basket(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
         conf_b2a = pc / tb * 100
         # lift = P(A,B) / (P(A)*P(B))
         lift = (pc * total_tx) / (ta * tb) if (ta and tb) else 0
-        # 신뢰도 높은 방향을 대표로
-        if conf_a2b >= conf_b2a:
-            lhs, rhs, conf = a, b, conf_a2b
+        # 방향: 더 많이 팔리는(대중) 상품을 왼쪽(기준)에 → "인기상품 → 곁들임"으로 읽힘.
+        #   신뢰도(conf) = 기준(왼쪽) 산 고객 중 오른쪽도 산 비율 = pair ÷ 기준상품 거래수.
+        #   (거래수 동률이면 신뢰도 높은 쪽을 기준으로)
+        if ta > tb or (ta == tb and conf_a2b >= conf_b2a):
+            lhs, rhs, conf, lhs_tx = a, b, conf_a2b, ta   # a가 더 대중적(거래수↑) → 기준
         else:
-            lhs, rhs, conf = b, a, conf_b2a
+            lhs, rhs, conf, lhs_tx = b, a, conf_b2a, tb
         rules.append({
             'lhs_id': lhs, 'lhs_nm': name_map.get(lhs, lhs),
             'rhs_id': rhs, 'rhs_nm': name_map.get(rhs, rhs),
             'pair_cnt': pc,
+            'lhs_tx': lhs_tx,   # 기준(왼쪽) 상품의 총 판매 거래(영수) 건수 = 함께 살 확률의 분모
             'support': round(support, 2),
             'confidence': round(conf, 1),
             'lift': round(lift, 2),

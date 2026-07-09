@@ -25,6 +25,8 @@ def fetch_work_skd_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     """
     근태 기초정보(시프트/근무상태 코드) 목록 조회.
     해당 브랜드(h_id, s_id) 데이터만 조회.
+    매장 미선택 시 shop_id='ALL' → SHOP_ID='ALL'(브랜드 기본 마스터)만 조회.
+    저장/삭제도 shop_id를 그대로 SHOP_ID로 사용하므로 조회와 대칭.
     """
     cur = conn.cursor()
     sql = """
@@ -47,10 +49,10 @@ def fetch_work_skd_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
           FROM SUSER_WORK_SKD WITH(NOLOCK)
          WHERE H_ID = ?
            AND S_ID = ?
-           AND SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP_ID ELSE ? END
+           AND SHOP_ID = ISNULL(?, 'ALL')
          ORDER BY SORT_NO, SUWS_ID
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    cur.execute(sql, (h_id, s_id, shop_id))
     return _rows_to_dicts(cur)
 
 

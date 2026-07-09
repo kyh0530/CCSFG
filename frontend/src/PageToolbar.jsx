@@ -15,6 +15,10 @@ import { apiFetchRaw } from './fetchUtils';
  *   - buttons: { new, search, delete, save, close } 각 true/false
  *   - onButton: (action) => void
  *   - children: 날짜, 라디오 등 화면별 추가 조건 영역
+ *   - multiShop: true면 매장 dddw를 체크박스 멀티선택으로 렌더링 (기본 false)
+ *       · filters.shop_id는 문자열 유지: 'ALL' / 'S001' / 'S001,S002'
+ *       · 백엔드가 build_shop_filter로 전환된(콤마 IN 처리) 화면에서만 켤 것 (게이팅)
+ *       · 매장 권한(ccu_st S/U)은 잠금이 우선 → 멀티선택 무시하고 단일 고정 표시
  */
 
 const PageToolbar = ({
@@ -24,6 +28,7 @@ const PageToolbar = ({
   buttons = {},
   onButton,
   children,
+  multiShop = false,
 }) => {
   // ★ 각 드롭다운별 독립 AbortController (서로 취소 방지)
   const subCtrlRef = useRef(null);
@@ -41,7 +46,21 @@ const PageToolbar = ({
   const [subList, setSubList] = useState([]);     // 브랜드 목록
   const [brList, setBrList] = useState([]);       // 지사 목록
   const [shopList, setShopList] = useState([]);   // 매장 목록
-  const [shopOpen, setShopOpen] = useState(false); // 매장 dddw 펼침 상태
+  const [shopOpen, setShopOpen] = useState(false); // 매장 dddw 펼침 상태 (단일 select용)
+  const [shopMultiOpen, setShopMultiOpen] = useState(false); // 매장 멀티 드롭다운 펼침
+  const shopBoxRef = useRef(null);                // 멀티 드롭다운 외부클릭 감지용
+
+  // 멀티 드롭다운: 외부 클릭 시 닫기
+  useEffect(() => {
+    if (!shopMultiOpen) return;
+    const onDown = (e) => {
+      if (shopBoxRef.current && !shopBoxRef.current.contains(e.target)) {
+        setShopMultiOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [shopMultiOpen]);
 
   const ccu_st = user.ccu_st || '';
   const branch_yn = user.branch_yn || 'N';
@@ -169,6 +188,31 @@ const PageToolbar = ({
     ? `${filters.h_id}|${filters.s_id}`
     : '';
 
+  // ── 매장 멀티선택 파생값/토글 ──
+  const isAllShops = !filters.shop_id || filters.shop_id === 'ALL';
+  const selectedShops = isAllShops
+    ? []
+    : String(filters.shop_id).split(',').map(s => s.trim()).filter(Boolean);
+
+  // 체크박스 토글: 'ALL' 선택 시 전체, 개별 토글 시 shopList 순서로 콤마 조인
+  const toggleShop = (val) => {
+    if (val === 'ALL') {
+      handleChange('shop_id', 'ALL');
+      return;
+    }
+    const set = new Set(selectedShops);
+    if (set.has(val)) set.delete(val); else set.add(val);
+    const arr = shopList.map(s => s.value).filter(v => set.has(v)); // 원래 순서 유지
+    handleChange('shop_id', arr.length ? arr.join(',') : 'ALL');
+  };
+
+  // 토글 버튼에 표시할 요약 텍스트
+  const shopSummary = isAllShops
+    ? '전체'
+    : selectedShops.length === 1
+      ? (shopList.find(s => s.value === selectedShops[0])?.label || selectedShops[0])
+      : `${selectedShops.length}개 매장`;
+
   const btnConfig = [
     { key: 'new',    label: '신규', icon: 'M12 4v16m-8-8h16' },
     { key: 'search', label: '조회', icon: 'M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z' },
@@ -216,25 +260,58 @@ const PageToolbar = ({
             </label>
           )}
 
-          {/* 매장 (shop_id) - 펼침 시 ID-매장명, 선택 후 매장명만 표시 */}
-          <label className="filter-label" title="매장">
-            <select
-              className="filter-select"
-              value={filters.shop_id || 'ALL'}
-              onChange={(e) => { setShopOpen(false); handleChange('shop_id', e.target.value); }}
-              onFocus={() => setShopOpen(true)}
-              onBlur={() => setShopOpen(false)}
-              onMouseDown={() => setShopOpen(true)}
-              disabled={locked.shop_id}
-            >
-              <option value="ALL">{locked.shop_id ? (user.shop_nm || user.shop_id || '') : '전체'}</option>
-              {shopList.map(s => (
-                <option key={s.value} value={s.value}>
-                  {shopOpen ? `${s.label} - ${s.value}` : s.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {/* 매장 (shop_id) */}
+          {multiShop && !locked.shop_id ? (
+            /* ── 멀티선택: 체크박스 드롭다운 (filters.shop_id는 'ALL'/'S001'/'S001,S002' 문자열 유지) ── */
+            <div className="filter-label" title="매장 (멀티 선택)" ref={shopBoxRef} style={{ position: 'relative' }}>
+              {/* 트리거는 네이티브 select와 동일 박스(.filter-select) 사용 — 화살표는 클래스 배경이미지가 제공 */}
+              <button
+                type="button"
+                className="filter-select"
+                onClick={() => setShopMultiOpen(o => !o)}
+                style={{ textAlign: 'left', overflow: 'hidden', whiteSpace: 'nowrap', cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                {shopSummary}
+              </button>
+              {shopMultiOpen && (
+                <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 9999, marginTop: 2, minWidth: 200, maxHeight: 320, overflowY: 'auto', background: '#fff', border: '1px solid #c5cee0', borderRadius: 5, boxShadow: '0 4px 12px rgba(0,0,0,.15)', padding: '4px 0' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', fontSize: 12, cursor: 'pointer', fontWeight: 600, color: '#1f2937' }}>
+                    <input type="checkbox" checked={isAllShops} onChange={() => toggleShop('ALL')} />
+                    전체(ALL)
+                  </label>
+                  <div style={{ borderTop: '1px solid #eef1f8', margin: '2px 0' }} />
+                  {shopList.map(s => (
+                    <label key={s.value} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', fontSize: 12, cursor: 'pointer', color: '#374151' }}>
+                      <input type="checkbox" checked={selectedShops.includes(s.value)} onChange={() => toggleShop(s.value)} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {s.label} <span style={{ color: '#9ca3af' }}>- {s.value}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ── 단일선택(기본) 또는 매장 권한 잠금 ── */
+            <label className="filter-label" title="매장">
+              <select
+                className="filter-select"
+                value={filters.shop_id || 'ALL'}
+                onChange={(e) => { setShopOpen(false); handleChange('shop_id', e.target.value); }}
+                onFocus={() => setShopOpen(true)}
+                onBlur={() => setShopOpen(false)}
+                onMouseDown={() => setShopOpen(true)}
+                disabled={locked.shop_id}
+              >
+                <option value="ALL">{locked.shop_id ? (user.shop_nm || user.shop_id || '') : '전체'}</option>
+                {shopList.map(s => (
+                  <option key={s.value} value={s.value}>
+                    {shopOpen ? `${s.label} - ${s.value}` : s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         {/* 화면별 추가 조건 */}

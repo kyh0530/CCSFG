@@ -70,7 +70,7 @@ def fetch_voucher_collect_detail(conn: pyodbc.Connection, h_id: str, s_id: str, 
                m.b_etc_amt,
                m.live_yn,
                s.shop_nm AS shop_shop_nm,
-               STUFF((SELECT ', ' + v2.vcr_nm
+               STUFF((SELECT ', ' + ISNULL(v2.vcr_nm, CAST(c2.vcr_id AS NVARCHAR(50)))
                       FROM bsn_crg c2 WITH(NOLOCK)
                       LEFT JOIN voucher v2 WITH(NOLOCK)
                         ON c2.h_id = v2.h_id AND c2.s_id = v2.s_id

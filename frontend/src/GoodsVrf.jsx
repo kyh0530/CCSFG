@@ -373,25 +373,13 @@ export default function GoodsVrf({ user, onClose }) {
       </div>
 
       {/* 탭 헤더 */}
-      <div style={{
-        display: 'flex', borderBottom: '2px solid #e5e7eb', background: '#f9fafb',
-        padding: '0 12px', flexShrink: 0,
-      }}>
+      <div className="tab-header">
         {TABS.map((tab) => (
           <button
             type="button"
             key={tab.key}
+            className={`tab-btn ${activeTab === tab.key ? 'active' : ''}`}
             onClick={() => handleTabChange(tab.key)}
-            style={{
-              padding: '8px 20px',
-              fontSize: 13, fontWeight: activeTab === tab.key ? 700 : 400,
-              color: activeTab === tab.key ? '#1d4ed8' : '#6b7280',
-              background: activeTab === tab.key ? '#fff' : 'transparent',
-              border: 'none',
-              borderBottom: activeTab === tab.key ? '2px solid #1d4ed8' : '2px solid transparent',
-              cursor: 'pointer',
-              marginBottom: -2,
-            }}
           >
             {tab.label}
           </button>

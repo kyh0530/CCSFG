@@ -13,6 +13,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { apiFetchRaw } from './fetchUtils';
+import * as XLSX from 'xlsx';   // vite alias → xlsx-js-style (셀 색상 지원)
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_mon';
@@ -114,6 +115,9 @@ export default function SuserWorkMon({ user, onClose }) {
   const [assignments, setAssignments] = useState([]);
   const [searched, setSearched] = useState(false);
 
+  /* ── 우클릭 엑셀 메뉴 위치 ── */
+  const [contextMenu, setContextMenu] = useState(null);  // { x, y } | null
+
   /* ── 선택된 시프트 (상단 팔레트) ── */
   const [selectedShift, setSelectedShift] = useState(null);  // shift object or '__REMOVE__'
 
@@ -193,6 +197,7 @@ export default function SuserWorkMon({ user, onClose }) {
 
   /* ── 드래그: mousedown ── */
   const handleMouseDown = useCallback((suserId, day, e) => {
+    if (e.button !== 0) return;  // 좌클릭만 드래그 배정 (우클릭은 엑셀 컨텍스트 메뉴)
     if (shifts.length === 0) {
       showMsg('등록된 시프트가 없습니다. 근태 기초정보 등록 화면에서 시프트를 먼저 추가하세요.', 'warning');
       return;
@@ -365,6 +370,158 @@ export default function SuserWorkMon({ user, onClose }) {
     return { counts, hours };
   }, [assignments, shiftMap, daysInMonth]);
 
+  /* ── 엑셀 내보내기 (화면 색상 그대로, xlsx-js-style) ── */
+  const exportExcel = useCallback(() => {
+    setContextMenu(null);
+    if (!searched || staff.length === 0) { showMsg('조회된 데이터가 없습니다.', 'warning'); return; }
+
+    const hex = (h) => (h || '').replace('#', '').toUpperCase();
+    const solid = (rgb) => ({ patternType: 'solid', fgColor: { rgb } });
+    const FONT = '맑은 고딕';
+    const BORDER = {
+      top:    { style: 'thin', color: { rgb: 'E5E7EB' } },
+      bottom: { style: 'thin', color: { rgb: 'E5E7EB' } },
+      left:   { style: 'thin', color: { rgb: 'EEF0F3' } },
+      right:  { style: 'thin', color: { rgb: 'EEF0F3' } },
+    };
+
+    /* 헤더 행 (직원 | 1~N일(요일) | 근무일 | 총시간) */
+    const dows = [];
+    const header = ['직원'];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dow = new Date(year, month - 1, d).getDay();
+      dows.push(dow);
+      header.push(`${d}\n${DOW_NAMES[dow]}`);
+    }
+    header.push('근무일', '총시간');
+
+    const aoa = [header];
+    const meta = [];  // 데이터 행별 스타일 메타
+
+    /* 직원 행 */
+    for (const emp of staff) {
+      let workDays = 0, totalHours = 0;
+      const empSt = { E: '정', C: '계', A: '알' }[emp.SUSER_EMP_ST] || '';
+      const row = [emp.SUSER_NM + (empSt ? ` (${empSt})` : '')];
+      const shiftPerCol = [null];  // col0 = 직원명 (시프트 없음)
+      for (let d = 1; d <= daysInMonth; d++) {
+        const assign = assignMap[`${emp.SUSER_ID}-${d}`];
+        const shift = assign ? shiftMap[assign.SUWS_ID] : null;
+        if (shift) {
+          const wd = parseFloat(shift.SUWS_WORK_DAY) || 0;
+          if (wd > 0) workDays += wd;
+          const fm = assign.SUWS_FM_TM || shift.SUWS_FM_TM || '';
+          const to = assign.SUWS_TO_TM || shift.SUWS_TO_TM || '';
+          if (fm && to) {
+            const fmMin = (parseInt(fm.substring(11,13),10)||0)*60 + (parseInt(fm.substring(14,16),10)||0);
+            const toMin = (parseInt(to.substring(11,13),10)||0)*60 + (parseInt(to.substring(14,16),10)||0);
+            totalHours += (toMin - fmMin) / 60;
+          }
+          row.push(shift.SUWS_PRT_NM || shift.SUWS_NM || '');
+        } else {
+          row.push('');
+        }
+        shiftPerCol.push(shift);
+      }
+      row.push(workDays % 1 === 0 ? workDays : Number(workDays.toFixed(1)));
+      row.push(Math.round(totalHours));
+      aoa.push(row);
+      meta.push({ kind: 'emp', shiftPerCol });
+    }
+
+    /* 하단 합계: 근무자 수 */
+    const cntRow = ['근무자'];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const c = dailySummary.counts[d] || 0;
+      cntRow.push(c > 0 ? c : '');
+    }
+    cntRow.push('', Object.values(dailySummary.counts).reduce((a, b) => a + b, 0));
+    aoa.push(cntRow);
+    meta.push({ kind: 'count' });
+
+    /* 하단 합계: 시간합 */
+    const hourRow = ['시간합'];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const h = dailySummary.hours[d] || 0;
+      hourRow.push(h > 0 ? Math.round(h) : '');
+    }
+    hourRow.push('', Math.round(Object.values(dailySummary.hours).reduce((a, b) => a + b, 0)));
+    aoa.push(hourRow);
+    meta.push({ kind: 'hours' });
+
+    /* 시트 생성 + 열너비/헤더높이 */
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const totalCols = daysInMonth + 3;
+    ws['!cols'] = [{ wpx: 96 }, ...Array.from({ length: daysInMonth }, () => ({ wpx: 42 })), { wpx: 52 }, { wpx: 52 }];
+    ws['!rows'] = [{ hpx: 30 }];
+
+    /* 헤더 스타일 (주말 색상) */
+    for (let c = 0; c < totalCols; c++) {
+      const ref = XLSX.utils.encode_cell({ r: 0, c });
+      if (!ws[ref]) ws[ref] = { t: 's', v: '' };
+      let fc = '6B7280';
+      if (c >= 1 && c <= daysInMonth) {
+        const dow = dows[c - 1];
+        if (dow === 0) fc = 'EF4444';
+        else if (dow === 6) fc = '3B82F6';
+      }
+      ws[ref].s = {
+        fill: solid('F3F4F6'),
+        font: { name: FONT, sz: 10, bold: true, color: { rgb: fc } },
+        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+        border: BORDER,
+      };
+    }
+
+    /* 데이터/합계 셀 스타일 (시프트 색상 그대로) */
+    for (let ri = 0; ri < meta.length; ri++) {
+      const m = meta[ri];
+      const r = ri + 1;
+      for (let c = 0; c < totalCols; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t: 's', v: '' };
+        const s = {
+          alignment: { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' },
+          border: BORDER,
+          font: { name: FONT, sz: 10 },
+        };
+        if (m.kind === 'emp') {
+          const shift = m.shiftPerCol[c];
+          if (c === 0) {
+            s.fill = solid('FAFBFC');
+            s.font = { name: FONT, sz: 11, bold: true, color: { rgb: '111827' } };
+          } else if (shift) {
+            const sc = getShiftColors(shift);
+            s.fill = solid(hex(sc.bg));
+            s.font = { name: FONT, sz: 10, bold: true, color: { rgb: hex(sc.fg) } };
+          } else if (c > daysInMonth) {  // 근무일/총시간 요약열
+            s.fill = solid('FAFBFC');
+            s.font = { name: FONT, sz: 10, bold: true, color: { rgb: '6B7280' } };
+          }
+        } else if (m.kind === 'count') {
+          s.fill = solid('EFF6FF');
+          s.font = { name: FONT, sz: 10, bold: true, color: { rgb: '2563EB' } };
+        } else if (m.kind === 'hours') {
+          s.fill = solid('F0FDF4');
+          s.font = { name: FONT, sz: 10, bold: true, color: { rgb: '16A34A' } };
+        }
+        ws[ref].s = s;
+      }
+    }
+
+    const title = `${year}년 ${month}월`;
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `${title} 근무표`);
+    XLSX.writeFile(wb, `근무표_${title}.xlsx`);
+  }, [searched, staff, assignMap, shiftMap, dailySummary, daysInMonth, year, month, showMsg]);
+
+  /* ── 캘린더 우클릭 → 엑셀 메뉴 ── */
+  const onContext = useCallback((e) => {
+    if (!searched || staff.length === 0) return;
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, [searched, staff.length]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}>
       <div className="toolbar-dates-below">
@@ -449,7 +606,7 @@ export default function SuserWorkMon({ user, onClose }) {
           매장을 선택하고 조회하세요.
         </div>
       ) : (
-        <div style={S.calWrap}>
+        <div style={S.calWrap} onContextMenu={onContext}>
           <div style={{ display: 'grid', gridTemplateColumns: gridCols, minWidth: 1100 }}>
             {/* 헤더 */}
             <div style={{ ...S.headerCell, position: 'sticky', left: 0, zIndex: 3, borderRight: '2px solid #e5e7eb' }}>직원</div>
@@ -593,6 +750,21 @@ export default function SuserWorkMon({ user, onClose }) {
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
+
+      {/* ── 우클릭 → 엑셀 전환 메뉴 ── */}
+      {contextMenu && (
+        <>
+          <div className="context-menu-overlay" onClick={() => setContextMenu(null)} />
+          <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <div className="context-menu-item" onClick={exportExcel}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+              엑셀 전환
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

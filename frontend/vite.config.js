@@ -5,6 +5,13 @@ import { resolve } from 'path'
 export default defineConfig({
   base: '/webcc/',
   plugins: [react()],
+  // 'xlsx'(커뮤니티판)는 셀 스타일 쓰기를 지원하지 않아, 동일 API의 스타일 지원 포크(xlsx-js-style)로 alias.
+  // 기존 DataGrid 등 모든 화면의 import * as XLSX from 'xlsx'가 그대로 스타일 지원판을 사용.
+  resolve: {
+    alias: {
+      xlsx: 'xlsx-js-style',
+    },
+  },
   build: {
     rollupOptions: {
       input: {

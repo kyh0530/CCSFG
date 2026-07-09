@@ -96,6 +96,12 @@ const DEFAULT_PRESETS = [
 
 export const getToday = () => fmt(new Date());
 export const getDefaultDates = () => ({ fromDate: fmt(new Date()), toDate: fmt(new Date()) });
+// 최근 3개월 (오늘 기준 3개월 전 다음날 ~ 오늘)
+export const getRecent3Months = () => {
+  const t = new Date();
+  const from = new Date(t.getFullYear(), t.getMonth() - 3, t.getDate() + 1);
+  return { fromDate: fmt(from), toDate: fmt(t) };
+};
 
 // ── 달력 아이콘 SVG ──
 const CalendarIcon = () => (
@@ -397,5 +403,21 @@ const DateRangePicker = ({
     </>
   );
 };
+
+/**
+ * SingleDatePicker – 단일 날짜 선택용 공통 컴포넌트 (DateRangePicker 싱글모드 래퍼)
+ * - value: 'yyyy-mm-dd' 문자열 / onChange: (dateStr) => void
+ * - 디자인은 기간 달력과 동일(마스크 입력 + 달력 아이콘 팝업). raw <input type="date"> 대체용.
+ */
+export const SingleDatePicker = ({ value, onChange, showPreset = false, ...rest }) => (
+  <DateRangePicker
+    fromDate={value}
+    toDate={value}
+    hideToDate
+    showPreset={showPreset}
+    onChange={(r) => onChange(r.fromDate)}
+    {...rest}
+  />
+);
 
 export default DateRangePicker;

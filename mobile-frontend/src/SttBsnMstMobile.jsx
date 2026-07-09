@@ -43,7 +43,7 @@ const SttBsnMstMobile = ({ user, onBack, onMenuOpen }) => {
         shop_id: filters.shop_id || 'ALL', fm_dt: dates.fromDate, to_dt: dates.toDate,
       });
       if (!rows) return; // aborted
-      setData(rows.map(row => {
+      setData((rows || []).map(row => {
         const calRealAmt = (Number(row.sb_real_amt)||0) - (Number(row.sb_dst_amt)||0) + (Number(row.sb_trd_amt)||0);
         const ordCnt = Number(row.sb_ord_cnt) || 0;
         return { ...row, cal_real_amt: calRealAmt, cal_bill_avg: ordCnt > 0 ? Math.round(calRealAmt / ordCnt) : 0 };

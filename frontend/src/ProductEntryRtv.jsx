@@ -70,13 +70,6 @@ const SRC_OPTIONS = [
   { value: 'P',   label: '제품(반제품)' },
 ];
 
-const tabStyle = (active) => ({
-  padding: '6px 16px', cursor: 'pointer', fontWeight: active ? 700 : 400,
-  fontSize: 13, background: 'transparent', border: 'none',
-  borderBottom: `2px solid ${active ? '#1976d2' : 'transparent'}`,
-  color: active ? '#1976d2' : '#555',
-});
-
 const ProductEntryRtv = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
 
@@ -202,9 +195,9 @@ const ProductEntryRtv = ({ user, onClose }) => {
       </div>
 
       {/* 탭 헤더 */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #ddd', padding: '0 8px', background: '#fafafa' }}>
+      <div className="tab-header">
         {TAB_LIST.map(t => (
-          <button type="button" key={t.key} style={tabStyle(activeTab === t.key)}
+          <button type="button" key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`}
             onClick={() => handleTabChange(t.key)}>
             {t.label}
           </button>

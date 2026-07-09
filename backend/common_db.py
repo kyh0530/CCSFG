@@ -72,6 +72,46 @@ def get_center_conn_str(cc_id: str = "") -> str:
 
 
 # ──────────────────────────────────────────────
+# SQL 필터 헬퍼 (매장 멀티선택)
+# ──────────────────────────────────────────────
+
+def build_shop_filter(shop_id_str, col: str = "shop_id"):
+    """
+    매장 선택값 → (SQL 프래그먼트, 파라미터 리스트) 변환.
+
+    프론트 매장 dddw는 shop_id를 문자열 하나로 전달한다:
+      - 'ALL'  또는 빈값  → 전체 (조건 없음)
+      - 'S001'            → 단일 매장 (= ? seek 유지)
+      - 'S001,S002'       → 멀티 매장 (IN (?,?) — 집합 멤버십)
+
+    반환 프래그먼트는 'AND ...' 접두사를 포함하므로 기존 WHERE 절에 그대로 이어붙인다.
+    기존 `shop_id = CASE ISNULL(?,'ALL') WHEN 'ALL' THEN shop_id ELSE ? END`(스칼라 2회
+    바인딩)을 대체한다. STRING_SPLIT은 SQL Server 2008 호환/레거시 드라이버 제약으로 쓰지
+    않고, 순수 IN 절 + 동적 placeholder로 처리한다 (stock_alert.py 선례).
+
+    사용 예)
+        frag, sp = build_shop_filter(shop_id, "a.shop_id")
+        sql = f"... WHERE h_id=? AND s_id=? {frag} AND bsn_dt=?"
+        params = [h_id, s_id] + sp + [bsn_dt]
+
+    Args:
+        shop_id_str: 'ALL' / 'S001' / 'S001,S002' / '' / None
+        col:         비교 대상 컬럼(테이블 alias 포함 가능, 예: 'a.shop_id')
+    Returns:
+        (fragment, params): fragment는 "" | "AND col = ?" | "AND col IN (?,?)" | "AND 1=0"
+    """
+    if not shop_id_str or shop_id_str == 'ALL':
+        return "", []                          # 전체 → 조건 없음
+    ids = [s.strip() for s in str(shop_id_str).split(',') if s.strip()]
+    if not ids:
+        return "AND 1=0", []                   # 빈 집합 → 안전하게 0행
+    if len(ids) == 1:
+        return f"AND {col} = ?", ids           # 단일은 seek 유지(성능·하위호환)
+    ph = ",".join(["?"] * len(ids))
+    return f"AND {col} IN ({ph})", ids
+
+
+# ──────────────────────────────────────────────
 # 연결 풀 (Queue 기반)
 # ──────────────────────────────────────────────
 

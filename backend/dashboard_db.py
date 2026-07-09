@@ -382,6 +382,44 @@ def fetch_dash_hq_branch_compare(conn: pyodbc.Connection, h_id: str, s_id: str, 
     return _fetch_list(cur)
 
 
+def fetch_dash_hq_payment_mix(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str) -> list:
+    """본사 - 결제수단별 매출 비중 (지사 미사용 브랜드의 대체 차트)
+    금일 기준 stt_bsn_mst 결제수단 컬럼 합계 → 파이차트용 [{name, amt}]
+    - 현금/카드/상품권/간편결제/온라인 (매장 대시보드 결제수단 파이와 동일 구성)
+    - 금액 0인 수단은 제외
+    """
+    sid_cond, sid_params = _sid_condition('', s_id)
+
+    sql = f"""
+        SELECT
+            ISNULL(SUM(sb_cash_amt), 0) AS cash,
+            ISNULL(SUM(sb_crt_amt),  0) AS card,
+            ISNULL(SUM(sb_vcr_amt),  0) AS vcr,
+            ISNULL(SUM(sb_pnt_amt),  0) AS pnt,
+            ISNULL(SUM(sb_oln_amt),  0) AS oln
+          FROM stt_bsn_mst WITH(NOLOCK)
+         WHERE h_id = ? {sid_cond}
+           AND bsn_dt = ?
+           AND live_yn = 'Y'
+    """
+    cur = conn.cursor()
+    cur.execute(sql, *([h_id] + sid_params + [bsn_dt]))
+    row = _fetch_dict(cur)
+
+    methods = [
+        ('현금',   'cash'),
+        ('카드',   'card'),
+        ('상품권', 'vcr'),
+        ('간편결제', 'pnt'),
+        ('온라인', 'oln'),
+    ]
+    return [
+        {"name": nm, "amt": row.get(key, 0) or 0}
+        for nm, key in methods
+        if (row.get(key, 0) or 0) > 0
+    ]
+
+
 def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str,
                               top_n: int = 5) -> dict:
     """본사 - 전일대비 상승/하락 매장 TOP N

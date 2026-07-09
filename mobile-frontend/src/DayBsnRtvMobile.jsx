@@ -86,31 +86,55 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
     finally { setDetailLoading(false); }
   }, [filters, dates, user]);
 
-  /* 취소필터 적용 (결제수단 합계·라디오의 기준) */
+  /* 취소필터 적용 — 리스트(카드) 표시용. 취소포함이면 취소행 카드도 노출 */
   const cancelFilteredData = cancelFilter === 'N' ? data.filter(r => r.live_yn !== 'N') : data;
 
-  /* 결제수단별 합계 (취소필터만 적용 — 결제수단 필터 영향 없음) */
-  const payTotals = cancelFilteredData.reduce((acc, r) => {
+  /* 합계·결제수단 집계는 취소행(live_yn='N')을 항상 제외 — PC DataGrid footer와 동일 */
+  const validData = cancelFilteredData.filter(r => r.live_yn !== 'N');
+
+  /* 결제수단별 합계 (취소행 제외 / 칩 필터 영향 없음) */
+  const payTotals = validData.reduce((acc, r) => {
     PAY_METHODS.forEach(p => { acc[p.key] += Number(r[`b_${p.key}_amt`]) || 0; });
     return acc;
   }, Object.fromEntries(PAY_METHODS.map(p => [p.key, 0])));
 
-  /* 실제 사용된 결제수단만 라디오로 노출 */
+  /* 할인·미방출 합계 (취소행 제외) */
+  const dstTotal = validData.reduce((s, r) => s + (Number(r.b_dst_amt) || 0) + (Number(r.b_gd_dst_amt) || 0), 0);
+  const pbsTotal = validData.reduce((s, r) => s + (Number(r.b_pbs_tax_amt) || 0), 0);
+
+  /* 실제 발생한 결제수단만 노출 */
   const activePayMethods = PAY_METHODS.filter(p => payTotals[p.key] > 0);
 
-  /* 선택한 결제수단이 더 이상 결과에 없으면 ALL로 리셋 */
+  /* 상단 필터 칩 = 결제수단 + 할인 + 미방출 (값 있는 항목만 / 클릭 시 해당 행만 필터, 다시 클릭 시 해제) */
+  const filterChips = [
+    ...activePayMethods.map(p => ({ key: p.key, icon: p.icon, label: p.label, value: payTotals[p.key], red: false })),
+    ...(dstTotal > 0 ? [{ key: 'dst', icon: '🏷️', label: '할인',   value: dstTotal, red: true, neg: true }] : []),
+    ...(pbsTotal > 0 ? [{ key: 'pbs', icon: '⚠️', label: '미방출', value: pbsTotal, red: true }] : []),
+  ];
+
+  /* 행이 선택된 필터에 해당하는지 판정 */
+  const matchFilter = (r, key) => {
+    if (key === 'ALL') return true;
+    if (key === 'dst') return ((Number(r.b_dst_amt) || 0) + (Number(r.b_gd_dst_amt) || 0)) > 0;
+    if (key === 'pbs') return (Number(r.b_pbs_tax_amt) || 0) > 0;
+    return Number(r[`b_${key}_amt`]) > 0;
+  };
+
+  /* 선택한 필터가 더 이상 결과에 없으면 ALL로 리셋 */
+  const filterKeys = filterChips.map(c => c.key).join(',');
   useEffect(() => {
-    if (payFilter !== 'ALL' && !activePayMethods.some(p => p.key === payFilter)) {
+    if (payFilter !== 'ALL' && !filterKeys.split(',').includes(payFilter)) {
       setPayFilter('ALL');
     }
-  }, [activePayMethods, payFilter]);
+  }, [filterKeys, payFilter]);
 
-  /* 결제수단 필터 적용 */
+  /* 필터 적용 */
   const displayData = payFilter === 'ALL'
     ? cancelFilteredData
-    : cancelFilteredData.filter(r => Number(r[`b_${payFilter}_amt`]) > 0);
+    : cancelFilteredData.filter(r => matchFilter(r, payFilter));
 
   const totals = displayData.reduce((acc, r) => {
+    if (r.live_yn === 'N') return acc;   // 취소행은 합계에서 제외 (PC DataGrid footer와 동일)
     acc.b_amt += Number(r.b_amt) || 0;
     acc.b_dst += (Number(r.b_dst_amt) || 0) + (Number(r.b_gd_dst_amt) || 0);
     acc.b_real_amt += realNet(r);
@@ -125,28 +149,13 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
         onBack={onBack} onMenuOpen={onMenuOpen}
         dateMode="single" dates={dates} onDateChange={setDates}
       >
-        {/* 화면 고유: 취소필터 라디오 */}
+        {/* 화면 고유: 취소필터 라디오 (결제수단·할인·미방출 필터는 상단 칩 클릭으로 처리) */}
         <div style={fs.row}>
           <div style={{ ...fs.radioBtn, ...(cancelFilter === 'Y' ? fs.radioBtnActive : {}) }}
             onClick={() => setCancelFilter('Y')}>취소포함</div>
           <div style={{ ...fs.radioBtn, ...(cancelFilter === 'N' ? fs.radioBtnActive : {}) }}
             onClick={() => setCancelFilter('N')}>취소제외</div>
         </div>
-
-        {/* 화면 고유: 결제수단 필터 (실제 결제 발생한 수단만 노출) */}
-        {activePayMethods.length > 0 && (
-          <div style={{ ...fs.row, overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
-            <div style={{ ...fs.radioBtn, ...(payFilter === 'ALL' ? fs.radioBtnActive : {}) }}
-              onClick={() => setPayFilter('ALL')}>전체</div>
-            {activePayMethods.map(p => (
-              <div key={p.key}
-                style={{ ...fs.radioBtn, ...(payFilter === p.key ? fs.radioBtnActive : {}) }}
-                onClick={() => setPayFilter(p.key)}>
-                {p.icon} {p.label}
-              </div>
-            ))}
-          </div>
-        )}
       </MobileToolbar>
 
       {/* 합계 바 */}
@@ -175,16 +184,22 @@ const DayBsnRtvMobile = ({ user, onBack, onMenuOpen }) => {
               <span style={{ ...st.summaryValue, color: BRAND, fontWeight: 700 }}>{numFmt(totals.b_real_amt)}</span>
             </div>
           </div>
-          {activePayMethods.length > 0 && (
+          {filterChips.length > 0 && (
             <div style={st.paySumBar}>
-              {activePayMethods.map(p => (
-                <div key={p.key}
-                  style={{ ...st.paySumChip, ...(payFilter === p.key ? st.paySumChipActive : {}) }}>
-                  <span style={st.paySumIcon}>{p.icon}</span>
-                  <span style={st.paySumLabel}>{p.label}</span>
-                  <span style={st.paySumValue}>{numFmt(payTotals[p.key])}</span>
-                </div>
-              ))}
+              {filterChips.map(c => {
+                const active = payFilter === c.key;
+                const base = c.red ? st.paySumChipRed : st.paySumChip;
+                const activeSt = active ? (c.red ? st.paySumChipRedActive : st.paySumChipActive) : {};
+                const txtColor = c.red ? { color: '#dc2626' } : {};
+                return (
+                  <div key={c.key} onClick={() => setPayFilter(active ? 'ALL' : c.key)}
+                    style={{ ...base, ...activeSt, cursor: 'pointer' }}>
+                    <span style={st.paySumIcon}>{c.icon}</span>
+                    <span style={{ ...st.paySumLabel, ...txtColor }}>{c.label}</span>
+                    <span style={{ ...st.paySumValue, ...txtColor }}>{c.neg ? '-' : ''}{numFmt(c.value)}</span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -346,6 +361,8 @@ const st = {
   paySumBar: { display:'flex', flexWrap:'wrap', gap:6, padding:'0 12px 10px' },
   paySumChip: { display:'flex', alignItems:'center', gap:4, padding:'5px 9px', borderRadius:8, background:'#f0fdf9', border:'1px solid #d1fae5' },
   paySumChipActive: { background:'#ecfeff', borderColor:BRAND, boxShadow:`0 0 0 1px ${BRAND}` },
+  paySumChipRed: { display:'flex', alignItems:'center', gap:4, padding:'5px 9px', borderRadius:8, background:'#fef2f2', border:'1px solid #fecaca' },
+  paySumChipRedActive: { background:'#fee2e2', borderColor:'#dc2626', boxShadow:'0 0 0 1px #dc2626' },
   paySumIcon: { fontSize:11 },
   paySumLabel: { fontSize:10, color:'#6b7280', fontWeight:500 },
   paySumValue: { fontSize:11, color:'#111827', fontWeight:700 },

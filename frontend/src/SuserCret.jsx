@@ -339,6 +339,8 @@ export default function SuserCret({ user, onClose }) {
         value={selected?.[key] ?? ''}
         disabled={!selected || opts.disabled}
         readOnly={opts.readOnly}
+        placeholder={opts.placeholder}
+        className={opts.className}
         style={opts.inputStyle}
         onChange={e => handleDetailChange(key, opts.type === 'number'
           ? Number(e.target.value) : e.target.value)}
@@ -403,7 +405,7 @@ export default function SuserCret({ user, onClose }) {
             columns={LIST_COLUMNS}
             data={data}
             onRowClick={handleRowClick}
-            selectedRow={selectedIdx}
+            selectedRowIndex={selectedIdx}
             emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
             showFooter={false}
           />
@@ -465,7 +467,11 @@ export default function SuserCret({ user, onClose }) {
                 {/* ─── 기본 정보 ─── */}
                 <DetailSection title="기본 정보" defaultOpen>
                   <div className="detail-row">
-                    {renderInput('직원ID', 'suser_id', { disabled: true })}
+                    {renderInput('직원ID', 'suser_id', {
+                      disabled: !selected?._isNew,
+                      placeholder: selected?._isNew ? '비어있으면 자동 생성' : '',
+                      className: 'placeholder-faint',
+                    })}
                     {renderInput('직원명 *', 'suser_nm', { inputRef: susernameInputRef })}
                     {renderSelect('고용형태', 'suser_emp_st', OPT_EMP_ST)}
                   </div>

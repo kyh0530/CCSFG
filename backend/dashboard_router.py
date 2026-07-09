@@ -26,6 +26,7 @@ from dashboard_db import (
     fetch_dash_hq_shop_rank,
     fetch_dash_hq_monthly,
     fetch_dash_hq_branch_compare,
+    fetch_dash_hq_payment_mix,
     fetch_dash_hq_shop_delta,
 )
 
@@ -95,6 +96,21 @@ def _run_with_pool(cc_id: str, func, *args):
     """
     with get_pool_conn(cc_id) as conn:
         return func(conn, *args)
+
+
+def _pick_compare(session: dict):
+    """
+    세 번째 파이 패널(비교 차트)의 모드와 조회 함수를 결정한다.
+      - s_id 없음(본사 전체)              → 브랜드별 비교 (brand)
+      - s_id 있음 + 지사 사용(branch_yn=Y) → 지사별 비교 (branch)
+      - s_id 있음 + 지사 미사용            → 결제수단 비중 (payment)
+    반환: (mode, fetch_func)
+    """
+    s_id = session.get("s_id", "")
+    branch_yn = session.get("branch_yn", "N")
+    if s_id and branch_yn != "Y":
+        return "payment", fetch_dash_hq_payment_mix
+    return ("brand" if not s_id else "branch"), fetch_dash_hq_branch_compare
 
 
 # ──────────────────────────────────────────────
@@ -243,17 +259,18 @@ def get_hq_charts(
         return cached
 
     cc_id = session.get("cc_id", "")
+    cmp_mode, cmp_fetch = _pick_compare(session)
     try:
         with ThreadPoolExecutor(max_workers=4) as pool:
-            f_rank    = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_rank,       h_id, s_id, bsn_dt)
-            f_monthly = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_monthly,         h_id, s_id, bsn_dt)
-            f_branch  = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_branch_compare,  h_id, s_id, bsn_dt)
-            f_delta   = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_delta,      h_id, s_id, bsn_dt)
+            f_rank    = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_rank,  h_id, s_id, bsn_dt)
+            f_monthly = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_monthly,    h_id, s_id, bsn_dt)
+            f_cmp     = pool.submit(_run_with_pool, cc_id, cmp_fetch,                h_id, s_id, bsn_dt)
+            f_delta   = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_delta, h_id, s_id, bsn_dt)
 
         result = {
             "shop_rank": f_rank.result(),
             "monthly":   f_monthly.result(),
-            "branch":    f_branch.result(),
+            "branch":    {"mode": cmp_mode, "rows": f_cmp.result()},
             "delta":     f_delta.result(),
         }
 
@@ -297,21 +314,22 @@ def get_hq_dashboard(
         return cached
 
     cc_id = session.get("cc_id", "")
+    cmp_mode, cmp_fetch = _pick_compare(session)
     try:
         summary = fetch_dash_hq_summary(conn, h_id, s_id, bsn_dt)
 
         with ThreadPoolExecutor(max_workers=4) as pool:
-            f_rank    = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_rank,       h_id, s_id, bsn_dt)
-            f_monthly = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_monthly,         h_id, s_id, bsn_dt)
-            f_branch  = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_branch_compare,  h_id, s_id, bsn_dt)
-            f_delta   = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_delta,      h_id, s_id, bsn_dt)
+            f_rank    = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_rank,  h_id, s_id, bsn_dt)
+            f_monthly = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_monthly,    h_id, s_id, bsn_dt)
+            f_cmp     = pool.submit(_run_with_pool, cc_id, cmp_fetch,                h_id, s_id, bsn_dt)
+            f_delta   = pool.submit(_run_with_pool, cc_id, fetch_dash_hq_shop_delta, h_id, s_id, bsn_dt)
 
         result = {
             "bsn_dt":    bsn_dt,
             "summary":   summary,
             "shop_rank": f_rank.result(),
             "monthly":   f_monthly.result(),
-            "branch":    f_branch.result(),
+            "branch":    {"mode": cmp_mode, "rows": f_cmp.result()},
             "delta":     f_delta.result(),
         }
 

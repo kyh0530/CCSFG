@@ -654,6 +654,7 @@ const st = {
   panelHeader: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
     padding: '20px 16px 16px',
+    paddingTop: 'calc(20px + env(safe-area-inset-top))',   // iOS 노치/상태바 겹침 방지
     background: `linear-gradient(135deg, #00a87e 0%, #007a5e 100%)`,
     flexShrink: 0,
   },
@@ -734,6 +735,7 @@ const st = {
   subHeader: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
     padding: '10px 12px', background: '#fff',
+    paddingTop: 'calc(10px + env(safe-area-inset-top))',   // iOS 노치/상태바 겹침 방지
     borderBottom: '1px solid #e5e7eb', flexShrink: 0,
   },
   headerBtn: {

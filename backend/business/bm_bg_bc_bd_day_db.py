@@ -5,7 +5,8 @@ business/bm_bg_bc_bd_day_db.py  –  일 매출 통합 현황 DB 함수
 SRD 원본 SQL 기반 변환:
   - SF_BSN_GD_LIST : 상품명 목록 함수 (DB 함수 그대로 호출)
   - b_dst_amt = b_gd_dst_amt + b_dst_amt
-  - b_etc_amt = b_vcr_amt + b_tick_amt + b_pnt_amt + b_oln_amt + b_etc_amt
+  - b_pnt_amt = 간편결제 (bsn_crg.bc_st='P' 대응, 단독 컬럼으로 분리)
+  - b_etc_amt = b_vcr_amt + b_tick_amt + b_oln_amt + b_etc_amt  (간편결제 b_pnt_amt 제외)
   - shop_id='ALL' 허용
   - live_yn='N' → 취소행 (프론트 cancelField)
 """
@@ -57,9 +58,9 @@ def fetch_bm_bg_bc_bd_day(
         bsn_mst.live_yn,
         ISNULL(bsn_mst.b_crt_amt, 0)                           AS b_crt_amt,
         ISNULL(bsn_mst.b_cash_amt, 0)                          AS b_cash_amt,
+        ISNULL(bsn_mst.b_pnt_amt, 0)                           AS b_pnt_amt,
         ISNULL(bsn_mst.b_vcr_amt, 0)
           + ISNULL(bsn_mst.b_tick_amt, 0)
-          + ISNULL(bsn_mst.b_pnt_amt, 0)
           + ISNULL(bsn_mst.b_oln_amt, 0)
           + ISNULL(bsn_mst.b_etc_amt, 0)                       AS b_etc_amt,
         ISNULL(

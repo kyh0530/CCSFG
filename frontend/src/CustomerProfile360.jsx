@@ -14,7 +14,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import InfoTip from './InfoTip';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DateRangePicker, { getRecent3Months } from './DateRangePicker';
 import { numFmt, fmtMan, fmtW } from './formatUtils';
 import { apiFetchRaw } from './fetchUtils';
 
@@ -30,7 +30,7 @@ const ENTRY_COLUMNS = [
   { key: 'cse_add_pnt', label: '적립P',  width: 80,  type: 'num' },
   { key: 'cse_use_pnt', label: '사용P',  width: 80,  type: 'num' },
   { key: 'cse_avb_pnt', label: '잔여P',  width: 80,  type: 'num', noSum: true },
-  { key: 'cse_shop_id', label: '매장',   width: 80,  align: 'center' },
+  { key: 'cse_shop_nm', label: '매장',   width: 120, align: 'center' },
 ];
 const GOODS_COLUMNS = [
   { key: 'gd_nm',  label: '상품명',   width: 200 },
@@ -52,7 +52,7 @@ const CustomerProfile360 = ({ user, onClose }) => {
     h_id: user?.h_id || '', s_id: user?.s_id || '',
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
-  const [dates, setDates] = useState(getDefaultDates());
+  const [dates, setDates] = useState(getRecent3Months());
   const [loading, setLoading] = useState(false);
 
   // 좌측 검색
@@ -211,7 +211,7 @@ const CustomerProfile360 = ({ user, onClose }) => {
                 <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
                   <div style={{ fontSize:20, fontWeight:800, color:'#111827' }}>{p.cs_nm || '(무명)'}</div>
                   <span style={st.badge}>{p.cs_id}</span>
-                  {p.csmr_id && <span style={{ ...st.badge, background:'#eff6ff', color:'#2563eb' }}>{p.csmr_id}</span>}
+                  {p.csmr_id && <span style={{ ...st.badge, background:'#eff6ff', color:'#2563eb' }}>{p.csmr_nm || p.csmr_id}</span>}
                   <span style={{ fontSize:12, color:'#6b7280' }}>{p.cs_mst_tel || '-'}</span>
                   <span style={{ fontSize:12, color:'#6b7280' }}>{p.cs_mail_id || ''}</span>
                   <div style={{ marginLeft:'auto', display:'flex', gap:8, alignItems:'center' }}>
@@ -232,15 +232,15 @@ const CustomerProfile360 = ({ user, onClose }) => {
               {/* KPI 칩 */}
               <div style={st.kpiRow}>
                 <Kpi label="누적 매출" value={fmtW(p.cs_bsn_amt)} accent="#2563eb"
-                  tip="고객 마스터 누적 매출(cs_bsn_amt). 매장 단위 롤업." />
+                  tip={'[누적 매출]\n가입 이후 이 고객이 결제한 **전체 매출 합계**입니다.\n방문한 모든 매장의 금액을 {#60a5fa}합산{/}해 보여줍니다.'} />
                 <Kpi label="누적 방문" value={numFmt(p.cs_vst_cnt) + '회'} accent="#059669"
-                  tip="누적 방문 횟수(cs_vst_cnt)." />
+                  tip={'[누적 방문]\n가입 이후 이 고객이 매장을 방문한 **전체 횟수**입니다.'} />
                 <Kpi label="가용 포인트" value={numFmt(p.cs_avb_pnt) + 'P'} accent="#f59e0b"
-                  tip="현재 사용 가능 포인트(cs_avb_pnt). 적립 누계 / 사용 누계 별도." />
+                  tip={'[가용 포인트]\n지금 바로 사용할 수 있는 **잔여 적립 포인트**입니다.\n{#4ade80}적립{/} 누계와 {#f87171}사용{/} 누계는 별도로 관리됩니다.'} />
                 <Kpi label="선불/외상 잔액" value={fmtW(p.cs_shop_tick_amt)} accent="#ef4444"
-                  tip="선불 충전 또는 외상 잔액(cs_shop_tick_amt)." />
+                  tip={'[선불 · 외상 잔액]\n미리 충전해 둔 **선불 잔액** 또는 아직 결제하지 않은 **외상(미수) 잔액**입니다.'} />
                 <Kpi label="기간 구매" value={fmtW(s?.period_amt)} accent="#7c3aed"
-                  tip={`조회기간(${dates.fromDate}~${dates.toDate}) 내 구매액·방문 ${s?.visit_days || 0}일`} />
+                  tip={`[기간 구매]\n조회 기간({#60a5fa}${dates.fromDate} ~ ${dates.toDate}{/}) 동안의 **구매 금액**입니다.\n이 기간 방문 {#4ade80}${s?.visit_days || 0}일{/}.`} />
               </div>
 
               {/* 탭 */}

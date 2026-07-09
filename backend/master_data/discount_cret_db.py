@@ -158,8 +158,9 @@ def save_discount_rows(
                 dst_wkd_yn, dst_mon_yn, dst_tue_yn, dst_wed_yn,
                 dst_thu_yn, dst_fri_yn, dst_sat_yn, dst_sun_yn, dst_hday_yn,
                 live_yn, if_id, memo, info, sort_no,
+                dst_sys_yn,
                 cret_usrid, cret_dt
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
                 h_id, s_id, shop_id, dst_id,
                 dst_nm, dst_prt_nm,
@@ -200,6 +201,7 @@ def save_discount_rows(
                 row.get('memo', ''),
                 row.get('info', ''),
                 row.get('sort_no') or 0,
+                'Y',  # dst_sys_yn: 저장 시 무조건 Y (NOT NULL)
                 username, now,
             )
             saved += 1
@@ -217,6 +219,7 @@ def save_discount_rows(
                 dst_wkd_yn=?, dst_mon_yn=?, dst_tue_yn=?, dst_wed_yn=?,
                 dst_thu_yn=?, dst_fri_yn=?, dst_sat_yn=?, dst_sun_yn=?, dst_hday_yn=?,
                 live_yn=?, if_id=?, memo=?, info=?, sort_no=?,
+                dst_sys_yn='Y',
                 mod_usrid=?, mod_dt=?
             WHERE h_id=? AND s_id=? AND shop_id=? AND dst_id=?
             """,

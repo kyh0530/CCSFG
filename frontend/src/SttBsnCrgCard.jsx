@@ -342,14 +342,11 @@ const SttBsnCrgCard = ({ user, onClose }) => {
         <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기간" />
       </PageToolbar>
 
-      <div style={{ display: 'flex', borderBottom: '2px solid #ddd', background: '#f8f8f8', flexShrink: 0 }}>
+      <div className="tab-header">
         {TABS.map(t => (
-          <button key={t.id} onClick={() => setActiveTab(t.id)}
-            style={{ padding: '8px 16px', border: 'none',
-              borderBottom: activeTab === t.id ? '2px solid #1890ff' : '2px solid transparent',
-              background: 'none', cursor: 'pointer',
-              fontWeight: activeTab === t.id ? 700 : 400,
-              color: activeTab === t.id ? '#1890ff' : '#555', fontSize: 13 }}>
+          <button type="button" key={t.id}
+            className={`tab-btn ${activeTab === t.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(t.id)}>
             {t.label}
           </button>
         ))}

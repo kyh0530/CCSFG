@@ -27,6 +27,9 @@ const GOODS_MASTER_COLS = [
 const MENU_ID = 'goods_easy_cret';
 const API = '/api/goods-easy-cret';
 
+/* POS 바탕색 추천 팔레트 (7색). 8번째는 커스텀 색(color input)으로 별도 제공 */
+const POS_COLORS = ['#E57373', '#FFB74D', '#FFF176', '#81C784', '#4DD0E1', '#64B5F6', '#BA68C8'];
+
 /* ── POS 고정 픽셀 상수 (PB DataWindow 기준) ── */
 const MINOR_BTN_W = 112;   // 소분류 버튼 너비 (px)
 const MINOR_BTN_H = 48;    // 소분류 버튼 높이 (px)
@@ -122,6 +125,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   /* ── 설정 패널 ── */
   const [settingsOpen, setSettingsOpen] = useState(true);
+  /* 설정 내 3개 서브섹션 접기/펴기 */
+  const [openSec, setOpenSec] = useState({ add: true, minor: true, brush: true });
+  const toggleSec = useCallback((k) => setOpenSec(s => ({ ...s, [k]: !s[k] })), []);
+  /* 속성 브러시: active 속성을 좌측 상품 클릭 시 적용 (PB w_goods_easy_cret is_command 방식) */
+  const [brush, setBrush] = useState({ active: 'color', color: cssToPbColor(POS_COLORS[0]), size: 10, bold: 'Y' });
 
   /* ── refs ── */
   const searchCtrlRef = useRef(null);
@@ -242,11 +250,12 @@ const GoodsEasyCret = ({ user, onClose }) => {
     doSearch();
   }, [filters.s_id, filters.shop_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── 소분류 변경 시 화살표 표시 여부 초기화 ── */
+  /* ── 소분류 변경 시 화살표 표시 = FOOTER_YN 컬럼값 그대로 ──
+     fetch가 gdmr/gdtmr 모두 gdmr_footer_yn(별칭)으로 내려주므로 통일 키로 읽는다.
+     (상품 갯수와 무관하게 오직 FOOTER_YN 컬럼으로 on/off 결정) */
   useEffect(() => {
     if (!selectedMinor) { setShowPageArrows(false); return; }
-    const key = selectedMinor.flag === 'gdtmr' ? 'gdtmr_footer_yn' : 'gdmr_footer_yn';
-    setShowPageArrows(selectedMinor[key] === 'Y');
+    setShowPageArrows(selectedMinor.gdmr_footer_yn === 'Y');
   }, [selectedMinorId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── 소분류 선택 → PLU 로드 ── */
@@ -296,75 +305,76 @@ const GoodsEasyCret = ({ user, onClose }) => {
     }
   }, [filters]);
 
-  /* ── 소분류 설정 저장 ── */
-  const saveMinorSettings = useCallback(async (settingsObj) => {
-    if (!selectedMinor) return;
-    setLoading(true);
-    try {
-      const res = await apiFetch(`${API}/minor-settings`, null, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-          flag: selectedMinor.flag, gdmr_id: selectedMinor.gdmr_id,
-          settings: settingsObj,
-        }),
-      });
-      if (!res) return;
-      // 로컬 갱신
-      setMinors(prev => prev.map(m =>
-        m.gdmr_id === selectedMinor.gdmr_id
-          ? { ...m, ...settingsObj }
-          : m
-      ));
-      showMsg('설정 저장 완료');
-    } catch (e) {
-      showMsg(`설정 저장 오류: ${e.message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedMinor, filters, apiFetch]);
+  /* ── 소분류 설정 payload (색상/효과/줄수/footer 등) ── */
+  const buildMinorSettings = useCallback((m) => ({
+    gdmr_nm: m.gdmr_nm,
+    gdmr_wdt_row: m.gdmr_wdt_row,
+    gdmr_hgt_row: m.gdmr_hgt_row,
+    gdmr_dp_color: m.gdmr_dp_color,
+    gdmr_dp_color_text: m.gdmr_dp_color_text,
+    gdmr_dp_color_fcs: m.gdmr_dp_color_fcs,
+    gdmr_text_size: m.gdmr_text_size,
+    gdmr_footer_yn: m.gdmr_footer_yn,
+    gdmr_dp_st: m.gdmr_dp_st || '',
+  }), []);
 
-  /* ── PLU 순서/속성 저장 ── */
+  /* 소분류 설정 POST (메시지 없이 저장만 — 설정 버튼/상단 저장에서 공용 사용) */
+  const postMinorSettings = useCallback((m) =>
+    apiFetch(`${API}/minor-settings`, null, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+        flag: m.flag, gdmr_id: m.gdmr_id, settings: buildMinorSettings(m),
+      }),
+    }), [filters, apiFetch, buildMinorSettings]);
+
+  /* ── 상단 저장: 소분류 설정(색상/효과/글자크기 등) + PLU 순서/속성 함께 저장 ──
+     설정 패널의 '소분류 설정 저장'을 누르지 않고 상단 저장만 눌러도 색상 등 설정이 반영되도록 함께 저장한다. */
   const savePlu = useCallback(async () => {
-    if (!selectedMinor || pluItems.length === 0) { showMsg('저장할 PLU가 없습니다.'); return; }
+    if (!selectedMinor) { showMsg('소분류를 선택하세요.'); return; }
 
     setConfirmDlg({
       show: true,
-      message: `${pluItems.length}건의 PLU를 저장하시겠습니까?`,
+      message: `[${selectedMinor.gdmr_nm}] 설정과 상품 ${pluItems.length}건을 저장하시겠습니까?`,
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading(true);
         try {
-          const items = pluItems.map((p, i) => ({ ...p, sort_no: (i + 1) * 10 }));
-          if (isTransform) {
-            await apiFetch(`${API}/transform-plu`, null, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-                gdmr_id: selectedMinor.gdmr_id, items,
-              }),
-            });
-          } else {
-            await apiFetch(`${API}/goods-plu`, null, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id, items,
-              }),
-            });
+          // ① 소분류 설정 저장 (바탕색/글자색/상품색상효과/글자크기/footer 등)
+          await postMinorSettings(selectedMinor);
+          // ② PLU 순서/속성 저장 (상품이 있을 때만)
+          if (pluItems.length > 0) {
+            const items = pluItems.map((p, i) => ({ ...p, sort_no: (i + 1) * 10 }));
+            if (isTransform) {
+              await apiFetch(`${API}/transform-plu`, null, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+                  gdmr_id: selectedMinor.gdmr_id, items,
+                }),
+              });
+            } else {
+              await apiFetch(`${API}/goods-plu`, null, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id, items,
+                }),
+              });
+            }
           }
-          showMsg('PLU 저장 완료');
+          showMsg('저장 완료');
           loadPlu(selectedMinor); // 재조회
         } catch (e) {
-          showMsg(`PLU 저장 오류: ${e.message}`);
+          showMsg(`저장 오류: ${e.message}`);
         } finally {
           setLoading(false);
         }
       },
     });
-  }, [selectedMinor, pluItems, isTransform, filters, apiFetch, loadPlu]);
+  }, [selectedMinor, pluItems, isTransform, filters, apiFetch, loadPlu, postMinorSettings]);
 
   /* ── PLU 삭제 (비활성 / 실제삭제) ── */
   const deletePlu = useCallback(async () => {
@@ -586,6 +596,14 @@ const GoodsEasyCret = ({ user, onClose }) => {
     setPluItems(prev => prev.map((p, i) => i === idx ? { ...p, [key]: value } : p));
   }, []);
 
+  /* ── 상품 클릭 시: 선택 + 활성 브러시 속성 적용 ── */
+  const applyBrush = useCallback((idx) => {
+    setSelectedPluIdx(idx);
+    if (brush.active === 'color') handlePluPropChange(idx, 'gd_dp_color', brush.color);
+    else if (brush.active === 'size') handlePluPropChange(idx, 'gd_text_size', brush.size);
+    else if (brush.active === 'bold') handlePluPropChange(idx, 'gd_text_bold_yn', brush.bold);
+  }, [brush, handlePluPropChange]);
+
   /* ── 소분류 보이는 개수 계산 ── */
   const visibleMinorCount = minorRows * MINOR_COLS;
   const minorGridH = minorRows * MINOR_BTN_H + 2; // +2 for border
@@ -608,10 +626,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
   // 고정 줄수 모드에서 상품이 한 화면에 안 들어오는 경우
   const needsPaging = hgtRow > 0 && pluItems.length > pluVisibleCount;
 
-  /* ── 페이징 필요 시 화살표 자동 on ── */
-  useEffect(() => {
-    if (needsPaging) setShowPageArrows(true);
-  }, [needsPaging]);
+  /* 화살표 on/off는 오직 FOOTER_YN 컬럼으로 결정 (상품 갯수로 강제 ON 하지 않음) */
 
   /* ── 상품마스터 필터 (검색어 + 대/중/소 캐스케이딩) ── */
   const filteredMaster = useMemo(() => {
@@ -641,13 +656,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
     if (e.target.closest('input, select, textarea')) return;
     const tr = e.target.closest('tr');
     if (!tr) return;
-    const tbody = tr.closest('tbody');
-    if (!tbody) return;
-    const rows = Array.from(tbody.querySelectorAll('tr:not([aria-hidden])'));
-    const idx = rows.indexOf(tr);
+    // DataGrid는 가상스크롤(보이는 행만 렌더)이라 DOM 행 위치(indexOf)로 매핑하면
+    // 스크롤을 내린 뒤엔 엉뚱한(맨 위) 항목이 선택된다 → 각 행에 박아둔 data-gd-id로 직접 식별
+    const id = tr.dataset.gdId;
+    if (!id) return;  // 헤더/스페이서 등 상품이 아닌 행
     const list = filteredMasterRef.current;
-    if (idx < 0 || !list[idx]) return;
-    const id = list[idx].gd_id;
     const isCtrl = e.ctrlKey || e.metaKey;
     const isShift = e.shiftKey;
 
@@ -891,7 +904,6 @@ const GoodsEasyCret = ({ user, onClose }) => {
         <div className="plu-content">
           {/* 소분류 영역 */}
           <div className="plu-minor-area">
-            <div className="plu-section-title">소분류</div>
             <div style={{ position: 'relative', width: PLU_GRID_W }}>
               <div className="plu-minor-grid" style={{ height: minorGridH, width: '100%', overflow: 'hidden' }}>
                 {minorsView.slice(minorOffset * MINOR_COLS, minorOffset * MINOR_COLS + visibleMinorCount).map((m, dispI) => {
@@ -1023,7 +1035,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
                         onDragOver={e => handlePluDragOver(e, actualI)}
                         onDragLeave={handlePluDragLeave}
                         onDrop={e => handlePluDrop(e, actualI)}
-                        onClick={() => setSelectedPluIdx(actualI)}
+                        onClick={() => applyBrush(actualI)}
                         title={`${p.gd_nm}\n${p.gd_id} | ${numFmt(p.gd_uc || p.gd_dp_uc || 0)}원`}
                       >
                         {isSpacer
@@ -1076,8 +1088,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
                     onClick={() => {
                       const next = !showPageArrows;
                       setShowPageArrows(next);
-                      const key = selectedMinor.flag === 'gdtmr' ? 'gdtmr_footer_yn' : 'gdmr_footer_yn';
-                      handleSettingChange(key, next ? 'Y' : 'N');
+                      // fetch가 gdmr/gdtmr 모두 gdmr_footer_yn(별칭)으로 내려주므로 통일 키 사용
+                      handleSettingChange('gdmr_footer_yn', next ? 'Y' : 'N');
                     }}
                   >
                     <span className="plu-toggle-label-text">{showPageArrows ? 'ON' : 'OFF'}</span>
@@ -1145,6 +1157,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
               onDragStart={handleMasterDragStart}>
               <DataGrid menuId={MENU_ID} gridId="dw_master" columns={GOODS_MASTER_COLS}
                 data={filteredMaster}
+                rowProps={(row) => ({ 'data-gd-id': row.gd_id })}
                 rowClassName={(row) => selectedGdIds.has(row.gd_id) ? 'multi-selected' : ''}
                 onRowDblClick={handleMasterDblClick}
                 emptyMessage={searched ? '상품 없음' : '조회하세요'} />
@@ -1167,11 +1180,34 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
           {settingsOpen && (
             <div className="plu-settings-body">
+              {/* ① PLU(가상)분류 추가 — 설정 맨 위 */}
+              <div className="plu-settings-section">
+                <h4 className="plu-sec-head" onClick={() => toggleSec('add')}>
+                  <span>PLU(가상)분류 추가</span>
+                  <span className="plu-sec-arrow">{openSec.add ? '▼' : '▶'}</span>
+                </h4>
+                {openSec.add && (
+                  <div className="plu-add-minor-row">
+                    <input type="text" placeholder="분류명 입력" className="placeholder-faint"
+                      value={newMinorName}
+                      onChange={e => setNewMinorName(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && addTransformMinor()}
+                    />
+                    <button type="button" onClick={addTransformMinor}>추가</button>
+                  </div>
+                )}
+              </div>
+
               {selectedMinor ? (
                 <>
-                  {/* 소분류 설정 */}
+                  {/* ② 소분류 설정 */}
                   <div className="plu-settings-section">
-                    <h4>소분류 설정</h4>
+                    <h4 className="plu-sec-head" onClick={() => toggleSec('minor')}>
+                      <span>소분류 설정</span>
+                      <span className="plu-sec-arrow">{openSec.minor ? '▼' : '▶'}</span>
+                    </h4>
+                    {openSec.minor && (
+                      <>
                     <div className="plu-settings-row">
                       <label>소분류명</label>
                       <input
@@ -1181,50 +1217,52 @@ const GoodsEasyCret = ({ user, onClose }) => {
                         style={{ fontSize: 12, fontWeight: 600 }}
                       />
                     </div>
+                    {/* 분류ID + 유형 (1행) */}
                     <div className="plu-settings-row">
                       <label>분류ID</label>
-                      <span style={{ fontSize: 11, color: '#6b7280' }}>{selectedMinor.gdmr_id}</span>
-                    </div>
-                    <div className="plu-settings-row">
-                      <label>유형</label>
-                      <span style={{ fontSize: 12, color: isTransform ? '#2563eb' : '#374151' }}>
-                        {isTransform ? 'PLU(가상)분류' : '일반소분류'}
+                      <span style={{ fontSize: 11, color: '#6b7280', flex: 1, minWidth: 0,
+                                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {selectedMinor.gdmr_id}
+                      </span>
+                      <span style={{ fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+                                     color: isTransform ? '#2563eb' : '#374151' }}>
+                        {isTransform ? '가상분류' : '일반'}
                       </span>
                     </div>
+                    {/* 가로칸수 + 세로줄수 (1행) */}
                     <div className="plu-settings-row">
-                      <label>가로칸수</label>
-                      <select value={selectedMinor.gdmr_wdt_row || 5}
+                      <label>가로·세로</label>
+                      <select title="가로 칸수" value={selectedMinor.gdmr_wdt_row || 5}
                         onChange={e => handleSettingChange('gdmr_wdt_row', Number(e.target.value))}>
                         {[3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}칸</option>)}
                       </select>
-                    </div>
-                    <div className="plu-settings-row">
-                      <label>세로줄수</label>
-                      <select value={selectedMinor.gdmr_hgt_row || 0}
+                      <select title="세로 줄수" value={selectedMinor.gdmr_hgt_row || 0}
                         onChange={e => handleSettingChange('gdmr_hgt_row', Number(e.target.value))}>
                         <option value={0}>자동</option>
                         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}줄</option>)}
                       </select>
                     </div>
-                    {/* 가상분류는 PLU별 색상만 사용하므로 분류 바탕색/글자색 편집 제거 */}
-                    {!isTransform && (
-                      <>
-                        <div className="plu-settings-row">
-                          <label>바탕색</label>
-                          <input type="color"
-                            value={pbColorToCss(selectedMinor.gdmr_dp_color) || '#ffffff'}
-                            onChange={e => handleSettingChange('gdmr_dp_color', cssToPbColor(e.target.value))}
-                          />
-                        </div>
-                        <div className="plu-settings-row">
-                          <label>글자색</label>
-                          <input type="color"
-                            value={pbColorToCss(selectedMinor.gdmr_dp_color_text) || '#000000'}
-                            onChange={e => handleSettingChange('gdmr_dp_color_text', cssToPbColor(e.target.value))}
-                          />
-                        </div>
-                      </>
-                    )}
+                    {/* 바탕색 + 글자색 (1행) · 일반·가상분류 공통 */}
+                    <div className="plu-settings-row">
+                      <label>바탕·글자색</label>
+                      <input type="color" title="바탕색"
+                        value={pbColorToCss(selectedMinor.gdmr_dp_color) || '#ffffff'}
+                        onChange={e => handleSettingChange('gdmr_dp_color', cssToPbColor(e.target.value))}
+                      />
+                      <input type="color" title="글자색"
+                        value={pbColorToCss(selectedMinor.gdmr_dp_color_text) || '#000000'}
+                        onChange={e => handleSettingChange('gdmr_dp_color_text', cssToPbColor(e.target.value))}
+                      />
+                    </div>
+                    <div className="plu-settings-row">
+                      <label>상품색상 효과</label>
+                      <select value={selectedMinor.gdmr_dp_st === '1' ? '1' : '0'}
+                        onChange={e => handleSettingChange('gdmr_dp_st',
+                          e.target.value === '1' ? '1' : (isTransform ? '0' : ''))}>
+                        <option value="1">단색</option>
+                        <option value="0">투톤</option>
+                      </select>
+                    </div>
                     <div className="plu-settings-row">
                       <label>상품 글자크기</label>
                       <input type="number" min={8} max={20}
@@ -1232,22 +1270,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
                         onChange={e => handleSettingChange('gdmr_text_size', Number(e.target.value))}
                       />
                     </div>
-                    <div style={{ marginTop: 8 }}>
-                      <button type="button" className="plu-settings-save-btn"
-                        onClick={() => saveMinorSettings({
-                          gdmr_nm: selectedMinor.gdmr_nm,
-                          gdmr_wdt_row: selectedMinor.gdmr_wdt_row,
-                          gdmr_hgt_row: selectedMinor.gdmr_hgt_row,
-                          gdmr_dp_color: selectedMinor.gdmr_dp_color,
-                          gdmr_dp_color_text: selectedMinor.gdmr_dp_color_text,
-                          gdmr_dp_color_fcs: selectedMinor.gdmr_dp_color_fcs,
-                          gdmr_text_size: selectedMinor.gdmr_text_size,
-                          gdmr_footer_yn: selectedMinor.gdmr_footer_yn,
-                          gdmr_dp_st: selectedMinor.gdmr_dp_st || '',
-                        })}
-                      >
-                        소분류 설정 저장
-                      </button>
+                    <div style={{ marginTop: 6, fontSize: 11, color: '#9ca3af', textAlign: 'center' }}>
+                      상단 <b style={{ color: '#6b7280' }}>저장</b> 버튼을 누르면 저장됩니다.
                     </div>
                     {/* 가상분류 삭제 (PLU(가상)분류만 가능) */}
                     {isTransform && (
@@ -1258,63 +1282,93 @@ const GoodsEasyCret = ({ user, onClose }) => {
                         </button>
                       </div>
                     )}
+                      </>
+                    )}
                   </div>
 
-                  {/* 선택된 PLU 속성 */}
-                  {selectedPluIdx >= 0 && pluItems[selectedPluIdx] && (
-                    <div className="plu-settings-section">
-                      <h4>PLU 속성</h4>
-                      <div className="plu-settings-row">
-                        <label>상품명</label>
-                        <span style={{ fontSize: 12, fontWeight: 500 }}>{pluItems[selectedPluIdx].gd_nm}</span>
-                      </div>
-                      <div className="plu-settings-row">
-                        <label>상품ID</label>
-                        <span style={{ fontSize: 11, color: '#6b7280' }}>{pluItems[selectedPluIdx].gd_id}</span>
-                      </div>
-                      <div className="plu-settings-row">
-                        <label>순서</label>
-                        <span style={{ fontSize: 11, color: '#374151' }}>
-                          {selectedPluIdx + 1}번 / 전체 {pluItems.length}건
-                        </span>
-                      </div>
-                      <div className="plu-settings-row">
-                        <label>바탕색</label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <input type="color"
-                            value={pbColorToCss(pluItems[selectedPluIdx].gd_dp_color) || '#ffffff'}
-                            onChange={e => handlePluPropChange(selectedPluIdx, 'gd_dp_color', cssToPbColor(e.target.value))}
-                          />
-                          <button type="button" className="plu-reset-btn"
-                            onClick={() => { handlePluPropChange(selectedPluIdx, 'gd_dp_color', null); showToast('바탕색이 초기화되었습니다.'); }}
-                          >↺ 초기화</button>
+                  {/* ③ 속성 적용 (브러시) — 속성 선택 후 좌측 상품 클릭 시 적용 */}
+                  <div className="plu-settings-section">
+                    <h4 className="plu-sec-head" onClick={() => toggleSec('brush')}>
+                      <span>속성 적용 (상품 클릭)</span>
+                      <span className="plu-sec-arrow">{openSec.brush ? '▼' : '▶'}</span>
+                    </h4>
+                    {openSec.brush && (
+                      <>
+                        <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>
+                          속성을 고른 뒤 <b style={{ color: '#2563eb' }}>좌측 상품을 클릭</b>하면 적용
                         </div>
-                      </div>
-                      <div className="plu-settings-row">
-                        <label>글자 굵게</label>
-                        <select value={pluItems[selectedPluIdx].gd_text_bold_yn || 'Y'}
-                          onChange={e => handlePluPropChange(selectedPluIdx, 'gd_text_bold_yn', e.target.value)}>
-                          <option value="Y">굵게</option>
-                          <option value="N">보통</option>
-                        </select>
-                      </div>
-                      <div className="plu-settings-row">
-                        <label>글자크기</label>
-                        <input type="number" min={0} max={20}
-                          value={pluItems[selectedPluIdx].gd_text_size || 0}
-                          onChange={e => handlePluPropChange(selectedPluIdx, 'gd_text_size', Number(e.target.value))}
-                        />
-                      </div>
-                      <div className="plu-settings-row">
-                        <label>공백상품</label>
-                        <select value={pluItems[selectedPluIdx].gd_dp_spc_yn || 'N'}
-                          onChange={e => handlePluPropChange(selectedPluIdx, 'gd_dp_spc_yn', e.target.value)}>
-                          <option value="N">아니오</option>
-                          <option value="Y">예</option>
-                        </select>
-                      </div>
-                    </div>
-                  )}
+                        {/* 바탕색 팔레트 (추천 7색 + 커스텀 + 기본) */}
+                        <div className="plu-settings-row" style={{ alignItems: 'flex-start' }}>
+                          <label className={brush.active === 'color' ? 'brush-active' : ''}>바탕색</label>
+                          <div className="plu-color-palette">
+                            {POS_COLORS.map(hex => {
+                              const pb = cssToPbColor(hex);
+                              return (
+                                <button key={hex} type="button" title={hex}
+                                  className={`plu-swatch${brush.active === 'color' && brush.color === pb ? ' sel' : ''}`}
+                                  style={{ background: hex }}
+                                  onClick={() => setBrush(b => ({ ...b, active: 'color', color: pb }))}
+                                />
+                              );
+                            })}
+                            <input type="color" className="plu-swatch-custom" title="커스텀 색"
+                              value={brush.color != null ? (pbColorToCss(brush.color) || '#ffffff') : '#ffffff'}
+                              onChange={e => setBrush(b => ({ ...b, active: 'color', color: cssToPbColor(e.target.value) }))}
+                            />
+                            <button type="button" className="plu-swatch-clear" title="기본(초기화)"
+                              onClick={() => setBrush(b => ({ ...b, active: 'color', color: null }))}>×</button>
+                          </div>
+                        </div>
+                        {/* 글자크기 */}
+                        <div className="plu-settings-row">
+                          <label className={brush.active === 'size' ? 'brush-active' : ''}>글자크기</label>
+                          <input type="number" min={0} max={20}
+                            value={brush.size}
+                            onFocus={() => setBrush(b => ({ ...b, active: 'size' }))}
+                            onChange={e => setBrush(b => ({ ...b, active: 'size', size: Number(e.target.value) }))}
+                          />
+                        </div>
+                        {/* 굵기 */}
+                        <div className="plu-settings-row">
+                          <label className={brush.active === 'bold' ? 'brush-active' : ''}>굵기</label>
+                          <div className="plu-bold-toggle">
+                            <button type="button" className={brush.active === 'bold' && brush.bold === 'Y' ? 'sel' : ''}
+                              onClick={() => setBrush(b => ({ ...b, active: 'bold', bold: 'Y' }))}>굵게</button>
+                            <button type="button" className={brush.active === 'bold' && brush.bold === 'N' ? 'sel' : ''}
+                              onClick={() => setBrush(b => ({ ...b, active: 'bold', bold: 'N' }))}>보통</button>
+                          </div>
+                        </div>
+                        {/* 활성 속성 표시 */}
+                        <div style={{ fontSize: 11, marginTop: 4, color: '#374151' }}>
+                          적용할 속성:{' '}
+                          <b style={{ color: '#2563eb' }}>
+                            {brush.active === 'color' ? (brush.color == null ? '바탕색(기본)' : '바탕색')
+                              : brush.active === 'size' ? `글자크기 ${brush.size}`
+                              : `굵기 ${brush.bold === 'Y' ? '굵게' : '보통'}`}
+                          </b>
+                        </div>
+                        {/* 선택 상품 표시 */}
+                        {selectedPluIdx >= 0 && pluItems[selectedPluIdx] && (
+                          <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #eef2f7' }}>
+                            <div className="plu-settings-row">
+                              <label>선택상품</label>
+                              <span style={{ fontSize: 11, color: '#374151', flex: 1, minWidth: 0,
+                                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {pluItems[selectedPluIdx].gd_dp_spc_yn === 'Y' ? '[공백]' : pluItems[selectedPluIdx].gd_nm}
+                              </span>
+                            </div>
+                            <div className="plu-settings-row">
+                              <label>상품ID</label>
+                              <span style={{ fontSize: 11, color: '#6b7280', flex: 1, minWidth: 0,
+                                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {pluItems[selectedPluIdx].gd_id || '-'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </>
               ) : (
                 <div style={{ padding: 16, color: '#9ca3af', fontSize: 13, textAlign: 'center' }}>
@@ -1322,18 +1376,6 @@ const GoodsEasyCret = ({ user, onClose }) => {
                 </div>
               )}
 
-              {/* PLU(가상)분류 추가 */}
-              <div className="plu-settings-section" style={{ marginTop: 8 }}>
-                <h4>PLU(가상)분류 추가</h4>
-                <div className="plu-add-minor-row">
-                  <input type="text" placeholder="분류명 입력" className="placeholder-faint"
-                    value={newMinorName}
-                    onChange={e => setNewMinorName(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && addTransformMinor()}
-                  />
-                  <button type="button" onClick={addTransformMinor}>추가</button>
-                </div>
-              </div>
             </div>
           )}
 

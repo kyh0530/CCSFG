@@ -489,14 +489,6 @@ export default function VoucherCret({ user, onClose }) {
     setActiveTab(tabIdx);
   };
 
-  /* ── 탭 스타일 ── */
-  const tabStyle = (idx) => ({
-    padding: '6px 16px', cursor: 'pointer', fontSize: 13, fontWeight: activeTab === idx ? 700 : 400,
-    borderBottom: activeTab === idx ? '2px solid #2563eb' : '2px solid transparent',
-    color: activeTab === idx ? '#2563eb' : '#6b7280',
-    background: 'none', border: 'none', borderBottomWidth: 2, borderBottomStyle: 'solid',
-  });
-
   /* ── 렌더링 ── */
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
@@ -539,10 +531,10 @@ export default function VoucherCret({ user, onClose }) {
       </div>
 
       {/* 탭 헤더 */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', padding: '0 8px' }}>
-        <button type="button" style={tabStyle(0)} onClick={() => handleTabChange(0)}>상품권 등록</button>
-        <button type="button" style={tabStyle(1)} onClick={() => handleTabChange(1)}>상품권 발행(시리얼 등록)</button>
-        <button type="button" style={tabStyle(2)} onClick={() => handleTabChange(2)}>상품권 분류등록</button>
+      <div className="tab-header">
+        <button type="button" className={`tab-btn ${activeTab === 0 ? 'active' : ''}`} onClick={() => handleTabChange(0)}>상품권 등록</button>
+        <button type="button" className={`tab-btn ${activeTab === 1 ? 'active' : ''}`} onClick={() => handleTabChange(1)}>상품권 발행(시리얼 등록)</button>
+        <button type="button" className={`tab-btn ${activeTab === 2 ? 'active' : ''}`} onClick={() => handleTabChange(2)}>상품권 분류등록</button>
       </div>
 
       {/* 탭 콘텐츠 */}

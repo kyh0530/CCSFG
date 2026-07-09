@@ -290,7 +290,7 @@ const DashboardShopMobile = ({ user, onMenuOpen }) => {
     { name:'현금',  value:Number(sv.today_cash)||0, color:PAY_COLORS.cash },
     { name:'카드',  value:Number(sv.today_card)||0, color:PAY_COLORS.card },
     { name:'상품권',value:Number(sv.today_vcr) ||0, color:PAY_COLORS.vcr  },
-    { name:'포인트',value:Number(sv.today_pnt) ||0, color:PAY_COLORS.pnt  },
+    { name:'간편결제',value:Number(sv.today_pnt) ||0, color:PAY_COLORS.pnt  },
     { name:'온라인',value:Number(sv.today_oln) ||0, color:PAY_COLORS.oln  },
   ].filter(d=>d.value>0);
   const payTotal = payData.reduce((a,d)=>a+d.value,0);
@@ -488,6 +488,7 @@ const s = {
   header: {
     display:'flex', alignItems:'center', justifyContent:'space-between',
     padding:'14px 16px 12px', background:'#fff',
+    paddingTop:'calc(14px + env(safe-area-inset-top))',   // iOS 노치/상태바 겹침 방지
     borderBottom:'1px solid #e5e7eb', flexShrink:0,
   },
   headerShopName: { fontSize:17, fontWeight:700, color:'#111827', lineHeight:1.2 },

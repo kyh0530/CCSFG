@@ -88,6 +88,16 @@ const OPT_GOODS_REPORT = [
   { value: 'B', label: '본사 통합 상품' },
 ];
 
+/* ── QR 오더 유형별 admin(운영자) 로그인 페이지 절대 URL ──
+ * admin 페이지는 로그인 시 매장이 자동 결정되므로 URL에 매장 식별자가 없는 고정 절대 URL.
+ * QR 오더 사용 ON일 때 이 URL을 인코딩한 admin QR을 보여준다(shop_qr_type 기준 분기).
+ */
+const ADMIN_QR_URLS = {
+  CHANDA: 'https://cd.cube-tech.co.kr/admin/login',
+  CUBEQR: 'https://www.cube-tech.co.kr/qr-admin/login',
+};
+const QR_TYPE_LABELS = { CHANDA: '찬다', CUBEQR: '큐브QR' };
+
 
 export default function ShopCret({ user, onClose }) {
   /* ── 상태 ── */
@@ -105,6 +115,8 @@ export default function ShopCret({ user, onClose }) {
   const [brandList, setBrandList] = useState([]);
   const [weatherStnList, setWeatherStnList] = useState([]);
   const [qrToken, setQrToken] = useState({ exists: false, token: null, token_dt: null });
+  const [adminQrDataUrl, setAdminQrDataUrl] = useState('');
+  const [qrLibMissing, setQrLibMissing] = useState(false);
 
   const uidRef = useRef(0);
   const { apiFetch } = useAbort();
@@ -124,6 +136,11 @@ export default function ShopCret({ user, onClose }) {
     if (selectedIdx < 0 || selectedIdx >= data.length) return null;
     return data[selectedIdx];
   }, [data, selectedIdx]);
+
+  /* ── admin QR: QR 오더 유형/사용여부 기준 ── */
+  const adminQrType = selected?.shop_qr_type || 'CHANDA';
+  const qrOrderOn = !!selected && (selected?.qr_order_yn ?? 'N') === 'Y';
+  const adminUrl = ADMIN_QR_URLS[adminQrType] || ADMIN_QR_URLS.CHANDA;
 
   /* ── 검색 필터 ── */
   const filteredData = useMemo(() => {
@@ -495,6 +512,47 @@ export default function ShopCret({ user, onClose }) {
     }
   }, [qrToken.token]);
 
+  /* ── admin QR 이미지 생성 (qrcode 동적 import — 미설치 시에도 화면 유지) ── */
+  useEffect(() => {
+    if (!qrOrderOn) { setAdminQrDataUrl(''); setQrLibMissing(false); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const mod = await import('qrcode');
+        const QRCode = mod.default ?? mod;
+        const dataUrl = await QRCode.toDataURL(adminUrl, {
+          width: 240, margin: 1, errorCorrectionLevel: 'M',
+        });
+        if (!cancelled) { setAdminQrDataUrl(dataUrl); setQrLibMissing(false); }
+      } catch (e) {
+        if (!cancelled) { setAdminQrDataUrl(''); setQrLibMissing(true); }
+        console.error("admin QR 생성 실패 (qrcode 미설치 시 'npm install qrcode' 필요):", e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [adminUrl, qrOrderOn]);
+
+  /* ── admin URL 복사 ── */
+  const handleCopyAdminUrl = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(adminUrl);
+      showMsg('admin URL을 클립보드에 복사했습니다.', 'success');
+    } catch {
+      showMsg('클립보드 복사 실패. URL을 직접 선택해 복사하세요.', 'warning');
+    }
+  }, [adminUrl]);
+
+  /* ── admin QR PNG 다운로드 ── */
+  const handleDownloadAdminQr = useCallback(() => {
+    if (!adminQrDataUrl) return;
+    const a = document.createElement('a');
+    a.href = adminQrDataUrl;
+    a.download = `admin_qr_${adminQrType.toLowerCase()}_${selected?.shop_id || 'shop'}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }, [adminQrDataUrl, adminQrType, selected]);
+
   /* ── 정렬번호 재부여 ── */
   const doReSort = useCallback(() => {
     setConfirmDlg({
@@ -837,6 +895,37 @@ export default function ShopCret({ user, onClose }) {
                         );
                       })()}
                     </div>
+
+                    {/* ── admin QR (찬다/큐브QR 운영자 admin 로그인 페이지) — QR 오더 사용 ON일 때만 ── */}
+                    {qrOrderOn && (
+                      <div className="qr-admin-row">
+                        <div className="qr-admin-qr">
+                          {adminQrDataUrl
+                            ? <img src={adminQrDataUrl} alt={`${QR_TYPE_LABELS[adminQrType] || ''} admin QR`} />
+                            : <div className="qr-admin-ph">{qrLibMissing ? 'QR 라이브러리 미설치\n(npm install qrcode)' : 'QR 생성 중…'}</div>}
+                        </div>
+                        <div className="qr-admin-info">
+                          <div className="qr-admin-title">
+                            {QR_TYPE_LABELS[adminQrType] || adminQrType} admin 페이지 QR
+                            <InfoTip text={
+                              '[admin 페이지 QR]\n'
+                              + '운영자가 휴대폰으로 스캔하면 {#60a5fa}' + (QR_TYPE_LABELS[adminQrType] || adminQrType) + ' admin 로그인 페이지{/}로 이동합니다.\n'
+                              + '• 매장은 {#4ade80}로그인 시 자동 결정{/}되므로 URL에 매장 정보가 없습니다.\n'
+                              + '• QR 오더 유형(찬다/큐브QR)에 따라 주소가 바뀝니다.'
+                            } />
+                          </div>
+                          <input className="qr-admin-url" type="text" readOnly value={adminUrl}
+                            onFocus={(e) => e.target.select()} />
+                          <div className="qr-admin-btns">
+                            <button type="button" className="qr-token-btn" onClick={handleCopyAdminUrl}>URL 복사</button>
+                            <button type="button" className="qr-token-btn" onClick={handleDownloadAdminQr}
+                              disabled={!adminQrDataUrl}>PNG 다운로드</button>
+                            <a className="qr-token-btn qr-admin-open" href={adminUrl}
+                              target="_blank" rel="noopener noreferrer">열기 ↗</a>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {selected._isNew ? (
                       <div style={{ color: '#9ca3af', fontSize: 11, padding: '4px 2px' }}>
@@ -1315,6 +1404,49 @@ export default function ShopCret({ user, onClose }) {
         }
         .shop-detail-panel .qr-token-btn:disabled {
           opacity: .4; cursor: not-allowed;
+        }
+        /* ── admin QR (찬다/큐브QR admin 페이지) ── */
+        .shop-detail-panel .qr-admin-row {
+          display: flex; align-items: center; gap: 14px;
+          padding: 8px 2px 4px;
+          margin: 4px 0 2px;
+          border-top: 1px dashed #cfe0fb;
+        }
+        .shop-detail-panel .qr-admin-qr {
+          flex-shrink: 0;
+          width: 120px; height: 120px;
+          display: flex; align-items: center; justify-content: center;
+          background: #fff; border: 1px solid #dbeafe; border-radius: 8px;
+          padding: 6px; box-sizing: border-box;
+        }
+        .shop-detail-panel .qr-admin-qr img {
+          width: 100%; height: 100%; display: block; image-rendering: pixelated;
+        }
+        .shop-detail-panel .qr-admin-ph {
+          font-size: 11px; color: #94a3b8; text-align: center; line-height: 1.4;
+          white-space: pre-line;
+        }
+        .shop-detail-panel .qr-admin-info {
+          flex: 1; min-width: 0;
+          display: flex; flex-direction: column; gap: 6px;
+        }
+        .shop-detail-panel .qr-admin-title {
+          display: flex; align-items: center;
+          font-size: 12px; font-weight: 600; color: #1e3a8a;
+        }
+        .shop-detail-panel .qr-admin-url {
+          width: 100%; box-sizing: border-box;
+          height: 28px; font-size: 11px;
+          font-family: 'Consolas','Menlo',monospace;
+          border: 1px solid #dbeafe; border-radius: 6px;
+          padding: 0 8px; background: #f9fafb; color: #1e293b;
+        }
+        .shop-detail-panel .qr-admin-btns {
+          display: flex; gap: 6px;
+        }
+        .shop-detail-panel .qr-admin-open {
+          text-decoration: none;
+          display: inline-flex; align-items: center;
         }
       `}</style>
     </div>

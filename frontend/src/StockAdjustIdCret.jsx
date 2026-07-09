@@ -49,13 +49,6 @@ const TAB_LIST = [
   { key: 'adjust_minor', label: '재고조정 분류' },
 ];
 
-const tabStyle = (active) => ({
-  padding: '6px 16px', cursor: 'pointer', fontWeight: active ? 700 : 400,
-  fontSize: 13, background: 'transparent', border: 'none',
-  borderBottom: `2px solid ${active ? '#1976d2' : 'transparent'}`,
-  color: active ? '#1976d2' : '#555',
-});
-
 const StockAdjustIdCret = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
@@ -345,9 +338,9 @@ const StockAdjustIdCret = ({ user, onClose }) => {
       />
 
       {/* ── 탭 헤더 ── */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #ddd', padding: '0 8px', background: '#fafafa' }}>
+      <div className="tab-header">
         {TAB_LIST.map(t => (
-          <button type="button" key={t.key} style={tabStyle(activeTab === t.key)}
+          <button type="button" key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`}
             onClick={() => handleTabChange(t.key)}>
             {t.label}
           </button>

@@ -5,6 +5,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { numFmt } from './formatUtils';
 import { useAbort } from './fetchUtils';
+import { SingleDatePicker } from './DateRangePicker';
 
 /**
  * DayBsnRtv – 일 매출현황
@@ -27,6 +28,7 @@ const COLUMNS = [
   { key: 'live_yn',       label: '유효',       width: 50,  align: 'center',
     format: (v) => v === 'N' ? '취소' : '' },
   { key: 'b_amt',         label: '총 금액',    width: 100, align: 'right', type: 'num' },
+  { key: 'cal_rtn_amt',   label: '취소(반품) 금액', width: 110, align: 'right', type: 'num' },
   { key: 'b_gd_dst_amt',  label: '상품할인',   width: 90,  align: 'right', type: 'num' },
   { key: 'b_dst_amt',     label: '할인액',     width: 90,  align: 'right', type: 'num' },
   { key: 'b_real_amt',    label: '실매출액',   width: 100, align: 'right', type: 'num' },
@@ -84,6 +86,8 @@ const DayBsnRtv = ({ user, onClose }) => {
       setData(Array.isArray(result) ? result.map(r => ({
         ...r,
         b_real_amt: (Number(r.b_real_amt) || 0) - (Number(r.b_dst_amt) || 0),
+        // 취소(반품) 금액 = 반품금액 - 취소금액 (전매장 실시간 현황 BsnMstHqRtv 탭1 cal_rtn_amt와 동일)
+        cal_rtn_amt: (Number(r.b_rtn_amt) || 0) - (Number(r.b_ccl_amt) || 0),
       })) : []);
     } catch (e) {
       showMsg('조회 중 오류: ' + e.message); setData([]);
@@ -140,10 +144,11 @@ const DayBsnRtv = ({ user, onClose }) => {
         user={user} filters={filters} onFilterChange={setFilters}
         buttons={{ new: false, search: true, delete: false, save: false, close: true }}
         onButton={onButton}
+        multiShop
       >
         <div className="toolbar-date">
           <span>날짜</span>
-          <input type="date" value={bsnDt} onChange={e => setBsnDt(e.target.value)} />
+          <SingleDatePicker value={bsnDt} onChange={setBsnDt} />
         </div>
         <div className="toolbar-radio-group">
           <label>

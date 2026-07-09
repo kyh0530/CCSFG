@@ -10,6 +10,8 @@ import pyodbc
 from datetime import date
 from typing import Any, Dict, List
 
+from common_db import build_shop_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절
+
 
 def _rows_to_dict(cursor: pyodbc.Cursor) -> List[Dict[str, Any]]:
     cols = [c[0].lower() for c in cursor.description]
@@ -27,13 +29,9 @@ def fetch_day_bsn(
     - shop_id='ALL' 허용
     - live_yn='N' 이면 취소 행 (프론트 cancelField)
     """
-    params = [h_id, s_id]
-    if shop_id and shop_id != "ALL":
-        shop_cond = "AND shop_id = ?"
-        params.append(shop_id)
-    else:
-        shop_cond = ""
-    params.append(bsn_dt)
+    # 매장 필터: 'ALL'/단일/멀티(콤마) 모두 처리 (build_shop_filter → IN 절)
+    shop_cond, shop_params = build_shop_filter(shop_id)
+    params = [h_id, s_id] + shop_params + [bsn_dt]
 
     sql = f"""
         SELECT
@@ -45,6 +43,8 @@ def fetch_day_bsn(
             bsn_mst.b_st,
             bsn_mst.shop_id,
             ISNULL(bsn_mst.b_amt, 0)          AS b_amt,
+            ISNULL(bsn_mst.b_ccl_amt, 0)      AS b_ccl_amt,
+            ISNULL(bsn_mst.b_rtn_amt, 0)      AS b_rtn_amt,
             ISNULL(bsn_mst.b_gd_dst_amt, 0)   AS b_gd_dst_amt,
             ISNULL(bsn_mst.b_dst_amt, 0)       AS b_dst_amt,
             ISNULL(bsn_mst.b_real_amt, 0)      AS b_real_amt,

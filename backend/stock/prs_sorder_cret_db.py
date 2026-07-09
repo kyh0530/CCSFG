@@ -187,6 +187,29 @@ def fetch_goods_for_sorder(conn, h_id, s_id, shop_id):
     return _row_to_dict(cur, cur.fetchall())
 
 
+def fetch_sorder_day_goods_qty(conn, h_id, s_id, shop_id, so_dt):
+    """그 영업일 gd별 입고수량 절대합계 (live sorder + live so_goods).
+
+    매장 로컬 POS(cubestation cdpos MariaDB) 재고 일자원장 반영용.
+    같은 날 여러 입고장(so_no)에 걸친 동일 상품도 합산 → gd당 그날 입고 총량.
+    반환: [{gd_id, prs_qty}]  (SUM(sog_si_qty)).
+    """
+    cur = conn.cursor()
+    so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
+    cur.execute("""
+        SELECT sg.gd_id AS gd_id,
+               ISNULL(SUM(ISNULL(sg.sog_si_qty, 0)), 0) AS prs_qty
+        FROM so_goods sg WITH(NOLOCK)
+        JOIN sorder s WITH(NOLOCK)
+          ON s.h_id = sg.h_id AND s.s_id = sg.s_id AND s.shop_id = sg.shop_id
+             AND s.so_dt = sg.so_dt AND s.so_no = sg.so_no
+        WHERE sg.h_id = ? AND sg.s_id = ? AND sg.shop_id = ? AND sg.so_dt = ?
+          AND sg.live_yn = 'Y' AND ISNULL(s.live_yn, 'Y') = 'Y'
+        GROUP BY sg.gd_id
+    """, (h_id, s_id, shop_id, so_dt_str))
+    return _row_to_dict(cur, cur.fetchall())
+
+
 def create_sorder_header(conn, h_id, s_id, shop_id, so_dt, username):
     """입고 헤더 신규 생성"""
     cur = conn.cursor()

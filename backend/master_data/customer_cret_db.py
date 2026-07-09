@@ -13,6 +13,14 @@ from decimal import Decimal
 # 조건 없이 전체 조회 허용에 맞춰 1만 건까지. DataGrid 가상스크롤로 렌더 부담 적음.
 MAX_LIST_ROWS = 10000
 
+# 저장 배치 커밋 단위. 이 건수마다 commit 하여 단일 거대 트랜잭션을 방지한다.
+# (대량 등록 시 ① 504 후에도 부분 저장 보존 ② 막판 실패로 전체 롤백되는 사고 방지
+#  ③ 트랜잭션 로그·락 점유 최소화). 프론트 청크 전송 단위와 맞춰 둠.
+# ※ executemany/fast_executemany 는 운영서버 레거시 'SQL Server' 드라이버 + pyodbc 5.x
+#   바인딩 버그(→ goods_cret_db._exec_nvarchar_safe 주석 참고) 때문에 사용하지 않고,
+#   행별 execute + 배치 commit 로 동일 목적(안전한 대량 저장)을 달성한다.
+SAVE_BATCH = 1000
+
 
 def _convert_value(val):
     if val is None:
@@ -143,27 +151,29 @@ def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
 
 # ────────────────── cs_id 채번 ('C' + 5자리, h_id 단위) ──────────────────
 
-def _gen_next_cs_id(conn: pyodbc.Connection, h_id: str) -> str:
-    """PB ue_dw_validation 채번 규칙: 'C' + 5자리, h_id 범위에서 MAX+1"""
+def _fetch_max_cs_num(conn: pyodbc.Connection, h_id: str) -> int:
+    """
+    PB ue_dw_validation 채번 규칙: 'C' + 5자리. h_id 범위에서 현재 MAX 순번(int) 반환(없으면 0).
+
+    ⚠ 반드시 저장 루프 시작 전 **1회만** 호출하고, 이후 신규 행마다 Python 에서 +1 증가시킬 것.
+    행마다 호출하면 h_id 단위 풀스캔을 반복해 대량 등록 시 504(타임아웃)를 유발한다.
+    `LEFT/SUBSTRING` 대신 `cs_id LIKE 'C[0-9]...'` 로 'C' prefix seek 가능하게 작성(SARGable).
+    cs_id 가 6자리 고정폭 zero-pad 이므로 문자열 MAX == 숫자 MAX.
+    """
     sql = """
     SELECT ISNULL(MAX(cs_id), 'C00000')
     FROM customer WITH(NOLOCK)
     WHERE h_id = ?
-        AND LEFT(cs_id, 1) = 'C'
-        AND SUBSTRING(cs_id, 2, 5) > '0'
-        AND SUBSTRING(cs_id, 2, 5) < '99999'
+        AND cs_id LIKE 'C[0-9][0-9][0-9][0-9][0-9]'
     """
     cur = conn.cursor()
     cur.execute(sql, (h_id,))
     row = cur.fetchone()
     max_id = row[0] if row and row[0] else 'C00000'
     try:
-        num = int(max_id[1:]) + 1
+        return int(max_id[1:6])
     except (ValueError, IndexError):
-        num = 1
-    if num >= 99999:
-        raise ValueError("고객 ID 채번 한도 초과입니다. 관리자에게 문의하세요.")
-    return f'C{num:05d}'
+        return 0
 
 
 def _split_email(combined: str):
@@ -186,6 +196,8 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
     cur = conn.cursor()
     saved = 0
     new_ids = []
+    next_num = None  # 채번 베이스: 최초 신규 행에서 1회 산출 후 Python 에서 증가(반복 풀스캔 방지)
+    in_batch = 0     # 현재 미커밋 배치 행 수 (SAVE_BATCH 마다 commit)
 
     for r in rows:
         is_new = bool(r.get('_isNew'))
@@ -232,7 +244,13 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 raise ValueError("신규 등록은 특정 가입매장을 선택해야 합니다.")
             cs_id = (r.get('cs_id') or '').strip()
             if not cs_id:
-                cs_id = _gen_next_cs_id(conn, h_id)
+                if next_num is None:                       # 루프 전체에서 1회만 DB 조회
+                    next_num = _fetch_max_cs_num(conn, h_id)
+                next_num += 1
+                if next_num >= 99999:
+                    conn.rollback()
+                    raise ValueError("고객 ID 채번 한도 초과입니다. 관리자에게 문의하세요.")
+                cs_id = f'C{next_num:05d}'
             # 잔액·실적(타 POS 이관용) — INSERT 에만 포함. UPDATE 는 미변경(누적 보존).
             add_pnt = _to_num(r.get('cs_add_pnt'))
             use_pnt = _to_num(r.get('cs_use_pnt'))
@@ -291,6 +309,10 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                   AND (? = 'ALL' OR ISNULL(shop_id, '') = ?)
             """, common + (username, h_id, cs_id, shop_id, shop_id))
         saved += 1
+        in_batch += 1
+        if in_batch >= SAVE_BATCH:   # 배치 단위 커밋 → 단일 거대 트랜잭션 방지
+            conn.commit()
+            in_batch = 0
 
-    conn.commit()
+    conn.commit()  # 마지막 배치 잔여분
     return {"saved": saved, "new_ids": new_ids}

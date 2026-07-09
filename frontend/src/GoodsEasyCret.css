@@ -137,10 +137,14 @@
   padding-top: 4px;
 }
 
-/* ── PLU 그리드 영역 ── */
+/* ── PLU 그리드 영역 ──
+   flex:1 로 남는 높이를 차지하고, 화면이 짧으면(1024x768 POS 등) 그리드가
+   넘칠 때 이 영역 내부에서만 스크롤 → 아래 액션바(공백생성/삭제/화살표)는 항상 바닥에 고정 표시. */
 .plu-grid-area {
-  flex-shrink: 0;
-  overflow: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 0;
   background: #ffffff;
   display: flex;
@@ -289,8 +293,8 @@
 
 /* ── 우측 설정 패널 ── */
 .plu-settings-panel {
-  width: 280px;
-  min-width: 280px;
+  width: 220px;
+  min-width: 220px;
   border-left: 1px solid #d1d5db;
   background: #f9fafb;
   display: flex;
@@ -321,6 +325,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;   /* 좌우 스크롤바 방지 (세로 auto면 가로가 auto로 계산되는 것 차단) */
   padding: 8px;
 }
 
@@ -340,6 +345,20 @@
   letter-spacing: 0.3px;
 }
 
+/* 서브섹션 헤더 (접기/펴기) */
+.plu-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+}
+.plu-sec-arrow {
+  font-size: 10px;
+  color: #6b7280;
+  margin-left: 6px;
+}
+
 .plu-settings-row {
   display: flex;
   align-items: center;
@@ -347,10 +366,71 @@
   gap: 6px;
 }
 
+/* 속성 브러시 - 활성 라벨 강조 */
+.plu-settings-row label.brush-active {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+/* 바탕색 추천 팔레트 */
+.plu-color-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.plu-swatch,
+.plu-swatch-custom,
+.plu-swatch-clear {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.plu-swatch.sel {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+  border-color: #2563eb;
+}
+.plu-swatch-clear {
+  background: #fff;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1;
+}
+.plu-swatch-clear:hover { background: #f3f4f6; }
+
+/* 굵기 토글 */
+.plu-bold-toggle {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.plu-bold-toggle button {
+  flex: 1;
+  padding: 3px 0;
+  font-size: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 3px;
+  background: #fff;
+  cursor: pointer;
+}
+.plu-bold-toggle button.sel {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+  font-weight: 700;
+}
+
 .plu-settings-row label {
   font-size: 12px;
   color: #374151;
-  min-width: 70px;
+  min-width: 56px;
   flex-shrink: 0;
 }
 
@@ -609,15 +689,16 @@
   display: flex;
   gap: 4px;
   padding: 4px 8px;
-  border-top: 1px solid #e5e7eb;
 }
 
 .plu-add-minor-row input {
   flex: 1;
+  min-width: 0;   /* 입력칸이 줄어들 수 있게 → '추가' 버튼이 패널 밖으로 안 넘어감 */
   padding: 3px 6px;
   border: 1px solid #d1d5db;
   border-radius: 3px;
   font-size: 12px;
+  box-sizing: border-box;
 }
 
 .plu-add-minor-row button {

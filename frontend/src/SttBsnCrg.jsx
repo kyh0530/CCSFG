@@ -316,24 +316,14 @@ const SttBsnCrg = ({ user, onClose }) => {
         />
       </PageToolbar>
 
-      {/* ── 탭 헤더 ── */}
-      <div style={{ display: 'flex', borderBottom: '2px solid #1976d2', background: '#f5f5f5' }}>
+      {/* ── 탭 헤더 (공용 표준 .tab-header/.tab-btn — 다른 화면과 통일) ── */}
+      <div className="tab-header">
         {TABS.map((tab, idx) => (
           <button
+            type="button"
             key={tab.key}
+            className={`tab-btn ${activeTab === idx ? 'active' : ''}`}
             onClick={() => handleTabChange(idx)}
-            style={{
-              flex: 1,
-              padding: '8px 4px',
-              border: 'none',
-              borderBottom: activeTab === idx ? '3px solid #1976d2' : '3px solid transparent',
-              background: activeTab === idx ? '#fff' : 'transparent',
-              fontWeight: activeTab === idx ? 700 : 400,
-              fontSize: '13px',
-              cursor: 'pointer',
-              color: activeTab === idx ? '#1976d2' : '#555',
-              whiteSpace: 'nowrap',
-            }}
           >
             {tab.label}
           </button>

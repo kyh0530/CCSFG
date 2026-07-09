@@ -17,6 +17,9 @@ import { apiFetchRaw } from './fetchUtils';
 
 import { numFmt, shortAmt, BRAND, COLORS } from './mobileUtils';
 
+// 결제수단 비중 파이 색상 (매장 대시보드 결제수단 파이와 동일 구성)
+const PAY_COLOR = { '현금':'#00c896', '카드':'#2563eb', '상품권':'#f59e0b', '간편결제':'#8b5cf6', '온라인':'#06b6d4' };
+
 /* ── 리치 텍스트 파서 ── */
 const parseInline = (text) => {
   const parts = [];
@@ -273,9 +276,18 @@ const DashboardHQMobile = ({ user, onMenuOpen }) => {
   const monthly = (charts?.monthly || []).map(r => ({
     ym: r.ym || '', amt: Number(r.amt)||0,
   }));
-  const branch = (charts?.branch || []).map(r => ({
-    name: r.b_nm || r.b_id || '미지정', amt: Number(r.amt)||0,
-  }));
+  /* 비교 파이 패널 – 백엔드가 mode(brand/branch/payment)와 rows를 함께 반환.
+     지사 미사용 브랜드는 mode='payment'로 결제수단 비중을 대신 표시. */
+  const cmpRaw = charts?.branch;
+  const cmpMode = Array.isArray(cmpRaw)
+    ? (user?.s_id ? 'branch' : 'brand')            // 하위호환: 과거 배열 응답
+    : (cmpRaw?.mode || (user?.s_id ? 'branch' : 'brand'));
+  const cmpRows = Array.isArray(cmpRaw) ? cmpRaw : (cmpRaw?.rows || []);
+  const branch = cmpRows.map((r, i) => (
+    cmpMode === 'payment'
+      ? { name: r.name, amt: Number(r.amt)||0, color: PAY_COLOR[r.name] || COLORS[i%COLORS.length] }
+      : { name: r.b_nm || r.b_id || '미지정', amt: Number(r.amt)||0, color: COLORS[i%COLORS.length] }
+  ));
   const branchTotal = branch.reduce((a,b) => a+b.amt, 0);
 
   const topUp   = (charts?.delta?.top_up || []).filter(r => (Number(r.today_amt)||0)>0 && (Number(r.yest_amt)||0)>0 && (Number(r.delta_pct)||0)>0);
@@ -387,11 +399,14 @@ const DashboardHQMobile = ({ user, onMenuOpen }) => {
           )}
         </ChartSection>
 
-        {/* 지사/브랜드별 비중 */}
-        <ChartSection title={user?.s_id ? '🏢 지사별 매출 비중' : '🏢 브랜드별 매출 비중'}
-          tooltip={user?.s_id
-            ? "[데이터 기준]\n**지사별** 금일 매출 비중 (파이차트)\n\n[해석 방법]\n{#4ade80}비중 상위{/} 지사 = 핵심 매출 거점\n{#f87171}비중 급변{/} 시 특이사항 점검"
-            : "[데이터 기준]\n**브랜드별** 금일 매출 비중 (파이차트)\n\n[해석 방법]\n{#4ade80}비중 상위{/} 브랜드 = 핵심 매출원\n{#f87171}비중 급변{/} 시 특이사항 점검"}>
+        {/* 지사/브랜드별 비중 (지사 미사용 브랜드는 결제수단 비중) */}
+        <ChartSection
+          title={cmpMode === 'payment' ? '💳 결제수단 비중' : cmpMode === 'brand' ? '🏢 브랜드별 매출 비중' : '🏢 지사별 매출 비중'}
+          tooltip={cmpMode === 'payment'
+            ? "[데이터 기준]\n**결제수단별** 금일 매출 비중 (파이차트)\n현금·카드·상품권·간편결제·온라인\n\n[해석 방법]\n{#60a5fa}카드 비중{/}이 높으면 수수료 부담 점검\n{#f87171}현금 비중 급변{/} 시 결제 이상 확인"
+            : cmpMode === 'brand'
+              ? "[데이터 기준]\n**브랜드별** 금일 매출 비중 (파이차트)\n\n[해석 방법]\n{#4ade80}비중 상위{/} 브랜드 = 핵심 매출원\n{#f87171}비중 급변{/} 시 특이사항 점검"
+              : "[데이터 기준]\n**지사별** 금일 매출 비중 (파이차트)\n\n[해석 방법]\n{#4ade80}비중 상위{/} 지사 = 핵심 매출 거점\n{#f87171}비중 급변{/} 시 특이사항 점검"}>
           {chartsLoading ? <div style={s.chartLoading}><div style={s.spinner} /></div> :
             branch.length === 0 ? <div style={s.chartEmpty}>데이터 없음</div> : (
             <div style={s.payWrap}>
@@ -400,16 +415,16 @@ const DashboardHQMobile = ({ user, onMenuOpen }) => {
                   <PieChart>
                     <Pie data={branch} dataKey="amt" nameKey="name"
                       cx="50%" cy="50%" innerRadius={35} outerRadius={58}>
-                      {branch.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                      {branch.map((d,i) => <Cell key={i} fill={d.color || COLORS[i%COLORS.length]}/>)}
                     </Pie>
                     <Tooltip formatter={v=>numFmt(v)}/>
                   </PieChart>
                 </ResponsiveContainer>
               </div>
               <div style={s.payLegend}>
-                {branch.map((d,i) => (
+                {branch.filter(d => d.amt > 0).map((d,i) => (
                   <div key={i} style={s.payItem}>
-                    <span style={{...s.payDot, background:COLORS[i%COLORS.length]}}/>
+                    <span style={{...s.payDot, background:d.color || COLORS[i%COLORS.length]}}/>
                     <span style={s.payName}>{d.name}</span>
                     <div style={s.payRight}>
                       <span style={s.payAmt}>{shortAmt(d.amt)}</span>
@@ -484,6 +499,7 @@ const s = {
   header: {
     display:'flex', alignItems:'center', justifyContent:'space-between',
     padding:'14px 16px 12px', background:'#fff',
+    paddingTop:'calc(14px + env(safe-area-inset-top))',   // iOS 노치/상태바 겹침 방지
     borderBottom:'1px solid #e5e7eb', flexShrink:0,
   },
   headerTitle: { fontSize:17, fontWeight:700, color:'#111827', lineHeight:1.2 },

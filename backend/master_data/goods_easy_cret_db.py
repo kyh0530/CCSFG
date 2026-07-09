@@ -73,7 +73,7 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
            gtm.live_yn,
            'Y' AS gdmr_dp_yn,
            ISNULL(gtm.gdtmr_footer_yn, 'N') AS gdmr_footer_yn,
-           '' AS gdmr_dp_st,
+           ISNULL(gtm.gdtmr_dp_st, '0') AS gdmr_dp_st,
            (SELECT COUNT(*) FROM goods_transform gt WITH(NOLOCK)
              WHERE gt.h_id = gtm.h_id AND gt.s_id = gtm.s_id AND gt.shop_id = gtm.shop_id
                AND gt.gdmr_id = gtm.gdtmr_id) AS plu_cnt
@@ -97,6 +97,8 @@ def save_minor_settings(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     """소분류 설정 저장 (wdt_row, hgt_row, 색상 등)"""
     cur = conn.cursor()
     now = datetime.now()
+    # 글자크기는 DB에 음수로 저장(POS 규약). 화면 표시는 ABS로 양수 변환. (예: 9 → -9)
+    text_size = -abs(int(settings.get('gdmr_text_size', 10) or 10))
 
     if flag == 'gdmr':
         sql = """
@@ -115,7 +117,7 @@ def save_minor_settings(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
             settings.get('gdmr_dp_color', -1),
             settings.get('gdmr_dp_color_text', 0),
             settings.get('gdmr_dp_color_fcs', -1),
-            settings.get('gdmr_text_size', 10),
+            text_size,
             settings.get('gdmr_footer_yn', 'N'),
             settings.get('gdmr_dp_st', ''),
             username, now,
@@ -127,7 +129,7 @@ def save_minor_settings(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
         SET gdtmr_nm = ?,
             gdtmr_wdt_row = ?, gdtmr_hgt_row = ?,
             gdtmr_dp_color = ?, gdtmr_dp_color_text = ?, gdtmr_dp_color_fcs = ?,
-            gdtmr_text_size = ?, gdtmr_footer_yn = ?,
+            gdtmr_text_size = ?, gdtmr_footer_yn = ?, gdtmr_dp_st = ?,
             mod_usrid = ?, mod_dt = ?
         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdtmr_id = ?
         """
@@ -138,14 +140,22 @@ def save_minor_settings(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
             settings.get('gdmr_dp_color', -1),
             settings.get('gdmr_dp_color_text', 0),
             settings.get('gdmr_dp_color_fcs', -1),
-            settings.get('gdmr_text_size', 10),
+            text_size,
             settings.get('gdmr_footer_yn', 'N'),
+            settings.get('gdmr_dp_st', '0'),
             username, now,
             h_id, s_id, shop_id, gdmr_id,
         )
 
+    # WHERE가 한 행도 못 맞추면(키/shop_id 불일치) 조용히 성공처럼 보이는 것 방지.
+    # rowcount가 -1(드라이버가 미보고)인 경우는 통과시킨다.
+    if cur.rowcount == 0:
+        raise ValueError(
+            f"저장 대상 분류를 찾지 못했습니다 (flag={flag}, gdmr_id={gdmr_id}, shop_id={shop_id})"
+        )
+
     conn.commit()
-    return {"result": "ok"}
+    return {"result": "ok", "rowcount": cur.rowcount}
 
 
 # ──────────────────────────────────────────────
@@ -300,13 +310,19 @@ def deactivate_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
 # ──────────────────────────────────────────────
 
 def fetch_spacer_goods(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """goods 테이블에서 공백상품(gd_dp_spc_yn='Y') 1건 조회"""
+    """goods 테이블에서 공백상품(gd_dp_spc_yn='Y') 1건 조회.
+    - LEFT(gd_id,1)='S': 시스템 자동생성 공백(SCCxxx)만 대상. 실제 상품 gd_id(예: 'G'로 시작하는 블랙슈가라떼) 제외.
+    - ORDER BY ISNULL(mod_dt, cret_dt) DESC: 공백상품이 여러 건(수백 건)일 때 임의 선택되지 않도록,
+      가장 최근에 생성/수정된 공백 1건을 결정적으로 선택.
+    """
     cur = conn.cursor()
     cur.execute("""
         SELECT TOP 1 gd_id, gd_nm
         FROM goods WITH(NOLOCK)
         WHERE h_id = ? AND s_id = ? AND shop_id = ?
           AND gd_dp_spc_yn = 'Y' AND live_yn = 'Y'
+          AND LEFT(gd_id, 1) = 'S'
+        ORDER BY ISNULL(mod_dt, cret_dt) DESC
     """, h_id, s_id, shop_id)
     columns = [desc[0] for desc in cur.description]
     row = cur.fetchone()

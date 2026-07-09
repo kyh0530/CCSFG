@@ -330,11 +330,19 @@ const SttBsnGd = ({ user, onClose }) => {
   /* ── 탭5 state ── */
   const [tab5Data, setTab5Data] = useState([]);
 
+  /* ── 조회 시점의 분류 스냅샷 (PB ue_filter용) ──
+     상단 드롭다운(gdClass)은 실시간 값이므로, 조회 직후 값을 따로 보관해
+     결과 프론트 필터에 사용한다. (드롭다운만 바꾸고 재조회 안 한 경우의 오필터 방지) */
+  const [appliedClass, setAppliedClass] = useState({ gdh_id: '', gdmj_id: '', gdmr_id: '' });
+
 
   /* ═══════════════════════════════════════════════ */
   /*  분류 드롭다운 캐스케이드 (apiFetchRaw + 개별 AbortController) */
   /* ═══════════════════════════════════════════════ */
-  const shopIdForClass = filters.shop_id === 'ALL' ? 'ALL' : filters.shop_id;
+  // 분류 드롭다운: 멀티선택(콤마) 또는 ALL이면 브랜드 전체('ALL') 기준으로 로드(분류 합집합).
+  // goods-higher/major/minor 엔드포인트는 shop_id 단일 매칭이라 콤마 문자열을 넣으면 0건이 되므로 'ALL'로.
+  const shopIdForClass = (!filters.shop_id || filters.shop_id === 'ALL' || String(filters.shop_id).includes(','))
+    ? 'ALL' : filters.shop_id;
   const classCtrlRef = useRef({ higher: null, major: null, minor: null });
 
   /* 대분류 로드: 브랜드 변경 시 */
@@ -401,10 +409,32 @@ const SttBsnGd = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════════ */
   const tab1Filtered = useMemo(() => {
     let d = tab1Data;
+
+    /* ★ PB ue_filter() 반영: 상단 분류(대/중/소) 선택 필터
+       - RETRIEVE SQL은 LEFT JOIN(ON절 분류조건)이라 선택 분류 밖 상품도
+         gd_nm='미등록 상품'(gdmr_id='')으로 함께 내려온다. PB는 조회 후
+         DataWindow SetFilter로 이 미등록 행을 걸러냈으나, 변환 시 누락됨.
+       - 기본: 선택 분류만 표시 (gdX_id = 선택값, 여러 레벨 선택 시 AND)
+       - '선택 분류 제외' 체크(=PB cbx_2): 선택 분류 제외 (gdX_id <> 선택값) */
+    const { gdh_id, gdmj_id, gdmr_id } = appliedClass;
+    if (gdh_id || gdmj_id || gdmr_id) {
+      const eq = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+      d = d.filter((r) => {
+        const mr = gdmr_id ? eq(r.gdmr_id, gdmr_id) : null;
+        const mj = gdmj_id ? eq(r.gdmj_id, gdmj_id) : null;
+        const mh = gdh_id  ? eq(r.gdh_id,  gdh_id)  : null;
+        if (tab1ClassExcl) {  // 선택 분류 제외: 선택 레벨 모두와 불일치해야 유지
+          return (mr === null || !mr) && (mj === null || !mj) && (mh === null || !mh);
+        }
+        // 선택 분류만: 선택 레벨 모두와 일치해야 유지
+        return (mr === null || mr) && (mj === null || mj) && (mh === null || mh);
+      });
+    }
+
     if (tab1ZeroExcl) {
       d = d.filter((r) => Number(r.cal_sbg_real_amt) !== 0);
     }
-    // 필터 후 %를 재계산 (0원 제외 시 합계 100%가 되도록)
+    // 필터 후 %를 재계산 (필터로 행이 줄면 합계가 100%가 되도록)
     if (d.length && d.length !== tab1Data.length) {
       const totalAmt = d.reduce((s, r) => s + (Number(r.cal_sbg_real_amt) || 0), 0);
       const totalQty = d.reduce((s, r) => s + (Number(r.sbg_real_qty) || 0), 0);
@@ -416,7 +446,7 @@ const SttBsnGd = ({ user, onClose }) => {
     }
     // ★ gdmr_nm 기준 그루핑 + 소계행 삽입
     return insertGroupSubtotals(d, 'gdmr_nm', 'gd_nm', NUM_COLS_TAB1);
-  }, [tab1Data, tab1ZeroExcl]);
+  }, [tab1Data, tab1ZeroExcl, tab1ClassExcl, appliedClass]);
 
 
   /* ═══════════════════════════════════════════════ */
@@ -462,6 +492,17 @@ const SttBsnGd = ({ user, onClose }) => {
     return d;
   }, [tab4Data, tab4GdNm, tab4GdId]);
 
+  /* ─── 탭5 프론트 분류 필터 (PB ue_filter, 포함 전용) ─── */
+  const tab5Filtered = useMemo(() => {
+    const { gdh_id, gdmj_id, gdmr_id } = appliedClass;
+    if (!(gdh_id || gdmj_id || gdmr_id)) return tab5Data;
+    const eq = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+    return tab5Data.filter((r) =>
+      (!gdmr_id || eq(r.gdmr_id, gdmr_id)) &&
+      (!gdmj_id || eq(r.gdmj_id, gdmj_id)) &&
+      (!gdh_id  || eq(r.gdh_id,  gdh_id)));
+  }, [tab5Data, appliedClass]);
+
 
   /* ═══════════════════════════════════════════════ */
   /*  조회 함수                                        */
@@ -482,9 +523,14 @@ const SttBsnGd = ({ user, onClose }) => {
 
     setLoading(true);
     setSearched(true);
+    setAppliedClass(classParams);   // ★ 조회 시점 분류 스냅샷 (프론트 필터용)
     try {
       if (activeTab === 0) {
-        const json = await apiFetch('/api/stt_bsn_gd/tab1-gd', { ...base, ...classParams });
+        // ★ 분류 필터는 프론트(tab1Filtered)에서 처리 → 서버엔 분류 미전달.
+        //   서버로 분류를 넘기면 LEFT JOIN ON절이 선택 분류 밖 상품명을 NULL('미등록')로
+        //   잘라 내려서 '선택 분류 제외' 모드에서 실제 상품명이 사라짐. 미전달 시 goods가
+        //   완전 조인되어 모든 상품이 실제 이름·분류로 내려오고, 포함/제외 모두 정상.
+        const json = await apiFetch('/api/stt_bsn_gd/tab1-gd', base);
         if (!json) return;
         setTab1Data(addComputedFields(json));
 
@@ -507,7 +553,8 @@ const SttBsnGd = ({ user, onClose }) => {
         setTab4Data(addComputedClass(json));
 
       } else if (activeTab === 4) {
-        const json = await apiFetch('/api/stt_bsn_gd/tab5-gds', { ...base, ...classParams });
+        // ★ 탭1과 동일: 분류 필터는 프론트(tab5Filtered)에서 처리 → 서버엔 분류 미전달
+        const json = await apiFetch('/api/stt_bsn_gd/tab5-gds', base);
         if (!json) return;
         setTab5Data(addComputedFields(json));
       }
@@ -559,6 +606,7 @@ const SttBsnGd = ({ user, onClose }) => {
           onFilterChange={setFilters}
           buttons={{ new: false, search: true, delete: false, save: false, close: true }}
           onButton={onButton}
+          multiShop
         >
           <DateRangePicker
             fromDate={dates.fromDate}
@@ -607,24 +655,17 @@ const SttBsnGd = ({ user, onClose }) => {
         </PageToolbar>
       </div>
 
-      {/* ── 탭 바 ── */}
-      <div style={{
-        display: 'flex', borderBottom: '2px solid #2196F3',
-        background: '#f5f5f5', padding: '0 8px', flexShrink: 0,
-      }}>
+      {/* ── 탭 바 (공용 표준 .tab-header/.tab-btn — 다른 화면과 통일) ── */}
+      <div className="tab-header">
         {TABS.map((t, i) => (
-          <div
+          <button
+            type="button"
             key={t.key}
+            className={`tab-btn ${activeTab === i ? 'active' : ''}`}
             onClick={() => setActiveTab(i)}
-            style={{
-              padding: '8px 18px', cursor: 'pointer', fontWeight: activeTab === i ? 700 : 400,
-              borderBottom: activeTab === i ? '3px solid #2196F3' : '3px solid transparent',
-              color: activeTab === i ? '#2196F3' : '#555', fontSize: 13, whiteSpace: 'nowrap',
-              transition: 'all 0.15s',
-            }}
           >
             {t.label}
-          </div>
+          </button>
         ))}
       </div>
 
@@ -776,7 +817,7 @@ const SttBsnGd = ({ user, onClose }) => {
           <DataGrid
             menuId={MENU_ID} gridId="dw_7"
             columns={COLS_TAB5}
-            data={tab5Data}
+            data={tab5Filtered}
             showFooter
             emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
             excelName="세트상품분석"

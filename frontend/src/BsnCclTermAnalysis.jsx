@@ -568,24 +568,13 @@ const BsnCclTermAnalysis = ({ user = {}, onClose }) => {
       </PageToolbar>
 
       {/* 탭 바 */}
-      <div style={{
-        display: 'flex', gap: 0, borderBottom: '2px solid #2196F3',
-        background: '#f5f5f5', flexShrink: 0,
-      }}>
+      <div className="tab-header">
         {TABS.map((tab) => (
           <button
+            type="button"
             key={tab.key}
+            className={`tab-btn ${activeTab === tab.key ? 'active' : ''}`}
             onClick={() => handleTabChange(tab.key)}
-            style={{
-              padding: '8px 16px',
-              border: 'none',
-              borderBottom: activeTab === tab.key ? '3px solid #2196F3' : '3px solid transparent',
-              background: activeTab === tab.key ? '#fff' : 'transparent',
-              fontWeight: activeTab === tab.key ? 700 : 400,
-              fontSize: '13px',
-              cursor: 'pointer',
-              color: activeTab === tab.key ? '#1565C0' : '#666',
-            }}
           >
             {tab.label}
           </button>
