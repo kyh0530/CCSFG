@@ -42,6 +42,11 @@ from stock.prs_sorder_cret_db import (
     apply_stock_sorder,
     cancel_sorder_detail,
     delete_sorder,
+    fetch_sorder_bookmark_list,
+    add_sorder_bookmark,
+    remove_sorder_bookmark,
+    remove_sorder_bookmark_by_gd,
+    reorder_sorder_bookmark,
 )
 
 logger = logging.getLogger(__name__)
@@ -82,6 +87,30 @@ class SoDeletePayload(BaseModel):
     """입고장 삭제 요청."""
     so_dt: str                            # YYYY-MM-DD
     so_no: int
+
+
+# ── 즐겨찾기 요청 모델 ─────────────────────────────────────
+class BookmarkAddPayload(BaseModel):
+    """즐겨찾기 등록. sogb_main_no=그룹(기본 1). trd_id 는 cdpos 공백 고정."""
+    gd_id: str
+    sogb_main_no: int = 1
+
+
+class BookmarkRemovePayload(BaseModel):
+    """즐겨찾기 삭제 — 키(main_no+sogb_no) 또는 상품(gd_id) 중 하나."""
+    sogb_main_no: int | None = None
+    sogb_no: int | None = None
+    gd_id: str | None = None
+
+
+class BookmarkReorderItem(BaseModel):
+    sogb_main_no: int
+    sogb_no: int
+    sort_no: int
+
+
+class BookmarkReorderPayload(BaseModel):
+    items: List[BookmarkReorderItem]
 
 
 def _parse_so_dt(so_dt_str: str) -> date:
@@ -313,3 +342,91 @@ def post_delete(
     except Exception as e:
         logger.exception("[shop-direct] sorder/delete 실패")
         raise HTTPException(status_code=500, detail=f"입고 삭제 오류: {e}") from e
+
+
+# ── 8) 즐겨찾기 목록 ───────────────────────────────────────
+@router.get("/bookmark/list")
+def get_bookmark_list(
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """입고 즐겨찾기 전체 목록 (그룹·정렬순). 그룹/검색 필터는 클라이언트에서."""
+    try:
+        data = fetch_sorder_bookmark_list(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"])
+        return {"code": 0, "data": data}
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/bookmark/list 실패")
+        raise HTTPException(status_code=500, detail=f"즐겨찾기 조회 오류: {e}") from e
+
+
+# ── 9) 즐겨찾기 등록 ───────────────────────────────────────
+@router.post("/bookmark/add")
+def post_bookmark_add(
+    payload: BookmarkAddPayload = Body(...),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """즐겨찾기 1건 등록. 이미 있으면 code=1(중복)."""
+    try:
+        gd_id = (payload.gd_id or "").strip()
+        if not gd_id:
+            raise HTTPException(status_code=400, detail="gd_id 가 없습니다.")
+        result = add_sorder_bookmark(
+            conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"],
+            gd_id, payload.sogb_main_no or 1, ctx["username"],
+        )
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/bookmark/add 실패")
+        raise HTTPException(status_code=500, detail=f"즐겨찾기 등록 오류: {e}") from e
+
+
+# ── 10) 즐겨찾기 삭제/해제 ─────────────────────────────────
+@router.post("/bookmark/remove")
+def post_bookmark_remove(
+    payload: BookmarkRemovePayload = Body(...),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """즐겨찾기 삭제 — (sogb_main_no+sogb_no) 우선, 없으면 gd_id 기준 해제."""
+    try:
+        h_id, s_id, shop_id = ctx["h_id"], ctx["s_id"], ctx["shop_id"]
+        if payload.sogb_main_no is not None and payload.sogb_no is not None:
+            result = remove_sorder_bookmark(
+                conn, h_id, s_id, shop_id, payload.sogb_main_no, payload.sogb_no,
+            )
+        elif payload.gd_id:
+            result = remove_sorder_bookmark_by_gd(
+                conn, h_id, s_id, shop_id, payload.gd_id,
+            )
+        else:
+            raise HTTPException(status_code=400, detail="삭제 키(sogb_no 또는 gd_id)가 없습니다.")
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/bookmark/remove 실패")
+        raise HTTPException(status_code=500, detail=f"즐겨찾기 삭제 오류: {e}") from e
+
+
+# ── 11) 즐겨찾기 정렬 저장 ─────────────────────────────────
+@router.post("/bookmark/reorder")
+def post_bookmark_reorder(
+    payload: BookmarkReorderPayload = Body(...),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """즐겨찾기 정렬(sort_no) 일괄 저장."""
+    try:
+        result = reorder_sorder_bookmark(
+            conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"],
+            [it.dict() for it in payload.items], ctx["username"],
+        )
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/bookmark/reorder 실패")
+        raise HTTPException(status_code=500, detail=f"즐겨찾기 정렬 오류: {e}") from e

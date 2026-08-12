@@ -20,6 +20,23 @@ import { SingleDatePicker } from './DateRangePicker';
 
 const COLORS = ['#00c896','#2563eb','#f59e0b','#ef4444','#8b5cf6','#ec4899',
                 '#06b6d4','#84cc16','#f97316','#6366f1'];
+
+/** 오늘 날짜 YYYY-MM-DD */
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** ISO datetime → HH:MM */
+const hhmm = (v) => (v ? String(v).slice(11, 16) : '');
+
+/** 개점 현황 요약 칩 = 매장 목록 필터 */
+const OPEN_FILTERS = [
+  { key: 'all',  field: 'shop_cnt',     label: '운영 매장', cls: '' },
+  { key: 'open', field: 'open_cnt',     label: '개점',      cls: 'open' },
+  { key: 'run',  field: 'run_cnt',      label: '영업중',    cls: 'run' },
+  { key: 'miss', field: 'not_open_cnt', label: '미개점',    cls: 'miss' },
+];
 // 결제수단 비중 파이 색상 (매장 대시보드 PAY_COLORS와 동일)
 const PAY_COLOR = { '현금':'#00c896', '카드':'#2563eb', '상품권':'#f59e0b', '간편결제':'#8b5cf6', '온라인':'#06b6d4' };
 
@@ -53,8 +70,8 @@ const CTooltip = ({ active, payload, label }) => {
 };
 
 /** 차트 영역 로딩 스켈레톤 */
-const ChartSkeleton = ({ title, height = 300 }) => (
-  <div className="dash-chart-card wide">
+const ChartSkeleton = ({ title, height = 300, full = false }) => (
+  <div className="dash-chart-card wide" style={full ? { gridColumn: '1 / -1' } : undefined}>
     <div className="dash-chart-title">{title}</div>
     <div style={{
       height, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -69,6 +86,7 @@ const ChartSkeleton = ({ title, height = 300 }) => (
 
 const DashboardHQ = ({ user }) => {
   const searchCtrlRef = useRef(null);
+  const openCtrlRef = useRef(null);
 
   // ── Phase 1: 요약 데이터 (빠르게 도착) ──
   const [summary, setSummary] = useState(null);
@@ -77,6 +95,11 @@ const DashboardHQ = ({ user }) => {
   // ── Phase 2: 차트 데이터 (병렬 쿼리 후 도착) ──
   const [charts, setCharts] = useState(null);
   const [chartsLoading, setChartsLoading] = useState(true);
+
+  // ── 개점 현황 (조회일자와 무관하게 항상 당일) ──
+  const [openData, setOpenData] = useState(null);
+  const [openLoading, setOpenLoading] = useState(true);
+  const [openFilter, setOpenFilter] = useState('all');
 
   // 어제 날짜가 기본값
   const [bsnDt, setBsnDt] = useState(() => {
@@ -89,8 +112,26 @@ const DashboardHQ = ({ user }) => {
   });
 
   useEffect(() => {
-    return () => { searchCtrlRef.current?.abort(); };
+    return () => { searchCtrlRef.current?.abort(); openCtrlRef.current?.abort(); };
   }, []);
+
+  /* 개점 현황은 날짜 파라미터가 없다(서버가 항상 당일로 조회) → 날짜 변경 시 재조회하지 않는다 */
+  const fetchOpenStatus = useCallback(async () => {
+    openCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    openCtrlRef.current = ctrl;
+
+    setOpenLoading(true);
+    try {
+      const d = await apiFetchRaw('/api/dashboard/hq/open-status', null, { signal: ctrl.signal });
+      if (d) setOpenData(d);
+    } catch { /* 네트워크 오류 */ }
+    finally {
+      if (!ctrl.signal.aborted) setOpenLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchOpenStatus(); }, [fetchOpenStatus]);
 
   const fetchDashboard = useCallback(async () => {
     searchCtrlRef.current?.abort();
@@ -191,6 +232,17 @@ const DashboardHQ = ({ user }) => {
     (Number(r.yest_amt) || 0) > 0 && (Number(r.delta_pct) || 0) < 0
   );
 
+  /* 개점 현황 (항상 당일 기준 – 상단 조회일자와 무관) */
+  const openS = openData?.summary || {};
+  const openBsnDt = openData?.bsn_dt || todayStr();
+  const openShops = openData?.shops || [];
+  const openShopsFiltered = openShops.filter(r =>
+    openFilter === 'open' ? r.open_yn
+      : openFilter === 'run' ? r.run_yn
+        : openFilter === 'miss' ? !r.open_yn
+          : true
+  );
+
   return (
     <div className="dash-wrap">
       {/* 헤더 */}
@@ -201,7 +253,8 @@ const DashboardHQ = ({ user }) => {
         </div>
         <div className="dash-header-right">
           <SingleDatePicker value={bsnDt} onChange={setBsnDt} />
-          <button className="dash-refresh-btn" onClick={fetchDashboard}>
+          <button type="button" className="dash-refresh-btn"
+            onClick={() => { fetchDashboard(); fetchOpenStatus(); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="1 4 1 10 7 10" />
@@ -232,12 +285,77 @@ const DashboardHQ = ({ user }) => {
         <div className="dash-card">
           <div className="dash-card-label">운영 매장</div>
           <div className="dash-card-value">{numFmt(activeShops)}<small>개</small></div>
-          <span className="dash-delta neutral">금일 매출 발생 기준</span>
+          <span className="dash-delta neutral">금월 매출 발생 기준</span>
         </div>
       </div>
 
       {/* ── 차트 영역 (Phase 2: 차트 로딩 완료 시 표시) ── */}
       <div className="dash-grid">
+
+        {/* 매장 개점 현황 – 상단 날짜와 무관하게 항상 당일 기준 */}
+        {openLoading && !openData ? (
+          <ChartSkeleton title="매장 개점 현황" height={200} />
+        ) : (
+          <div className="dash-chart-card">
+            <div className="dash-chart-title">
+              <span className="dash-open-date">{openBsnDt}</span> 매장 개점 현황
+            </div>
+
+            {/* 요약 칩 (클릭 시 아래 목록 필터) */}
+            <div className="dash-open-chips">
+              {OPEN_FILTERS.map(f => (
+                <button key={f.key} type="button"
+                  className={`dash-open-chip ${f.cls} ${openFilter === f.key ? 'active' : ''}`}
+                  onClick={() => setOpenFilter(f.key)}>
+                  <b>{numFmt(openS[f.field])}</b> {f.label}
+                </button>
+              ))}
+              <span className="dash-open-chip">
+                <b>{numFmt(openS.prev_open_cnt)}</b> 전일 개점
+              </span>
+            </div>
+
+            {/* 매장 목록 */}
+            <div className="dash-open-box" style={{ maxHeight: 360 }}>
+              <table className="dash-open-table">
+                <thead>
+                  <tr>
+                    <th>브랜드</th>
+                    <th>매장</th>
+                    <th className="num" style={{ width: 62 }}>개점</th>
+                    <th className="num" style={{ width: 62 }}>마감</th>
+                    <th style={{ width: 64 }}>상태</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {openShopsFiltered.map((r, i) => (
+                    <tr key={`${r.shop_id}-${i}`}>
+                      <td className="ellip" style={{ color: '#9ca3af' }} title={r.s_nm}>{r.s_nm}</td>
+                      <td className="ellip" title={r.shop_nm}>{r.shop_nm}</td>
+                      <td className="num">{hhmm(r.open_dt)}</td>
+                      <td className="num">{hhmm(r.close_dt)}</td>
+                      <td>
+                        {r.run_yn
+                          ? <span className="dash-open-tag run">영업중</span>
+                          : r.open_yn
+                            ? <span className="dash-open-tag done">마감완료</span>
+                            : <span className="dash-open-tag warn">미개점</span>}
+                      </td>
+                    </tr>
+                  ))}
+                  {openShopsFiltered.length === 0 && (
+                    <tr><td colSpan="5" className="dash-dt-empty">해당 매장이 없습니다.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="dash-open-note">
+              ※ 개점 = 오늘 POS 개점(마감 데이터 생성) 기록이 있는 매장. 영업중 = 개점 후 아직 마감하지 않은 매장.
+              상단 조회일자와 무관하게 항상 당일 기준입니다.
+            </div>
+          </div>
+        )}
 
         {/* 매장별 매출 순위 */}
         {chartsLoading ? (

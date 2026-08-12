@@ -4,6 +4,8 @@
  *
  * 메뉴: m_good_retail_cret
  * 구조: 좌측 매장 선택 패널 + 우측 상품 그리드
+ *   · 저장(doSave)     — `_dirty` 행을 상단 툴바 매장(특정 매장 또는 ALL)에 저장
+ *   · 분배(doDistribute) — `flag='Y'` 행을 좌측에서 체크한 매장들에 복사 (상단 ALL일 때만)
  * 분류 필터: 대분류(gdh) → 중분류(gdmj) → 소분류(gdmr) 캐스케이딩
  *
  * TODO
@@ -17,6 +19,7 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import { saveGoodsChunked } from './goodsSaveUtils';
 import { numFmt } from './formatUtils';
 import CategorySelectDialog from './CategorySelectDialog';
 import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
@@ -35,6 +38,7 @@ const addChg = (prev, keys) => {
 
 /* ── 상품 그리드 컬럼 (SRD x좌표 순 / visible="1") ── */
 const GOODS_COLUMNS = [
+  { key: 'flag',            label: '분배',           width: 55,  align: 'center', type: 'checkbox' },
   { key: 'gd_barcode',      label: '바코드',          width: 120, editable: true },
   { key: 'gd_nm',           label: '상품명',          width: 200, editable: true },
   { key: 'live_yn',         label: '사용',           width: 50,  align: 'center', type: 'checkbox' },
@@ -50,13 +54,35 @@ const GOODS_COLUMNS = [
       const color = rate >= 0 ? '#16a34a' : '#dc2626';
       return <span style={{ color, fontWeight: 700 }}>{rate.toFixed(1)}%</span>;
     } },
+  { key: 'gd_uc_st',        label: '단가 체계',       width: 100, type: 'select', editable: true,
+    headerTip:
+      '[단가 체계] 이 상품의 판매 단가를 어떻게 정할지 선택합니다.\n' +
+      '**기본** — 판매 단가 하나로 판매합니다.\n' +
+      '**배달,포장 구분** — 매장·배달·포장 단가를 {#60a5fa}따로{/} 적용합니다.\n' +
+      '**시간별** — 시간대에 따라 다른 단가를 적용합니다.\n' +
+      '**저울단가** — 저울 바코드에 찍힌 금액으로 {#4ade80}무게를 계산{/}해 판매합니다.\n' +
+      '**중량금액단가** — 수량·단가·금액을 모두 저울 바코드에서 가져옵니다.\n' +
+      '※ 저울단가·중량금액단가는 [바코드 라벨출력 관리]의 저울 바코드 설정이 있어야 동작합니다.',
+    headerTipWidth: 330, options: [
+    { value: 'N', label: '기본' }, { value: 'Y', label: '배달,포장 구분' }, { value: 'T', label: '시간별' },
+    { value: 'W', label: '저울단가' }, { value: 'H', label: '중량금액단가' },
+  ] },
   { key: 'gd_origin_nm',    label: '원산지',          width: 100, editable: true },
   { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  type: 'select', editable: true, options: [
     { value: 'V', label: '포함' }, { value: 'Y', label: '별도' }, { value: 'F', label: '면세' }, { value: 'N', label: '미사용' },
   ] },
   { key: 'gd_bsn_yn',       label: '판매',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_yn',       label: '매입',           width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'stk_st',          label: '재고관리',        width: 90,  type: 'select', editable: true, options: [
+  { key: 'stk_st',          label: '재고관리',        width: 96,  type: 'select', editable: true,
+    headerTip:
+      '[재고관리 유형] 상품별 재고를 어떻게 추적할지 선택합니다.\n' +
+      '**관리 안함** — 재고를 세지 않음.\n' +
+      '**자동 관리** — 판매·입고 시 재고가 {#4ade80}자동으로 증감{/} (POS 판매 연동).\n' +
+      '**수동 관리** — 자동 증감 없이 생산·폐기·실사를 {#60a5fa}날짜별로 직접 입력·마감{/} (빵집형 일자관리).\n' +
+      '**대표 관리** — 여러 상품의 재고를 하나의 {#fbbf24}대표상품으로 묶어{/} 합산 관리.\n' +
+      '**BOM 관리** — 완제품 판매 시 레시피(원재료) 단위로 차감.\n' +
+      '※ 생산·폐기·이동의 재고 반영은 매장 [재고관리방식]이 켜져 있어야 동작합니다.',
+    headerTipWidth: 320, options: [
     { value: 'N', label: '관리 안함' }, { value: 'Y', label: '자동 관리' }, { value: 'M', label: '수동 관리' },
     { value: 'P', label: '대표 관리' }, { value: 'B', label: 'BOM 관리' },
   ] },
@@ -79,6 +105,9 @@ const GOODS_COLUMNS = [
   { key: 'if_id',           label: '연동 ID',        width: 100, editable: true },
   { key: 'memo',            label: 'Memo(상품설명)',   width: 200, editable: true },
   { key: 'trd_id',          label: '거래처ID',        width: 100, editable: true },
+  { key: 'gd_eng_nm',       label: '상품명(영어)',     width: 130, editable: true },
+  { key: 'gd_chn_nm',       label: '상품명(중국어)',    width: 130, editable: true },
+  { key: 'gd_jpn_nm',       label: '상품명(일본어)',    width: 130, editable: true },
   { key: 'gd_if_nm',        label: '연동 상품명',      width: 130, editable: true },
   { key: 'sort_no',         label: '순서',           width: 50,  type: 'num', editable: true, noSum: true },
   { key: 'gd_scale_yn',     label: '저울상품',        width: 55,  align: 'center', type: 'checkbox' },
@@ -89,7 +118,7 @@ const GOODS_COLUMNS = [
   { key: 'mod_dt',          label: '수정일자',         width: 150, align: 'center', format: dtFmt },
 ];
 
-/* ── 매장 선택 그리드 컬럼 ── */
+/* ── 매장 선택 그리드 컬럼 (분배 대상 체크) ── */
 const SHOP_COLUMNS = [
   { key: 'use_yn',   label: '등록', width: 50, align: 'center', type: 'checkbox' },
   { key: 'shop_nm',  label: '매장명', width: 130 },
@@ -100,10 +129,15 @@ const SHOP_COLUMNS = [
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 140 };
 
 const GoodsRetailCret = ({ user, onClose }) => {
-  /** 매장 사용자(ccu_st='S')는 좌측 매장 선택 패널을 숨긴다 (자기 매장 고정) */
-  const isShopUser = user?.ccu_st === 'S';
+  /** 매장 고정 사용자(ccu_st='S' 매장 / 'U' 업로드전용)는 좌측 매장 선택 패널을 숨긴다.
+   *  PageToolbar의 매장 드롭다운 잠금 조건(['S','U'])과 동일 — 매장이 자기 매장으로 고정되어
+   *  분배 대상을 고를 여지가 없다. */
+  const isShopUser = ['S', 'U'].includes(user?.ccu_st || '');
   const { apiFetch } = useAbort();
   const searchCtrlRef = useRef(null);
+  /* 저장·분배는 여러 번 나눠 호출하므로 조회와 별도의 취소 컨트롤러를 쓴다
+     (apiFetch는 호출마다 이전 요청을 취소해 청크 전송이 끊긴다) */
+  const saveCtrlRef = useRef(null);
 
   /* ── 상태 ── */
   const [filters, setFilters] = useState({
@@ -120,7 +154,8 @@ const GoodsRetailCret = ({ user, onClose }) => {
   const uidRef = useRef(0);       // 행 고유 ID 채번용
   const [savedSnapshot, setSavedSnapshot] = useState(null); // 저장 직후 스냅샷
   const [shopData, setShopData] = useState([]);
-  const [shopPanelOpen, setShopPanelOpen] = useState(true);
+  // 초기값도 상단 매장 기준으로 맞춘다 (펼쳤다 접히는 첫 프레임 깜빡임 방지)
+  const [shopPanelOpen, setShopPanelOpen] = useState(!(user?.shop_id && user.shop_id !== 'ALL'));
 
   // 텍스트 필터
   const [searchGdNm, setSearchGdNm] = useState('');
@@ -144,7 +179,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
   const [selGdmr, setSelGdmr]   = useState('');   // 선택된 소분류 ID
   const [catDlgOpen, setCatDlgOpen] = useState(false);
 
-  useEffect(() => { return () => { searchCtrlRef.current?.abort(); }; }, []);
+  useEffect(() => { return () => { searchCtrlRef.current?.abort(); saveCtrlRef.current?.abort(); }; }, []);
 
   // 상단 필터(브랜드/매장) 변경 시 자동 재조회 (PB dw_shop itemchanged 동작)
   const prevFiltersRef = useRef(filters);
@@ -158,6 +193,12 @@ const GoodsRetailCret = ({ user, onClose }) => {
     if (!searched && prev.s_id === filters.s_id) return;
     doSearch();
   }, [filters.s_id, filters.shop_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 상단에서 특정 매장을 고르면 좌측 패널 자동 접기(분배 불가 → 자리만 차지),
+  // 다시 '전체(ALL)'로 돌아오면 자동 펼치기. 이후 사용자가 수동으로 여닫는 것은 그대로 유지.
+  useEffect(() => {
+    setShopPanelOpen(!(filters.shop_id && filters.shop_id !== 'ALL'));
+  }, [filters.shop_id]);
 
   /* ── 분류 로드: 독립 AbortController로 요청 (apiFetch 공유 abort 방지) ── */
   const gdhCtrlRef = useRef(null);
@@ -241,19 +282,16 @@ const GoodsRetailCret = ({ user, onClose }) => {
       ]);
 
       setGoodsData((goods || []).map(r => ({ ...r, _uid: ++uidRef.current })));
-      // 좌측 매장 패널 구성
+      // 좌측 매장 패널 구성 ('전체(ALL)' 행은 분배 대상이 아니므로 표시하지 않는다)
       if (isShopSelected) {
-        // 상단 특정 매장 선택: 해당 매장만 표시, 체크 고정
-        const selected = (shops || []).filter(s => s.shop_id === filters.shop_id);
-        setShopData(selected.map(s => ({ ...s, use_yn: 'Y' })));
+        // 상단 특정 매장 선택: 해당 매장만 표시, 체크 고정 (분배 불가)
+        setShopData((shops || [])
+          .filter(s => s.shop_id === filters.shop_id)
+          .map(s => ({ ...s, use_yn: 'Y' })));
       } else {
-        // 상단 ALL: DB에 ALL 매장이 없으면 맨 앞에 추가
-        const list = (shops || []).map(s => ({ ...s, use_yn: s.use_yn || 'N' }));
-        const hasAll = list.some(s => s.shop_id === 'ALL');
-        if (!hasAll) {
-          list.unshift({ shop_id: 'ALL', shop_nm: '전체(ALL)', use_yn: 'Y' });
-        }
-        setShopData(list);
+        setShopData((shops || [])
+          .filter(s => s.shop_id !== 'ALL')
+          .map(s => ({ ...s, use_yn: s.use_yn || 'N' })));
       }
       setGdsptList(gdspt || []);
       setSearched(true);
@@ -358,14 +396,26 @@ const GoodsRetailCret = ({ user, onClose }) => {
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading('저장 중입니다. 잠시만 기다려주세요...');
+        saveCtrlRef.current?.abort();
+        const ctrl = new AbortController();
+        saveCtrlRef.current = ctrl;
         try {
-          const result = await apiFetch('/api/goods-cret/save', null, {
-            method: 'POST',
-            body: JSON.stringify({ target_shop_ids: shopIds, goods_rows: dirtyGoods }),
+          const result = await saveGoodsChunked({
+            h_id: filters.h_id, s_id: filters.s_id,
+            targetShopIds: shopIds, rows: dirtyGoods,
+            options: { signal: ctrl.signal },
+            // 채번 즉시 화면에 반영 (중간에 끊겨도 다시 저장하면 같은 번호로 이어짐)
+            onIdsReserved: (ids) => {
+              const m = new Map(ids.map(x => [x._uid, x.gd_id]));
+              setGoodsData(prev => prev.map(r => m.has(r._uid) ? { ...r, gd_id: m.get(r._uid) } : r));
+            },
+            onProgress: (done, total) => {
+              if (total > 500) setLoading(`저장 중입니다... (${numFmt(done)}/${numFmt(total)})`);
+            },
           });
           if (!result) return;
           showMsg(`저장 완료: ${result.saved}건 처리`);
-          // 백엔드에서 채번된 gd_id를 _uid로 매칭하여 반영
+          // 채번된 gd_id를 _uid로 매칭하여 반영
           const newIdMap = new Map((result.new_ids || []).map(x => [x._uid, x.gd_id]));
           const applyNewId = (r) => {
             const newId = newIdMap.get(r._uid);
@@ -380,20 +430,65 @@ const GoodsRetailCret = ({ user, onClose }) => {
     });
   };
 
+  /* ── 분배: 분배 체크(flag='Y')된 상품을 좌측에서 선택한 매장들에 복사 ──
+     저장(doSave)과 분리된 동작. 백엔드는 /api/goods-cret/save를 그대로 재사용하며
+     target_shop_ids에 대상 매장을 넘기면 매장별로 등록/수정한다. */
+  const doDistribute = () => {
+    const flaggedGoods = goodsData.filter(r => r.flag === 'Y');
+    if (flaggedGoods.length === 0) { showMsg('분배할 상품을 선택하세요. (분배 체크박스)'); return; }
+    if (!_validateGoods(flaggedGoods)) return;
+
+    const targetShops = shopData.filter(r => r.use_yn === 'Y');
+    if (targetShops.length === 0) { showMsg('분배할 매장을 선택하세요.'); return; }
+    const shopIds = targetShops.map(s => s.shop_id);
+
+    setConfirmDlg({
+      show: true,
+      message: `분배 선택한 ${flaggedGoods.length}개 상품을\n${targetShops.length}개 매장에 분배하시겠습니까?`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading('분배 중입니다. 잠시만 기다려주세요...');
+        saveCtrlRef.current?.abort();
+        const ctrl = new AbortController();
+        saveCtrlRef.current = ctrl;
+        try {
+          const result = await saveGoodsChunked({
+            h_id: filters.h_id, s_id: filters.s_id,
+            targetShopIds: shopIds, rows: flaggedGoods,
+            options: { signal: ctrl.signal },
+            onIdsReserved: (ids) => {
+              const m = new Map(ids.map(x => [x._uid, x.gd_id]));
+              setGoodsData(prev => prev.map(r => m.has(r._uid) ? { ...r, gd_id: m.get(r._uid) } : r));
+            },
+            onProgress: (done, total) => {
+              if (total > 100) setLoading(`분배 중입니다... (${numFmt(done)}/${numFmt(total)})`);
+            },
+          });
+          if (!result) return;
+          showMsg(`분배 완료: ${result.saved}건 처리`);
+          setSavedSnapshot(flaggedGoods.map(r => ({ ...r, flag: 'N' })));
+          setGoodsData(prev => prev.map(r =>
+            flaggedGoods.some(f => f._uid === r._uid) ? { ...r, flag: 'N' } : r));
+        } catch (e) { showMsg('분배 오류: ' + e.message); }
+        finally { setLoading(false); }
+      },
+    });
+  };
+
   /* ── 신규 행 추가 ── */
   const doNew = async () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
     const autoBc = autoBarcode ? await _generateBarcode() : '';
     /* SRD initial= 기본값 기반 */
     const newRow = {
-      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+      flag: 'Y', h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
       gd_id: '', gd_nm: '', gd_barcode: autoBc, gdmr_id: selGdmr || '', live_yn: 'Y', sort_no: 0,
       // 단가
       gd_uc: 0, gd_pkg_uc: 0, gd_dlr_uc: 0, gd_cs_uc: 0, gd_prs_uc: 0, gd_pcost: 0,
       gd_uc_st: 'N', gd_tax_st: 'V', gd_tax_per: 10, unit_id: 'EA', stk_st: 'N',
       // 화면·커팅·팝업
-      gd_dp_yn: 'Y', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',
-      gd_nm_mod_yn: 'N', gd_qty_mod_yn: 'N', gd_uc_mod_yn: 'N', gd_uc_input_yn: 'N',
+      gd_dp_yn: 'N', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',  // 유통형은 화면보임 기본 N
+      gd_nm_mod_yn: 'N', gd_qty_mod_yn: 'N', gd_uc_mod_yn: 'Y', gd_uc_input_yn: 'N',
       // 할인·사용방식
       gd_dst_yn: 'Y', gd_st: 'N', gd_spl_st: 'N', gd_upp_st: 'N',
       gd_cook_yn: 'N', gd_opt_st: 'N', gd_pgr_yn: 'N',
@@ -404,9 +499,10 @@ const GoodsRetailCret = ({ user, onClose }) => {
       gd_fri_yn: 'Y', gd_sat_yn: 'Y', gd_sun_yn: 'Y', gd_hday_yn: 'Y',
       gd_bsn_fm_tm: '0000', gd_bsn_to_tm: '2359',
       // 표시·기타
-      gd_text_bold_yn: 'Y', gd_kds_yn: 'N', gd_bsn_yn: 'Y',
+      gd_text_bold_yn: 'Y', gd_kds_yn: 'Y', gd_bsn_yn: 'Y',
       gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
       stk_qty: 0, gd_scale_yn: 'N',
+      gd_eng_nm: '', gd_chn_nm: '', gd_jpn_nm: '',
       _uid: ++uidRef.current,
       _isNew: true,   // 백엔드 INSERT 분기 진입용
       _dirty: true,   // 편집 없이도 저장 대상 포함
@@ -490,16 +586,19 @@ const GoodsRetailCret = ({ user, onClose }) => {
   /* ── 특정 매장 선택 여부 ── */
   const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
 
-  /* ── 컬럼에 소분류 DDDW 옵션 주입 (유통형은 '삭제' 체크박스 컬럼 상시 노출) ── */
+  /* ── 컬럼에 소분류 DDDW 옵션 주입 + 분배 컬럼 노출 제어 ──
+     상단에서 특정 매장을 고른 상태면 분배 대상이 자기 매장뿐이라 '분배' 컬럼을 숨긴다. */
   const goodsColumns = useMemo(() => {
     const gdmrOptions = gdmrList.map(g => ({ value: g.gdmr_id, label: g.gdmr_nm }));
     const gdsptOptions = gdsptList.map(g => ({ value: g.gdspt_id, label: g.gdspt_nm }));
-    return GOODS_COLUMNS.map(col => {
+    let cols = GOODS_COLUMNS;
+    if (isShopSelected) cols = cols.filter(c => c.key !== 'flag');
+    return cols.map(col => {
       if (col._dddw && col.key === 'gdmr_id') return { ...col, options: gdmrOptions };
       if (col._dddw && col.key === 'gdspt_id') return { ...col, options: gdsptOptions };
       return col;
     });
-  }, [gdmrList, gdsptList]);
+  }, [gdmrList, gdsptList, isShopSelected]);
 
   /* ── 현재 화면 데이터 기준 "중복 바코드" 집합 (빈값 제외) ── */
   const duplicateBarcodeSet = useMemo(() => {
@@ -560,6 +659,9 @@ const GoodsRetailCret = ({ user, onClose }) => {
     setShopData(prev => prev.map(r => ({ ...r, use_yn: allChecked ? 'N' : 'Y' })));
   }, [shopData]);
 
+  const handleShopCellChange = useCallback((rowIdx, key, value) => {
+    setShopData(prev => { const next = [...prev]; next[rowIdx] = { ...next[rowIdx], [key]: value }; return next; });
+  }, []);
 
   const filteredGoodsRef = useRef(filteredGoods);
   filteredGoodsRef.current = filteredGoods;
@@ -571,6 +673,12 @@ const GoodsRetailCret = ({ user, onClose }) => {
     if (target[key] === value) return;  // 값 변경 없으면 무시
     setSavedSnapshot(null);  // 스냅샷 해제 → goodsData 기반으로 복귀
     const uid = target._uid;
+    // 'flag'(분배)는 goods 테이블 컬럼이 아닌 화면 전용 선택값.
+    // _dirty를 세우면 [저장] 시 불필요한 전체 컬럼 UPDATE가 발생하므로 값만 바꾼다.
+    if (key === 'flag') {
+      setGoodsData(prev => prev.map(r => r._uid === uid ? { ...r, flag: value } : r));
+      return;
+    }
     const extra = key === 'gd_prs_yn' ? { gd_sorder_yn: value }
                 : key === 'gd_prs_uc' ? { gd_sorder_uc: value } : {};
     const chgKeys = [key, ...Object.keys(extra)];
@@ -591,6 +699,11 @@ const GoodsRetailCret = ({ user, onClose }) => {
         const filtered = filteredGoodsRef.current;
         const targetUids = new Set();
         for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
+        // 'flag'(분배)는 화면 전용 선택값 → _dirty 없이 값만 일괄 적용
+        if (col.key === 'flag') {
+          setGoodsData(prev => prev.map(r => targetUids.has(r._uid) ? { ...r, flag: value } : r));
+          return;
+        }
         const extra = col.key === 'gd_prs_yn' ? { gd_sorder_yn: value } : {};
         const chgKeys = [col.key, ...Object.keys(extra)];
         setGoodsData(prev => prev.map(r =>
@@ -598,9 +711,6 @@ const GoodsRetailCret = ({ user, onClose }) => {
         ));
       },
     });
-  }, []);
-  const handleShopCellChange = useCallback((rowIdx, key, value) => {
-    setShopData(prev => { const next = [...prev]; next[rowIdx] = { ...next[rowIdx], [key]: value }; return next; });
   }, []);
 
   const shopPanelWidth = shopPanelOpen ? 280 : 40;
@@ -814,6 +924,7 @@ const GoodsRetailCret = ({ user, onClose }) => {
                 {!isShopSelected && (
                   <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
                     <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
+                    <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
                   </div>
                 )}
                 <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

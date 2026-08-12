@@ -9,12 +9,17 @@
  *
  * Props:
  *   - h_id, s_id, b_id, shop_id : 저장 스코프 (필수 h_id/s_id/shop_id)
+ *
+ * 저장은 화면 안에 버튼을 두지 않고 useImperativeHandle 로 부모(LabelPrint)의
+ * 상단 툴바 [저장] 버튼에 노출한다. (SuserWorkMon 과 같은 패턴)
  */
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import {
+  useState, useEffect, useRef, useMemo, useCallback,
+  forwardRef, useImperativeHandle,
+} from 'react';
 import JsBarcode from 'jsbarcode';
 import { apiFetchRaw } from './fetchUtils';
 import AlertDialog from './AlertDialog';
-import Toast from './Toast';
 
 const DEFAULT_RULE = {
   start_value: 38,
@@ -75,14 +80,15 @@ const buildExample = (rule) => {
   return `${start}${year}${serial}${rand}`;
 };
 
-const BarcodeRuleEditor = ({ h_id, s_id, b_id, shop_id }) => {
+const BarcodeRuleEditor = forwardRef(function BarcodeRuleEditor(
+  { h_id, s_id, b_id, shop_id }, ref,
+) {
   const [rule, setRule] = useState({ ...DEFAULT_RULE });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [existed, setExisted] = useState(false);
 
   const [alertState, setAlertState] = useState({ msg: '', type: 'info' });
-  const [toast, setToast] = useState(null);
   const showAlert = (msg, type = 'info') => setAlertState({ msg, type });
 
   const ctrlRef = useRef(null);
@@ -188,13 +194,16 @@ const BarcodeRuleEditor = ({ h_id, s_id, b_id, shop_id }) => {
         });
         setExisted(true);
       }
-      setToast({ msg: '저장되었습니다.', type: 'success' });
+      showAlert('저장되었습니다.', 'success');
     } catch (e) {
       showAlert('저장 오류: ' + e.message, 'error');
     } finally {
       setSaving(false);
     }
   }, [rule, h_id, s_id, b_id, shop_id]);
+
+  // 상단 툴바 [저장] 버튼에 노출
+  useImperativeHandle(ref, () => ({ doSave: handleSave }), [handleSave]);
 
   if (!h_id || !s_id || !shop_id) {
     return (
@@ -228,6 +237,9 @@ const BarcodeRuleEditor = ({ h_id, s_id, b_id, shop_id }) => {
           }}>
             {existed ? '저장된 규칙' : '미저장 (기본값 사용 중)'}
           </span>
+          {saving && (
+            <span style={{ fontSize: 11, fontWeight: 600, color: '#2563eb' }}>저장 중…</span>
+          )}
         </div>
 
         {/* 큰 안내 배너 */}
@@ -378,33 +390,15 @@ const BarcodeRuleEditor = ({ h_id, s_id, b_id, shop_id }) => {
           </div>
         </div>
 
-        {/* 저장 */}
-        <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || loading}
-            style={{
-              padding: '9px 22px', fontSize: 13, fontWeight: 700,
-              background: '#2563eb', color: '#fff', border: 'none',
-              borderRadius: 6,
-              cursor: (saving || loading) ? 'not-allowed' : 'pointer',
-              opacity: (saving || loading) ? 0.6 : 1,
-            }}
-          >
-            {saving ? '저장 중…' : '💾 저장'}
-          </button>
-        </div>
       </div>
 
       <AlertDialog
         show={!!alertState.msg} message={alertState.msg} type={alertState.type}
         onClose={() => setAlertState({ msg: '', type: 'info' })}
       />
-      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
-};
+});
 
 const lblStyle = { fontSize: 12, fontWeight: 600, color: '#374151' };
 const inpStyle = {

@@ -9,6 +9,7 @@ import './weather_widget.css';  // 날씨
    Vite/Rollup이 자동으로 화면별 청크를 생성한다. */
 import DashboardShop from './DashboardShop';
 import DashboardHQ from './DashboardHQ';
+import DashboardPartner from './DashboardPartner';
 
 /*판매관리*/
 const DayBsnRtv = lazy(() => import('./DayBsnRtv'));
@@ -40,6 +41,9 @@ const ShopBenchmark = lazy(() => import('./ShopBenchmark'));
 const StoreAuditReport = lazy(() => import('./StoreAuditReport'));
 const ShopPnlSim = lazy(() => import('./ShopPnlSim'));
 const ShopPositioning = lazy(() => import('./ShopPositioning'));
+const BakeryWasteRtv = lazy(() => import('./BakeryWasteRtv'));
+const BakeryLossAudit = lazy(() => import('./BakeryLossAudit'));
+const BakeryPrepGuide = lazy(() => import('./BakeryPrepGuide'));
 const CustRetentionAnalysis = lazy(() => import('./CustRetentionAnalysis'));
 const CustomerSalesMix = lazy(() => import('./CustomerSalesMix'));
 const CustomerProfile360 = lazy(() => import('./CustomerProfile360'));
@@ -48,6 +52,7 @@ const CustomerCredit = lazy(() => import('./CustomerCredit'));
 const MarketBasket = lazy(() => import('./MarketBasket'));
 const CustomerCoupon = lazy(() => import('./CustomerCoupon'));
 const CustomerVisit = lazy(() => import('./CustomerVisit'));
+const SmsSend = lazy(() => import('./SmsSend'));
 const AtvTrendAnalysis = lazy(() => import('./AtvTrendAnalysis'));
 const PromoEffectAnalysis = lazy(() => import('./PromoEffectAnalysis'));
 
@@ -146,6 +151,9 @@ const PAGE_MAP = {
   m_bsn_mst_hq_rtv: BsnMstHqRtv,
   m_rfm_analysis: RfmAnalysis,
   m_daypart_analysis: DaypartAnalysis,
+  m_bakery_waste_rtv: BakeryWasteRtv,
+  m_bakery_loss_audit: BakeryLossAudit,
+  m_bakery_prep_guide: BakeryPrepGuide,
   m_shop_perfomance: ShopBenchmark,
   m_shop_audit_entry_rtv: StoreAuditReport,
   m_shop_pnl_sim: ShopPnlSim,
@@ -158,6 +166,7 @@ const PAGE_MAP = {
   m_market_basket: MarketBasket,
   m_customer_coupon: CustomerCoupon,
   m_customer_visit: CustomerVisit,
+  m_customer_sms: SmsSend,
   m_atv_trend: AtvTrendAnalysis,
   m_promo_effect: PromoEffectAnalysis,
   m_prepaid_card_rtv: PrepaidCardRtv,
@@ -418,8 +427,11 @@ const MDI = ({ user, onLogout }) => {
     }
   };
 
-  // ★ [최적화] 대시보드 컴포넌트 판별 (매장 vs 본사)
-  const isShopDashboard = user?.shop_id && user.shop_id !== 'ALL';
+  // ★ [최적화] 대시보드 컴포넌트 판별 (파트너 vs 매장 vs 본사)
+  //   파트너는 담당 본사가 여러 개(headquarters.p_id) → 매출 대신 매장 개점 현황을 본다.
+  //   auth_type='partner'(ca_security 인증)가 우선, 하위호환으로 ccu_st='P'도 인정.
+  const isPartnerDashboard = user?.auth_type === 'partner' || user?.ccu_st === 'P';
+  const isShopDashboard = !isPartnerDashboard && user?.shop_id && user.shop_id !== 'ALL';
 
   return (
     <div className="webcc-mdi-layout">
@@ -572,9 +584,11 @@ const MDI = ({ user, onLogout }) => {
             flexDirection: 'column',
             height: '100%',
           }}>
-            {isShopDashboard
-              ? <DashboardShop user={user} />
-              : <DashboardHQ user={user} />
+            {isPartnerDashboard
+              ? <DashboardPartner user={user} />
+              : isShopDashboard
+                ? <DashboardShop user={user} />
+                : <DashboardHQ user={user} />
             }
           </div>
 

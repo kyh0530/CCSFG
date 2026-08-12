@@ -12,6 +12,7 @@ from stock.stock_adjust_entry_cret_db import (
     fetch_goods_for_adjust_by_barcode,
     save_adjust_entries, apply_stock_adjust_entry, delete_adjust_entry,
 )
+from stock.stock_helper_db import apply_stock_bsn
 
 router = APIRouter(prefix="/api/stock-adjust-entry-cret", tags=["재고조정등록"])
 
@@ -139,6 +140,10 @@ def post_save(
         ret = apply_stock_adjust_entry(conn, h_id, s_id, shop_id, dt_obj, username)
         if ret != 0:
             raise HTTPException(status_code=500, detail="재고 반영 실패")
+
+        # 판매(BSN_GD) 반영 + 재고 차감 (수동관리 상품 전용, 멱등)
+        # -2(CC재고관리 미사용)는 정상 skip이므로 실패로 보지 않음
+        apply_stock_bsn(conn, h_id, s_id, shop_id, dt_obj, username)
 
         return {"code": 0, "message": "저장 + 재고 반영 완료"}
 

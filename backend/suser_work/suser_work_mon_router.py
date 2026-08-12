@@ -42,12 +42,13 @@ def get_staff(
     h_id:    str = Query(..., description="본사 ID"),
     s_id:    str = Query(..., description="브랜드 ID"),
     shop_id: str = Query(..., description="매장 ID"),
+    susermr_emp_id: str = Query("", description="직원분류(근태분류) ID (빈값=전체)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """직원 목록 조회 (캘린더 행)"""
     _get_username(request)
     try:
-        return fetch_staff_for_calendar(conn, h_id, s_id, shop_id)
+        return fetch_staff_for_calendar(conn, h_id, s_id, shop_id, susermr_emp_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"직원 조회 오류: {e}") from e
 

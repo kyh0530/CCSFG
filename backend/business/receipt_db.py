@@ -245,6 +245,8 @@ def _fetch_payments(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
             if apv:  detail.append(f'승인번호: {apv}')
             if card and len(card) >= 8:
                 detail.append(f'카드번호: {card[:4]}-{card[4:6]}**-****-{card[-4:]}')
+        elif bc_st == 'M':  # 고객포인트 사용 (PB f_make_receipt: bc_st='M')
+            label = '고객포인트 사용'
         else:
             label = '기타'
 

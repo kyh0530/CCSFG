@@ -194,7 +194,7 @@ def apply_stock_adjust_entry(conn, h_id, s_id, shop_id, stkae_dt, username):
         JOIN goods g WITH(NOLOCK) ON sae.h_id = g.h_id AND sae.s_id = g.s_id
             AND sae.shop_id = g.shop_id AND sae.gd_id = g.gd_id
         WHERE sae.h_id = ? AND sae.s_id = ? AND sae.shop_id = ? AND sae.stkae_dt = ?
-          AND g.stk_st = 'Y'
+          AND ISNULL(g.stk_st, 'N') IN ('Y', 'M')   -- 자동(Y)+수동(M) 재고관리 반영 (모바일 빵집화면과 동일)
         GROUP BY sae.gd_id, g.unit_id
     """, (h_id, s_id, shop_id, dt_str))
 

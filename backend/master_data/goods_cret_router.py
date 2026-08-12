@@ -14,6 +14,7 @@ from master_data.goods_cret_db import (
     fetch_gdh_list, fetch_gdmj_list, fetch_gdmr_list,
     fetch_gdspt_list, save_goods_to_shops,
     fetch_goods_by_barcode, delete_goods_with_bsn_check,
+    reserve_gd_ids,
 )
 
 router = APIRouter(prefix="/api/goods-cret", tags=["상품등록"])
@@ -143,6 +144,36 @@ def get_gdspt_list(
         raise HTTPException(status_code=500, detail=f"상품유형 조회 오류: {e}") from e
 
 
+# ── 신규 상품 ID 사전 채번 ──
+# 저장 전에 화면이 신규 행의 gd_id를 미리 받아 채워 넣기 위한 엔드포인트.
+# 저장 도중 채번하면 응답을 못 받았을 때(타임아웃 등) 재시도에서 다른 번호가 부여돼
+# 같은 상품이 두 번 등록된다. 번호를 먼저 확정하면 몇 번을 다시 저장해도 결과가 같다.
+class ReserveIdsRequest(BaseModel):
+    h_id: str
+    s_id: str
+    count: int
+
+@router.post("/reserve-ids")
+def reserve_ids(
+    request: Request,
+    body: ReserveIdsRequest,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    if not body.h_id or not body.s_id:
+        raise HTTPException(status_code=400, detail="h_id, s_id가 필요합니다.")
+    if body.count <= 0:
+        return {"gd_ids": []}
+    if body.count > 20000:
+        raise HTTPException(status_code=400, detail="한 번에 채번할 수 있는 상품은 20,000건까지입니다.")
+    try:
+        return reserve_gd_ids(conn, body.h_id, body.s_id, body.count)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"상품 ID 채번 오류: {e}") from e
+
+
 # ── 상품 저장 ──
 class GoodsSaveRequest(BaseModel):
     target_shop_ids: List[str]
@@ -168,10 +199,15 @@ def save_goods(
     try:
         return save_goods_to_shops(conn, h_id, s_id, body.target_shop_ids, body.goods_rows, username)
     except ValueError as ve:
-        # 바코드 중복 등 검증 실패는 400으로 사용자에게 그대로 전달
+        # 바코드 중복 등 검증 실패는 400으로 사용자에게 그대로 전달 (저장 전에 걸러짐)
         raise HTTPException(status_code=400, detail=str(ve)) from ve
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e
+        # 저장은 청크 단위로 커밋되므로 일부는 이미 저장돼 있을 수 있다.
+        # 다만 같은 내용으로 다시 저장하면 중복 없이 이어지므로(멱등) 그 점을 안내한다.
+        raise HTTPException(
+            status_code=500,
+            detail=f"저장 오류: {e} — 일부는 저장되었을 수 있습니다. "
+                   f"같은 내용으로 다시 저장하면 중복 없이 이어집니다.") from e
 
 
 # ── 유통형 상품 삭제 (bsn_gd 최근 1년 판매 이력 확인 후 DELETE 또는 live_yn='N') ──

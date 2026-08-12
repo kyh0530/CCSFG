@@ -420,6 +420,181 @@ def fetch_dash_hq_payment_mix(conn: pyodbc.Connection, h_id: str, s_id: str, bsn
     ]
 
 
+# ──────────────────────────────────────────────
+# 매장 개점 현황 (본사 대시보드 · 파트너 대시보드 공용)
+#
+# [개점 판정]
+#   STT_BSN_MST 에 해당 영업일(bsn_dt) 행이 있고 CRET_DT(개점 시간)가 있으면 개점.
+#
+# [마감 판정]
+#   SB_DT(마감 시간)는 개점 시점에 NULL 이 아니라 자정(영업일 00:00) 값으로 채워진다.
+#   → `SB_DT IS NULL` 로는 미마감을 가려낼 수 없어(전부 마감완료로 보임),
+#     실제 마감 시각이 개점 시각보다 뒤인 경우(SB_DT > CRET_DT)만 마감 완료로 본다.
+#     그 외(자정 기본값·NULL)는 아직 영업중(미마감).
+#
+# [성능]
+#   shop 을 기준으로 STT_BSN_MST 를 전일~기준일 2일 범위로 LEFT JOIN 하여
+#   (h_id, s_id, shop_id, bsn_dt) 복합키 Seek 을 유도한다.
+#   → bsn_dt 단독 스캔이 없으므로 담당 본사/매장이 많아도 풀스캔이 발생하지 않는다.
+#   매장 단위 원본 행만 1회 조회하고, 브랜드별·전체 집계는 Python 에서 처리한다.
+# ──────────────────────────────────────────────
+
+def prev_day(bsn_dt: str) -> str:
+    """전일 날짜 (YYYY-MM-DD)"""
+    from datetime import datetime, timedelta
+    return (datetime.strptime(bsn_dt, '%Y-%m-%d') - timedelta(days=1)).strftime('%Y-%m-%d')
+
+
+def fetch_open_rows(conn: pyodbc.Connection, bsn_dt: str,
+                    p_id: str = "", h_id: str = "", s_id: str = "") -> list:
+    """
+    매장 단위 개점 현황 원본 행
+
+    스코프(둘 중 하나):
+      - p_id : 파트너 담당 본사 전체 (headquarters.p_id)
+      - h_id : 본사 (+ s_id 지정 시 해당 브랜드만)
+
+    반환: [{h_id, h_nm, s_id, s_nm, shop_id, shop_nm,
+            open_yn, run_yn, prev_open_yn, open_dt, close_dt}]
+          open_yn      : 기준일 개점 여부 (1/0)
+          run_yn       : 기준일 개점 + 미마감(영업중) 여부 (1/0)
+          prev_open_yn : 전일 개점 여부 (1/0)
+          open_dt      : 기준일 개점 시간 (CRET_DT)
+          close_dt     : 기준일 마감 시간 (SB_DT, 미마감이면 None — 위 [마감 판정] 참고)
+    """
+    yest_dt = prev_day(bsn_dt)
+
+    # 스코프 조건 (WHERE 절에서 사용 — 파라미터는 SQL 텍스트 순서대로 바인딩)
+    if p_id:
+        scope_cond = "h.p_id = ?"
+        scope_params = [p_id]
+    elif h_id:
+        scope_cond = "sh.h_id = ?"
+        scope_params = [h_id]
+        if s_id:
+            scope_cond += " AND sh.s_id = ?"
+            scope_params.append(s_id)
+    else:
+        return []
+
+    sql = f"""
+        SELECT sh.h_id,
+               h.h_nm,
+               sh.s_id,
+               ISNULL(sub.s_nm, sh.s_id) AS s_nm,
+               sh.shop_id,
+               ISNULL(sh.shop_nm, sh.shop_id) AS shop_nm,
+               MAX(CASE WHEN m.bsn_dt = ? AND m.cret_dt IS NOT NULL
+                        THEN 1 ELSE 0 END) AS open_yn,
+               MAX(CASE WHEN m.bsn_dt = ? AND m.cret_dt IS NOT NULL
+                              AND (m.sb_dt IS NULL OR m.sb_dt <= m.cret_dt)
+                        THEN 1 ELSE 0 END) AS run_yn,
+               MAX(CASE WHEN m.bsn_dt = ? AND m.cret_dt IS NOT NULL
+                        THEN 1 ELSE 0 END) AS prev_open_yn,
+               MAX(CASE WHEN m.bsn_dt = ? THEN m.cret_dt END) AS open_dt,
+               MAX(CASE WHEN m.bsn_dt = ? AND m.sb_dt > m.cret_dt
+                        THEN m.sb_dt END) AS close_dt
+          FROM shop sh WITH(NOLOCK)
+    INNER JOIN headquarters h WITH(NOLOCK)
+            ON h.h_id = sh.h_id
+     LEFT JOIN subsidiary sub WITH(NOLOCK)
+            ON sub.h_id = sh.h_id
+           AND sub.s_id = sh.s_id
+     LEFT JOIN stt_bsn_mst m WITH(NOLOCK)
+            ON m.h_id    = sh.h_id
+           AND m.s_id    = sh.s_id
+           AND m.shop_id = sh.shop_id
+           AND m.bsn_dt >= ? AND m.bsn_dt <= ?
+           AND m.live_yn = 'Y'
+         WHERE {scope_cond}
+           AND h.live_yn  = 'Y'
+           AND sh.live_yn = 'Y'
+      GROUP BY sh.h_id, h.h_nm, sh.s_id, ISNULL(sub.s_nm, sh.s_id),
+               sh.shop_id, ISNULL(sh.shop_nm, sh.shop_id)
+      ORDER BY MIN(ISNULL(h.sort_no, 0)), sh.h_id,
+               MIN(ISNULL(sub.sort_no, 0)), sh.s_id,
+               MIN(ISNULL(sh.sort_no, 0)), sh.shop_id
+    """
+
+    cur = conn.cursor()
+    cur.execute(sql, *([bsn_dt,            # open_yn
+                        bsn_dt,            # run_yn
+                        yest_dt,           # prev_open_yn
+                        bsn_dt,            # open_dt
+                        bsn_dt,            # close_dt
+                        yest_dt, bsn_dt]   # JOIN 날짜 범위 (전일 ~ 기준일)
+                       + scope_params))
+    return _fetch_list(cur)
+
+
+def summarize_open_rows(rows: list) -> dict:
+    """매장 단위 행 → 전체 KPI (Python 집계 — 추가 쿼리 없음)"""
+    shop_cnt = len(rows)
+    open_cnt = sum(1 for r in rows if r.get('open_yn'))
+    run_cnt = sum(1 for r in rows if r.get('run_yn'))
+    prev_open_cnt = sum(1 for r in rows if r.get('prev_open_yn'))
+
+    return {
+        "hq_cnt":        len({r.get('h_id') for r in rows}),
+        "brand_cnt":     len({(r.get('h_id'), r.get('s_id')) for r in rows}),
+        "shop_cnt":      shop_cnt,
+        "open_cnt":      open_cnt,             # 기준일 개점
+        "run_cnt":       run_cnt,              # 개점 + 미마감 (영업중)
+        "closed_cnt":    open_cnt - run_cnt,   # 개점 후 마감 완료
+        "not_open_cnt":  shop_cnt - open_cnt,  # 미개점
+        "prev_open_cnt": prev_open_cnt,        # 전일 개점
+        "open_pct":      round(open_cnt * 100.0 / shop_cnt, 1) if shop_cnt else 0.0,
+    }
+
+
+def group_open_rows_by_brand(rows: list) -> list:
+    """매장 단위 행 → 본사·브랜드별 집계 (조회 순서 유지)"""
+    grouped = {}
+    for r in rows:
+        key = (r.get('h_id'), r.get('s_id'))
+        g = grouped.get(key)
+        if not g:
+            g = {
+                "h_id": r.get('h_id'), "h_nm": r.get('h_nm'),
+                "s_id": r.get('s_id'), "s_nm": r.get('s_nm'),
+                "shop_cnt": 0, "open_cnt": 0, "run_cnt": 0, "prev_open_cnt": 0,
+            }
+            grouped[key] = g
+        g["shop_cnt"] += 1
+        if r.get('open_yn'):
+            g["open_cnt"] += 1
+        if r.get('run_yn'):
+            g["run_cnt"] += 1
+        if r.get('prev_open_yn'):
+            g["prev_open_cnt"] += 1
+    return list(grouped.values())
+
+
+def fetch_dash_hq_open_status(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str) -> dict:
+    """
+    본사 - 당일 매장 개점 현황 (요약 KPI + 매장 목록)
+    매장 목록에는 개점/마감 시간이 포함된다. (브랜드별 합계는 사용하지 않음)
+    """
+    rows = fetch_open_rows(conn, bsn_dt, h_id=h_id, s_id=s_id)
+    shops = [
+        {
+            "s_nm":     r.get('s_nm'),
+            "shop_id":  r.get('shop_id'),
+            "shop_nm":  r.get('shop_nm'),
+            "open_yn":  r.get('open_yn'),
+            "run_yn":   r.get('run_yn'),
+            "prev_open_yn": r.get('prev_open_yn'),
+            "open_dt":  r.get('open_dt'),
+            "close_dt": r.get('close_dt'),
+        }
+        for r in rows
+    ]
+    return {
+        "summary": summarize_open_rows(rows),
+        "shops":   shops,
+    }
+
+
 def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str,
                               top_n: int = 5) -> dict:
     """본사 - 전일대비 상승/하락 매장 TOP N

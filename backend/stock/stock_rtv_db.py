@@ -27,12 +27,13 @@ def fetch_stock_list(conn, h_id, s_id, shop_id):
             ISNULL(sb.stk_bf_qty, 0) as stk_bf_qty,
             ISNULL(sb.stk_bsn_qty, 0) as stk_bsn_qty,
             ISNULL(sb.stk_prs_qty, 0) as stk_prs_qty,
+            ISNULL(sb.stk_pdt_qty, 0) as stk_pdt_qty,
             ISNULL(sb.stk_stkae_qty, 0) as stk_stkae_qty,
             ISNULL(sb.stk_live_vrf_qty, 0) as stk_live_vrf_qty,
             ISNULL(sb.stk_live_vrf_diff, 0) as stk_live_vrf_diff
         FROM goods g WITH(NOLOCK)
         OUTER APPLY (
-            SELECT TOP 1 stk_bf_qty, stk_bsn_qty, stk_prs_qty, stk_stkae_qty,
+            SELECT TOP 1 stk_bf_qty, stk_bsn_qty, stk_prs_qty, stk_pdt_qty, stk_stkae_qty,
                          stk_live_vrf_qty, stk_live_vrf_diff
             FROM stock_book WITH(NOLOCK)
             WHERE h_id = g.h_id AND s_id = g.s_id AND shop_id = g.shop_id
@@ -90,6 +91,7 @@ def fetch_stock_history(conn, h_id, s_id, shop_id, gd_id, from_dt, to_dt):
             sb.stk_bf_qty,
             sb.stk_bsn_qty,
             sb.stk_prs_qty,
+            ISNULL(sb.stk_pdt_qty, 0) as stk_pdt_qty,
             sb.stk_stkae_qty,
             ISNULL(sb.stk_live_vrf_qty, 0) as stk_live_vrf_qty,
             ISNULL(sb.stk_live_vrf_diff, 0) as stk_live_vrf_diff,

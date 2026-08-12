@@ -55,6 +55,7 @@ def fetch_day_bsn(
             ISNULL(bsn_mst.b_pnt_amt, 0)       AS b_pnt_amt,
             ISNULL(bsn_mst.b_oln_amt, 0)       AS b_oln_amt,
             ISNULL(bsn_mst.b_etc_amt, 0)       AS b_etc_amt,
+            ISNULL(bsn_mst.b_pnt_bsn_amt, 0)   AS b_pnt_bsn_amt,
             ISNULL(bsn_mst.b_pbs_tax_amt, 0)   AS b_pbs_tax_amt,
             ISNULL(bsn_mst.b_rcv_amt, 0)       AS b_rcv_amt,
             ISNULL(bsn_mst.b_smh_amt, 0)       AS b_smh_amt,

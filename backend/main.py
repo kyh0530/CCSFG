@@ -13,6 +13,7 @@ from common_shop_db import fetch_cc_user_info  # 드롭다운
 from common_shop_router import router as common_shop_router # 드롭다운
 
 from dashboard_router import router as dashboard_router_inst #대쉬보드
+from dashboard_partner_router import router as dashboard_partner_router_inst #파트너 대시보드
 from business import routers as business_routers # 판매조회
 from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
@@ -55,6 +56,7 @@ app.include_router(menu_router) # 메뉴 관련 API 라우터 등록
 app.include_router(common_router)  # 공통 API 라우터
 app.include_router(common_shop_router)
 app.include_router(dashboard_router_inst)  # 대시보드 API 라우터
+app.include_router(dashboard_partner_router_inst)  # 파트너 대시보드 API 라우터
 app.include_router(shop_mng_router)  # 매장관리
 app.include_router(bm_template_router)  # 배달 영수증 템플릿
 app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
@@ -337,18 +339,25 @@ def login(payload: LoginRequest, response: Response, request: Request):
 
         print(f"[DEBUG] username={username}, cc_id={cc_id}, center_conn={'있음('+center_conn[:25]+')' if center_conn else 'EMPTY'}")
 
+        # 파트너(ca_security 인증)는 cc_user 병합 제외.
+        #  fetch_cc_user_info 의 p_id 는 cc_user 자신이 아니라 소속 headquarters 의 설치파트너 p_id 라,
+        #  동명(同名) cc_user 가 있으면 파트너 본인 p_id(ca_security.P_ID)가 그 본사의 p_id 로 덮어써짐
+        #  (h_id/shop_id 등도 오염). 파트너 식별자는 ca_security + 아래 h_id 보충으로 확정한다.
+        is_partner = (session_user.get("auth_type") == "partner")
+
         if center_conn:
-            cc_info = fetch_cc_user_info(center_conn, username)
-            print(f"[DEBUG] cc_info={cc_info}")
-            if cc_info:
-                for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
-                            "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id"):
-                    if key in cc_info and cc_info[key]:
-                        session_user[key] = cc_info[key]
-                print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}, sct_id={session_user.get('sct_id')}")
-            else:
-                print(f"[WARN] cc_user에 '{username}' 없음 — cc_id={cc_id}, DB={center_conn[:25]}")
+            if not is_partner:
+                cc_info = fetch_cc_user_info(center_conn, username)
+                print(f"[DEBUG] cc_info={cc_info}")
+                if cc_info:
+                    for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
+                                "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
+                                "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id", "sms_id", "sms_pw"):
+                        if key in cc_info and cc_info[key]:
+                            session_user[key] = cc_info[key]
+                    print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}, sct_id={session_user.get('sct_id')}")
+                else:
+                    print(f"[WARN] cc_user에 '{username}' 없음 — cc_id={cc_id}, DB={center_conn[:25]}")
 
             # ★ 파트너: cc_user에 없으므로 headquarters에서 p_id로 h_id 보충
             if session_user.get("ccu_st") == "P" and session_user.get("p_id") and not session_user.get("h_id"):
@@ -789,16 +798,20 @@ def select_server(payload: dict, request: Request):
     session["cc_id"] = cc_id
 
     # cc_user 정보 병합 시도
-    try:
-        cc_info = fetch_cc_user_info(center_conn, session["username"])
-        if cc_info:
-            for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
-                        "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                        "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id"):
-                if key in cc_info and cc_info[key]:
-                    session[key] = cc_info[key]
-    except Exception as e:
-        print(f"[WARN] select-server cc_user 조회 실패: {e}")
+    # ※ 파트너(ca_security 인증)는 로그인 경로와 동일하게 병합 제외.
+    #    동명(同名) cc_user 가 있으면 파트너 본인 p_id/ccu_st/h_id 가 덮어써져
+    #    담당 본사가 아닌 엉뚱한 본사 데이터를 보게 된다.
+    if session.get("auth_type") != "partner":
+        try:
+            cc_info = fetch_cc_user_info(center_conn, session["username"])
+            if cc_info:
+                for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
+                            "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
+                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id", "sms_id", "sms_pw"):
+                    if key in cc_info and cc_info[key]:
+                        session[key] = cc_info[key]
+        except Exception as e:
+            print(f"[WARN] select-server cc_user 조회 실패: {e}")
 
     # 파트너: h_id 보충 (headquarters에서 p_id로 조회)
     if session.get("ccu_st") == "P" and session.get("p_id") and not session.get("h_id"):

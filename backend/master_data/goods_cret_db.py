@@ -247,6 +247,83 @@ def fetch_gdspt_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     return _rows_to_dicts(cur)
 
 
+# ── 대량 저장 락 제어 ──
+# 한 트랜잭션이 goods에 수만 개의 행 락을 쌓으면 SQL Server가 테이블 전체 락으로
+# 승격(lock escalation)시켜 다른 세션(POS 마스터 전송·PB 클라이언트)이 수 분간 대기한다.
+# 실측: sys.dm_db_index_operational_stats 기준 goods 승격 13,229회,
+#       LCK_M_IX 최대 대기 168초. → 청크 단위로 커밋해 락 보유 시간을 초 단위로 줄인다.
+SAVE_CHUNK = 1000
+
+
+def _nid(v) -> str:
+    """gd_id 정규화 (후행 공백 제거 + 대문자 = SQL Server 기본 CI 대조와 동일 기준)"""
+    return str(v or '').strip().upper()
+
+
+def _fetch_max_gd_seq(cur, h_id: str, s_id: str) -> int:
+    """현재 사용 중인 최대 gd_id 순번 (C00000 → 0). 본사+브랜드 단위."""
+    _exec_nvarchar_safe(cur, """
+        SELECT ISNULL(MAX(gd_id), 'C00000')
+        FROM goods WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ?
+          AND LEFT(gd_id, 1) = 'C'
+          AND LEN(gd_id) = 6
+          AND SUBSTRING(gd_id, 2, 5) > '0'
+          AND SUBSTRING(gd_id, 2, 5) <= '99999'
+    """, (h_id, s_id))
+    row = cur.fetchone()
+    return int((row[0] if row and row[0] else 'C00000')[1:])
+
+
+def reserve_gd_ids(conn: pyodbc.Connection, h_id: str, s_id: str, count: int) -> dict:
+    """신규 상품 ID를 저장 전에 미리 채번해서 반환한다.
+
+    ── 왜 필요한가 (저장 재시도 멱등성) ──
+    신규 행의 gd_id를 '저장 중'에 채번하면, 저장은 성공했는데 응답만 못 받은 경우
+    (게이트웨이 타임아웃·네트워크 끊김) 화면은 gd_id를 모른다. 사용자가 다시 저장하면
+    또 새 번호로 채번되어 **같은 상품이 두 번 등록**된다.
+    저장 전에 번호를 확정해 두면 재시도해도 같은 gd_id로 들어가고, 저장 로직이
+    '있으면 UPDATE·없으면 INSERT'이므로 몇 번을 다시 눌러도 결과가 같다(멱등).
+
+    사용하지 않은 번호는 그냥 비게 될 뿐(MAX+1 방식이라 재사용되지 않음) 문제 없다.
+    """
+    if count <= 0:
+        return {"gd_ids": []}
+    cur = conn.cursor()
+    start = _fetch_max_gd_seq(cur, h_id, s_id)
+    if start + count > 99999:
+        raise ValueError(f"신규 상품 ID가 상한(C99999)을 초과합니다. (요청 {count}건)")
+    return {"gd_ids": [f'C{n:05d}' for n in range(start + 1, start + count + 1)]}
+
+
+def _fetch_existing_gd_ids(cur, h_id: str, s_id: str, shop_ids: list) -> dict:
+    """대상 매장들에 이미 등록된 gd_id 집합을 1회 조회.
+
+    분배 시 쓰던 `MERGE ... WITH(HOLDLOCK)`를 대체한다. HOLDLOCK은 매칭 여부를 확인하려고
+    키 범위 락(range lock)을 잡는데, goods의 클러스터형 PK가 (h_id,s_id,shop_id,gd_id)라
+    **그 매장 상품 구간 전체가 트랜잭션 내내 잠기는** 효과가 있었다.
+    존재 여부를 NOLOCK 조회 1회로 미리 알아두면 락 없이 INSERT/UPDATE를 갈라 실행할 수 있다.
+
+    반환: { shop_id: set(정규화된 gd_id) }
+    """
+    result = {}
+    ids = [str(s or '').strip() for s in (shop_ids or []) if str(s or '').strip()]
+    if not ids:
+        return result
+    BATCH = 1000   # 파라미터 2100 한도
+    for i in range(0, len(ids), BATCH):
+        chunk = ids[i:i + BATCH]
+        ph = ','.join(['?'] * len(chunk))
+        _exec_nvarchar_safe(cur, f"""
+            SELECT shop_id, gd_id
+              FROM goods WITH(NOLOCK)
+             WHERE h_id = ? AND s_id = ? AND shop_id IN ({ph})
+        """, (h_id, s_id, *chunk))
+        for sid, gid in cur.fetchall():
+            result.setdefault(str(sid or '').strip(), set()).add(_nid(gid))
+    return result
+
+
 def _check_barcode_conflicts(cur, h_id: str, s_id: str,
                              target_shop_ids: list, goods_rows: list):
     """저장 대상 rows의 gd_barcode가 매장 내 다른 상품과 겹치는지 확인.
@@ -273,11 +350,21 @@ def _check_barcode_conflicts(cur, h_id: str, s_id: str,
         return  # 검사 대상 없음
 
     barcodes = [bc for _, bc, _ in normalized]
-    # 자기 자신(gd_id)은 충돌로 보지 않기 위해 매핑
-    self_ids_by_bc = {}  # barcode → set(gd_id)
+    # 자기 자신(gd_id)은 충돌로 보지 않기 위해 매핑.
+    # ⚠ SQL Server '=' / IN 비교는 후행 공백·대소문자를 무시하지만 파이썬 dict/set 비교는
+    #    엄격하다. 레거시(PB) 데이터의 gd_barcode·gd_id 에 후행 공백이 섞여 있으면
+    #    (예: '8809044422104 '), IN 절은 후행공백 무시로 자기 행을 찾아오지만
+    #    DB 원본값(공백 포함)으로 stripped 키를 조회하면 miss → 자기 자신을 '중복'으로
+    #    오판해 그 상품 1건만 수정해도 저장이 막힌다.
+    #    → 양쪽을 동일 규칙으로 정규화(barcode=strip, gd_id=strip+upper)해 SQL 비교와 맞춘다.
+    def _nbc(v):  # 바코드 정규화 (후행 공백 제거)
+        return str(v or '').strip()
+    def _nid(v):  # gd_id 정규화 (후행 공백 제거 + 대문자 = SQL 기본 CI 대조 반영)
+        return str(v or '').strip().upper()
+    self_ids_by_bc = {}  # 정규화 barcode → set(정규화 gd_id)
     for gd_id, bc, _ in normalized:
         if gd_id:
-            self_ids_by_bc.setdefault(bc, set()).add(gd_id)
+            self_ids_by_bc.setdefault(_nbc(bc), set()).add(_nid(gd_id))
 
     # 2) 각 대상 매장에 대해 기존 goods 테이블과 충돌 체크
     #    SQL Server는 한 EXECUTE 문에 매개변수 최대 2100개. 바코드가 많으면(대량 저장·전체
@@ -295,12 +382,15 @@ def _check_barcode_conflicts(cur, h_id: str, s_id: str,
             """
             _exec_nvarchar_safe(cur, sql, (h_id, s_id, shop_id, *chunk))
             for existing_bc, existing_gd_id, existing_gd_nm in cur.fetchall():
-                self_ids = self_ids_by_bc.get(existing_bc, set())
-                if existing_gd_id in self_ids:
-                    continue  # 자기 자신 (update 상황)
+                self_ids = self_ids_by_bc.get(_nbc(existing_bc), set())
+                if _nid(existing_gd_id) in self_ids:
+                    continue  # 자기 자신 (update 상황) → 정규화 후 비교
+                # 어떤 입력 행이 걸렸는지도 함께 노출(디버깅 편의)
+                inc_id, inc_nm = seen.get(_nbc(existing_bc), ('', ''))
                 raise ValueError(
-                    f"바코드 [{existing_bc}]가 이미 사용 중입니다. "
-                    f"기존 상품: {existing_gd_id}·{existing_gd_nm or ''} (매장 {shop_id})"
+                    f"바코드 [{_nbc(existing_bc)}]가 이미 사용 중입니다. "
+                    f"기존 상품: {_nbc(existing_gd_id)}·{existing_gd_nm or ''} (매장 {shop_id})"
+                    + (f" / 입력 상품: {inc_id or '(신규)'}·{inc_nm}" if (inc_id or inc_nm) else "")
                 )
 
 
@@ -320,10 +410,20 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
       - 함수 종료 시 원래 인코딩(cp949/utf-8 SQL_CHAR)으로 복원하여
         connection pool로 반환된 연결의 다른 쿼리에 영향 없게 함
     """
-    # ── 원자성 보장(전부 저장 or 전무) ──
-    # 대량 저장이 게이트웨이/쿼리 타임아웃으로 중간에 끊겨도 '일부만 저장'이 남지 않도록
-    # 명시적 트랜잭션으로 감싼다. autocommit 을 강제로 끄고(드라이버/DSN이 켜져 있더라도
-    # 행 단위 자동커밋 방지), 정상 종료 시에만 impl 내부에서 commit, 어떤 예외든 전체 rollback.
+    # ── 트랜잭션 정책: 청크(SAVE_CHUNK) 단위 커밋 ──
+    # [2026-08-11 변경] 이전에는 전체를 한 트랜잭션으로 묶어 '전부 아니면 전무'를 보장했으나,
+    # 수천 건 저장 시 goods에 행 락이 수만 개 쌓여 **테이블 전체 락으로 승격**되고
+    # (실측 승격 13,229회) 다른 세션이 최대 2분 49초 대기하는 문제가 확인됐다.
+    # → SAVE_CHUNK 건마다 커밋해 락 보유 시간을 초 단위로 줄인다.
+    #
+    # 원자성은 청크 단위로 낮아지지만, 대신 **저장이 멱등(idempotent)** 하도록 만들어
+    # 중간 실패 후 같은 요청을 다시 보내면 정확히 같은 결과가 되게 했다:
+    #   · 신규 행의 gd_id는 저장 전에 reserve_gd_ids()로 확정 (재시도해도 같은 번호)
+    #   · 저장 로직은 존재 여부를 먼저 조회해 '있으면 UPDATE·없으면 INSERT'
+    # 따라서 중복 등록 없이 그대로 재시도하면 된다.
+    #
+    # autocommit 은 계속 강제로 끈다(드라이버/DSN이 켜져 있어도 행 단위 자동커밋 방지).
+    # 예외 발생 시 아직 커밋되지 않은 마지막 청크만 rollback 된다.
     prev_autocommit = conn.autocommit
     try:
         conn.autocommit = False
@@ -333,7 +433,7 @@ def save_goods_to_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
     try:
         return _save_goods_to_shops_impl(conn, h_id, s_id, target_shop_ids, goods_rows, username)
     except Exception:
-        # 타임아웃 포함 모든 오류 → 부분 커밋 방지를 위해 즉시 전체 롤백
+        # 커밋되지 않은 마지막 청크만 롤백 (이전 청크는 이미 확정)
         try:
             conn.rollback()
         except Exception:
@@ -398,6 +498,11 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
         'gd_bsn_min_qty', 'gd_bsn_first_qty', 'gd_img_file_no',
     }
 
+    # 후행/선행 공백을 제거하고 저장할 컬럼 (바코드).
+    # 공백이 섞이면 조회·스캔 오작동 및 저장 시 '자기 자신 중복' 오판을 유발하므로
+    # 애초에 trim된 값으로 INSERT/UPDATE 한다. (_check_barcode_conflicts 정규화와 짝)
+    _trim_cols = {'gd_barcode', 'gd_barcode2'}
+
     def _val(col, raw):
         """컬럼 타입에 맞게 값 변환"""
         if col in _num_cols:
@@ -407,26 +512,21 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
                 return float(raw) if '.' in str(raw) else int(raw)
             except (ValueError, TypeError):
                 return 0
+        if col in _trim_cols and isinstance(raw, str):
+            return raw.strip()
         return raw
 
     saved_count = 0
     new_ids = []  # 신규 채번된 gd_id 매핑 (프론트가 _uid로 행 매칭)
 
     # 신규 상품 gd_id 자동 채번 (PB: C00001~C99999, 본사+브랜드 단위)
+    # ⚠ 여기서 채번된 번호는 응답으로만 화면에 전달되므로, 응답을 못 받으면(타임아웃 등)
+    #    재시도 시 다른 번호가 부여돼 중복 등록이 될 수 있다.
+    #    → 화면은 저장 전에 reserve_gd_ids()로 번호를 확정해서 보내는 것을 권장한다.
+    #    이 경로는 gd_id를 안 보내는 호출(모바일·구버전 화면) 호환용 폴백이다.
     # 대량 저장 시 행마다 MAX(gd_id) 스캔을 돌면 round-trip이 누적돼 게이트웨이 타임아웃
-    # (504)을 유발한다. 시작 번호를 1회만 조회하고 Python에서 증가시킨다.
-    # (goods_excel_cret_db._next_gd_id_num 과 동일 패턴)
-    _exec_nvarchar_safe(cur, """
-        SELECT ISNULL(MAX(gd_id), 'C00000')
-        FROM goods WITH(NOLOCK)
-        WHERE h_id = ? AND s_id = ?
-          AND LEFT(gd_id, 1) = 'C'
-          AND LEN(gd_id) = 6
-          AND SUBSTRING(gd_id, 2, 5) > '0'
-          AND SUBSTRING(gd_id, 2, 5) <= '99999'
-    """, (h_id, s_id))
-    _seq_row = cur.fetchone()
-    _gd_seq = [int((_seq_row[0] if _seq_row and _seq_row[0] else 'C00000')[1:])]
+    # (504)을 유발하므로 시작 번호는 1회만 조회하고 Python에서 증가시킨다.
+    _gd_seq = [_fetch_max_gd_seq(cur, h_id, s_id)]
 
     def _next_gd_id():
         _gd_seq[0] += 1
@@ -501,6 +601,17 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
         cols = sorted({c for c in chg if c in update_cols_set})
         return cols or None
 
+    # ── 청크 커밋 ──
+    # 처리 건수가 SAVE_CHUNK에 도달할 때마다 커밋해서 goods에 쌓인 행 락을 즉시 해제한다.
+    # (한 트랜잭션에 수만 락이 쌓이면 테이블 전체 락으로 승격돼 다른 세션이 멈춘다)
+    _pending = [0]
+
+    def _tick(n=1):
+        _pending[0] += n
+        if _pending[0] >= SAVE_CHUNK:
+            conn.commit()
+            _pending[0] = 0
+
     # 부분 UPDATE: 동일 (컬럼, 값) 그룹의 gd_id 들을 IN 절(1000개씩)로 묶어 한 번에 처리.
     # 9천 행을 동일 값으로 바꾸는 경우 행별 9천 UPDATE → ~9개 문장으로 축소.
     def _exec_partial_update(cols, vals, gd_ids, shop_id):
@@ -524,68 +635,60 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
                 f"UPDATE goods SET {', '.join(set_parts)} "
                 f"WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id IN ({ph})",
                 [*base_vals, h_id, s_id, shop_id, *chunk])
+            _tick(len(chunk))
 
-    # ── 현재 매장 저장: 신규=INSERT, 변경컬럼 추적행=묶음 UPDATE, 그 외=전체 UPDATE ──
+    # ── 대상 매장에 이미 있는 gd_id 사전 조회 (MERGE + HOLDLOCK 대체) ──
+    # 존재 여부를 미리 알면 락 없이 INSERT/UPDATE를 갈라 실행할 수 있고,
+    # '있으면 UPDATE·없으면 INSERT' 이므로 같은 요청을 다시 보내도 결과가 같다(멱등).
+    existing = _fetch_existing_gd_ids(cur, h_id, s_id, target_shop_ids)
+
+    own_shop_id = str(goods_rows[0].get('shop_id') or '').strip()
+
     for shop_id in target_shop_ids:
-        is_own_shop = (shop_id == goods_rows[0].get('shop_id'))
+        shop_key = str(shop_id or '').strip()
+        exist_set = existing.setdefault(shop_key, set())
+        is_own_shop = (shop_key == own_shop_id)
 
-        if not is_own_shop:
-            # 분배(다른 매장) → 기존 MERGE 행별 (현재 매장 1곳 저장 시 진입 안 함)
-            for gd in goods_rows:
-                gd_id = _prepare(gd)
-                parts, ins_vals = _insert_bind(gd, gd_id, shop_id)
-                set_parts, upd_vals = _update_bind(gd, gd_id, shop_id)
-                merge_sql = f"""
-                    MERGE INTO goods WITH(HOLDLOCK) AS T
-                    USING (SELECT ? AS h_id, ? AS s_id, ? AS shop_id, ? AS gd_id) AS S
-                        ON T.h_id = S.h_id AND T.s_id = S.s_id
-                        AND T.shop_id = S.shop_id AND T.gd_id = S.gd_id
-                    WHEN MATCHED THEN
-                        UPDATE SET {', '.join(set_parts)}
-                    WHEN NOT MATCHED THEN
-                        INSERT ({', '.join(insert_cols)}) VALUES ({', '.join(parts)});
-                """
-                # MERGE 바인드: USING(4) + UPDATE bind(WHERE 4개 제거) + INSERT bind
-                merge_vals = [h_id, s_id, shop_id, gd_id]
-                merge_vals.extend(upd_vals[:-4])
-                merge_vals.extend(ins_vals)
-                _exec_nvarchar_safe(cur, merge_sql, merge_vals)
-                saved_count += 1
-            continue
+        partial_groups = {}   # (cols_tuple, vals_tuple) -> [gd_id]  (현재 매장 전용)
 
-        # 현재 매장: 신규 INSERT / 전체 UPDATE 는 즉시 실행, 변경컬럼 추적행은 그룹에 누적
-        partial_groups = {}   # (cols_tuple, vals_tuple) -> [gd_id]
         for gd in goods_rows:
             was_empty = not (gd.get('gd_id') or '').strip()
             gd_id = _prepare(gd)
             if was_empty:
+                # 이 요청에서 새로 채번된 행 → 화면이 _uid로 매칭해 반영
+                # (_prepare가 gd에 기록하므로 매장을 여러 곳 돌아도 첫 회 1번만 잡힌다)
                 new_ids.append({'_uid': gd.get('_uid'), 'gd_id': gd_id})
 
-            if gd.get('_isNew'):
-                # 신규 행 → INSERT (전체 컬럼)
+            if _nid(gd_id) not in exist_set:
+                # 이 매장에 없음 → INSERT (신규 등록 / 분배 대상 매장에 아직 없는 상품)
                 parts, bind_vals = _insert_bind(gd, gd_id, shop_id)
                 _exec_nvarchar_safe(
                     cur,
                     f"INSERT INTO goods ({', '.join(insert_cols)}) VALUES ({', '.join(parts)})",
                     bind_vals)
+                exist_set.add(_nid(gd_id))
                 saved_count += 1
+                _tick()
                 continue
 
-            cols = _changed_cols(gd)
+            # 이미 있음 → UPDATE
+            # 현재 매장 저장일 때만 변경컬럼(_chg) 묶음 처리 사용.
+            # 분배는 '다른 매장으로 복사'라 전체 컬럼을 덮어써야 한다.
+            cols = _changed_cols(gd) if is_own_shop else None
             if cols:
                 # 변경된 컬럼만 → 같은 (컬럼, 값) 그룹으로 묶어 뒤에서 일괄 UPDATE
                 vals = tuple(_val(c, gd.get(c)) for c in cols)
                 partial_groups.setdefault((tuple(cols), vals), []).append(gd_id)
             else:
-                # _chg 없음(전체 편집/레거시) → 전체 컬럼 UPDATE (기존 동작)
                 set_parts, bind_vals = _update_bind(gd, gd_id, shop_id)
                 _exec_nvarchar_safe(
                     cur,
                     f"UPDATE goods SET {', '.join(set_parts)} WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?",
                     bind_vals)
                 saved_count += 1
+                _tick()
 
-        # 변경컬럼 그룹별 묶음 UPDATE
+        # 변경컬럼 그룹별 묶음 UPDATE (내부에서 IN 1000개씩 + 청크 커밋)
         for (cols, vals), gd_ids in partial_groups.items():
             _exec_partial_update(list(cols), list(vals), gd_ids, shop_id)
             saved_count += len(gd_ids)

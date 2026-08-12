@@ -7,6 +7,15 @@
 body {
   font-family: system-ui, -apple-system, sans-serif;
   line-height: 1.5;
+  /* ★ 숫자는 어느 화면에서든 자릿수 폭이 동일해야 한다 (고정폭 숫자).
+     기본 비례폭에서는 1과 0·8의 폭이 달라 같은 자릿수라도 길이가 달라진다.
+     그리드·KPI 카드·툴바·다이얼로그 등 전 영역에 상속된다. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* 폼 컨트롤은 폰트 속성을 상속하지 않으므로 명시 (입력 중 숫자도 동일 폭) */
+input, select, textarea, button {
+  font-variant-numeric: tabular-nums;
 }
 
 #root {

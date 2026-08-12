@@ -121,7 +121,7 @@ const InfoTip = ({ text, width: customWidth }) => {
           background:'#1f2937', color:'#d1d5db', fontSize:11, lineHeight:'1.6',
           padding:'10px 14px', borderRadius:8, whiteSpace:'pre-line',
           width: customWidth || 280, maxWidth: customWidth ? customWidth + 100 : 380,
-          maxHeight: pos.maxH, overflowY: 'auto',
+          overflow: 'visible',  // 툴팁은 스크롤바 없이 내용에 맞춰 표시 (flip으로 넓은 쪽 배치)
           boxShadow:'0 4px 16px rgba(0,0,0,.2)', zIndex:9999, fontWeight:400,
           pointerEvents:'none',
         }}>

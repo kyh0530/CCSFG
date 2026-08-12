@@ -12,6 +12,7 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
+import Toast from './Toast';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 
@@ -107,6 +108,19 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
+  // 드래그·드롭 흐름 알림은 비차단식 토스트 (버튼 닫기 없이 자동 소멸)
+  const [toast, setToast] = useState(null);
+  const showToast = (msg, type = 'info') => setToast({ msg, type });
+
+  // 드롭 후 해당 그리드 맨 아래(신규 행)로 스크롤 → 방금 추가한 행이 보이도록
+  const masterGridRef = useRef(null);
+  const detailGridRef = useRef(null);
+  const pendingMasterScrollRef = useRef(false);
+  const pendingDetailScrollRef = useRef(false);
+  const scrollGridToBottom = (containerRef) => {
+    const scroll = containerRef.current?.querySelector('.data-grid-scroll');
+    if (scroll) requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
+  };
 
   // 좌측 패널 리사이즈
   const [goodsWidth, setGoodsWidth] = useState(280);
@@ -333,6 +347,18 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     return splDetail.filter(r => r.gd_id === selectedSplMaster.gd_id);
   }, [splDetail, selectedSplMaster]);
 
+  /* ── 드롭으로 마스터/상세에 행 추가 시 해당 그리드 맨 아래로 스크롤 ── */
+  useEffect(() => {
+    if (!pendingMasterScrollRef.current) return;
+    pendingMasterScrollRef.current = false;
+    scrollGridToBottom(masterGridRef);
+  }, [splMaster.length]);
+  useEffect(() => {
+    if (!pendingDetailScrollRef.current) return;
+    pendingDetailScrollRef.current = false;
+    scrollGridToBottom(detailGridRef);
+  }, [filteredSplDetail.length]);
+
   /* ═══════════════════════════════════════════ */
   /* 조회                                        */
   /* ═══════════════════════════════════════════ */
@@ -420,10 +446,11 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* 상품 추가 (세트 구성 / 즐겨찾기)              */
   /* ═══════════════════════════════════════════ */
   const addToDetail = (gd) => {
-    if (!selectedSplMaster) { showMsg('세트상품을 먼저 선택하세요.', 'warning'); return; }
+    if (!selectedSplMaster) { showToast('세트상품을 먼저 선택하세요.', 'warning'); return; }
     if (splDetail.some(r => r.gd_id === selectedSplMaster.gd_id && r.gds_id === gd.gd_id)) {
-      showMsg('이미 추가된 상품입니다.', 'warning'); return;
+      showToast('이미 추가된 상품입니다.', 'warning'); return;
     }
+    pendingDetailScrollRef.current = true;
     setSplDetail(prev => [...prev, {
       _uid: ++uidRef.current, _dirty: true,
       h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
@@ -438,7 +465,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
 
   const addToBookmark = (gd) => {
     if (bookmarkData.some(r => r.gds_id === gd.gd_id)) {
-      showMsg('이미 즐겨찾기에 있는 상품입니다.', 'warning'); return;
+      showToast('이미 즐겨찾기에 있는 상품입니다.', 'warning'); return;
     }
     setBookmarkData(prev => [...prev, {
       _uid: ++uidRef.current, _dirty: true,
@@ -476,6 +503,16 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     e.dataTransfer.setDragImage(ghost, 0, 16);
   };
 
+  /* 좌측 상품 행 개별 draggable — 가상 스크롤에서도 드래그한 "그 행"을 정확히 잡음.
+     (기존: 래퍼 통째 draggable + tbody DOM 인덱스 계산 → 스크롤 내리면 다른 행이 잡히는 버그) */
+  const handleGoodsRowMouseDown = useCallback((row) => setSelectedGoods(row), []);
+  const goodsRowProps = useCallback((row) => ({
+    draggable: true,
+    onMouseDown: () => handleGoodsRowMouseDown(row),
+    onDragStart: (e) => { setSelectedGoods(row); handleDragStart(e, row); },
+    style: { cursor: 'grab' },
+  }), [handleGoodsRowMouseDown]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* 드롭 핸들러 */
   const handleMasterDrop = (e) => {
     e.preventDefault();
@@ -485,7 +522,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     dragRowRef.current = null;
     // 이미 마스터에 있으면 무시
     if (splMaster.some(r => r.gd_id === gd.gd_id)) {
-      showMsg('이미 세트상품 목록에 있는 상품입니다.', 'warning'); return;
+      showToast('이미 세트상품 목록에 있는 상품입니다.', 'warning'); return;
     }
     // 마스터에 임시 추가 + 선택 + 빈 세트 구성 상태로 전환
     const newMaster = {
@@ -495,9 +532,10 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       gd_uc: gd.gd_uc || 0, live_yn: 'Y',
       h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
     };
+    pendingMasterScrollRef.current = true;  // 추가 후 맨 아래(신규 행)로 스크롤
     setSplMaster(prev => [...prev, newMaster]);
-    setSelectedSplMaster(newMaster);
-    showMsg(`[${gd.gd_nm}]을 세트상품으로 추가했습니다. 세트 구성을 등록 후 저장하세요.`, 'success');
+    setSelectedSplMaster(newMaster);        // 신규 행 포커스(하이라이트)
+    showToast(`[${gd.gd_nm}] 세트상품 추가 — 구성 등록 후 저장하세요.`, 'success');
   };
   const handleDetailDrop = (e) => {
     e.preventDefault();
@@ -841,24 +879,11 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                   </select>
                 </div>
               </div>
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', userSelect: 'none' }}
-                draggable
-                onMouseDown={e => {
-                  // 클릭한 위치의 tr에서 행 인덱스를 찾아 selectedGoods 설정
-                  const tr = e.target.closest('tr');
-                  if (!tr) return;
-                  const tbody = tr.closest('tbody');
-                  if (!tbody) return;
-                  const rows = Array.from(tbody.querySelectorAll('tr:not([aria-hidden])'));
-                  const idx = rows.indexOf(tr);
-                  if (idx >= 0 && filteredGoods[idx]) setSelectedGoods(filteredGoods[idx]);
-                }}
-                onDragStart={e => {
-                  if (!selectedGoods) { e.preventDefault(); return; }
-                  handleDragStart(e, selectedGoods);
-                }}>
+              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', userSelect: 'none' }}>
                 <DataGrid menuId={MENU_ID} gridId="dw_gd" columns={GOODS_LEFT_COLS}
                   data={filteredGoods}
+                  rowProps={goodsRowProps}
+                  rowClassName={(r) => (selectedGoods && r._uid === selectedGoods._uid ? 'selected' : '')}
                   onRowClick={(row) => setSelectedGoods(row)}
                   onRowDblClick={handleGoodsLeftDblClick}
                   emptyMessage={searched ? '상품 없음' : '조회하세요'} />
@@ -876,7 +901,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
             {/* 우측: 마스터 + 상세 */}
             <div ref={rightPanelRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
               {/* 마스터 그리드 (드롭 존) */}
-              <div style={{ height: `${masterPct}%`, minHeight: 80, overflow: 'hidden' }}
+              <div ref={masterGridRef} style={{ height: `${masterPct}%`, minHeight: 80, overflow: 'hidden' }}
                 onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleMasterDrop}>
                 <DataGrid menuId={MENU_ID} gridId="dw_1" columns={SPL_MASTER_COLS}
                   data={filteredMaster}
@@ -928,7 +953,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                         border: '1px solid #d32f2f', background: '#ffebee', color: '#c62828', cursor: 'pointer' }}>삭제</button>
                   </div>
                 </div>
-                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                <div ref={detailGridRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
                   <DataGrid menuId={MENU_ID} gridId="dw_1_1" columns={splDetailCols}
                     data={filteredSplDetail}
                     onCellChange={handleSplDetailChange}
@@ -1007,6 +1032,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 };

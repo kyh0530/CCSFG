@@ -2,7 +2,12 @@
  * 바코드 라벨출력 관리 (LabelPrint.jsx)
  * menu_id: m_barcode_label_mng
  *
- * 3단 레이아웃:
+ * 탭 3개:
+ *   1) 라벨 인쇄               – 아래 3단 레이아웃
+ *   2) 상품바코드 자동생성 규칙 – BarcodeRuleEditor (ID_ENV IDE_NO=1)
+ *   3) 저울 바코드 설정        – ScaleBarcodeEditor (ID_ENV IDE_ST='G')
+ *
+ * 3단 레이아웃(라벨 인쇄 탭):
  *   좌 : 템플릿 썸네일 패널 + 출력 필드 체크박스(optional) + 값 입력
  *   중 : 장바구니 (출력할 상품, 행별 매수 편집, 드롭 존)
  *   우 : 미리보기(선택 row 기준) + [인쇄]
@@ -18,6 +23,7 @@ import ConfirmDialog from './ConfirmDialog';
 import Toast from './Toast';
 import ProductSelectDialog from './ProductSelectDialog';
 import BarcodeRuleEditor from './BarcodeRuleEditor';
+import ScaleBarcodeEditor from './ScaleBarcodeEditor';
 import { useAbort } from './fetchUtils';
 import { getTemplateComponent } from './labels';
 import { printLabels } from './labelPrintUtils';
@@ -93,7 +99,10 @@ const LabelPrint = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
 
   // ── 탭 ──
-  const [activeTab, setActiveTab] = useState('label'); // 'label' | 'barcode_rule'
+  const [activeTab, setActiveTab] = useState('label'); // 'label' | 'barcode_rule' | 'scale_env'
+  // 설정 탭들은 화면 내부 저장 버튼 대신 상단 툴바 [저장]을 쓴다
+  const barcodeRuleRef = useRef(null);
+  const scaleEnvRef = useRef(null);
 
   // ── PageToolbar 필터 ──
   const [filters, setFilters] = useState({
@@ -416,6 +425,11 @@ const LabelPrint = ({ user, onClose }) => {
 
   const onButton = (action) => {
     if (action === 'close') onClose?.();
+    else if (action === 'save') {
+      // 설정 탭에서만 [저장] 활성 (라벨 인쇄 탭은 저장 대상이 없다)
+      if (activeTab === 'barcode_rule') barcodeRuleRef.current?.doSave();
+      else if (activeTab === 'scale_env') scaleEnvRef.current?.doSave();
+    }
   };
 
   return (
@@ -429,7 +443,11 @@ const LabelPrint = ({ user, onClose }) => {
         user={user}
         filters={filters}
         onFilterChange={setFilters}
-        buttons={{ new: false, search: false, delete: false, save: false, close: true }}
+        buttons={{
+          new: false, search: false, delete: false,
+          save: activeTab === 'barcode_rule' || activeTab === 'scale_env',
+          close: true,
+        }}
         onButton={onButton}
       />
 
@@ -439,6 +457,8 @@ const LabelPrint = ({ user, onClose }) => {
           onClick={() => setActiveTab('label')}>🖨️ 라벨 인쇄</button>
         <button type="button" className={`tab-btn ${activeTab === 'barcode_rule' ? 'active' : ''}`}
           onClick={() => setActiveTab('barcode_rule')}>🏷️ 상품바코드 자동생성 규칙</button>
+        <button type="button" className={`tab-btn ${activeTab === 'scale_env' ? 'active' : ''}`}
+          onClick={() => setActiveTab('scale_env')}>⚖️ 저울 바코드 설정</button>
       </div>
 
       {activeTab === 'label' && (
@@ -880,6 +900,17 @@ const LabelPrint = ({ user, onClose }) => {
 
       {activeTab === 'barcode_rule' && (
         <BarcodeRuleEditor
+          ref={barcodeRuleRef}
+          h_id={filters.h_id}
+          s_id={filters.s_id}
+          b_id={filters.b_id}
+          shop_id={filters.shop_id || 'ALL'}
+        />
+      )}
+
+      {activeTab === 'scale_env' && (
+        <ScaleBarcodeEditor
+          ref={scaleEnvRef}
           h_id={filters.h_id}
           s_id={filters.s_id}
           b_id={filters.b_id}

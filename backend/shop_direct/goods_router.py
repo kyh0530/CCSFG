@@ -26,6 +26,7 @@ from master_data.goods_cret_db import (
     fetch_goods_by_barcode,
     save_goods_to_shops,
 )
+from label_print.barcode_rule_db import generate_barcode
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,24 @@ def get_by_barcode(
     except Exception as e:
         logger.exception("[shop-direct] goods/by-barcode 실패")
         raise HTTPException(status_code=500, detail=f"바코드 조회 오류: {e}") from e
+
+
+# ── 2-2) 규칙 기반 자동 바코드 1건 생성 ────────────────────
+@router.get("/generate-barcode")
+def get_generate_barcode(
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """ID_ENV(IDE_NO=1) 규칙에 따라 다음 바코드 1건 생성.
+
+    상품등록 팝업의 [자동생성] 버튼용. 규칙이 없으면 webCC 기본값(38/6/3)으로
+    생성한다. DB 쓰기 없음(MAX+1 조회 + 난수) — 실제 중복 검증은 저장 시 수행.
+    """
+    try:
+        return generate_barcode(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"])
+    except Exception as e:
+        logger.exception("[shop-direct] goods/generate-barcode 실패")
+        raise HTTPException(status_code=500, detail=f"바코드 생성 오류: {e}") from e
 
 
 # ── 3) 상품 등록 (1건) ─────────────────────────────────────

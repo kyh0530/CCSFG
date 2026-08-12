@@ -131,6 +131,24 @@ def get_shop_sel_list(
         raise HTTPException(status_code=500, detail=f"매장 목록 조회 오류: {e}") from e
 
 
+# ── 상위분류 필수 검증 (중분류 → 대분류 / 소분류 → 중분류) ──
+_PARENT_RULE = {
+    'major': ('gdh_id',  '대분류', 'gdmj_nm'),
+    'minor': ('gdmj_id', '중분류', 'gdmr_nm'),
+}
+
+def _check_parent(tab_type: str, rows: List[dict]):
+    rule = _PARENT_RULE.get(tab_type)
+    if not rule:
+        return
+    parent_key, parent_label, name_key = rule
+    for r in rows or []:
+        if not str(r.get(parent_key) or '').strip():
+            nm = str(r.get(name_key) or '').strip() or '(이름없음)'
+            raise HTTPException(status_code=400,
+                                detail=f"[{nm}] 행의 {parent_label}을(를) 선택하세요.")
+
+
 # ── 저장 ──
 class KindSaveRequest(BaseModel):
     tab_type: str          # 'higher' | 'major' | 'minor'
@@ -148,6 +166,7 @@ def save_kind(
     username = _get_username(request)
     if not body.rows:
         raise HTTPException(status_code=400, detail="저장할 데이터가 없습니다.")
+    _check_parent(body.tab_type, body.rows)
     try:
         if body.tab_type == 'higher':
             return save_higher(conn, h_id, s_id, shop_id, body.rows, username)
@@ -182,11 +201,14 @@ def distribute_kind(
         raise HTTPException(status_code=400, detail="대상 매장을 선택하세요.")
     if not body.rows:
         raise HTTPException(status_code=400, detail="분배할 데이터가 없습니다.")
+    _check_parent(body.tab_type, body.rows)
     try:
         return distribute_to_shops(
             conn, h_id, s_id, body.target_shop_ids,
             body.tab_type, body.rows, username
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"분배 오류: {e}") from e
 

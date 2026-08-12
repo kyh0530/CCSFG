@@ -8,6 +8,9 @@
  * 컬럼: 상품명, 단가, 생산량, 판매량, 남은수량, 폐기량(입력), 로스수량(자동)
  *   남은수량 = 생산 - 판매 - 점간이동순(=출-입)
  *   로스수량 = 남은수량 - 폐기량  → stk_calc_qty 저장
+ *   판매 = BSN_GD 당일 실판매 집계 / 생산·이동·로스 = stock_book (백엔드)
+ *     ※ stock_book 반영은 매장 재고관리방식(cc_stk_st='C' 등) ON일 때 apply 헬퍼가 채움
+ *   폐기금액 = 폐기수량 × 원가(gd_prs_uc, 0이면 gd_uc), 하단에 총 폐기금액 표시
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import MobileToolbar from './MobileToolbar';
@@ -200,6 +203,9 @@ const StockAdjustEntryListMobile = ({ user, onBack, onMenuOpen }) => {
 
   /* ── 합계 ── */
   const totalStkae = useMemo(() => visibleRows.reduce((s, r) => s + (r.stkae_qty || 0), 0), [visibleRows]);
+  const totalStkaeAmt = useMemo(
+    () => visibleRows.reduce((s, r) => s + (r.stkae_qty || 0) * (r.gd_prs_uc || r.gd_uc || 0), 0),
+    [visibleRows]);
   const totalLoss = useMemo(
     () => visibleRows.reduce((s, r) => s + ((r.remain_qty || 0) - (r.stkae_qty || 0)), 0),
     [visibleRows]);
@@ -229,7 +235,12 @@ const StockAdjustEntryListMobile = ({ user, onBack, onMenuOpen }) => {
           title="모든 상품의 폐기량을 남은수량으로 채움">
           = 남은 일괄
         </button>
-        <button type="button" onClick={clearAll}
+        <button type="button"
+          onClick={() => setConfirmDlg({
+            show: true,
+            message: '전체 로스수량을 초기화 하시겠습니까?',
+            onOk: () => { setConfirmDlg(prev => ({ ...prev, show: false })); clearAll(); },
+          })}
           disabled={!searched}
           style={{ ...st.bulkBtnGhost, opacity: searched ? 1 : 0.5 }}
           title="모든 폐기량을 0으로 초기화">
@@ -261,16 +272,23 @@ const StockAdjustEntryListMobile = ({ user, onBack, onMenuOpen }) => {
         renderItem={(r) => {
           const loss = (r.remain_qty || 0) - (r.stkae_qty || 0);
           const lossColor = loss > 0 ? '#dc2626' : loss < 0 ? '#0891b2' : '#6b7280';
+          // 폐기 상품 총 금액 = 폐기수량 × 원가(gd_prs_uc), 원가 0이면 판매단가(gd_uc)
+          const stkaeAmt = (r.stkae_qty || 0) * (r.gd_prs_uc || r.gd_uc || 0);
           return (
               <div key={r._uid} style={{
                 ...st.card,
                 ...((r.stkae_qty || 0) > 0 ? { borderLeft: `3px solid #dc2626` } : {}),
               }}>
-                {/* 1단: 품명 + 단위 + 단가 */}
+                {/* 1단: 품명 + 단가(품명 옆) ······ 폐기금액(우측 끝) */}
                 <div style={st.headerRow}>
-                  <span style={st.gdNm}>{r.gd_nm}</span>
-                  <span style={st.unitTag}>{r.unit_id}</span>
-                  <span style={st.priceTag}>{numFmt(r.gd_uc)}원</span>
+                  <div style={st.nameGroup}>
+                    <span style={st.gdNm}>{r.gd_nm}</span>
+                    <span style={st.priceTag}>{numFmt(r.gd_uc)}원</span>
+                    <span style={st.unitTag}>{r.unit_id}</span>
+                  </div>
+                  <span style={{ ...st.stkaeAmtTag, color: stkaeAmt > 0 ? '#dc2626' : '#d1d5db' }}>
+                    {stkaeAmt > 0 ? `${numFmt(stkaeAmt)}원` : '—'}
+                  </span>
                 </div>
 
                 {/* 2단: 폐기 입력 + 생/판/남/로스 (라벨 포함) + 남은 채우기 */}
@@ -317,11 +335,12 @@ const StockAdjustEntryListMobile = ({ user, onBack, onMenuOpen }) => {
 
       {searched && visibleRows.length > 0 && (
         <div style={st.summaryBar}>
-          <div style={{ fontSize: 13, color: '#6b7280' }}>
-            폐기 합계 <b style={{ color: '#dc2626' }}>{numFmt(totalStkae)}</b>
+          <div style={{ display: 'flex', gap: 12, fontSize: 13, color: '#6b7280' }}>
+            <span>폐기 <b style={{ color: '#dc2626' }}>{numFmt(totalStkae)}</b></span>
+            <span>로스 <b style={{ color: totalLoss > 0 ? '#dc2626' : '#0891b2' }}>{numFmt(totalLoss)}</b></span>
           </div>
-          <div style={{ fontWeight: 800, fontSize: 16, color: totalLoss > 0 ? '#dc2626' : '#0891b2' }}>
-            로스 {numFmt(totalLoss)}
+          <div style={{ fontWeight: 800, fontSize: 16, color: '#dc2626' }}>
+            폐기 총금액 {numFmt(totalStkaeAmt)}원
           </div>
         </div>
       )}
@@ -381,13 +400,18 @@ const st = {
     display: 'flex', alignItems: 'center', gap: 6,
     minHeight: 22, marginBottom: 4,
   },
+  nameGroup: {
+    display: 'flex', alignItems: 'baseline', gap: 5,
+    flex: 1, minWidth: 0,
+  },
   gdNm: {
     fontWeight: 600, fontSize: 14, color: '#1f2937',
-    flex: 1, minWidth: 0,
+    minWidth: 0, flexShrink: 1,
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
   },
   unitTag: { fontSize: 10, color: '#9ca3af', flexShrink: 0 },
-  priceTag: { fontSize: 11, color: '#111827', fontWeight: 600, flexShrink: 0 },
+  priceTag: { fontSize: 11, color: '#6b7280', fontWeight: 600, flexShrink: 0 },
+  stkaeAmtTag: { fontSize: 13, fontWeight: 700, flexShrink: 0, marginLeft: 'auto', whiteSpace: 'nowrap' },
   inputRow: {
     display: 'flex', alignItems: 'center', gap: 5,
   },

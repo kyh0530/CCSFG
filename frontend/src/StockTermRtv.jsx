@@ -22,6 +22,7 @@ const COLUMNS = [
   { key: 'stk_qty',      label: '실재고',      width: 65,  align: 'right', type: 'num' },
   { key: 'base_qty',     label: '기초수량',    width: 70,  align: 'right', type: 'num' },
   { key: 'prs_qty',      label: '구매수량',    width: 70,  align: 'right', type: 'num' },
+  { key: 'pdt_qty',      label: '생산수량',    width: 70,  align: 'right', type: 'num' },
   { key: 'bsn_qty',      label: '출고수량',    width: 70,  align: 'right', type: 'num' },
   { key: 'stkae_qty',    label: '조정수량',    width: 70,  align: 'right', type: 'num' },
   { key: 'last_qty',     label: '기말수량',    width: 70,  align: 'right', type: 'num' },

@@ -21,8 +21,10 @@ from crm.marketing_campaign_db import fetch_segment, fetch_filter_customers
 from crm.customer_coupon_db import (
     fetch_coupon_masters, save_coupon_master, issue_coupons,
     fetch_unsent, mark_kakao_sent, fetch_issued, _get_master, build_coupon_msg,
+    fetch_coupon_shop_list, fetch_coupon_shop_map, fetch_unsent_list,
 )
 from crm.surem_send_db import send_personalized, surem_enabled
+from crm.sms_send_db import shop_account, classify_kind, session_shop_account
 
 router = APIRouter(prefix="/api/customer-coupon", tags=["고객쿠폰"])
 
@@ -70,6 +72,41 @@ def post_master_save(
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"쿠폰 마스터 저장 오류: {e}") from e
+
+
+# ────────────────── 적용 매장 (discount_shop) ──────────────────
+
+@router.get("/shop-list")
+def get_shop_list(
+    request: Request,
+    h_id: str = Query(...), s_id: str = Query(...),
+    b_id: str = Query("", description="지사 ID(선택)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """적용 매장 선택 패널용 매장 목록."""
+    session = get_session(request)
+    require_access(session)
+    h_id, s_id, _ = scope_shop_user(session, h_id, s_id, 'ALL')
+    try:
+        return fetch_coupon_shop_list(conn, h_id, s_id, b_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"매장 목록 조회 오류: {e}") from e
+
+
+@router.get("/shop-map")
+def get_shop_map(
+    request: Request,
+    h_id: str = Query(...), s_id: str = Query(...),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """쿠폰-매장 매핑(discount_shop) 전체 목록(live_yn='Y')."""
+    session = get_session(request)
+    require_access(session)
+    h_id, s_id, _ = scope_shop_user(session, h_id, s_id, 'ALL')
+    try:
+        return fetch_coupon_shop_map(conn, h_id, s_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"매장 매핑 조회 오류: {e}") from e
 
 
 # ────────────────── 세그먼트 미리보기 ──────────────────
@@ -178,8 +215,17 @@ def _resolve_cs_ids(conn, h_id, s_id, body: IssueRequest) -> list:
     return [str(x).strip() for x in (body.cs_ids or []) if str(x).strip()]
 
 
-def _do_send(conn, h_id, s_id, dst_id, p_id, suserid, kind, templatecode, yellowid_key):
-    """미발송·동의자 발행분에 쿠폰 알림톡 발송."""
+def _acct_shop_nm(acct) -> str:
+    """발송 SMS 계정의 매장명(약칭 우선). 문자 상단 발신자 표기용."""
+    if not acct:
+        return ''
+    return (acct.get('shop_ab_nm') or acct.get('shop_nm') or '').strip()
+
+
+def _do_send(conn, h_id, s_id, dst_id, p_id, shop_id, suserid, kind, templatecode,
+             yellowid_key, shop_nm=''):
+    """미발송·동의자 발행분에 쿠폰 발송. shop_id = WebCC 접속 ID의 매장 → SMS 계정 SMS_SHOP(p_id, shop_id) 사용.
+    shop_nm: 문자(SMS/LMS) 본문 상단에 [매장명] 발신자 표기(알림톡은 템플릿 고정이라 미적용)."""
     master = _get_master(conn, h_id, s_id, dst_id)
     if not master:
         raise ValueError("쿠폰 마스터를 찾을 수 없습니다.")
@@ -189,18 +235,23 @@ def _do_send(conn, h_id, s_id, dst_id, p_id, suserid, kind, templatecode, yellow
     for r in unsent:
         if r.get('cs_sms_rcv_yn') != 'Y' or not (r.get('cs_mst_tel') or '').strip():
             continue
-        items.append({
+        msg = build_coupon_msg(master, r['cs_nm'], r['dstc_no'], avb_to)
+        if kind != 'T' and shop_nm:   # 문자(SMS/LMS): 상단에 매장명(발신자) 표기
+            msg = f"[{shop_nm}]\n{msg}"
+        item = {
             'cs_id': r['cs_id'], 'cs_nm': r['cs_nm'], 'cs_mst_tel': r['cs_mst_tel'],
-            'ref': r['dstc_no'],
-            'msg': build_coupon_msg(master, r['cs_nm'], r['dstc_no'], avb_to),
-        })
+            'ref': r['dstc_no'], 'msg': msg,
+        }
+        if kind != 'T':          # 문자(SMS) 선택 시 본문 길이로 SMS(S)/LMS(M) 자동 분류
+            item['kind'] = classify_kind(msg)
+        items.append(item)
     if not items:
         return {"dry_run": not surem_enabled(), "planned": 0, "sent": 0, "failed": 0,
                 "reason": "미발송·동의·유효번호 대상이 없습니다.", "results": []}
 
     yk = yellowid_key or os.getenv("WEBCC_SUREM_YELLOWID", "")
     res = send_personalized(
-        conn, h_id, s_id, 'ALL', p_id, suserid, items,
+        conn, h_id, s_id, shop_id, p_id, suserid, items,
         kind=kind, templatecode=(templatecode if kind == 'T' else ''),
         yellowid_key=(yk if kind == 'T' else ''),
     )
@@ -230,10 +281,14 @@ def post_issue(
         result = issue_coupons(conn, h_id, s_id, body.dst_id, cs_ids,
                                session.get("username", ""), info=body.source)
         if body.send:
+            acct = session_shop_account(session, h_id)   # cc_user SMS_ID/PW → 발송 매장 계정
             result['send'] = _do_send(
                 conn, h_id, s_id, body.dst_id,
-                session.get('p_id') or h_id, session.get('username', ''),
-                body.kind, body.templatecode, body.yellowid_key)
+                (acct['p_id'] if acct else (session.get('p_id') or h_id)),
+                (acct['shop_id'] if acct else (session.get('shop_id') or '')),
+                session.get('username', ''),
+                body.kind, body.templatecode, body.yellowid_key,
+                shop_nm=_acct_shop_nm(acct))
         return result
     except HTTPException:
         raise
@@ -264,13 +319,70 @@ def post_send(
     if not body.dst_id:
         raise HTTPException(status_code=400, detail="쿠폰을 선택하세요.")
     try:
+        acct = session_shop_account(session, h_id)   # cc_user SMS_ID/PW → 발송 매장 계정
         return _do_send(conn, h_id, s_id, body.dst_id,
-                        session.get('p_id') or h_id, session.get('username', ''),
-                        body.kind, body.templatecode, body.yellowid_key)
+                        (acct['p_id'] if acct else (session.get('p_id') or h_id)),
+                        (acct['shop_id'] if acct else (session.get('shop_id') or '')),
+                        session.get('username', ''),
+                        body.kind, body.templatecode, body.yellowid_key,
+                        shop_nm=_acct_shop_nm(acct))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"쿠폰 발송 오류: {e}") from e
+
+
+@router.get("/unsent-list")
+def get_unsent_list(
+    request: Request,
+    h_id: str = Query(...), s_id: str = Query(...),
+    dst_id: str = Query(..., description="쿠폰 ID"),
+    unmask: str = Query("N"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """재발송 대상 미리보기 목록 + 요약(미발송/발송가능 수). PII 마스킹."""
+    session = get_session(request)
+    require_access(session)
+    h_id, s_id, _ = scope_shop_user(session, h_id, s_id, 'ALL')
+    if not dst_id:
+        raise HTTPException(status_code=400, detail="쿠폰을 선택하세요.")
+    do_unmask = (unmask == "Y") and can_unmask(session)
+    try:
+        rows = fetch_unsent_list(conn, h_id, s_id, dst_id)
+        if not do_unmask:
+            for r in rows:
+                r['cs_nm'] = mask_name(r.get('cs_nm'))
+                r['cs_mst_tel'] = mask_tel(r.get('cs_mst_tel'))
+        sendable = sum(1 for r in rows if r.get('sendable') == 'Y')
+        return {'rows': rows, 'unsent': len(rows), 'sendable': sendable,
+                'can_unmask': can_unmask(session), 'surem_enabled': surem_enabled()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"미발송 대상 조회 오류: {e}") from e
+
+
+@router.get("/send-rate")
+def get_send_rate(
+    request: Request,
+    h_id: str = Query(...), s_id: str = Query(...),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """쿠폰 발송 비용 안내용: 매장 SMS 계정(p_id, 'ALL')의 단가·잔액.
+    SureM 미설정/계정없음이면 값 null → 프론트는 비용 대략만 표시."""
+    session = get_session(request)
+    require_access(session)
+    h_id, s_id, _ = scope_shop_user(session, h_id, s_id, session.get('shop_id') or 'ALL')
+    try:
+        acct = session_shop_account(session, h_id)   # cc_user SMS_ID/PW → 매장 SMS 계정
+        return {
+            "surem_enabled": surem_enabled(),
+            "has_account": acct is not None,
+            "kakao_uc": (acct.get('s_kakao_uc') if acct else None),
+            "sms_uc": (acct.get('s_sms_uc') if acct else None),
+            "lms_uc": (acct.get('s_lms_uc') if acct else None),
+            "avb": (acct.get('avb') if acct else None),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"발송단가 조회 오류: {e}") from e
 
 
 # ────────────────── 사용현황 ──────────────────

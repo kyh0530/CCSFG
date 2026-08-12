@@ -1102,7 +1102,7 @@ export default function ShopCret({ user, onClose }) {
                       {renderDnRadio('영수증 이벤트', 'dn_print_form')}
                       {renderDnRadio('POS화면 버튼 배치', 'dn_component')}
                       {renderDnRadio('POS', 'dn_pos', [{ value: 'N', label: '안함' }, { value: 'Y', label: '매장' }])}
-                      {renderDnRadio('파일', 'dn_file')}
+                      {renderDnRadio('상품이미지(파일)', 'dn_file')}
                       {renderDnRadio('거래처', 'dn_trader')}
                       {renderDnRadio('매장옵션(고객, 옵션 등)', 'dn_shop')}
                     </div>

@@ -22,16 +22,19 @@ def get_work_list(
     request: Request,
     h_id:     str = Query(..., description="본사 ID"),
     s_id:     str = Query(..., description="브랜드 ID"),
-    shop_id:  str = Query(..., description="매장 ID"),
+    shop_id:  str = Query(..., description="매장 ID (ALL=브랜드 전체)"),
     from_dt:  str = Query(..., description="시작일 (YYYY-MM-DD)"),
     to_dt:    str = Query(..., description="종료일 (YYYY-MM-DD)"),
     suser_id: str = Query("",  description="직원 ID (빈값=전체)"),
+    suser_shop_id: str = Query("", description="선택 직원의 소속 매장 (빈값=제한 없음)"),
+    susermr_emp_id: str = Query("", description="직원분류(근태분류) ID (빈값=전체)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """근무일지 목록 조회"""
     _get_username(request)
     try:
-        return fetch_work_list(conn, h_id, s_id, shop_id, from_dt, to_dt, suser_id)
+        return fetch_work_list(conn, h_id, s_id, shop_id, from_dt, to_dt,
+                               suser_id, suser_shop_id, susermr_emp_id)
     except HTTPException:
         raise
     except Exception as e:
@@ -46,6 +49,7 @@ def post_work_save(
 ):
     """근무일지 저장 (MERGE)
     payload: {h_id, s_id, shop_id, rows: [...]}
+    shop_id가 'ALL'(본사 조회)이면 각 행의 SHOP_ID를 사용한다.
     """
     username = _get_username(request)
     try:
@@ -53,14 +57,16 @@ def post_work_save(
         s_id = payload.get("s_id", "")
         shop_id = payload.get("shop_id", "")
         rows = payload.get("rows", [])
-        if not h_id or not s_id or not shop_id:
-            raise HTTPException(status_code=400, detail="h_id, s_id, shop_id 필수")
+        if not h_id or not s_id:
+            raise HTTPException(status_code=400, detail="h_id, s_id 필수")
         if not rows:
             raise HTTPException(status_code=400, detail="저장할 데이터가 없습니다.")
         cnt = save_work(conn, h_id, s_id, shop_id, rows, username)
         return {"saved": cnt}
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"근무일지 저장 오류: {e}") from e
 
@@ -84,6 +90,8 @@ def post_work_delete(
         suw_no = int(payload.get("suw_no", 0) or 0)
         if not h_id or not s_id or not shop_id or not suser_id or not suw_dt or not suw_no:
             raise HTTPException(status_code=400, detail="필수 파라미터 누락")
+        if shop_id.upper() == 'ALL':
+            raise HTTPException(status_code=400, detail="삭제 대상 매장이 지정되지 않았습니다.")
         cnt = delete_work(conn, h_id, s_id, shop_id, suser_id, suw_dt, suw_no)
         return {"deleted": cnt}
     except HTTPException:

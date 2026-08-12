@@ -225,7 +225,7 @@ const GoodsRetailCretMobile = ({
       gd_bsn_to_dt: '2099-12-31 00:00:00',
       // 나머지 기본값 (외식형과 동일 — goods 테이블 NOT NULL 대응)
       gd_uc_st: 'N', gd_tax_st: 'V', gd_tax_per: 10, unit_id: 'EA', stk_st: 'Y',
-      gd_dp_yn: 'Y', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',
+      gd_dp_yn: 'N', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',  // 유통형은 화면보임 기본 N
       gd_nm_mod_yn: 'N', gd_qty_mod_yn: 'N', gd_uc_mod_yn: 'N', gd_uc_input_yn: 'N',
       gd_dst_yn: 'Y', gd_st: 'N', gd_spl_st: 'N', gd_upp_st: 'N',
       gd_cook_yn: 'N', gd_opt_st: 'N', gd_pgr_yn: 'N',
@@ -233,7 +233,7 @@ const GoodsRetailCretMobile = ({
       gd_mon_yn: 'Y', gd_tue_yn: 'Y', gd_wed_yn: 'Y', gd_thu_yn: 'Y',
       gd_fri_yn: 'Y', gd_sat_yn: 'Y', gd_sun_yn: 'Y', gd_hday_yn: 'Y',
       gd_bsn_fm_tm: '0000', gd_bsn_to_tm: '2359',
-      gd_text_bold_yn: 'Y', gd_kds_yn: 'N', gd_bsn_yn: 'Y',
+      gd_text_bold_yn: 'Y', gd_kds_yn: 'Y', gd_bsn_yn: 'Y',
       gd_pkg_uc: 0, gd_dlr_uc: 0, gd_cs_uc: 0, gd_pcost: 0,
       gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
       stk_qty: 0, gd_safety_stk_qty: '', gd_scale_yn: 'N', flag: 'N',

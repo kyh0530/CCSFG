@@ -184,10 +184,22 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
       row = cur.fetchone()
       if not row:
         return {}
+      # SMS 계정(cc_user.SMS_ID/SMS_PW) — 컬럼이 아직 없을 수 있으므로 별도 조회·실패 무시(로그인 안전)
+      sms_id = sms_pw = ''
+      try:
+        cur.execute("SELECT ISNULL(sms_id,''), ISNULL(sms_pw,'') FROM cc_user WITH(NOLOCK) WHERE ccu_id = ?", ccu_id)
+        srow = cur.fetchone()
+        if srow:
+          sms_id = srow[0] or ''
+          sms_pw = srow[1] or ''
+      except Exception:
+        pass
     finally:
       conn.close()
-      
+
     info = dict(zip(columns, row))
+    info['sms_id'] = sms_id
+    info['sms_pw'] = sms_pw
     for k, v in info.items():
         if isinstance(v, str):
             info[k] = v.strip()

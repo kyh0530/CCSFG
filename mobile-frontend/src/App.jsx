@@ -33,6 +33,7 @@ const StockRtvMobile = lazy(() => import('./StockRtvMobile'));
 const StockHistoryRtvMobile = lazy(() => import('./StockHistoryRtvMobile'));
 const StockAdjustEntryCretMobile = lazy(() => import('./StockAdjustEntryCretMobile'));
 const StockAdjustEntryListMobile = lazy(() => import('./StockAdjustEntryListMobile'));
+const PrepGuideMobile = lazy(() => import('./PrepGuideMobile'));
 const StockMoveCretMobile = lazy(() => import('./StockMoveCretMobile'));
 const ProductEntryCretMobile = lazy(() => import('./ProductEntryCretMobile'));
 const StockBookDayVrfMobile = lazy(() => import('./StockBookDayVrfMobile'));
@@ -80,6 +81,7 @@ const PAGE_MAP = {
   m_stock_book_user_cret: StockBookUserMobile,
   m_stock_adjust_entry_cret: StockAdjustEntryCretMobile,
   m_stock_adjust_entry_cret2: StockAdjustEntryListMobile,
+  m_bakery_prep_guide: PrepGuideMobile,
   m_stock_move_cret: StockMoveCretMobile,
   m_product_entry_cret: ProductEntryCretMobile,
   m_kiosk_hw_mng: KioskCtrlMobile,

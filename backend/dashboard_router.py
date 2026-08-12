@@ -28,6 +28,7 @@ from dashboard_db import (
     fetch_dash_hq_branch_compare,
     fetch_dash_hq_payment_mix,
     fetch_dash_hq_shop_delta,
+    fetch_dash_hq_open_status,
 )
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -279,6 +280,46 @@ def get_hq_charts(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"차트 조회 오류: {e}") from e
+
+
+# ──────────────────────────────────────────────
+# 본사 대시보드 – 매장 개점 현황 (항상 당일 기준)
+#   상단 날짜 선택과 무관하게 "오늘" 만 조회한다.
+#   → 차트 API와 분리하여 날짜를 바꿔도 재조회되지 않게 한다.
+# ──────────────────────────────────────────────
+
+@router.get("/hq/open-status")
+def get_hq_open_status(
+    request: Request,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """당일 매장 개점 현황 (요약 + 매장 목록, 개점/마감 시간 포함)"""
+    session = _require_session(request)
+    h_id = session.get("h_id", "")
+    s_id = session.get("s_id", "")
+
+    if not h_id:
+        username = session.get("username", "")
+        cc_id = session.get("cc_id", "")
+        raise HTTPException(
+            status_code=400,
+            detail=f"본사 정보(h_id)가 없습니다. cc_user 테이블에 '{username}' 등록 여부 및 .env의 WEBCC_CENTER_DB_CONN_STR_{cc_id} 설정을 확인하세요."
+        )
+
+    bsn_dt = date.today().strftime("%Y-%m-%d")   # ★ 항상 당일
+
+    cache_key = f"hq_open:{h_id}:{s_id}:{bsn_dt}"
+    cached = _cache_get(cache_key)
+    if cached:
+        return cached
+
+    try:
+        result = fetch_dash_hq_open_status(conn, h_id, s_id, bsn_dt)
+        result["bsn_dt"] = bsn_dt
+        _cache_set(cache_key, result, CACHE_TTL_TODAY)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"개점 현황 조회 오류: {e}") from e
 
 
 # ──────────────────────────────────────────────

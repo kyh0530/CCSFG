@@ -5,7 +5,9 @@
  */
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import * as XLSX from 'xlsx';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
+import { reserveGdIds, goodsChunkSize } from './goodsSaveUtils';
+import { numFmt } from './formatUtils';
 import DataGrid from './DataGrid';
 import PageToolbar from './PageToolbar';
 import LoadingOverlay from './LoadingOverlay';
@@ -64,6 +66,10 @@ Object.assign(HEADER_MAP, {
   '소분류코드': 'GDMR_ID', '분류코드': 'GDMR_ID', '소분류': 'GDMR_ID', '분류': 'GDMR_ID',
   '분류ID': 'GDMR_ID', '상품분류': 'GDMR_ID', '상품소분류': 'GDMR_ID', '상품 소분류': 'GDMR_ID',
   '사용': 'LIVE_YN',
+  /* 상품등록(GoodsCret·GoodsRetailCret) 그리드 헤더 그대로 붙여넣는 경우 대응 */
+  '상품 인쇄 명칭': 'GD_PRT_NM', '인쇄 명칭': 'GD_PRT_NM',
+  'Memo(상품설명)': 'MEMO', 'Memo': 'MEMO', '상품설명': 'MEMO',
+  '상품명(영어)': 'GD_ENG_NM', '상품명(중국어)': 'GD_CHN_NM', '상품명(일본어)': 'GD_JPN_NM',
 });
 const HEADER_MAP_NOSPACE = {};
 for (const [k, v] of Object.entries(HEADER_MAP)) HEADER_MAP_NOSPACE[k.replace(/\s+/g, '')] = v;
@@ -86,6 +92,10 @@ export default function GoodsExcelCret({ user, onClose }) {
   const [selectedOptKeys, setSelectedOptKeys] = useState([]);
   const fileRef = useRef(null);
   const uidRef = useRef(0);
+  /* 저장은 여러 번 나눠 호출하므로 조회와 별도의 취소 컨트롤러를 쓴다
+     (apiFetch는 호출마다 이전 요청을 취소해 청크 전송이 끊긴다) */
+  const saveCtrlRef = useRef(null);
+  useEffect(() => () => { saveCtrlRef.current?.abort(); }, []);
 
   /* 다이얼로그 */
   const [alertMsg, setAlertMsg] = useState('');
@@ -265,6 +275,8 @@ export default function GoodsExcelCret({ user, onClose }) {
               row[k] = v !== '' ? Number(v) || 0 : 0;
             }
           });
+          // 바코드 후행/선행 공백 제거 (엑셀 셀 서식·복붙으로 공백 유입 시 조회/스캔 오작동·자기중복 오판 방지)
+          if ('GD_BARCODE' in row) row.GD_BARCODE = String(row.GD_BARCODE ?? '').trim();
 
           return {
             ...row,
@@ -317,22 +329,54 @@ export default function GoodsExcelCret({ user, onClose }) {
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading('저장 중입니다. 잠시만 기다려주세요...');
+        saveCtrlRef.current?.abort();
+        const ctrl = new AbortController();
+        saveCtrlRef.current = ctrl;
+        const opts = { signal: ctrl.signal };
         try {
           const cleanRows = validRows.map(r => {
             const o = {};
             for (const [k, v] of Object.entries(r)) { if (!k.startsWith('_')) o[k] = v; }
             return o;
           });
-          const res = await apiFetch('/api/goods-excel-cret/save', null, {
-            method: 'POST',
-            body: JSON.stringify({ h_id: filters.h_id, s_id: filters.s_id, rows: cleanRows }),
-          });
-          if (!res) return;
-          const errList = res.errors || [];
+
+          // ── 신규 행(상품ID 빈 값)의 번호를 저장 전에 확정 ──
+          // 저장 도중 번호를 매기면, 저장은 됐는데 응답을 못 받았을 때(타임아웃 등)
+          // 다시 저장 시 새 번호가 붙어 같은 상품이 두 번 등록된다. 먼저 확정하면 재시도해도 안전하다.
+          const needIds = cleanRows.filter(r => !String(r.GD_ID || '').trim());
+          if (needIds.length > 0) {
+            const ids = await reserveGdIds(apiFetchRaw, filters.h_id, filters.s_id, needIds.length, opts);
+            if (!ids || ids.length < needIds.length) {
+              throw new Error('신규 상품 ID를 받지 못했습니다. 다시 시도해 주세요.');
+            }
+            needIds.forEach((r, i) => { r.GD_ID = ids[i]; });
+          }
+
+          // ── 청크로 나눠 전송 ──
+          // 한 번에 다 보내면 요청이 길어져 게이트웨이가 끊고(504), 상품 테이블 잠금도 오래 잡힌다.
+          const size = goodsChunkSize(1);
+          let inserted = 0, updated = 0;
+          const errList = [];
+          for (let i = 0; i < cleanRows.length; i += size) {
+            const chunk = cleanRows.slice(i, i + size);
+            if (cleanRows.length > size) {
+              setLoading(`저장 중입니다... (${numFmt(i)}/${numFmt(cleanRows.length)})`);
+            }
+            const res = await apiFetchRaw('/api/goods-excel-cret/save', null, {
+              ...opts,
+              method: 'POST',
+              body: JSON.stringify({ h_id: filters.h_id, s_id: filters.s_id, rows: chunk, row_offset: i }),
+            });
+            if (!res) return;
+            inserted += res.inserted || 0;
+            updated += res.updated || 0;
+            if (res.errors?.length) errList.push(...res.errors);
+          }
+
           if (errList.length > 0) {
-            showMsg(`신규 ${res.inserted}건, 수정 ${res.updated}건 저장\n\n오류 ${errList.length}건 스킵:\n${errList.join('\n')}`, 'warning');
+            showMsg(`신규 ${inserted}건, 수정 ${updated}건 저장\n\n오류 ${errList.length}건 스킵:\n${errList.join('\n')}`, 'warning');
           } else {
-            showMsg(`신규 ${res.inserted}건, 수정 ${res.updated}건 저장 완료`, 'success');
+            showMsg(`신규 ${inserted}건, 수정 ${updated}건 저장 완료`, 'success');
           }
           setData([]); setFileName('');
           loadExistingIds(filters.h_id, filters.s_id);

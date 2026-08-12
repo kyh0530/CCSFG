@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import useGridConfig from './useGridConfig';
+import InfoTip from './InfoTip';
 import './page-common.css';
 
 /**
@@ -751,6 +752,11 @@ const DataGrid = ({
                       className={`sortable ${colAlignCls(col)} ${freezeS ? 'frozen-col' : ''}${col.headerClassName ? ' ' + col.headerClassName : ''}${col.cellClassName ? ' ' + col.cellClassName() : ''}`}
                       onClick={() => toggleSort(col.key)}>
                       {col.label}
+                      {col.headerTip && (
+                        <span onClick={(e) => e.stopPropagation()} style={{ cursor: 'default' }}>
+                          <InfoTip text={col.headerTip} width={col.headerTipWidth} />
+                        </span>
+                      )}
                       {sortConfig.key === col.key && (
                         <span className="sort-indicator active">{sortConfig.dir === 'asc' ? '▲' : '▼'}</span>
                       )}

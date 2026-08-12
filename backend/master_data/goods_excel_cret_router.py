@@ -53,6 +53,9 @@ class ExcelSaveBody(BaseModel):
     s_id: str
     rows: list[dict]
     h_id: str = ""
+    # 화면이 대량 데이터를 나눠 보낼 때의 시작 행 번호(0-base).
+    # 오류 메시지의 '몇 행'을 엑셀 실제 행 번호와 맞추는 용도.
+    row_offset: int = 0
 
 
 @router.post("/save")
@@ -77,7 +80,7 @@ def save_excel_goods(
         if not validate_s_id(conn, h_id, body.s_id):
             raise HTTPException(status_code=400, detail=f"브랜드 코드 '{body.s_id}'가 존재하지 않습니다.")
 
-        result = bulk_save_goods(conn, h_id, body.s_id, body.rows, username)
+        result = bulk_save_goods(conn, h_id, body.s_id, body.rows, username, body.row_offset)
         return result
     except HTTPException:
         raise

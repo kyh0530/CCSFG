@@ -42,6 +42,14 @@ def fetch_loss_list(conn, h_id, s_id, shop_id, stkae_dt):
       stkae_qty (기존 폐기, 0이면 미입력),
       loss_qty   (기존 stk_calc_qty 값),
       stka_id    (기존 폐기 원인 — 없으면 None)
+
+    ※ 데이터 소스:
+      - 판매(bsn_qty): BSN_GD 당일 실판매수량 직접 집계
+        (취소 제외: bg_odr_st='D' / bsn_mst·bsn_gd live_yn='N').
+        stock_book.stk_bsn_qty 는 별도 판매반영 프로세스가 없어 신뢰 불가 → 원장 직접.
+      - 생산(pdt_qty)·이동(move)·로스(loss): stock_book 에서 참조.
+        매장 재고관리방식(cc_stk_st='C' 등)에서 생산/폐기/이동 저장 시
+        apply_stock_* 헬퍼가 stock_book 에 반영한다. (옵션 OFF면 0 → 배지 0)
     """
     cur = conn.cursor()
     dt = _to_date_str(stkae_dt)
@@ -60,13 +68,27 @@ def fetch_loss_list(conn, h_id, s_id, shop_id, stkae_dt):
            AND ISNULL(g.live_yn, 'Y') = 'Y'
            AND ISNULL(g.stk_st, 'N') IN ('M', 'Y')
     ),
+    bsn_day AS (
+        -- 당일 실판매수량 (BSN_GD 직접 집계, 취소 제외)
+        SELECT bg.gd_id,
+               SUM(CASE WHEN ISNULL(bg.bg_odr_st, '') <> 'D'
+                         AND ISNULL(bg.live_yn, 'Y') <> 'N'
+                         AND ISNULL(bm.live_yn, 'Y') <> 'N'
+                        THEN ISNULL(bg.bg_qty, 0) ELSE 0 END) AS bsn_qty
+          FROM bsn_gd bg WITH(NOLOCK)
+          JOIN bsn_mst bm WITH(NOLOCK)
+            ON bm.h_id = bg.h_id AND bm.s_id = bg.s_id AND bm.shop_id = bg.shop_id
+           AND bm.bsn_dt = bg.bsn_dt AND bm.bsn_no = bg.bsn_no
+         WHERE bg.h_id = ? AND bg.s_id = ? AND bg.shop_id = ?
+           AND bg.bsn_dt >= ? AND bg.bsn_dt < DATEADD(day, 1, ?)  -- 시간부 datetime 대비 범위(인덱스 활용)
+         GROUP BY bg.gd_id
+    ),
     sb_day AS (
+        -- 생산·이동(점간)·기존 로스값은 stock_book 에서 참조
         SELECT sb.gd_id,
-               ISNULL(sb.stk_bsn_qty,      0) AS bsn_qty,
                ISNULL(sb.stk_pdt_qty,      0) AS pdt_qty,
                ISNULL(sb.stk_move_in_qty,  0) AS move_in_qty,
                ISNULL(sb.stk_move_out_qty, 0) AS move_out_qty,
-               ISNULL(sb.stk_stkae_qty,    0) AS stkae_qty,
                ISNULL(sb.stk_calc_qty,     0) AS loss_qty
           FROM stock_book sb WITH(NOLOCK)
          WHERE sb.h_id = ? AND sb.s_id = ? AND sb.shop_id = ? AND sb.stk_dt = ?
@@ -83,12 +105,12 @@ def fetch_loss_list(conn, h_id, s_id, shop_id, stkae_dt):
     )
     SELECT g.gd_id, g.gd_nm, g.gd_barcode, g.unit_id,
            g.gd_uc, g.gd_prs_uc, g.cur_stk_qty,
-           ISNULL(d.bsn_qty,      0) AS bsn_qty,
+           ISNULL(bd.bsn_qty,     0) AS bsn_qty,
            ISNULL(d.pdt_qty,      0) AS pdt_qty,
            ISNULL(d.move_in_qty,  0) AS move_in_qty,
            ISNULL(d.move_out_qty, 0) AS move_out_qty,
            ISNULL(d.pdt_qty, 0)
-             - ISNULL(d.bsn_qty, 0)
+             - ISNULL(bd.bsn_qty, 0)
              - (ISNULL(d.move_out_qty, 0) - ISNULL(d.move_in_qty, 0))
              AS remain_qty,
            -- 폐기량은 stock_adjust_entry 합계를 직접 사용 (stock_book 미반영 매장에서도 정확)
@@ -96,14 +118,16 @@ def fetch_loss_list(conn, h_id, s_id, shop_id, stkae_dt):
            ISNULL(d.loss_qty,  0) AS loss_qty,
            a.stka_id, a.memo
       FROM gd_src g
- LEFT JOIN sb_day d ON g.gd_id = d.gd_id
- LEFT JOIN sa_day a ON g.gd_id = a.gd_id
+ LEFT JOIN bsn_day bd ON g.gd_id = bd.gd_id
+ LEFT JOIN sb_day  d  ON g.gd_id = d.gd_id
+ LEFT JOIN sa_day  a  ON g.gd_id = a.gd_id
      ORDER BY g.sort_no, g.gd_nm
     """
     cur.execute(sql, (
-        h_id, s_id, shop_id,
-        h_id, s_id, shop_id, dt,
-        h_id, s_id, shop_id, dt,
+        h_id, s_id, shop_id,          # gd_src
+        h_id, s_id, shop_id, dt, dt,  # bsn_day (bsn_dt 범위: >= dt, < dt+1)
+        h_id, s_id, shop_id, dt,      # sb_day
+        h_id, s_id, shop_id, dt,      # sa_day
     ))
     return _row_to_dict(cur, cur.fetchall())
 

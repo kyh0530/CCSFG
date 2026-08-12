@@ -7,8 +7,7 @@
  *   2. 캘린더에서 마우스 드래그(또는 클릭)로 여러 셀에 일괄 배정
  *   3. 마우스 업 → 선택된 셀들에 API 호출
  */
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import PageToolbar from './PageToolbar';
+import React, { useState, useCallback, useRef, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -83,32 +82,28 @@ const S = {
     padding: '2px 4px', borderRadius: 4, fontSize: 10, fontWeight: 700,
     letterSpacing: 0.3, width: '100%', maxWidth: 38, pointerEvents: 'none',
   },
-  monthNav: { display: 'flex', alignItems: 'center', gap: 8 },
-  arrowBtn: {
-    width: 30, height: 30, border: '1px solid #d1d5db', background: '#fff',
-    borderRadius: 6, cursor: 'pointer', fontSize: 14, color: '#6b7280',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-  },
 };
 
 
-export default function SuserWorkMon({ user, onClose }) {
+/*
+ * 매장선택 + 조회/저장/닫기 버튼은 부모(SuserWorkSchedule)의 공유 툴바에 있음.
+ * filters·년/월·조회여부(hasSearched)·활성여부(active)는 props로 내려받고,
+ * 조회/저장은 useImperativeHandle로 부모 버튼에 노출한다.
+ */
+const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearched, active, year, month, susermrEmpId = '' }, ref) {
   /* ── 병렬 API 호출용 공유 AbortController (CLAUDE.md §9) ── */
   const searchCtrlRef = useRef(null);
   useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
 
-  const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: user?.s_id || '',
-    b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
-  });
+  /* ── 현재 로드된 데이터의 시그니처 (stale 판단·중복 조회 방지) ── */
+  const loadedSigRef = useRef(null);
+
   const [loading, setLoading] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
   const showMsg = useCallback((msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); }, []);
 
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const now = new Date();  // 오늘 날짜 하이라이트용 (년/월은 props)
 
   const [staff, setStaff] = useState([]);
   const [shifts, setShifts] = useState([]);
@@ -129,13 +124,6 @@ export default function SuserWorkMon({ user, onClose }) {
   const [dragging, setDragging] = useState(false);
   const [dragCells, setDragCells] = useState(new Set()); // "suserId-day" 세트
   const dragStartRef = useRef(null);  // { suserId, day }
-
-  const changeMonth = useCallback((delta) => {
-    let m = month + delta, y = year;
-    if (m > 12) { m = 1; y++; }
-    if (m < 1) { m = 12; y--; }
-    setYear(y); setMonth(m);
-  }, [year, month]);
 
   const daysInMonth = useMemo(() => new Date(year, month, 0).getDate(), [year, month]);
 
@@ -160,6 +148,8 @@ export default function SuserWorkMon({ user, onClose }) {
     if (!filters.shop_id || filters.shop_id === 'ALL') {
       showMsg('매장을 선택하세요.', 'warning'); return;
     }
+    // 현재 조회 대상 시그니처를 낙관적으로 기록 → 자동조회 effect의 중복 호출 방지
+    loadedSigRef.current = `${filters.s_id}|${filters.shop_id}|${year}|${month}|${susermrEmpId}`;
     setLoading(true);
     searchCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -168,7 +158,8 @@ export default function SuserWorkMon({ user, onClose }) {
     try {
       const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
       const [staffRes, shiftRes, calRes] = await Promise.all([
-        apiFetchRaw('/api/suser-work-mon/staff', params, opts),
+        apiFetchRaw('/api/suser-work-mon/staff',
+          { ...params, susermr_emp_id: susermrEmpId || '' }, opts),
         apiFetchRaw('/api/suser-work-mon/shifts', params, opts),
         apiFetchRaw('/api/suser-work-mon/calendar', { ...params, year, month }, opts),
       ]);
@@ -177,23 +168,25 @@ export default function SuserWorkMon({ user, onClose }) {
       setAssignments(calRes || []);
       setSearched(true);
     } catch (e) {
-      if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
+      if (e.name !== 'AbortError') { loadedSigRef.current = null; showMsg('조회 오류: ' + e.message, 'error'); }
     } finally {
       setLoading(false);
     }
-  }, [filters, year, month, showMsg]);
+  }, [filters, year, month, susermrEmpId, showMsg]);
 
   /* ── 시프트 로드 후 첫 항목 자동 선택 (doSearch 의존성에서 분리) ── */
   useEffect(() => {
     if (shifts.length > 0 && !selectedShift) setSelectedShift(shifts[0]);
   }, [shifts, selectedShift]);
 
-  useEffect(() => { if (searched) doSearch(); }, [year, month]); // eslint-disable-line
-  const initRef = useRef(true);
+  /* ── 최초 조회 후: 활성 탭이면 필터/월 변경·탭 전환 시 stale 상태 자동 재조회 ── */
+  const periodValid = !!(filters.s_id && filters.shop_id && filters.shop_id !== 'ALL');
+  const searchSig = `${filters.s_id}|${filters.shop_id}|${year}|${month}|${susermrEmpId}`;
   useEffect(() => {
-    if (initRef.current) { initRef.current = false; return; }
-    if (filters.s_id && filters.shop_id && filters.shop_id !== 'ALL') doSearch();
-  }, [filters.s_id, filters.shop_id]); // eslint-disable-line
+    if (!active || !hasSearched || !periodValid) return;
+    if (loadedSigRef.current === searchSig) return;  // 이미 최신 → 재조회 불필요
+    doSearch();
+  }, [active, hasSearched, periodValid, searchSig]); // eslint-disable-line
 
   /* ── 드래그: mousedown ── */
   const handleMouseDown = useCallback((suserId, day, e) => {
@@ -338,11 +331,8 @@ export default function SuserWorkMon({ user, onClose }) {
     });
   }, [pendingChanges, year, month, filters, showMsg]);
 
-  const onButton = useCallback((btn) => {
-    if (btn === 'search') doSearch();
-    else if (btn === 'save') doSave();
-    else if (btn === 'close') onClose?.();
-  }, [doSearch, doSave, onClose]);
+  /* ── 부모 공유 툴바의 조회/저장 버튼에 노출 ── */
+  useImperativeHandle(ref, () => ({ doSearch, doSave }), [doSearch, doSave]);
 
   const todayDate = (now.getFullYear() === year && now.getMonth() + 1 === month) ? now.getDate() : -1;
   const gridCols = `100px repeat(${daysInMonth}, minmax(36px, 1fr)) 56px 56px`;
@@ -524,23 +514,6 @@ export default function SuserWorkMon({ user, onClose }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}>
-      <div className="toolbar-dates-below">
-        <PageToolbar
-          user={user} filters={filters} onFilterChange={setFilters}
-          buttons={{ search: true, save: true, close: true }}
-          onButton={onButton}
-        >
-          {/* 월 네비게이션 */}
-          <div style={S.monthNav}>
-            <button type="button" style={S.arrowBtn} onClick={() => changeMonth(-1)}>◀</button>
-            <span style={{ fontSize: 17, fontWeight: 700, minWidth: 120, textAlign: 'center' }}>
-              {year}년 {month}월
-            </span>
-            <button type="button" style={S.arrowBtn} onClick={() => changeMonth(1)}>▶</button>
-          </div>
-        </PageToolbar>
-      </div>
-
       {/* ── 시프트 선택 팔레트 ── */}
       {searched && shifts.length === 0 && (
         <div style={{
@@ -767,4 +740,6 @@ export default function SuserWorkMon({ user, onClose }) {
       )}
     </div>
   );
-}
+});
+
+export default SuserWorkMon;

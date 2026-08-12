@@ -230,9 +230,15 @@ const GoodsKindCret = ({ user, onClose }) => {
 
   /* ── 활성 탭 정보 ── */
   const getActiveInfo = () => {
-    if (activeTab === 'minor')  return { data: minorData, setData: setMinorData, tabType: 'minor',  nameKey: 'gdmr_nm', nameLabel: '소분류명', idKey: 'gdmr_id' };
-    if (activeTab === 'major')  return { data: majorData, setData: setMajorData, tabType: 'major',  nameKey: 'gdmj_nm', nameLabel: '중분류명', idKey: 'gdmj_id' };
+    if (activeTab === 'minor')  return { data: minorData, setData: setMinorData, tabType: 'minor',  nameKey: 'gdmr_nm', nameLabel: '소분류명', idKey: 'gdmr_id', parentKey: 'gdmj_id', parentLabel: '중분류' };
+    if (activeTab === 'major')  return { data: majorData, setData: setMajorData, tabType: 'major',  nameKey: 'gdmj_nm', nameLabel: '중분류명', idKey: 'gdmj_id', parentKey: 'gdh_id',  parentLabel: '대분류' };
     return { data: higherData, setData: setHigherData, tabType: 'higher', nameKey: 'gdh_nm', nameLabel: '대분류명', idKey: 'gdh_id' };
+  };
+
+  /* ── 상위분류 필수 검증 (중분류→대분류, 소분류→중분류) ── */
+  const findNoParentRow = (rows, parentKey, nameKey) => {
+    if (!parentKey) return null;
+    return rows.find(r => !String(r[parentKey] ?? '').trim()) || null;
   };
 
   /* ── 삭제: 선택 행 삭제 ── */
@@ -278,7 +284,7 @@ const GoodsKindCret = ({ user, onClose }) => {
 
   /* ── 저장: _dirty 행 → 현재 매장에 저장 + flag='Y' 행 → 선택 매장에 분배 ── */
   const doSave = () => {
-    const { data, tabType, nameKey, nameLabel } = getActiveInfo();
+    const { data, tabType, nameKey, nameLabel, parentKey, parentLabel } = getActiveInfo();
     const dirtyRows = data.filter(r => r._dirty);
     const flaggedRows = data.filter(r => r.flag === 'Y');
 
@@ -290,6 +296,13 @@ const GoodsKindCret = ({ user, onClose }) => {
     const checkRows = [...new Map([...dirtyRows, ...flaggedRows].map(r => [r._uid, r])).values()];
     const noName = checkRows.find(r => !(r[nameKey] || '').trim());
     if (noName) { showMsg(`${nameLabel}이(가) 입력되지 않은 항목이 있습니다.`); return; }
+
+    // 상위분류 필수 (중분류 저장 → 대분류 / 소분류 저장 → 중분류)
+    const noParent = findNoParentRow(checkRows, parentKey, nameKey);
+    if (noParent) {
+      showMsg(`[${(noParent[nameKey] || '').trim() || '(이름없음)'}] 행의 ${parentLabel}을(를) 선택하세요.`);
+      return;
+    }
 
     // 분배 대상 매장
     const targetShops = flaggedRows.length > 0
@@ -358,12 +371,19 @@ const GoodsKindCret = ({ user, onClose }) => {
 
   /* ── 분배: flag='Y' 행 → 좌측 선택 매장에 분배 ── */
   const doDistribute = () => {
-    const { data, setData: setActiveData, tabType, nameKey, nameLabel } = getActiveInfo();
+    const { data, setData: setActiveData, tabType, nameKey, nameLabel, parentKey, parentLabel } = getActiveInfo();
     const flagged = data.filter(r => r.flag === 'Y');
     if (flagged.length === 0) { showMsg('분배할 항목을 선택하세요. (분배 체크박스)'); return; }
 
     const noName = flagged.find(r => !(r[nameKey] || '').trim());
     if (noName) { showMsg(`${nameLabel}이(가) 입력되지 않은 항목이 있습니다.`); return; }
+
+    // 상위분류 필수 (중분류 분배 → 대분류 / 소분류 분배 → 중분류)
+    const noParent = findNoParentRow(flagged, parentKey, nameKey);
+    if (noParent) {
+      showMsg(`[${(noParent[nameKey] || '').trim() || '(이름없음)'}] 행의 ${parentLabel}을(를) 선택하세요.`);
+      return;
+    }
 
     const targetShops = shopData.filter(r => r.use_yn === 'Y');
     const realShopCount = targetShops.filter(r => r.shop_id !== 'ALL').length;

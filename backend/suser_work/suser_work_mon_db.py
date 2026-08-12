@@ -30,27 +30,35 @@ def fetch_shift_master(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
     """
     시프트 마스터 목록 (캘린더 배정 모달용).
     SUWS_DP_YN='Y' + LIVE_YN='Y'인 항목만.
+
+    매장 스케줄 우선 — 해당 매장에 유효한 스케줄이 1건이라도 있으면 매장 것만,
+    한 건도 없으면 본사(SHOP_ID='ALL') 공통 스케줄을 사용한다.
+    쿼리는 두 스코프를 한 번에 가져와(#temp 금지) Python에서 선택.
     """
     cur = conn.cursor()
     sql = """
-        SELECT SUWS_ID, SUWS_NM, SUWS_ST, SUWS_PRT_NM,
+        SELECT SHOP_ID, SUWS_ID, SUWS_NM, SUWS_ST, SUWS_PRT_NM,
                SUWS_FM_TM, SUWS_TO_TM,
                SUWS_DP_COLOR, SUWS_DP_COLOR_TEXT, SUWS_WORK_DAY, SUWS_PAY_YN
           FROM SUSER_WORK_SKD WITH(NOLOCK)
          WHERE H_ID = ? AND S_ID = ?
-           AND SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP_ID ELSE ? END
+           AND SHOP_ID IN (?, 'ALL')
            AND SUWS_DP_YN = 'Y'
            AND LIVE_YN = 'Y'
          ORDER BY SORT_NO, SUWS_ID
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
-    return _rows_to_dicts(cur)
+    cur.execute(sql, (h_id, s_id, shop_id))
+    rows = _rows_to_dicts(cur)
+    own = [r for r in rows if r.get('SHOP_ID') == shop_id]
+    return own if own else [r for r in rows if r.get('SHOP_ID') == 'ALL']
 
 
-def fetch_staff_for_calendar(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+def fetch_staff_for_calendar(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                             susermr_emp_id: str = ""):
     """
     근태 대상 직원 목록 (캘린더 행).
     LIVE_YN='Y', SUSERMR_EMP_ID IS NOT NULL.
+    susermr_emp_id: 직원분류(근태분류) 조회 조건 (빈값=전체).
     """
     cur = conn.cursor()
     sql = """
@@ -60,9 +68,10 @@ def fetch_staff_for_calendar(conn: pyodbc.Connection, h_id: str, s_id: str, shop
            AND SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP_ID ELSE ? END
            AND LIVE_YN = 'Y'
            AND SUSERMR_EMP_ID IS NOT NULL AND SUSERMR_EMP_ID <> ''
+           AND (? = '' OR SUSERMR_EMP_ID = ?)
          ORDER BY SORT_NO, SUSER_NM
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id, susermr_emp_id, susermr_emp_id))
     return _rows_to_dicts(cur)
 
 

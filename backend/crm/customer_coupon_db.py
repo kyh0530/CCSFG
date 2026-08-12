@@ -17,6 +17,8 @@ from crm._crm_common import conv, rows_to_dicts
 
 # 쿠폰 마스터 식별 마커 (PB 하드코딩)
 DCPN_MARKER = '_DCPN'
+# _DCPN 상위 분류(discount_minor) 명칭 — 최초 쿠폰 등록 시 자동 시드
+DCPN_MINOR_NM = '자동생성쿠폰'
 
 
 # ────────────────── 쿠폰 마스터 ──────────────────
@@ -72,6 +74,68 @@ def fetch_coupon_masters(conn: pyodbc.Connection, h_id: str, s_id: str,
     return rows_to_dicts(cur)
 
 
+# ────────────────── 적용 매장 (discount_shop) ──────────────────
+# PB tabpage_1 의 dw_1_shop(매장 목록) + dw_dst_shop(discount_shop) 를 대체.
+# 쿠폰(shop_id='ALL')이 어느 매장에서 사용 가능한지 매핑. POS 가 이 테이블을 참조.
+# 프로모션(promotion_shop)과 동일한 방식으로 처리한다.
+
+def fetch_coupon_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str,
+                           b_id: str = '') -> list:
+    """적용 매장 선택 패널용 매장 목록(shop, live_yn='Y'). PB dw_1_shop.ue_retrieve."""
+    sql = """
+        SELECT shop.shop_id, shop.shop_nm,
+               ISNULL(shop.sort_no, 888) AS sort_no
+        FROM shop WITH(NOLOCK)
+        WHERE shop.h_id = ? AND shop.s_id = ? AND shop.live_yn = 'Y'
+    """
+    params = [h_id, s_id]
+    if b_id:
+        sql += " AND shop.b_id = ?"
+        params.append(b_id)
+    sql += " ORDER BY ISNULL(shop.sort_no, 888), shop.shop_nm"
+    cur = conn.cursor()
+    cur.execute(sql, params)
+    return rows_to_dicts(cur)
+
+
+def fetch_coupon_shop_map(conn: pyodbc.Connection, h_id: str, s_id: str) -> list:
+    """쿠폰-매장 매핑(discount_shop, live_yn='Y') 전체. 프론트에서 dst_id별로 그룹핑."""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT dst_id, shop_id
+        FROM discount_shop WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND ISNULL(live_yn, 'N') = 'Y'
+    """, h_id, s_id)
+    return rows_to_dicts(cur)
+
+
+def _sync_coupon_shops(cur, h_id: str, s_id: str, dst_id: str,
+                       shop_ids: list, username: str):
+    """discount_shop 동기화: 기존 삭제 후 체크된 매장만 재삽입(live_yn='Y').
+
+    PB ue_check / ue_shop_check + dw_dst_shop.Update() 를 대체.
+    프로모션 포팅(promotion_shop)과 동일한 DELETE→INSERT 방식.
+    dsts_nm/sort_no/memo 는 PB ue_check 와 동일하게 비워 둔다(표시용).
+    """
+    cur.execute(
+        "DELETE FROM discount_shop WHERE h_id=? AND s_id=? AND dst_id=?",
+        h_id, s_id, dst_id)
+    # PB ue_check/ue_dw_validation 이 실제로 채우는 컬럼만 INSERT (운영 검증된 컬럼).
+    # dsts_nm/sort_no/memo/mod_usrid/mod_dt 는 PB 도 신규행에 넣지 않음 → NULL 유지.
+    for shop_id in (shop_ids or []):
+        shop_id = (str(shop_id) or '').strip()
+        if not shop_id or shop_id == 'ALL':
+            continue
+        try:
+            cur.execute("""
+                INSERT INTO discount_shop
+                    (h_id, s_id, shop_id, dst_id, live_yn, cret_usrid, cret_dt)
+                VALUES (?, ?, ?, ?, 'Y', ?, GETDATE())
+            """, h_id, s_id, shop_id, dst_id, username)
+        except Exception as e:
+            raise Exception(f'[discount_shop 적용매장 저장 shop_id={shop_id}] {e}') from e
+
+
 def _next_coupon_id(conn: pyodbc.Connection, h_id: str, s_id: str) -> str:
     """쿠폰 마스터 채번: 'R'+4자리 (shop_id='ALL' 범위 MAX+1)."""
     cur = conn.cursor()
@@ -92,6 +156,39 @@ def _next_coupon_id(conn: pyodbc.Connection, h_id: str, s_id: str) -> str:
     return f'R{n:04d}'
 
 
+def _ensure_dcpn_minor(cur, h_id: str, s_id: str, username: str):
+    """최초 고객 쿠폰 등록 시 상위 분류(discount_minor, dstmr_id='_DCPN') 1건 시드.
+
+    쿠폰 마스터(discount)는 dstmr_id='_DCPN' 로 저장되는데 그 상위 분류가 없으면
+    분류 조회/POS 매핑이 비게 된다. 없을 때만 1회 INSERT(멱등). shop_id='ALL' 스코프.
+    memo/mod_usrid/mod_dt/b_id/if_id/info 는 미지정(NULL) — 운영 표준 행과 동일.
+    sort_no 는 기존 분류 뒤에 배치(MAX+1).
+    """
+    cur.execute("""
+        SELECT 1 FROM discount_minor WITH(NOLOCK)
+        WHERE h_id=? AND s_id=? AND shop_id='ALL' AND dstmr_id=?
+    """, h_id, s_id, DCPN_MARKER)
+    if cur.fetchone() is not None:
+        return  # 이미 존재 → 시드 생략
+
+    cur.execute("""
+        SELECT ISNULL(MAX(sort_no), 0) + 1 FROM discount_minor WITH(NOLOCK)
+        WHERE h_id=? AND s_id=? AND shop_id='ALL'
+    """, h_id, s_id)
+    row = cur.fetchone()
+    sort_no = int(row[0]) if row and row[0] is not None else 1
+
+    try:
+        cur.execute("""
+            INSERT INTO discount_minor
+                (h_id, s_id, shop_id, dstmr_id, dstmr_nm, live_yn, sort_no,
+                 cret_usrid, cret_dt)
+            VALUES (?, ?, 'ALL', ?, ?, 'Y', ?, ?, ?)
+        """, h_id, s_id, DCPN_MARKER, DCPN_MINOR_NM, sort_no, username, datetime.now())
+    except Exception as e:
+        raise Exception(f'[discount_minor 분류 시드] {e}') from e
+
+
 def save_coupon_master(conn: pyodbc.Connection, rows: list, username: str,
                        h_id: str, s_id: str) -> dict:
     """쿠폰 마스터 저장(discount). 마커/기본값 고정. _is_new INSERT, 그 외 UPDATE."""
@@ -100,7 +197,18 @@ def save_coupon_master(conn: pyodbc.Connection, rows: list, username: str,
     saved = 0
     new_ids = []
 
+    # 최초 쿠폰 등록 시 상위 분류(_DCPN) 시드 — 신규 INSERT 전에 보장(멱등)
+    if any(bool(r.get('_is_new')) and not r.get('_shop_only') for r in rows):
+        _ensure_dcpn_minor(cur, h_id, s_id, username)
+
     for r in rows:
+        # 매장 매핑만 변경된 행: 마스터는 건드리지 않고 discount_shop 만 동기화
+        if r.get('_shop_only'):
+            dst_id = (r.get('dst_id') or '').strip()
+            if dst_id and dst_id != '(신규)' and isinstance(r.get('_shops'), list):
+                _sync_coupon_shops(cur, h_id, s_id, dst_id, r['_shops'], username)
+            continue
+
         is_new = bool(r.get('_is_new'))
         dst_nm = (r.get('dst_nm') or '').strip()
         if not dst_nm:
@@ -136,22 +244,39 @@ def save_coupon_master(conn: pyodbc.Connection, rows: list, username: str,
             r.get('sort_no') or 0,
         )
         if is_new:
-            dst_id = _next_coupon_id(conn, h_id, s_id)
-            cur.execute("""
-            INSERT INTO discount (
-                h_id, s_id, shop_id, dst_id, dst_nm, dst_prt_nm, dstmr_id,
-                dst_ext_yn, dst_st, dst_per, dst_amt,
-                dst_trd_st, dst_trd_amt, dst_qty_yn,
-                dst_apl_amt_st, dst_min_amt, dst_max_amt,
-                dst_pps_yn, dst_dp_yn, dst_auto_yn,
-                dst_gd_st, dst_otd_st, dst_ovp_yn, dst_mt_yn, dst_bs_st,
-                dst_fm_dt, dst_to_dt, dst_fm_tm, dst_to_tm,
-                dst_wkd_yn, dst_mon_yn, dst_tue_yn, dst_wed_yn,
-                dst_thu_yn, dst_fri_yn, dst_sat_yn, dst_sun_yn, dst_hday_yn,
-                live_yn, dst_sys_yn, if_id, memo, info, sort_no,
-                cret_usrid, cret_dt
-            ) VALUES (?,?,'ALL',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'N',?,?,?,?,?,?)
-            """, (h_id, s_id, dst_id) + common + (username, now))
+            # 사용자가 ID를 입력했으면 사용, 비었거나 '(신규)'면 자동 채번
+            dst_id = (r.get('dst_id') or '').strip()
+            if not dst_id or dst_id == '(신규)':
+                dst_id = _next_coupon_id(conn, h_id, s_id)
+            else:
+                if len(dst_id) > 10:
+                    conn.rollback()
+                    raise ValueError(f'쿠폰 ID는 10자 이하여야 합니다: {dst_id}')
+                cur.execute("""
+                    SELECT 1 FROM discount WITH(NOLOCK)
+                    WHERE h_id=? AND s_id=? AND shop_id='ALL' AND dst_id=?
+                """, h_id, s_id, dst_id)
+                if cur.fetchone() is not None:
+                    conn.rollback()
+                    raise ValueError(f'이미 존재하는 쿠폰 ID입니다: {dst_id}')
+            try:
+                cur.execute("""
+                INSERT INTO discount (
+                    h_id, s_id, shop_id, dst_id, dst_nm, dst_prt_nm, dstmr_id,
+                    dst_ext_yn, dst_st, dst_per, dst_amt,
+                    dst_trd_st, dst_trd_amt, dst_qty_yn,
+                    dst_apl_amt_st, dst_min_amt, dst_max_amt,
+                    dst_pps_yn, dst_dp_yn, dst_auto_yn,
+                    dst_gd_st, dst_otd_st, dst_ovp_yn, dst_mt_yn, dst_bs_st,
+                    dst_fm_dt, dst_to_dt, dst_fm_tm, dst_to_tm,
+                    dst_wkd_yn, dst_mon_yn, dst_tue_yn, dst_wed_yn,
+                    dst_thu_yn, dst_fri_yn, dst_sat_yn, dst_sun_yn, dst_hday_yn,
+                    live_yn, dst_sys_yn, if_id, memo, info, sort_no,
+                    cret_usrid, cret_dt
+                ) VALUES (?,?,'ALL',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'N',?,?,?,?,?,?)
+                """, (h_id, s_id, dst_id) + common + (username, now))
+            except Exception as e:
+                raise Exception(f'[discount 마스터 INSERT dst_id={dst_id}] {e}') from e
             new_ids.append(dst_id)
         else:
             dst_id = (r.get('dst_id') or '').strip()
@@ -172,6 +297,10 @@ def save_coupon_master(conn: pyodbc.Connection, rows: list, username: str,
                 mod_usrid=?, mod_dt=?
             WHERE h_id=? AND s_id=? AND shop_id='ALL' AND dst_id=?
             """, common + (username, now, h_id, s_id, dst_id))
+
+        # 적용 매장(discount_shop) 동기화 — 프론트가 _shops(체크된 매장ID 목록)를 보낸 경우
+        if isinstance(r.get('_shops'), list):
+            _sync_coupon_shops(cur, h_id, s_id, dst_id, r['_shops'], username)
         saved += 1
 
     conn.commit()
@@ -276,6 +405,34 @@ def fetch_unsent(conn: pyodbc.Connection, h_id: str, s_id: str, dst_id: str) -> 
     return rows_to_dicts(cur)
 
 
+def fetch_unsent_list(conn: pyodbc.Connection, h_id: str, s_id: str, dst_id: str) -> list:
+    """재발송 대상 미리보기 목록: 미발송(dstc_kakao_yn='N')·미사용 발행분 + 연락처/동의/발행일.
+
+    sendable='Y' = 수신동의(cs_sms_rcv_yn='Y') + 전화번호 존재 (=_do_send 실제 발송조건).
+    'N' 행은 목록엔 보이되 실제 발송에서는 제외됨(사용자가 사유 확인용).
+    """
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT dc.cs_id, dc.dstc_no,
+               ISNULL(c.cs_nm,'')          AS cs_nm,
+               ISNULL(c.cs_mst_tel,'')     AS cs_mst_tel,
+               ISNULL(c.cs_sms_rcv_yn,'N') AS cs_sms_rcv_yn,
+               CONVERT(VARCHAR(16), dc.cret_dt, 120) AS cret_dt,
+               CONVERT(VARCHAR(10), dc.dstc_avb_to_dt, 23) AS dstc_avb_to_dt,
+               CASE WHEN ISNULL(c.cs_sms_rcv_yn,'N')='Y'
+                     AND c.cs_mst_tel IS NOT NULL AND LTRIM(RTRIM(c.cs_mst_tel)) <> ''
+                    THEN 'Y' ELSE 'N' END AS sendable
+        FROM discount_coupon dc WITH(NOLOCK)
+        LEFT JOIN customer c WITH(NOLOCK) ON c.h_id=dc.h_id AND c.cs_id=dc.cs_id
+        WHERE dc.h_id=? AND dc.s_id=? AND dc.dst_id=?
+          AND ISNULL(dc.live_yn,'Y')='Y'
+          AND ISNULL(dc.dstc_kakao_yn,'N')='N'
+          AND ISNULL(dc.bsn_use_yn,'N')='N'
+        ORDER BY dc.cret_dt DESC, dc.cs_id
+    """, h_id, s_id, dst_id)
+    return rows_to_dicts(cur)
+
+
 def mark_kakao_sent(conn: pyodbc.Connection, h_id: str, s_id: str, dst_id: str,
                     dstc_nos: list):
     """발송 성공분 dstc_kakao_yn='Y'."""
@@ -290,6 +447,44 @@ def mark_kakao_sent(conn: pyodbc.Connection, h_id: str, s_id: str, dst_id: str,
             WHERE h_id=? AND s_id=? AND dst_id=? AND dstc_no IN ({ph})
         """, [h_id, s_id, dst_id] + batch)
     conn.commit()
+
+
+# ────────────────── 사용마킹 (POS 상환) ──────────────────
+#   POS(cdpos/cubestation)가 결제완료/반품 시 호출하는 재사용-방지 마킹.
+#   §7 "사용추적은 POS가 갱신" — 갱신 주체는 POS 이나, DBtoDB 대신 webCC HTTP(shop_direct)
+#   정상 애플리케이션 경로로 처리한다. 키: h_id/s_id/dst_id/dstc_no (mark_kakao_sent 동일 패턴).
+def mark_coupon_used(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                     dst_id: str, dstc_no: str, bsn_no: str) -> int:
+    """쿠폰 사용마킹(bsn_use_yn='Y' + bsn_use_dt/bsn_shop_id/bsn_no). 이미 사용분은 건너뜀(멱등).
+    갱신 행수 반환(0=대상없음 또는 이미 사용)."""
+    cur = conn.cursor()
+    cur.execute("""
+        UPDATE discount_coupon
+           SET bsn_use_yn='Y', bsn_use_dt=GETDATE(),
+               bsn_shop_id=?, bsn_no=?, mod_dt=GETDATE()
+         WHERE h_id=? AND s_id=? AND dst_id=? AND dstc_no=?
+           AND ISNULL(bsn_use_yn,'N') <> 'Y'
+    """, shop_id, bsn_no, h_id, s_id, dst_id, dstc_no)
+    n = cur.rowcount
+    conn.commit()
+    return int(n) if n and n > 0 else 0
+
+
+def cancel_coupon_used(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                       dst_id: str, dstc_no: str, bsn_no: str) -> int:
+    """쿠폰 사용 역마킹(bsn_use_yn='N'). 이 매장(bsn_shop_id)·이 주문(bsn_no)이 쓴 건만 되돌림 →
+    재사용 가능. 다른 주문/매장이 쓴 사용분은 건드리지 않음. 갱신 행수 반환."""
+    cur = conn.cursor()
+    cur.execute("""
+        UPDATE discount_coupon
+           SET bsn_use_yn='N', bsn_use_dt=NULL, bsn_shop_id=NULL, bsn_no=NULL, mod_dt=GETDATE()
+         WHERE h_id=? AND s_id=? AND dst_id=? AND dstc_no=?
+           AND ISNULL(bsn_use_yn,'N') = 'Y'
+           AND bsn_shop_id=? AND bsn_no=?
+    """, h_id, s_id, dst_id, dstc_no, shop_id, bsn_no)
+    n = cur.rowcount
+    conn.commit()
+    return int(n) if n and n > 0 else 0
 
 
 # ────────────────── 사용현황 ──────────────────

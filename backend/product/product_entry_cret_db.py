@@ -130,6 +130,40 @@ def fetch_producible_goods(conn: pyodbc.Connection,
     return _rows_to_dicts(cur)
 
 
+# ────────────────── 매장 로컬 재고 반영용 집계 ──────────────────
+
+def fetch_product_entry_day_goods_qty(conn: pyodbc.Connection,
+                                      h_id: str, s_id: str, shop_id: str,
+                                      prd_dt: str):
+    """그 생산일 gd별 생산수량 절대합계 (live product_entry, goods.GD_PDT_YN='Y' 한정).
+
+    매장 로컬 POS(cubestation cdpos MariaDB) 재고 일자원장 반영용.
+    같은 날 여러 작성자(suser_id)가 입력한 동일 상품도 합산 → gd당 그날 생산 총량.
+    반환: [{gd_id, pdt_qty}]
+
+    ※ goods 와 조인하므로 PRODUCT 마스터의 반제품(src='P')은 제외된다
+      (apply_stock_pdt_entry 와 동일 — 반제품은 STOCK_BOOK 미반영 통계용).
+    ※ stk_st 조건은 넣지 않는다 — 로컬과 CC 의 STK_ST 가 다를 수 있어
+      재고 반영 여부 판단은 매장 로컬(stock_db)이 담당한다.
+      (fetch_sorder_day_goods_qty 와 동일 사상)
+    """
+    cur = conn.cursor()
+    dt_str = _to_date_str(prd_dt)
+    cur.execute("""
+        SELECT g.gd_id AS gd_id,
+               ISNULL(SUM(CASE WHEN pe.live_yn = 'N' THEN 0
+                               ELSE ISNULL(pe.prd_qty, 0) END), 0) AS pdt_qty
+          FROM product_entry pe WITH(NOLOCK)
+          JOIN goods g WITH(NOLOCK)
+            ON g.h_id = pe.h_id AND g.s_id = pe.s_id
+           AND g.shop_id = pe.shop_id AND g.gd_id = pe.prd_id
+         WHERE pe.h_id = ? AND pe.s_id = ? AND pe.shop_id = ? AND pe.prd_dt = ?
+           AND ISNULL(g.gd_pdt_yn, 'N') = 'Y'
+         GROUP BY g.gd_id
+    """, (h_id, s_id, shop_id, dt_str))
+    return _rows_to_dicts(cur)
+
+
 # ────────────────── 저장 ──────────────────
 
 def save_product_entries(conn: pyodbc.Connection,

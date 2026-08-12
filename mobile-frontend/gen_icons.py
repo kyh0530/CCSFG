@@ -1,51 +1,66 @@
-"""
-PWA 아이콘 생성 스크립트
-원본 app_icon.png를 그대로 리사이즈
+# -*- coding: utf-8 -*-
+r"""
+PWA/모바일 웹 아이콘 생성 스크립트 (앱 전체 CC 통일)
+=================================================
+PC 프론트 favicon(파란 라운드 사각형 + 흰 'CC')을 소스로 웹 아이콘을 만든다.
+- icon-192 / icon-512 / apple-touch-icon : 풀블리드 파란 배경 + CC (불투명 RGB)
+    · icon-512 는 manifest 에서 purpose "any maskable" → 반드시 풀블리드
+    · apple-touch 는 iOS 가 자체 라운드 + 투명 비허용 → 불투명 풀블리드
+- badge-72 : 알림 배지용 CC 모노크롬 실루엣 (흰색 + 알파, 안드로이드가 틴트)
+
+⚠️ 소스가 예전엔 `외부적용/기획/app_icon.png`(빨강 큐브)였으나 CC 로 통일하며 favicon 으로 교체.
+사용법:  python gen_icons.py   (실행 후 웹 빌드/배포는 별도)
 """
 from PIL import Image
 import os
 
-SRC = r"H:\webCC\외부적용\기획\app_icon.png"
+SRC = r"H:\webCC\frontend\public\favicon.ico"   # 파란 'CC' 라운드 아이콘
 OUT_DIR = r"H:\webCC\mobile-frontend\public\icons"
+BLUE = (31, 95, 209)     # favicon CC 배경색
+CC_FRAC = 0.64           # 최종 아이콘에서 CC 글자 폭 비율 (마스크 안전영역 내)
+FAV_CC_FRAC = 0.6875     # favicon 원본에서 CC 글자 폭 비율(측정값 176/256)
 os.makedirs(OUT_DIR, exist_ok=True)
 
-def make_icon(src_path, size, out_path):
-    img = Image.open(src_path).convert("RGBA")
-    # 1) 흰 배경 위에 합성
-    white_bg = Image.new("RGBA", img.size, (255, 255, 255, 255))
-    white_bg.paste(img, (0, 0), img)
-    rgb = white_bg.convert("RGB")
-    # 2) 그림자 무시하고 로고 본체만 크롭 (임계값 200 이하 = 로고)
-    threshold = 200
-    px = rgb.load()
-    w_orig, h_orig = rgb.size
-    top = bottom = left = right = None
-    for y in range(h_orig):
-        for x in range(w_orig):
-            r, g, b = px[x, y]
-            if r < threshold or g < threshold or b < threshold:
-                if top is None: top = y
-                bottom = y
-                if left is None or x < left: left = x
-                if right is None or x > right: right = x
-    if top is not None:
-        rgb = rgb.crop((left, top, right + 1, bottom + 1))
-    # 3) 정사각형 + 5% 패딩 (흰 배경)
-    w, h = rgb.size
-    max_side = max(w, h)
-    pad = int(max_side * 0.05)
-    canvas_size = max_side + pad * 2
-    square = Image.new("RGB", (canvas_size, canvas_size), (255, 255, 255))
-    square.paste(rgb, (pad + (max_side - w) // 2, pad + (max_side - h) // 2))
-    # 4) 최종 리사이즈 + 256색 팔레트 PNG 저장 (투명도 없음)
-    square = square.resize((size, size), Image.LANCZOS)
-    palettized = square.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
-    palettized.save(out_path, "PNG", optimize=True)
-    file_kb = os.path.getsize(out_path) / 1024
-    print(f"  -> {out_path} ({size}x{size}) {file_kb:.1f}KB")
 
-print("PWA 아이콘 생성 중...")
-make_icon(SRC, 192, os.path.join(OUT_DIR, "icon-192.png"))
-make_icon(SRC, 512, os.path.join(OUT_DIR, "icon-512.png"))
-make_icon(SRC, 180, os.path.join(OUT_DIR, "apple-touch-icon.png"))
-print("완료!")
+def _favicon():
+    return Image.open(SRC).convert("RGBA")
+
+
+def make_full_bleed(size, out_path):
+    """풀블리드 파란 + CC(64%), 불투명 RGB 저장 (iOS/Chrome 이 자체 마스크)."""
+    scale = CC_FRAC / FAV_CC_FRAC          # ≈ 0.931
+    w = max(1, int(round(size * scale)))
+    logo = _favicon().resize((w, w), Image.LANCZOS)
+    canvas = Image.new("RGBA", (size, size), BLUE + (255,))
+    off = (size - w) // 2
+    canvas.alpha_composite(logo, (off, off))
+    canvas.convert("RGB").save(out_path, "PNG", optimize=True)
+    print(f"  -> {out_path} ({size}x{size}) {os.path.getsize(out_path)/1024:.1f}KB")
+
+
+def make_badge(size, out_path):
+    """알림 배지: CC 흰색 실루엣 + 투명 배경 (색은 시스템이 틴트)."""
+    fav = _favicon()
+    px = fav.load()
+    w, h = fav.size
+    mask = Image.new("L", (w, h), 0)
+    mpx = mask.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            # 흰 글자(CC)만 실루엣으로
+            mpx[x, y] = a if (a > 128 and r > 180 and g > 180 and b > 180) else 0
+    badge = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    badge.putalpha(mask)
+    badge = badge.resize((size, size), Image.LANCZOS)
+    badge.save(out_path, "PNG", optimize=True)
+    print(f"  -> {out_path} ({size}x{size}) {os.path.getsize(out_path)/1024:.1f}KB")
+
+
+if __name__ == "__main__":
+    print("PWA/웹 아이콘 생성 중 (CC)...")
+    make_full_bleed(192, os.path.join(OUT_DIR, "icon-192.png"))
+    make_full_bleed(512, os.path.join(OUT_DIR, "icon-512.png"))
+    make_full_bleed(192, os.path.join(OUT_DIR, "apple-touch-icon.png"))  # 기존 크기 192 유지
+    make_badge(96,  os.path.join(OUT_DIR, "badge-72.png"))               # 기존 크기 96 유지
+    print("완료!")

@@ -11,6 +11,7 @@ from analysis.shop_positioning_router import router as shop_positioning_router #
 from analysis.cust_retention_router import router as cust_retention_router #고객 재방문 분석
 from analysis.atv_trend_router import router as atv_trend_router #객단가 트렌드 분석
 from analysis.discount_effect_router import router as discount_effect_router #할인/프로모션 효과 분석
+from analysis.bakery_report_router import router as bakery_report_router #빵집 생산·폐기 관리 리포트
 
 routers = [
     bsn_all_graph_router,
@@ -25,4 +26,5 @@ routers = [
     cust_retention_router,
     atv_trend_router,
     discount_effect_router,
+    bakery_report_router,
     ]

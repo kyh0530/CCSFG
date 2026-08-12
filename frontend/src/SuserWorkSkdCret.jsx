@@ -1,5 +1,5 @@
 /**
- * 근태 기초정보 등록 (SuserWorkSkdCret.jsx)
+ * 매장근무 스케쥴 등록 (SuserWorkSkdCret.jsx)
  * SUSER_WORK_SKD 테이블 CRUD
  *
  * 근무상태 코드 마스터: 결근, 주휴, 연차, 반차, 병가, 공가 등
@@ -430,6 +430,22 @@ export default function SuserWorkSkdCret({ user, onClose }) {
             기본마스터 불러오기
           </button>
         </PageToolbar>
+      </div>
+
+      {/* 사용 안내 스트립 (항시 표시) — 본사(전체)/매장 스케줄 적용 규칙 */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10,
+        padding: '8px 14px',
+        background: 'linear-gradient(to right, #eff6ff, #dbeafe)',
+        borderBottom: '1px solid #bfdbfe',
+        fontSize: 12, color: '#1e3a8a',
+      }}>
+        <span style={{ fontSize: 14 }}>💡</span>
+        <span>
+          매장을 <b>전체</b>로 두고 등록하면 <b>전 매장이 공통으로</b> 사용합니다.
+          &nbsp;·&nbsp; 단, <b>매장에 등록된 스케줄이 1건이라도 있으면</b> 그 매장은
+          본사(전체) 스케줄을 쓰지 않고 <b>자기 매장 스케줄만</b> 사용합니다.
+        </span>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

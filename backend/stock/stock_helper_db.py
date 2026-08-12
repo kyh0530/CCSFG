@@ -625,3 +625,151 @@ def apply_stock_loss(conn, h_id, s_id, shop_id, stk_dt, loss_map, username):
         conn.rollback()
         print(f"[apply_stock_loss] {e}")
         return -1
+
+
+def apply_stock_bsn(conn, h_id, s_id, shop_id, stk_dt, username):
+    """
+    당일 판매수량(BSN_GD)을 STOCK_BOOK.stk_bsn_qty 에 반영하고 재고(stk_qty)를 차감한다.
+
+    ● 대상: 수동관리(goods.stk_st='M') 상품 전용.
+      자동관리(Y)는 POS/레거시가 stk_bsn_qty·재고를 유지하므로 건드리지 않는다.
+    ● 트리거: 재고조정/폐기 저장(=일 마감) 시점. 매장 재고관리방식(cc_stk_st)이
+      'N'(+force N)이면 skip.
+    ● 판매수량 = 당일 BSN_GD SUM(bg_qty), 취소 제외
+      (bg_odr_st<>'D', bsn_mst·bsn_gd live_yn<>'N') — 폐기화면 '판매' 배지와 동일 정의.
+    ● 멱등: stk_bsn_qty 는 그날 합계로 매번 덮어쓰고(SET=), stk_qty 는 증분(delta)만
+      반영하므로 여러 번 저장/POS 취소가 나도 항상 정확.
+      (판매 증가분 → 재고 차감, 취소분 → 재고 복원)
+
+    Returns:
+        0: 성공, -1: DB오류, -2: CC재고관리 미사용
+    """
+    try:
+        cur = conn.cursor()
+
+        # 1. CC_STK_ST 확인
+        cur.execute("""
+            SELECT ISNULL(CC_STK_ST, 'N'), ISNULL(shop_cc_stock_force_yn, 'N')
+            FROM SHOP WITH(NOLOCK)
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+        """, (h_id, s_id, shop_id))
+        row = cur.fetchone()
+        if not row:
+            return -1
+        cc_stk_st, shop_cc_stock_force_yn = row
+        if cc_stk_st == 'N' and shop_cc_stock_force_yn != 'Y':
+            return -2
+
+        # 2. 당일 판매수량 집계 (BSN_GD, 취소 제외) — 수동관리(M) 상품만
+        cur.execute("""
+            SELECT g.gd_id, g.unit_id,
+                   SUM(CASE WHEN ISNULL(bg.bg_odr_st, '') <> 'D'
+                             AND ISNULL(bg.live_yn, 'Y') <> 'N'
+                             AND ISNULL(bm.live_yn, 'Y') <> 'N'
+                            THEN ISNULL(bg.bg_qty, 0) ELSE 0 END) AS bsn_qty
+              FROM bsn_gd bg WITH(NOLOCK)
+              JOIN bsn_mst bm WITH(NOLOCK)
+                ON bm.h_id = bg.h_id AND bm.s_id = bg.s_id AND bm.shop_id = bg.shop_id
+               AND bm.bsn_dt = bg.bsn_dt AND bm.bsn_no = bg.bsn_no
+              JOIN goods g WITH(NOLOCK)
+                ON g.h_id = bg.h_id AND g.s_id = bg.s_id AND g.shop_id = bg.shop_id
+               AND g.gd_id = bg.gd_id
+             WHERE bg.h_id = ? AND bg.s_id = ? AND bg.shop_id = ?
+               AND bg.bsn_dt >= ? AND bg.bsn_dt < DATEADD(day, 1, ?)  -- 시간부 datetime 대비 범위
+               AND ISNULL(g.stk_st, 'N') = 'M'
+             GROUP BY g.gd_id, g.unit_id
+        """, (h_id, s_id, shop_id, stk_dt, stk_dt))
+        items = cur.fetchall()
+
+        for gd_id, unit_id, bsn_qty in items:
+            bsn_qty = round(float(bsn_qty or 0), 2)
+
+            # 이전 재고일
+            cur.execute("""
+                SELECT MAX(stk_dt) FROM stock_book WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ? AND stk_dt < ?
+            """, (h_id, s_id, shop_id, gd_id, stk_dt))
+            bf_dt_row = cur.fetchone()
+            gd_bf_stk_dt = bf_dt_row[0] if bf_dt_row and bf_dt_row[0] else None
+
+            # 당일 행 (기존 stk_bsn_qty)
+            cur.execute("""
+                SELECT ISNULL(stk_bsn_qty, 0) FROM stock_book WITH(NOLOCK)
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+            """, (h_id, s_id, shop_id, stk_dt, gd_id))
+            existing = cur.fetchone()
+
+            now = datetime.now()
+
+            if existing:
+                pre_bsn_qty = round(float(existing[0] or 0), 2)
+                # 판매 증가분만큼 재고 차감 (취소로 줄면 +복원)
+                qty_delta = -(bsn_qty - pre_bsn_qty)
+                if bsn_qty == pre_bsn_qty:
+                    continue  # 변동 없음 → skip (멱등)
+                cur.execute("""
+                    UPDATE stock_book
+                    SET stk_bsn_qty = ?,
+                        stk_qty = ISNULL(stk_qty, 0) + ?,
+                        stk_vrf_yn = 'N',
+                        stk_bf_dt = ?,
+                        mod_dt = ?,
+                        mod_usrid = ?
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                """, (bsn_qty, qty_delta, gd_bf_stk_dt, now, username,
+                      h_id, s_id, shop_id, stk_dt, gd_id))
+            else:
+                if bsn_qty == 0:
+                    continue  # 신규 행인데 판매 0이면 만들 필요 없음
+                stk_bf_qty = 0.0
+                if gd_bf_stk_dt:
+                    cur.execute("""
+                        SELECT ISNULL(stk_qty, 0) FROM stock_book WITH(NOLOCK)
+                        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND gd_id = ?
+                    """, (h_id, s_id, shop_id, gd_bf_stk_dt, gd_id))
+                    bf_row = cur.fetchone()
+                    stk_bf_qty = round(float(bf_row[0] or 0), 2) if bf_row else 0.0
+
+                qty_delta = -bsn_qty
+                cur.execute("""
+                    INSERT INTO stock_book (
+                        h_id, s_id, shop_id, stk_dt, gd_id, unit_id,
+                        stk_bsn_qty, stk_stkae_qty, stk_pdt_qty, stk_calc_qty,
+                        stk_bsn_bs_qty, stk_bsn_bs_sub_qty, stk_etc_qty, stk_rst_qty,
+                        stk_mtr_qty, stk_bf_qty, stk_bf_dt, stk_qty, stk_apl_dt,
+                        stk_live_vrf_qty, memo, cret_usrid, cret_dt, stk_vrf_yn,
+                        stk_move_in_qty, stk_prs_qty, live_yn
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?,
+                            ?, 0, 0, 0,
+                            0, 0, 0, 0,
+                            0, ?, ?, ISNULL(?, 0) + ?, ?,
+                            0, 'bsn_cret', ?, ?, 'N',
+                            0, 0, 'Y')
+                """, (h_id, s_id, shop_id, stk_dt, gd_id, unit_id,
+                      bsn_qty, stk_bf_qty, gd_bf_stk_dt, stk_bf_qty, qty_delta, now,
+                      username, now))
+
+            # GOODS 현재고 차감
+            cur.execute("""
+                UPDATE GOODS
+                SET stk_qty = ISNULL(stk_qty, 0) + ?,
+                    stk_dt = ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
+            """, (qty_delta, now, h_id, s_id, shop_id, gd_id))
+
+            # 이후 날짜 재고 cascade
+            cur.execute("""
+                UPDATE stock_book
+                SET stk_qty = ISNULL(stk_qty, 0) + ?,
+                    stk_bf_qty = ISNULL(stk_bf_qty, 0) + ?
+                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt > ? AND gd_id = ?
+            """, (qty_delta, qty_delta, h_id, s_id, shop_id, stk_dt, gd_id))
+
+        conn.commit()
+        return 0
+
+    except Exception as e:
+        conn.rollback()
+        print(f"[apply_stock_bsn] {e}")
+        return -1

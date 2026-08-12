@@ -8,6 +8,8 @@ import pyodbc
 from decimal import Decimal
 from typing import List, Dict, Any
 
+from common_db import build_shop_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절
+
 
 def _convert_row(columns: list, row: tuple) -> Dict[str, Any]:
     """행 데이터를 딕셔너리로 변환 (datetime → isoformat, Decimal → float/int)"""
@@ -21,11 +23,15 @@ def _convert_row(columns: list, row: tuple) -> Dict[str, Any]:
     return result
 
 
-def _build_select(group_expr: str, group_alias: str, extra_select: str = "") -> str:
-    """공통 SELECT 절 생성 – group_expr에 따라 기간 구분 컬럼이 달라짐"""
+def _build_select(group_expr: str, group_alias: str, extra_select: str = "", shop_cond: str = "") -> str:
+    """
+    공통 SELECT 절 생성 – group_expr에 따라 기간 구분 컬럼이 달라짐
+    shop_cond: build_shop_filter가 만든 매장 조건 프래그먼트 ("" | "AND ... = ?" | "AND ... IN (?,?)")
+    """
     return f"""
         SELECT {group_expr} AS {group_alias},
                {extra_select + ',' if extra_select else ''}
+               sbm.shop_id  AS shop_id,
                shop.shop_nm AS shop_shop_nm,
                shop.sort_no AS shop_sort_no,
                shop.memo    AS shop_memo,
@@ -67,15 +73,19 @@ def _build_select(group_expr: str, group_alias: str, extra_select: str = "") -> 
            AND sbm.shop_id = shop.shop_id
          WHERE sbm.h_id = ?
            AND sbm.s_id = ?
-           AND sbm.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN sbm.shop_id ELSE ? END
+           {shop_cond}
            AND sbm.bsn_dt BETWEEN ? AND ?
     """
 
 
 def _build_group_by(group_expr: str, extra_group: str = "") -> str:
-    """공통 GROUP BY 절"""
+    """
+    공통 GROUP BY 절
+    sbm.shop_id 를 포함 – 매장명이 같은 매장이 한 행으로 합쳐지지 않도록 하고,
+    프론트 그룹 소계행의 매장 식별 키로도 사용한다.
+    """
     extra = f", {extra_group}" if extra_group else ""
-    return f" GROUP BY {group_expr}{extra}, shop.shop_nm, shop.sort_no, shop.memo"
+    return f" GROUP BY {group_expr}{extra}, sbm.shop_id, shop.shop_nm, shop.sort_no, shop.memo"
 
 
 def fetch_term_week(
@@ -89,12 +99,14 @@ def fetch_term_week(
     # 주차 시작 요일 설정
     cur.execute(f"SET DATEFIRST {datefirst}")
 
+    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
     group_expr = "DATEPART(week, sbm.bsn_dt)"
-    sql = _build_select(group_expr, "week_num")
+    sql = _build_select(group_expr, "week_num", shop_cond=shop_cond)
     sql += _build_group_by(group_expr)
     sql += " ORDER BY shop.sort_no, shop.shop_nm, week_num"
 
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    params = [h_id, s_id] + shop_params + [fm_dt, to_dt]
+    cur.execute(sql, *params)
     columns = [desc[0] for desc in cur.description]
     rows = cur.fetchall()
 
@@ -111,16 +123,18 @@ def fetch_term_weekday(
     fm_dt: str, to_dt: str,
 ) -> List[Dict[str, Any]]:
     """요일별 매출 조회"""
+    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
     group_expr = "DATEPART(weekday, sbm.bsn_dt)"
     extra_select = "DATENAME(weekday, sbm.bsn_dt) AS week_name"
     extra_group = "DATENAME(weekday, sbm.bsn_dt)"
 
-    sql = _build_select(group_expr, "week_num", extra_select)
+    sql = _build_select(group_expr, "week_num", extra_select, shop_cond)
     sql += _build_group_by(group_expr, extra_group)
     sql += " ORDER BY shop.sort_no, shop.shop_nm, DATEPART(weekday, sbm.bsn_dt)"
 
+    params = [h_id, s_id] + shop_params + [fm_dt, to_dt]
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    cur.execute(sql, *params)
     columns = [desc[0] for desc in cur.description]
     rows = cur.fetchall()
     return [_convert_row(columns, row) for row in rows]
@@ -132,14 +146,16 @@ def fetch_term_month(
     fm_dt: str, to_dt: str,
 ) -> List[Dict[str, Any]]:
     """월별 매출 조회"""
+    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
     group_expr = "LEFT(CONVERT(varchar(10), sbm.bsn_dt, 126), 7)"
 
-    sql = _build_select(group_expr, "day_cd")
+    sql = _build_select(group_expr, "day_cd", shop_cond=shop_cond)
     sql += _build_group_by(group_expr)
     sql += " ORDER BY shop.sort_no, shop.shop_nm, day_cd"
 
+    params = [h_id, s_id] + shop_params + [fm_dt, to_dt]
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    cur.execute(sql, *params)
     columns = [desc[0] for desc in cur.description]
     rows = cur.fetchall()
     return [_convert_row(columns, row) for row in rows]
@@ -151,17 +167,19 @@ def fetch_term_quarter(
     fm_dt: str, to_dt: str,
 ) -> List[Dict[str, Any]]:
     """분기별 매출 조회"""
+    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
     group_expr = (
         "CAST(DATEPART(yy, sbm.bsn_dt) AS varchar(4)) + ' / ' + "
         "CAST(DATEPART(Quarter, sbm.bsn_dt) AS varchar(2))"
     )
 
-    sql = _build_select(group_expr, "day_cd")
+    sql = _build_select(group_expr, "day_cd", shop_cond=shop_cond)
     sql += _build_group_by(group_expr)
     sql += " ORDER BY shop.sort_no, shop.shop_nm, day_cd"
 
+    params = [h_id, s_id] + shop_params + [fm_dt, to_dt]
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    cur.execute(sql, *params)
     columns = [desc[0] for desc in cur.description]
     rows = cur.fetchall()
     return [_convert_row(columns, row) for row in rows]

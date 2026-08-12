@@ -1,6 +1,6 @@
 """
 stock_term_rtv_db.py - 기간별 재고 조회 (PB d_stock_term_rtv 기준)
-상품별 1행: 기초수량, 구매, 출고, 조정, 기말수량
+상품별 1행: 기초수량, 구매, 생산, 출고, 조정, 기말수량
 """
 
 from decimal import Decimal
@@ -35,6 +35,7 @@ def fetch_stock_term_list(conn, h_id, s_id, shop_id, from_dt, to_dt, gd_id=''):
             GOODS.STK_DT as goods_stk_dt,
             ISNULL(A.STK_QTY, 0) AS base_qty,
             ISNULL(B.stk_prs_qty, 0) AS prs_qty,
+            ISNULL(B.stk_pdt_qty, 0) AS pdt_qty,
             ISNULL(B.stk_bsn_qty, 0) AS bsn_qty,
             ISNULL(B.stk_stkae_qty, 0) AS stkae_qty,
             ISNULL(C.STK_QTY, 0) AS last_qty
@@ -54,6 +55,7 @@ def fetch_stock_term_list(conn, h_id, s_id, shop_id, from_dt, to_dt, gd_id=''):
         LEFT OUTER JOIN (
             SELECT GD_ID,
                    SUM(STK_PRS_QTY) AS stk_prs_qty,
+                   SUM(STK_PDT_QTY) AS stk_pdt_qty,
                    SUM(STK_BSN_QTY) AS stk_bsn_qty,
                    SUM(STK_STKAE_QTY) AS stk_stkae_qty
             FROM STOCK_BOOK WITH(NOLOCK)

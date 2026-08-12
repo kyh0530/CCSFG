@@ -7,6 +7,11 @@ html, body, #root {
   -webkit-text-size-adjust: 100%;
 }
 
+/* ★ 숫자는 어느 화면에서든 자릿수 폭이 동일해야 한다 (PC와 동일 규칙).
+   폼 컨트롤은 폰트 속성을 상속하지 않으므로 따로 명시. */
+body { font-variant-numeric: tabular-nums; }
+input, select, textarea, button { font-variant-numeric: tabular-nums; }
+
 @keyframes slideDown {
   from { transform: translateY(-100%); opacity: 0; }
   to   { transform: translateY(0); opacity: 1; }

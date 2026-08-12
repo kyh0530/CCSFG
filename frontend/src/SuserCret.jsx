@@ -55,6 +55,15 @@ const OPT_LIVE = [
 /* 고용형태 코드 → 라벨 */
 const EMP_ST_MAP = { E: '정직원', C: '계약직', A: '아르바이트' };
 
+/* datetime(ISO) · YYYYMMDD → <input type="date">가 인식하는 YYYY-MM-DD
+   (컬럼이 datetime이라 '2026-07-31T00:00:00' 형태면 date input이 빈칸으로 표시됨) */
+const toDateInput = (v) => {
+  if (!v) return '';
+  const s = String(v);
+  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  return s.slice(0, 10);
+};
+
 export default function SuserCret({ user, onClose }) {
   /* ── 필터/상태 ── */
   const [filters, setFilters] = useState({
@@ -336,7 +345,7 @@ export default function SuserCret({ user, onClose }) {
       <input
         ref={opts.inputRef}
         type={opts.type || 'text'}
-        value={selected?.[key] ?? ''}
+        value={opts.type === 'date' ? toDateInput(selected?.[key]) : (selected?.[key] ?? '')}
         disabled={!selected || opts.disabled}
         readOnly={opts.readOnly}
         placeholder={opts.placeholder}

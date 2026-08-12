@@ -1,9 +1,11 @@
 /**
- * 출퇴근 보정 등록 (SuserWorkCret.jsx) - m_suser_work_cret
+ * 출퇴근 기록 관리 (SuserWorkCret.jsx) - m_suser_work_cret
  *
  * 모바일(AttendMobile)에서 기록된 출퇴근을 점장이 일별로 확인·보정.
  *  - 실제 출퇴근(SUW_REAL_FM_TM, SUW_REAL_TO_TM) : 읽기 전용 (감사용)
  *  - 보정 출퇴근(SUW_FM_TM, SUW_TO_TM)            : 편집 가능
+ *      · 실제 기록과 값이 같으면(=보정한 적 없음) 화면에는 빈칸으로 두고,
+ *        실제로 보정된 건만 값이 보이도록 한다 (DB 값은 그대로 유지)
  *  - 근무표 시프트(SUWS_*)                        : 읽기 전용 (참고용)
  *  - MEMO                                         : 편집 가능
  */
@@ -13,7 +15,7 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_cret';
@@ -22,9 +24,18 @@ const INPUT_DATE_STYLE = {
   height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3,
   padding: '0 6px',
 };
+const selectStyle = { ...INPUT_DATE_STYLE, padding: '0 4px', minWidth: 100 };
+
+/* 목록 응답 키 대소문자 방어 (SUSERMR_ID / susermr_id 둘 다 대응) */
+const pick = (o, key) => o?.[key.toUpperCase()] ?? o?.[key.toLowerCase()] ?? '';
 
 /* ── HH:MM 추출 ── */
 const toHHMM = (dt) => (dt && typeof dt === 'string' && dt.length >= 16) ? dt.substring(11, 16) : '';
+
+/* ── 보정값 표시 규칙 ──
+   보정 시간이 실제 기록과 같으면 = 손대지 않은 것이므로 화면에는 비워 둔다.
+   (DB의 SUW_FM_TM/SUW_TO_TM 원본은 그대로 유지 — 표시만 감춤) */
+const corrDisp = (corrected, real) => (corrected && corrected !== real ? corrected : '');
 
 /* ── 'HHMM' digits → 'HH:MM' ── */
 const digitsToHHMM = (digits) => {
@@ -34,8 +45,9 @@ const digitsToHHMM = (digits) => {
 };
 
 const COLUMNS = [
-  { key: 'IF_ID', label: 'ID', width: 80 },
+  { key: 'IF_ID', label: 'ID', width: 100 },
   { key: 'SUSER_NM', label: '직원명', width: 80 },
+  { key: 'SUSERMR_NM', label: '근태분류', width: 100 },
 
   { key: 'SUWS_PRT_NM', label: '시프트', width: 70, align: 'center' },
   { key: '_SCH_FM', label: '근무표시작', width: 70, align: 'center' },
@@ -72,7 +84,7 @@ const COLUMNS = [
     format: v => v ? v.substring(0, 16).replace('T', ' ') : '' },
 
   { key: 'SUSER_ID', label: '직원ID', width: 70 },
-  { key: 'SUW_NO', label: '회차', width: 45, type: 'num', noSum: true, align: 'center' },
+  /* 회차(SUW_NO)는 화면에서 제거. 저장·삭제 키로는 계속 사용하므로 행 데이터에는 남아 있음 */
 ];
 
 /* ── 오늘 'YYYY-MM-DD' ── */
@@ -104,6 +116,31 @@ export default function SuserWorkCret({ user, onClose }) {
   const showMsg = useCallback((msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); }, []);
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', type: 'confirm', onOk: null });
 
+  /* ── 직원분류(근태분류) 조회 조건 ── */
+  const [minorList, setMinorList] = useState([]);
+  const [selMinor, setSelMinor] = useState('');
+  const minorCtrlRef = useRef(null);
+  useEffect(() => () => { minorCtrlRef.current?.abort(); }, []);
+
+  useEffect(() => {
+    if (!filters.s_id) { setMinorList([]); return; }
+    minorCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    minorCtrlRef.current = ctrl;
+    setSelMinor('');
+    (async () => {
+      try {
+        const list = await apiFetchRaw('/api/suser/minor-list', {
+          h_id: filters.h_id, s_id: filters.s_id,
+          shop_id: filters.shop_id || 'ALL', st: 'E',
+        }, { signal: ctrl.signal });
+        setMinorList(list || []);
+      } catch (e) {
+        if (e.name !== 'AbortError') setMinorList([]);
+      }
+    })();
+  }, [filters.h_id, filters.s_id, filters.shop_id]);
+
   /* ── 조회 ── */
   const doSearch = useCallback(async () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
@@ -114,19 +151,24 @@ export default function SuserWorkCret({ user, onClose }) {
     try {
       const rows = await apiFetch('/api/suser-work-cret/list', {
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-        work_dt: workDt,
+        work_dt: workDt, susermr_emp_id: selMinor || '',
       });
       if (!rows) return;
-      setData((rows || []).map(r => ({
-        ...r,
-        _uid: ++uidRef.current,
-        _FM_DISP: toHHMM(r.SUW_FM_TM),
-        _TO_DISP: toHHMM(r.SUW_TO_TM),
-        _SCH_FM:  toHHMM(r.SUWS_FM_TM),
-        _SCH_TO:  toHHMM(r.SUWS_TO_TM),
-        _REAL_FM: toHHMM(r.SUW_REAL_FM_TM),
-        _REAL_TO: toHHMM(r.SUW_REAL_TO_TM),
-      })));
+      setData((rows || []).map(r => {
+        const realFm = toHHMM(r.SUW_REAL_FM_TM);
+        const realTo = toHHMM(r.SUW_REAL_TO_TM);
+        return {
+          ...r,
+          _uid: ++uidRef.current,
+          // 실제 기록과 동일하면 보정 컬럼은 빈칸 (실제 보정한 건만 눈에 띄도록)
+          _FM_DISP: corrDisp(toHHMM(r.SUW_FM_TM), realFm),
+          _TO_DISP: corrDisp(toHHMM(r.SUW_TO_TM), realTo),
+          _SCH_FM:  toHHMM(r.SUWS_FM_TM),
+          _SCH_TO:  toHHMM(r.SUWS_TO_TM),
+          _REAL_FM: realFm,
+          _REAL_TO: realTo,
+        };
+      }));
       setSearched(true);
       setSelectedIdx(-1);
     } catch (e) {
@@ -134,14 +176,14 @@ export default function SuserWorkCret({ user, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, [filters, workDt, apiFetch, showMsg]);
+  }, [filters, workDt, selMinor, apiFetch, showMsg]);
 
-  /* ── 자동 조회 (브랜드·매장·날짜 변경 시) ── */
+  /* ── 자동 조회 (브랜드·매장·날짜·직원분류 변경 시) ── */
   const initRef = useRef(true);
   useEffect(() => {
     if (initRef.current) { initRef.current = false; return; }
     if (filters.s_id && filters.shop_id && filters.shop_id !== 'ALL') doSearch();
-  }, [filters.s_id, filters.shop_id, workDt]); // eslint-disable-line
+  }, [filters.s_id, filters.shop_id, workDt, selMinor]); // eslint-disable-line
 
   /* ── 셀 변경 (보정 시간/메모) ── */
   const handleCellChange = useCallback((rowIdx, key, value) => {
@@ -300,6 +342,21 @@ export default function SuserWorkCret({ user, onClose }) {
                        background: '#f3f4f6', color: '#374151',
                        border: '1px solid #d1d5db', borderRadius: 4, cursor: 'pointer' }}>오늘</button>
           </div>
+          <span className="filter-label">직원분류</span>
+          <select
+            value={selMinor}
+            onChange={e => setSelMinor(e.target.value)}
+            style={selectStyle}
+          >
+            <option value="">전체</option>
+            {/* 매장별로 같은 ID에 다른 명칭이 등록될 수 있어 key는 ID+명칭 */}
+            {minorList.map(m => (
+              <option key={`${pick(m, 'susermr_id')}|${pick(m, 'susermr_nm')}`}
+                      value={pick(m, 'susermr_id')}>
+                {pick(m, 'susermr_nm')}
+              </option>
+            ))}
+          </select>
         </PageToolbar>
       </div>
 

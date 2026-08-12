@@ -34,7 +34,7 @@ const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')
 const _md = () => { const d = new Date(); return { mm: String(d.getMonth() + 1).padStart(2, '0'), dd: String(d.getDate()).padStart(2, '0') }; };
 const EMPTY_MD = () => { const { mm, dd } = _md(); return { fmMM: mm, fmDD: dd, toMM: mm, toDD: dd }; };
 
-const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose }) => {
+const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose, cartCount = 0, addedIds }) => {
   const [mode, setMode] = useState('filter');     // filter | csv
   const [grades, setGrades] = useState([]);
 
@@ -48,6 +48,8 @@ const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
+  const [flash, setFlash] = useState('');        // 추가 결과 순간 표시
+  const flashTimer = useRef(null);
 
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [anchorIdx, setAnchorIdx] = useState(-1);
@@ -72,7 +74,7 @@ const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose }) => {
     return () => { el.removeEventListener('scroll', onScroll); if (ro) ro.disconnect(); else window.removeEventListener('resize', updateH); };
   }, [show, mode]);
 
-  useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
+  useEffect(() => () => { searchCtrlRef.current?.abort(); clearTimeout(flashTimer.current); }, []);
   useEffect(() => {
     const onUp = () => { isDraggingRef.current = false; dragStartIdxRef.current = -1; };
     document.addEventListener('mouseup', onUp);
@@ -166,10 +168,26 @@ const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose }) => {
   };
   const selectAll = () => setSelectedIds(new Set(data.map(rowKey)));
   const selectedRows = useMemo(() => data.filter(r => selectedIds.has(rowKey(r))), [data, selectedIds]);
+  const addedSet = useMemo(() => new Set(addedIds || []), [addedIds]);   // 이미 담긴 고객ID
+
+  // 부모 onAddMany가 {added, dup}(또는 숫자)을 반환하면 실제 추가/중복 건수 표시
+  const showFlash = (msg) => {
+    setFlash(msg);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(''), 1800);
+  };
+  const doAdd = (rows) => {
+    if (!rows?.length) return;
+    const res = onAddMany?.(rows);
+    const added = typeof res === 'number' ? res : (res && typeof res === 'object' ? res.added : rows.length);
+    const dup = (res && typeof res === 'object' && res.dup != null) ? res.dup : Math.max(0, rows.length - (added ?? 0));
+    showFlash(`✓ ${numFmt(added ?? rows.length)}명 담음${dup ? ` · 중복 ${numFmt(dup)} 제외` : ''}`);
+  };
 
   const handleAddSelected = () => {
     if (selectedRows.length === 0) { setAlertMsg('추가할 고객을 선택하세요.'); return; }
-    onAddMany?.(selectedRows);
+    doAdd(selectedRows);
+    resetSel();
   };
 
   if (!show) return null;
@@ -268,16 +286,19 @@ const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose }) => {
             for (let idx = startIdx; idx < endIdx; idx += 1) {
               const row = data[idx];
               const isSel = selectedIds.has(rowKey(row));
+              const isAdded = addedSet.has(row.cs_id);
               rows.push(
                 <div key={rowKey(row)}
                   onMouseDown={(e) => handleRowMouseDown(e, idx, row)}
                   onMouseEnter={() => handleRowMouseEnter(idx)}
-                  onDoubleClick={() => onAddMany?.([row])}
+                  onDoubleClick={() => doAdd([row])}
                   style={{ ...rowStyle, position: 'absolute', top: idx * ROW_HEIGHT, left: 0, right: 0, height: ROW_HEIGHT,
-                    background: isSel ? '#dbeafe' : (idx % 2 ? '#fafafa' : '#fff'), color: isSel ? '#1d4ed8' : '#111' }}>
-                  <div style={{ ...tdStyle, width: 44, textAlign: 'center', color: '#9ca3af', justifyContent: 'center' }}>{idx + 1}</div>
+                    background: isSel ? '#dbeafe' : (isAdded ? '#ecfdf5' : (idx % 2 ? '#fafafa' : '#fff')), color: isSel ? '#1d4ed8' : '#111' }}>
+                  <div style={{ ...tdStyle, width: 44, textAlign: 'center', color: isAdded ? '#059669' : '#9ca3af', justifyContent: 'center' }}>{isAdded ? '✓' : idx + 1}</div>
                   <div style={{ ...tdStyle, width: 90 }}>{row.cs_id}</div>
-                  <div style={{ ...tdStyle, flex: 1, minWidth: 100, fontWeight: 500 }}>{row.cs_nm}</div>
+                  <div style={{ ...tdStyle, flex: 1, minWidth: 100, fontWeight: 500 }}>
+                    {row.cs_nm}{isAdded && <span style={addedBadge}>담김</span>}
+                  </div>
                   <div style={{ ...tdStyle, width: 90 }}>{row.csmr_id || ''}</div>
                   <div style={{ ...tdStyle, width: 120 }}>{row.cs_mst_tel || ''}</div>
                   <div style={{ ...tdStyle, width: 64, justifyContent: 'center' }}>{row.cs_sms_rcv_yn === 'Y' ? '✓' : ''}</div>
@@ -295,7 +316,9 @@ const CustomerSelectDialog = ({ show, h_id, s_id, onAddMany, onClose }) => {
       <div style={footerStyle}>
         <div style={{ fontSize: 12, color: '#374151' }}>
           조회 <b>{numFmt(data.length)}</b>건 · 선택 <b style={{ color: '#1976d2' }}>{numFmt(selectedRows.length)}</b>건
+          {' · '}담음 <b style={{ color: '#059669' }}>{numFmt(cartCount)}</b>명
         </div>
+        {flash && <span style={flashStyle}>{flash}</span>}
         <button type="button" onClick={selectAll} style={resetBtnStyle} disabled={data.length === 0}>전체 선택</button>
         <div style={{ flex: 1 }} />
         <button type="button" style={closeFtBtnStyle} onClick={onClose}>닫기</button>
@@ -389,6 +412,8 @@ const tdStyle = { padding: '0 8px', display: 'flex', alignItems: 'center', borde
 const emptyRowStyle = { padding: '50px 20px', textAlign: 'center', color: '#9ca3af', fontSize: 13 };
 const footerStyle = { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: '#fafafa', borderRadius: '0 0 10px 10px' };
 const okBtnStyle = { padding: '7px 22px', fontSize: 13, fontWeight: 700, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer' };
+const flashStyle = { fontSize: 12, fontWeight: 700, color: '#059669', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 999, padding: '3px 10px', whiteSpace: 'nowrap' };
+const addedBadge = { marginLeft: 6, fontSize: 10, fontWeight: 700, color: '#059669', background: '#d1fae5', borderRadius: 4, padding: '1px 5px', verticalAlign: 'middle' };
 const closeFtBtnStyle = { padding: '7px 16px', fontSize: 13, fontWeight: 500, background: '#e5e7eb', color: '#374151', border: 'none', borderRadius: 6, cursor: 'pointer' };
 
 export default CustomerSelectDialog;

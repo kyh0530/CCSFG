@@ -37,6 +37,7 @@ def fetch_sorder_header_list(conn, h_id, s_id, shop_id, so_dt):
                ISNULL(s.so_taxf_amt, 0) as so_taxf_amt,
                ISNULL(s.so_real_amt, 0) as so_real_amt,
                ISNULL(s.memo, '') as memo,
+               s.cret_dt,
                ISNULL(g.gd_cnt, 0) as gd_cnt,
                ISNULL(g.total_qty, 0) as total_qty
         FROM sorder s WITH(NOLOCK)
@@ -68,7 +69,8 @@ def fetch_sorder_detail_list(conn, h_id, s_id, shop_id, so_dt, so_no):
                ISNULL(sg.sog_vos_amt, 0) as sog_vos_amt,
                ISNULL(sg.sog_tax_amt, 0) as sog_tax_amt,
                ISNULL(sg.sog_taxf_amt, 0) as sog_taxf_amt,
-               ISNULL(sg.memo, '') as memo
+               ISNULL(sg.memo, '') as memo,
+               sg.cret_dt
         FROM so_goods sg WITH(NOLOCK)
         JOIN goods g WITH(NOLOCK) ON sg.h_id = g.h_id AND sg.s_id = g.s_id
             AND sg.shop_id = g.shop_id AND sg.gd_id = g.gd_id
@@ -271,7 +273,9 @@ def save_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, detail_list, use
         sog_si_qty = float(item.get('sog_si_qty', 0) or sog_qty)
         sog_amt = sog_qty * sog_uc
         gd_tax_st = str(item.get('gd_tax_st', 'V')).strip() or 'V'
-        memo = str(item.get('memo', '') or '')
+        # 상품(라인)별 메모 — 헤더 메모(파라미터 memo)와 별개 변수로 유지.
+        # (과거 동일 변수명 사용 시 헤더 sorder.memo 가 마지막 라인 메모로 덮이던 버그)
+        line_memo = str(item.get('memo', '') or '')
         live_yn = str(item.get('live_yn', 'Y') or 'Y').strip().upper()
         if live_yn not in ('Y', 'N'):
             live_yn = 'Y'
@@ -311,7 +315,7 @@ def save_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, detail_list, use
                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND so_dt = ? AND so_no = ? AND sog_no = ?
             """, (sog_qty, sog_si_qty, sog_uc, sog_amt,
                   sog_vos_amt, sog_tax_amt, sog_taxf_amt, sog_real_amt,
-                  gd_tax_st, memo, live_yn, username, now,
+                  gd_tax_st, line_memo, live_yn, username, now,
                   h_id, s_id, shop_id, so_dt_str, so_no, existing_map[gd_id]))
             continue
 
@@ -336,7 +340,7 @@ def save_sorder_detail(conn, h_id, s_id, shop_id, so_dt, so_no, detail_list, use
         """, (h_id, s_id, shop_id, so_dt_str, so_no, sog_no,
               gd_id, sog_qty, sog_si_qty, sog_uc, sog_amt,
               sog_vos_amt, sog_tax_amt, sog_taxf_amt, sog_real_amt,
-              gd_tax_st, memo,
+              gd_tax_st, line_memo,
               username, now))
 
     # sorder 합계 갱신
@@ -578,3 +582,131 @@ def delete_sorder(conn, h_id, s_id, shop_id, so_dt, so_no, username):
 
     conn.commit()
     return {"code": 0, "message": "삭제 완료"}
+
+
+# ─── 입고 즐겨찾기 (so_goods_bookmark) ──────────────────────────
+# PB w_new_sorder_odr_cret / w_new_so_goods_bookmark2 이식.
+#   sogb_st='O' 즐겨찾기 구분자, 그룹=sogb_main_no, 순번=sogb_no(매장별),
+#   정렬=sort_no. cdpos 는 무인/카운터라 거래처(trd_id) 없이 gd_id 만으로 관리(trd_id='').
+
+def fetch_sorder_bookmark_list(conn, h_id, s_id, shop_id):
+    """입고 즐겨찾기 목록 (goods 조인, sogb_st='O').
+
+    정렬: sogb_main_no, sort_no, gd_nm (PB dataobject sort 동일).
+    입고단가(sog_uc)는 gd_sorder_uc→gd_prs_uc fallback (goods-by-barcode 와 동일 규칙).
+    """
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT sb.sogb_main_no, sb.sogb_no,
+               ISNULL(sb.sort_no, 0) as sort_no,
+               sb.gd_id, g.gd_nm, ISNULL(g.gd_barcode, '') as gd_barcode,
+               ISNULL(g.gd_unit_std_nm, g.unit_id) as unit_nm,
+               ISNULL(NULLIF(ISNULL(g.gd_sorder_uc, 0), 0), ISNULL(g.gd_prs_uc, 0)) as gd_sorder_uc,
+               ISNULL(g.gd_uc, 0) as gd_uc,
+               ISNULL(g.gd_tax_st, 'V') as gd_tax_st,
+               ISNULL(g.stk_qty, 0) as stk_qty,
+               ISNULL(g.gd_safety_stk_qty, 0) as gd_safety_stk_qty,
+               ISNULL(sb.memo, '') as memo
+        FROM so_goods_bookmark sb WITH(NOLOCK)
+        JOIN goods g WITH(NOLOCK) ON sb.h_id = g.h_id AND sb.s_id = g.s_id
+            AND sb.shop_id = g.shop_id AND sb.gd_id = g.gd_id
+        WHERE sb.h_id = ? AND sb.s_id = ? AND sb.shop_id = ?
+          AND ISNULL(sb.sogb_st, 'O') = 'O'
+          AND g.live_yn = 'Y'
+        ORDER BY sb.sogb_main_no, ISNULL(sb.sort_no, 0), g.gd_nm
+    """, (h_id, s_id, shop_id))
+    return _row_to_dict(cur, cur.fetchall())
+
+
+def add_sorder_bookmark(conn, h_id, s_id, shop_id, gd_id, sogb_main_no, username, trd_id=''):
+    """즐겨찾기 1건 등록. 이미 있으면 code=1(중복) 반환.
+
+    PB: 중복확인(trd_id+gd_id) → sogb_no=max+1(매장별) → INSERT sogb_st='O'.
+    cdpos 확장: sort_no=max+10(그룹 내 append) 지정.
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    gd_id = str(gd_id or '').strip()
+    trd_id = str(trd_id or '')
+    main_no = int(sogb_main_no or 1)
+    if not gd_id:
+        return {"code": 2, "message": "gd_id 없음"}
+
+    # 중복 확인 (trd_id + gd_id)
+    cur.execute("""
+        SELECT sogb_no FROM so_goods_bookmark WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND trd_id = ? AND gd_id = ?
+    """, (h_id, s_id, shop_id, trd_id, gd_id))
+    if cur.fetchone():
+        return {"code": 1, "message": "이미 즐겨찾기에 등록된 상품입니다."}
+
+    # sogb_no 채번 (매장별 max+1)
+    cur.execute("""
+        SELECT ISNULL(MAX(sogb_no), 0) + 1 FROM so_goods_bookmark WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+    """, (h_id, s_id, shop_id))
+    sogb_no = cur.fetchone()[0]
+
+    # sort_no (그룹 내 append)
+    cur.execute("""
+        SELECT ISNULL(MAX(sort_no), 0) + 10 FROM so_goods_bookmark WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND sogb_main_no = ?
+    """, (h_id, s_id, shop_id, main_no))
+    sort_no = cur.fetchone()[0]
+
+    cur.execute("""
+        INSERT INTO so_goods_bookmark(
+            h_id, s_id, shop_id, sogb_main_no, trd_id, gd_id, tg_no,
+            sogb_no, sort_no, live_yn, cret_usrid, cret_dt, sogb_st)
+        VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, 'Y', ?, ?, 'O')
+    """, (h_id, s_id, shop_id, main_no, trd_id, gd_id,
+          sogb_no, sort_no, username, now))
+    conn.commit()
+    return {"code": 0, "sogb_no": sogb_no, "sogb_main_no": main_no, "message": "등록 완료"}
+
+
+def remove_sorder_bookmark(conn, h_id, s_id, shop_id, sogb_main_no, sogb_no):
+    """즐겨찾기 1건 삭제 (PB 와 동일 하드 DELETE)."""
+    cur = conn.cursor()
+    cur.execute("""
+        DELETE FROM so_goods_bookmark
+        WHERE h_id = ? AND s_id = ? AND shop_id = ?
+          AND sogb_main_no = ? AND sogb_no = ?
+    """, (h_id, s_id, shop_id, int(sogb_main_no), int(sogb_no)))
+    conn.commit()
+    return {"code": 0, "message": "삭제 완료"}
+
+
+def remove_sorder_bookmark_by_gd(conn, h_id, s_id, shop_id, gd_id, trd_id=''):
+    """상품(gd_id) 기준 즐겨찾기 해제 — ★토글 OFF 용."""
+    cur = conn.cursor()
+    cur.execute("""
+        DELETE FROM so_goods_bookmark
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND trd_id = ? AND gd_id = ?
+    """, (h_id, s_id, shop_id, str(trd_id or ''), str(gd_id or '').strip()))
+    conn.commit()
+    return {"code": 0, "message": "해제 완료"}
+
+
+def reorder_sorder_bookmark(conn, h_id, s_id, shop_id, items, username):
+    """즐겨찾기 정렬 일괄 저장. items=[{sogb_main_no, sogb_no, sort_no}].
+
+    PB dragdrop: sort_no = 행*10 재부여 → dw_1.Update(). cdpos 는 위/아래 버튼으로
+    재정렬한 그룹 전체를 sort_no 10,20,30… 으로 보내 UPDATE.
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    for it in (items or []):
+        try:
+            main_no = int(it.get('sogb_main_no'))
+            sogb_no = int(it.get('sogb_no'))
+            sort_no = int(it.get('sort_no'))
+        except (TypeError, ValueError):
+            continue
+        cur.execute("""
+            UPDATE so_goods_bookmark SET sort_no = ?, mod_usrid = ?, mod_dt = ?
+            WHERE h_id = ? AND s_id = ? AND shop_id = ?
+              AND sogb_main_no = ? AND sogb_no = ?
+        """, (sort_no, username, now, h_id, s_id, shop_id, main_no, sogb_no))
+    conn.commit()
+    return {"code": 0, "message": "정렬 저장 완료"}

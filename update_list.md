@@ -6,7 +6,592 @@
 
 ---
 
+## 2026-08-11
+
+### [2026-08-11.07] 상품 대량 저장/분배 — goods 테이블 락 승격 제거 (MERGE HOLDLOCK 폐지 + 청크 커밋 + 저장 멱등화)
+- **파일**: `backend/master_data/goods_cret_db.py`, `backend/master_data/goods_cret_router.py`, `backend/master_data/goods_excel_cret_db.py`, `backend/master_data/goods_excel_cret_router.py`, `frontend/src/goodsSaveUtils.js`(신규), `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`, `frontend/src/GoodsExcelCret.jsx`
+- **내용**: [2026-08-11.06]의 Nginx 타임아웃 상향은 504 화면 오류만 없앨 뿐 락 문제는 그대로여서 근본 개선을 진행. **운영 DB 실측으로 문제 확정** — `sys.dm_db_index_operational_stats` 기준 goods PK의 **락 승격(index_lock_promotion_count) 13,229회**(시도 53,350회), `sys.dm_os_wait_stats`의 **`LCK_M_IX` 최대 대기 168,738ms(2분 49초)**, `LCK_M_S` 총 25.6분·최대 38.5초. 즉 대량 저장 중 goods가 테이블 전체 락으로 승격돼 POS·PB 등 NOLOCK 미사용 세션이 실제로 수 분간 멈췄음. (webCC 화면은 전 SELECT가 WITH(NOLOCK)이라 영향 없음 → 그동안 드러나지 않았음)
+  ① **분배 경로의 `MERGE ... WITH(HOLDLOCK)` 제거** — HOLDLOCK은 매칭 확인을 위해 키 범위 락을 잡는데, goods 클러스터형 PK가 `(H_ID,S_ID,SHOP_ID,GD_ID)`라 해당 매장 상품 구간 전체가 트랜잭션 내내 잠기는 효과. `_fetch_existing_gd_ids()`로 대상 매장의 기존 gd_id를 **NOLOCK 1회 조회**해 두고 '있으면 UPDATE·없으면 INSERT'로 분기(엑셀 등록이 쓰던 prefetch 패턴과 동일). 범위 락 소멸 + 왕복 횟수 감소.
+  ② **청크 커밋(SAVE_CHUNK=1000)** — 기존엔 [2026-06-12.10]의 원자성 보장 때문에 전체를 한 트랜잭션으로 묶어 커밋이 맨 끝 1회뿐이었고, 그래서 첫 행의 락이 마지막 행까지 유지(락 보유 시간 = 저장 전체 시간)됐음. 1,000건마다 커밋해 락 보유를 초 단위로 단축. `_exec_partial_update`의 IN 청크에도 적용. 엑셀 등록(`bulk_save_goods`)에도 동일 적용.
+  ③ **저장 멱등화(①②로 낮아진 원자성 보완)** — 청크 커밋은 '전부 아니면 전무'를 포기하므로, 대신 **같은 요청을 다시 보내도 결과가 같도록** 만듦. 비멱등의 유일한 원천이던 **신규 gd_id 채번을 저장 전으로 분리**: `reserve_gd_ids()` + `POST /api/goods-cret/reserve-ids`. 화면이 저장 전에 번호를 받아 행에 채우고 즉시 state 반영 → 응답을 못 받아 재시도해도 같은 gd_id로 들어가고, 백엔드가 존재 여부로 INSERT/UPDATE를 가르므로 **중복 등록 없음**. 저장 분기에서 `_isNew` 플래그 의존을 제거하고 존재 여부 판정으로 대체(재시도 시 PK 충돌 대신 UPDATE). 저장 실패 메시지에 "다시 저장하면 중복 없이 이어집니다" 안내 추가. ⚠ 기존 코드에 있던 잠재 버그도 함께 수정 — 분배 시 대상 매장 루프가 자기 매장보다 먼저 돌면 `_prepare`가 gd_id를 먼저 채워 `new_ids`에 안 잡히던 문제(신규 행 채번 결과가 화면에 반영되지 않음)를 첫 채번 시점 기록으로 변경.
+  ④ **프론트 청크 전송** — 공용 `goodsSaveUtils.js` 신설(`saveGoodsChunked`, `reserveGdIds`, `goodsChunkSize`). 3개 화면(외식형·유통형·엑셀등록)이 공유. 요청 1건이 몇 초로 짧아져 **504가 원천 소멸**(Nginx 600초에 의존하지 않음)하고 `저장 중입니다... (1,000/7,814)` 진행률 표시. 매장 수가 많을수록 청크를 잘게(`2000/매장수`, 50~500) 조정. 저장·분배는 조회와 별도 `saveCtrlRef` AbortController 사용(`apiFetch`는 호출마다 이전 요청을 취소해 청크 전송이 끊기므로).
+  ⑤ 부수 수정 — 엑셀 등록의 `fetch_existing_gd_ids_grouped`에 `shop_ids` 필터 추가(청크마다 브랜드 전체 상품을 다시 읽지 않도록), 엑셀 저장 API에 `row_offset` 추가(청크 분할 후에도 오류 메시지의 '몇 행'이 실제 엑셀 행과 일치).
+  ※ 3번 항목(`ALTER TABLE goods SET (LOCK_ESCALATION = DISABLE)`)은 사용자 판단으로 **보류** — ①②로 승격이 사라지는지 운영 지표를 지켜본 뒤 결정. 확인 방법: 위 두 DMV를 재측정해 `index_lock_promotion_count` 증가가 멈췄는지 확인(누적값이므로 SQL Server 재시작 전까지는 기존 수치가 유지됨 → 증가분으로 판단).
+  ⚠ **프론트·백엔드 동시 배포 필요** — 백엔드만 배포하면 화면이 `reserve-ids`를 호출하지 않아 저장 중 채번 폴백 경로로 동작(멱등성 미확보). 프론트만 배포하면 `/api/goods-cret/reserve-ids`가 404. `ast.parse`·esbuild 문법 검사 통과.
+
+### [2026-08-11.06] 상품등록·엑셀등록·분배 504 게이트웨이 타임아웃 — Nginx /api 대기시간 상향
+- **파일**: `외부적용/nginx.conf`, `외부적용/서버설정/nginx_api_timeout_적용.md`(신규)
+- **내용**: 상품등록/상품엑셀등록/매장 분배에서 **`HTTP 504`가 뜨는데 DB에는 정상 저장**되는 증상. 원인은 Nginx `location /api` 블록에 프록시 타임아웃 지시어가 전혀 없어 **`proxy_read_timeout` 기본값 60초**가 적용된 것 — 수천 건(예: 7,814건 × 매장 2곳 분배) 저장이 60초를 넘기면 Nginx가 먼저 연결을 끊고 504를 반환하고, FastAPI는 그대로 실행을 마쳐 커밋까지 하므로 "화면은 오류, DB는 저장됨"이 됨. 즉 504는 저장 실패가 아니라 게이트웨이 대기 초과. **조치**: `/api` 블록에 `proxy_read_timeout 600s` / `proxy_send_timeout 600s` / `proxy_connect_timeout 75s` / `send_timeout 600s` / `client_body_timeout 600s` / `client_max_body_size 100M`(81번 포트 서버 블록엔 없어 엑셀 업로드 1M 제한이던 것도 함께 해소) / `proxy_request_buffering off` 추가. **`외부적용/nginx.conf`에 운영 중인 실제 설정 파일을 받아 위 변경을 직접 반영** — 서버 `D:/nginx/nginx-1.28.1/conf/nginx.conf`로 덮어쓰면 되는 상태(적용 절차·`nginx -t` → `nginx -s reload`는 `외부적용/서버설정/nginx_api_timeout_적용.md`). 변경 3곳: ① 443 블록(www.cube-tech.co.kr) `/api` 타임아웃 ② 81 블록(localhost) `/api` 타임아웃 ③ 81 블록 서버 레벨 `client_max_body_size 100M`(443에만 있고 81에는 없어 기본 1M이었음 → 81 경유 대용량 엑셀·상품 이미지 업로드 시 413). 로그인 전용 `location = /api/auth/login`은 응답이 빨라 미변경. ⚠ 로컬에 nginx가 없어 `nginx -t` 문법 검사는 미실시 — 서버에서 확인 필요. 백엔드 `QUERY_TIMEOUT=120초`는 **SQL 문 1개당** 제한이라 짧은 문장을 반복하는 대량 저장에는 걸리지 않으므로 그대로 두고, 필요 시 `WEBCC_DB_QUERY_TIMEOUT`로 조정. 프론트 `fetchUtils.js`에는 자체 타임아웃이 없어 Nginx 상향만으로 해결됨. ※ 후속 권장: 10분 대기는 lock 보유도 길어지므로 저장/분배를 1,000건 청크+배치 커밋(고객 일괄등록·선불카드 패턴)으로 분할.
+
+### [2026-08-11.05] 기간별 분석 — 정렬 토글(기간순/매장순) + 그룹 소계행
+- **파일**: `frontend/src/BsnMstTerm.jsx`, `backend/business/bsn_mst_term_db.py`
+- **내용**: 매장 2곳 이상 조회 시 그룹 소계행(`_isSubtotal`)을 자동 삽입. 툴바에 정렬 라디오 추가 — **기간순**(기본, 주차/요일/월/분기별 소계) / **매장순**(매장별 소계). PB 원본 `w_bsn_mst_term.ue_sort_all` 의 TERM/SHOP 버튼과 동일 정렬키(`week_num, shop_sort_no, shop_shop_nm` ↔ `shop_sort_no, shop_shop_nm, week_num`). 소계행 계산: 금액·건수는 단순 합산, **빌 평균은 소계매출÷소계빌수**, **회전율은 그룹 평균**(배수라 합산 불가), 최초/최종판매일은 MIN/MAX. 이에 맞춰 빌평균·회전율 컬럼에 `noSum` 지정(footer 합계 제외)하고 회전율은 소계가 소수로 나오므로 공용 `fmtDec1` 적용(마감 매출 조회 [2026-08-11.03]과 동일). 백엔드는 소계 그룹키·매장 식별을 위해 `sbm.shop_id` 를 SELECT/GROUP BY 에 추가 — 매장명이 같은 매장이 한 행으로 합쳐지던 문제도 함께 해소.
+
+### [2026-08-11.04] 기간별 분석 — 매장 다중 선택 지원
+- **파일**: `frontend/src/BsnMstTerm.jsx`, `backend/business/bsn_mst_term_db.py`
+- **내용**: 상단 매장 드롭다운을 체크박스 멀티선택으로 전환(`PageToolbar`의 `multiShop` prop, 일 매출현황 `DayBsnRtv.jsx` 선례와 동일). 백엔드는 기존 스칼라 2회 바인딩(`shop_id = CASE ISNULL(?,'ALL') ... END`)을 공용 `common_db.build_shop_filter()` 로 교체해 `'ALL'`(조건 없음) / 단일(`= ?` seek 유지) / 멀티(`IN (?,?)`) 를 모두 처리. `_build_select()` 에 `shop_cond` 파라미터를 추가하고 주별·요일별·월별·분기별 4개 조회 함수의 파라미터를 `[h_id, s_id] + shop_params + [fm_dt, to_dt]` 순서로 정리.
+
+### [2026-08-11.03] 마감 매출 조회 — 봉사료 컬럼 제거, 회전율 소수점 1자리 표기
+- **파일**: `frontend/src/SttBsnMst.jsx`, `frontend/src/formatUtils.js`
+- **내용**: 조회 그리드에서 `sb_svc_crg_amt`(봉사료) 컬럼 삭제. 회전율(`sb_tb_trv_per`)은 `type:'num'` 기본 렌더가 `Math.round` 라 정수로 잘려 보이던 것을 `#.#` 로 표기하도록 `format` 지정 + 합계 제외(`noSum`). 배수라서 합계가 무의미. 화면 안에 포맷 함수를 선언하지 않도록(CLAUDE.md §11) 공용 `formatUtils.js` 에 `fmtDec1`(소수점 1자리, 빈값은 공백) 추가하고 import. 엑셀 등록 탭 미리보기의 회전율에도 같은 포맷 적용(엑셀 양식 컬럼 자체는 유지 — 봉사료도 등록 항목으로는 남겨둠).
+
+### [2026-08-11.02] 마감 매출 엑셀 등록 — 레거시 ODBC 드라이버 날짜 바인딩 오류(HYC00) 수정
+- **파일**: `backend/business/stt_bsn_mst_db.py`
+- **내용**: 운영 서버의 레거시 `SQL Server` ODBC 드라이버가 ODBC 3.0 의 `SQL_TYPE_DATE` 를 구현하지 않아 `datetime.date` 를 바인딩하면 `HYC00 선택 기능을 구현하지 않았습니다 (SQLBindParameter)` 발생. `_bind_dt()` 헬퍼로 `date → datetime`(자정, `SQL_TIMESTAMP`) 변환 후 바인딩하도록 3곳 수정 — 기존 등록 여부 조회(`fetch_existing_keys`), INSERT 의 `BSN_DT`, DELETE 의 날짜 범위.
+
+### [2026-08-11.01] 마감 매출 조회 — 엑셀 일괄 등록 / 선택 행 삭제 추가 (대리점 이상 권한)
+- **파일**: `frontend/src/SttBsnMst.jsx`, `backend/business/stt_bsn_mst_db.py`, `backend/business/stt_bsn_mst_router.py`
+- **내용**: 조회 전용이던 마감 매출 화면(PB `w_stt_bsn_mst`)에 **`STT_BSN_MST` 테이블만** 대상으로 하는 등록/삭제 기능을 추가. 원장(`BSN_MST`)·상품별 집계(`STT_BSN_GD`) 등 다른 테이블은 건드리지 않는다.
+  - **권한**: CC마스터(`auth_type` master/admin/date_pw/bixdev) · 관리자(`ccu_st='A'`) · 대리점(`ccu_st='P'`)만. 프론트는 탭 자체를 숨기고, 백엔드 `_require_manage()` 가 403으로 재차 차단(이중 방어). 대리점(P)은 `_check_hq_scope()` 로 `HEADQUARTERS.P_ID` 가 일치하는 담당 본사만 처리 가능 — 파라미터 조작 방지.
+  - **탭 구성**: 「마감 매출 조회」 / 「엑셀 등록」 2탭(`tab-header`/`tab-btn` 공통 스타일). 권한 없으면 탭 바 미노출 → 기존 조회 화면과 완전히 동일.
+  - **삭제**: 조회 그리드 맨 앞 `[선택]` 체크박스 컬럼(`type:'checkbox'`) → 툴바 [삭제]. 체크박스 더블클릭 시 그 행부터 끝까지 일괄 토글(PB `doubleclicked` 관행, CLAUDE.md §14). `BSN_DT` 가 datetime 이라 `>= 일자 AND < 일자+1` 하루 범위로 비교. 기존 `dw_1` 컬럼 설정에 `_sel` 이 없어 맨 뒤로 밀리는 것을 막으려고 권한자용 `gridId='dw_1_sel'` 로 분리 저장.
+  - **엑셀 등록**: 양식 다운로드(헤더 메모 + 예시행 + 입력안내 시트) → 드래그&드롭 업로드 → 미리보기 검증 → 툴바 [저장]. 양식 컬럼은 조회 화면 컬럼 전체 + 매출금액 계산 원본(`SB_REAL_AMT`·`SB_TRD_AMT`)·면세/환경분담금. 조회 화면 헤더 「매장」은 매장 주문수(`SB_SHOP_CNT`)여서 매장코드와 헷갈리지 않도록 엑셀 헤더를 「매장 주문수/포장 주문수/배달 주문수」로 풀어 씀.
+  - **중복 처리**: 이미 있는 (매장, 일자)는 **덮어쓰지 않고 건너뛰고** 사유를 표시 — 마감 매출은 되돌리기 어려워 삭제를 먼저 거치도록 유도. 엑셀 안의 중복도 첫 행만 등록.
+  - **컬럼 정의 근거**: `pb.export/d_stt_bsn_mst.srd` 의 `retrieve=` SELECT 와 `column=(type=...)` 정의에서 실제 테이블 컬럼·타입을 추출(금액 decimal / 건수 long / 플래그 char(1) / 일시 datetime). 엑셀에 없는 숫자 컬럼은 0, 문자 컬럼은 NULL, 플래그는 기본값(`SB_STT_YN='Y'`, `SB_MOD_YN='N'`, `SB_TRN_YN='N'`, `LIVE_YN='Y'`)으로 INSERT.
+  - **성능**: 행마다 SELECT 하지 않고 엑셀의 매장·기간 범위로 기존 키를 1회 조회(`IN` 200개씩 분할), INSERT/DELETE 는 500건 단위 배치 커밋(고객 일괄등록과 같은 패턴). 오류 목록은 200건까지만 반환하고 나머지는 요약.
+
+---
+
+## 2026-08-10
+
+### [2026-08-10.02] 바코드 라벨출력 관리 — 3번째 탭 「저울 바코드 설정」 신설 (CubeStation IdEnvCret 이식)
+- **신규 파일**: `backend/label_print/scale_env_db.py`, `backend/label_print/scale_env_router.py`, `frontend/src/ScaleBarcodeEditor.jsx`
+- **수정 파일**: `backend/label_print/__init__.py`, `frontend/src/LabelPrint.jsx`
+- **내용**: CubeStation `frontend/src/pages/IdEnvCret.jsx`(PB `w_id_env_cret`) + `backend/id_env_cret_*.py` 를 webCC 본사 화면으로 이식. 저울이 출력한 바코드의 상품코드·금액·단가·수량 **자릿수 정의**(`ID_ENV`, `IDE_ST='G'`)를 본사에서 세팅하면 CubeStation `master_sync` 가 매장 `id_env` 로 내려주고 POS 가 `GD_UC_ST='W'/'H'` 해석에 사용한다([2026-08-10.01] 단가체계 W/H 와 한 세트).
+  - **스코프·채번 차이 대응**: CubeStation 로컬은 PK 가 `IDE_NO` 단독이지만 webCC 는 `(H_ID,S_ID,SHOP_ID,IDE_NO)`. `IDE_NO=1` 은 자동바코드 규칙(`barcode_rule_db`)이 선점하고 **같은 컬럼을 다른 의미로 쓰므로**(`IDE_FM_AMT`=시작값 vs 금액시작자리, `IDE_CP`=난수자릿수 vs 바코드 전체자릿수) 저울 행은 `IDE_ST='G'` 로 찾아 UPDATE, 신규는 `MAX(IDE_NO)+1`(최소 2)로 채번.
+  - **API**: `GET /api/scale-env/get`, `POST /api/scale-env/save` (`(h_id,s_id,shop_id)` 스코프). 자릿수 검증 실패는 400.
+  - **화면 추가 기능**(CubeStation 원본에 없던 것): ① **자릿수 맵** — 위치 1..N 을 영역별 색상으로 표시하고 **겹치는 자리를 빨강으로 경고**(PB `mid()` 1-based 기준 그대로). ② **샘플 바코드 확인** — 입력값을 백엔드 `parse_scale_barcode` 와 동일 로직으로 잘라 상품코드/금액/단가/수량/유효기한을 미리 보여주고, 길이 게이트·예외 바코드·PRE-FIX 불일치 사유를 표시. ③ **바코드 전체 자릿수(`IDE_CP`)** 편집 — 원본은 미노출인데 POS 길이 게이트가 이 값을 쓴다. ④ **사용(`LIVE_YN`) 체크** — POS `fetch_scale_env` 가 `LIVE_YN='Y'` 행만 읽으므로 필수.
+  - 화면 상단에 「WebCC 설정은 **상품수신방식**[매장관리 - 매장등록 - 다운로드 설정 - 상품수신]을 설정하면 CDPOS에 수신됩니다」 안내 한 줄 추가 — 설정 위치를 메뉴 경로로 안내 (내부적으로는 `SHOP.DN_GOODS` 가 본사/매장 스코프를 결정. 컬럼명은 소스 주석에만 두고 화면에는 노출하지 않음).
+  - **저장은 상단 툴바 [저장] 버튼**으로 통일 — 저울 탭과 **기존 자동생성 규칙 탭(`BarcodeRuleEditor`)** 양쪽 모두 화면 내부 💾 저장 버튼 제거. `forwardRef` + `useImperativeHandle({ doSave })` 로 부모 `LabelPrint` 에 노출(`SuserWorkMon` 과 같은 패턴). 툴바 [저장]은 설정 탭 2개에서만 활성, 라벨 인쇄 탭에서는 비활성. 화면 내부 진행 표시가 없어져 헤더 뱃지 옆에 「저장 중…」 추가.
+  - **완료 메시지는 공통 `AlertDialog`(`type='success'` → ✅ 완료)로 통일** — 두 탭이 쓰던 `Toast`(이 화면들만 쓰던 방식)를 제거하고 다른 화면들의 `showMsg('저장되었습니다.', 'success')` 관행에 맞췄다(CLAUDE.md §16). 라벨 인쇄 탭의 장바구니 알림은 성격이 달라 `Toast` 유지.
+  - 화면 문구는 전부 초보자 기준으로 작성 — DB 컬럼명·코드값(`GD_UC_ST='H'` 등) 대신 화면에 보이는 이름(`[중량금액단가]`)을 쓰고, 전문 용어(PRE-FIX)에는 쉬운 말 힌트를 덧붙였다.
+- **⚠ DB 스키마 변경 있음** — CC `ID_ENV` 에 저울 전용 컬럼 4개 추가 (매장 로컬 `id_env` 에만 있던 컬럼. 타입은 로컬과 동일, 전부 NULL 허용). PB 버전관리(`wf_ver_2.6002`)에 반영.
+  ```sql
+  ALTER TABLE ID_ENV ADD IDE_PRE_FIX    VARCHAR(10) NULL   -- 저울회사 PRE-FIX
+  ALTER TABLE ID_ENV ADD IDE_FM_PRE_FIX SMALLINT    NULL   -- PRE-FIX 시작자리
+  ALTER TABLE ID_ENV ADD IDE_FM_EXPIRY  SMALLINT    NULL   -- 유통기한 시작자리
+  ALTER TABLE ID_ENV ADD IDE_TO_EXPIRY  SMALLINT    NULL   -- 유통기한 종료자리
+  ```
+  `IDE_PRE_FIX` 는 선택 항목이 아니다 — POS `parse_scale_barcode` 는 PRE-FIX 가 비면 `is_scale=False` 로 저울 해석 자체를 하지 않는다. 또 CubeStation `_replace_by_key_to_local` 이 `IDE_ST='G'` 행을 DELETE→INSERT 하므로, 이 컬럼 없이 CC 행을 만들면 다음 상품수신 때 매장의 기존 PRE-FIX 가 NULL 로 덮인다.
+- **비고**: `IDE_PRE_FIX`(10자)·`IDE_AVB_ID`(100자)·`MEMO`(200자) 길이 상한, `IDE_CP` decimal(2,0)(≤99) 은 프론트/백엔드 양쪽 검증. 백엔드 라우터 추가라 **FastAPI 재시작 필요**.
+
+### [2026-08-10.03] 상품등록(유통형) — 단가 체계 컬럼 추가
+- **파일**: `frontend/src/GoodsRetailCret.jsx`
+- **내용**: 그리드에 `gd_uc_st`(단가 체계) 컬럼이 아예 없어 유통형에서는 저울단가 지정이 불가했다(신규행 기본값 `'N'` 만 있었음). 외식형과 같은 5개 옵션(기본/배달,포장 구분/시간별/저울단가/중량금액단가)으로 추가. 위치는 판매단가·매입단가·마진율 묶음 뒤(원산지 앞). 초보자용 `headerTip` 으로 각 옵션 설명 + 저울단가는 [바코드 라벨출력 관리]의 저울 바코드 설정이 필요하다는 안내 포함. 백엔드는 공유 엔드포인트(`/api/goods-cret/save`)가 이미 `gd_uc_st` 를 SELECT/INSERT/UPDATE 하고 있어 수정 불필요.
+
+### [2026-08-10.01] 상품등록(외식형) — 단가 체계에 저울단가(W)·중량금액단가(H) 추가
+- **파일**: `frontend/src/GoodsCret.jsx`
+- **내용**: `gd_uc_st`(단가 체계) 드롭다운 옵션에 `W`=저울단가, `H`=중량금액단가 2개를 추가. 기존 N(기본)/Y(배달,포장 구분)/T(시간별)만으로는 저울 연동 상품 구분이 불가했다. 라벨 길이에 맞춰 컬럼 width 80 → 100.
+
+## 2026-07-31
+
+### [2026-07-31.17] 본사 대시보드 개점 현황 — 1열(반폭) 배치 + 「전일도 미개점」 태그 제거
+- **파일**: `frontend/src/DashboardHQ.jsx`, `frontend/src/page-common.css`
+- **내용**: 개점 현황 패널이 차트 그리드 2열을 모두 차지하던 것(`gridColumn: 1 / -1`)을 **1열만 사용**하도록 변경 — 「매장별 매출 순위 TOP 10」과 나란히 배치된다. 상태 컬럼의 「전일도 미개점」 보조 태그 제거(요약 칩의 「전일 개점」은 유지). 반폭에 맞춰 개점/마감 시간 헤더를 `개점`/`마감`으로 줄이고 컬럼 폭 축소(62/62/64), 브랜드·매장명은 가로 스크롤 대신 말줄임(`td.ellip`) 처리하고 `title` 툴팁으로 전체 이름 확인 가능.
+
+### [2026-07-31.16] 개점 현황 — 미마감(영업중) 판정 오류 수정 (`SB_DT IS NULL` → `SB_DT > CRET_DT`)
+- **파일**: `backend/dashboard_db.py`
+- **내용**: 아직 마감하지 않은 매장이 전부 「마감완료」로 표시되고 「영업중」이 항상 0개로 나오던 문제. 화면에 마감 시간이 일괄 `00:00`으로 찍히는 것에서 확인됨 — **`STT_BSN_MST.SB_DT`는 개점 시점에 NULL 이 아니라 자정(영업일 00:00) 값으로 채워진다.** 따라서 `SB_DT IS NULL`로는 미마감을 가려낼 수 없었음. **마감 완료 = `SB_DT > CRET_DT`(마감 시각이 개점 시각보다 뒤)** 로 판정 기준 변경, 그 외(자정 기본값·NULL)는 영업중으로 처리. `close_dt`도 같은 조건일 때만 반환하여 미마감 매장의 마감 시간 칸은 비게 함(`00:00` 오표시 제거). 본사·파트너 대시보드 공용 함수라 양쪽 모두 반영됨.
+
+### [2026-07-31.15] 본사 대시보드 개점 현황 — 항상 당일 기준 + 매장 목록(개점/마감 시간)으로 변경
+- **파일**: `backend/dashboard_db.py`, `backend/dashboard_router.py`, `frontend/src/DashboardHQ.jsx`, `frontend/src/page-common.css`
+- **내용**: [2026-07-31.14]에서 `/hq/charts`에 얹었던 개점 현황을 **별도 엔드포인트 `GET /api/dashboard/hq/open-status`로 분리하고 서버에서 항상 `date.today()`로 조회**. 상단 조회일자(기본 어제)를 바꿔도 개점 현황은 재조회되지 않는다(프론트도 `bsnDt` 의존성 없는 별도 fetch, 캐시 60초). 매출 차트는 종전대로 선택 일자 기준. ② 화면 구성 변경 — 브랜드별 합계 표와 개점률 게이지 제거, **매장 목록을 그대로 나열**(브랜드·매장·개점 시간·마감 시간·상태). `fetch_open_rows`에 `open_dt`(CRET_DT)·`close_dt`(SB_DT)를 추가해 시간을 표시하고, 상태는 영업중/마감완료/미개점(+전일도 미개점) 배지로 구분. ③ 패널 제목 앞에 조회 기준일 뱃지(`2026-07-31 매장 개점 현황`) 표시 — 상단 일자와 다르다는 점이 한눈에 보이게. ④ 요약 칩(운영 매장/개점/영업중/미개점)을 **클릭 가능한 필터**로 만들어 매장 수가 많아도 미개점만 골라볼 수 있게 함(이미 받은 데이터를 클라이언트에서 필터링, 추가 조회 없음). 파트너 대시보드는 자체 날짜 선택(기본 오늘)을 그대로 유지.
+
+### [2026-07-31.14] 본사 대시보드에 「매장 개점 현황」 패널 추가 + 개점 조회 로직 공용화
+- **파일**: `backend/dashboard_db.py`, `backend/dashboard_router.py`, `backend/dashboard_partner_db.py`, `backend/dashboard_partner_router.py`, `frontend/src/DashboardHQ.jsx`, `frontend/src/OpenBar.jsx`(신규), `frontend/src/DashboardPartner.jsx`, `frontend/src/page-common.css`
+- **내용**: [2026-07-31.13]에서 파트너 전용으로 만든 개점 현황을 **본사 계정 로그인에도** 제공. ① 개점 조회 SQL을 `dashboard_db.fetch_open_rows(conn, bsn_dt, p_id=/h_id=/s_id=)`로 공용화 — 스코프만 파트너(`headquarters.p_id`)/본사(`shop.h_id[+s_id]`)로 갈리고, **매장 단위 원본 행 1회 조회 → 브랜드별·전체 집계는 Python**(`summarize_open_rows`, `group_open_rows_by_brand`). 파트너 쪽 중복 SQL은 제거하고 이 함수를 호출하도록 변경(응답 형식 동일, 화면 무변경). 여전히 `shop` 기준 LEFT JOIN + 전일~기준일 2일 범위로 `(h_id, s_id, shop_id, bsn_dt)` Seek. ② `/api/dashboard/hq/charts`(및 하위호환 `/hq`)에 `open` 항목 추가 — 기존 4개 병렬 쿼리에 `fetch_dash_hq_open_status` 1개를 더해 `max_workers=5`로 실행하므로 왕복·지연 증가 없음. 미개점 매장 목록은 **최대 100건**만 반환하고 전체 건수(`not_open_total`)를 함께 내려 화면에 "전체 N개 중 100개 표시"로 명시(무언의 잘림 방지). ③ `DashboardHQ.jsx` 차트 그리드 최상단에 전체폭 패널 추가 — 요약 칩 5개(운영 매장/개점(개점률)/영업중/미개점/전일 개점) + 좌측 브랜드별 개점률 표 + 우측 미개점 매장 목록(전일 개점 여부 배지로 "어제는 열었는데 오늘 안 연 매장" 식별). ④ 개점률 게이지 바를 `OpenBar.jsx` 공용 컴포넌트로 분리해 본사·파트너 대시보드가 공유. ⑤ 「운영 매장」 카드 보조문구 `금일 매출 발생 기준` → **`금월 매출 발생 기준`** 으로 정정 — `fetch_dash_hq_summary`의 `active_shops`는 `bsn_dt BETWEEN 월초 AND 기준일` 범위 집계라 라벨이 실제 산출식과 달랐고, 새 개점 현황 숫자와 나란히 보이면 혼동을 유발함.
+
+### [2026-07-31.13] 파트너 계정 전용 대시보드 신설 (담당 매장 개점 현황)
+- **파일**: `backend/dashboard_partner_db.py`(신규), `backend/dashboard_partner_router.py`(신규), `backend/main.py`, `frontend/src/DashboardPartner.jsx`(신규), `frontend/src/Mdi.jsx`, `frontend/src/page-common.css`
+- **내용**: 파트너(`ca_security` 인증, `ccu_st='P'`)로 로그인해도 본사 대시보드(`DashboardHQ`)가 그대로 떠서, **담당 본사 여러 곳 중 `headquarters.p_id`로 찾은 첫 번째 본사 1곳의 매출만** 보이던 문제. 파트너 관점에 맞는 전용 대시보드를 신설했다. ① `GET /api/dashboard/partner/open-status?bsn_dt=` — `headquarters.p_id = 세션 p_id`인 **담당 본사 전체**의 본사·브랜드별 매장 개점 현황 집계. 개점 판정은 `STT_BSN_MST`에 해당 영업일 행 + `CRET_DT`(개점 시간) 존재, `SB_DT`(마감 시간) NULL이면 영업중(미마감). ② 쿼리는 `shop`을 기준으로 `stt_bsn_mst`를 전일~기준일 2일 범위로 LEFT JOIN해 **(h_id, s_id, shop_id, bsn_dt) 복합키 Seek**을 유도(담당 본사가 많아도 `bsn_dt` 단독 스캔 없음). 매장수·개점·영업중·전일개점을 한 쿼리로 뽑고 KPI 합계는 Python 집계(추가 쿼리 없음). 대시보드 TTL 캐시(`dashboard_router._cache_*`, 당일 60초) 재사용. ③ 화면은 KPI 카드 5개(담당 매장/당일 개점/영업중/미개점/전일 개점 + 증감)와 본사·브랜드별 개점률 표(게이지 바·합계행). ④ `Mdi.jsx`는 `auth_type==='partner' || ccu_st==='P'`이면 `DashboardPartner`로 분기(매장/본사 분기보다 우선). ⑤ 레이아웃은 **화면 높이 고정(`dash-wrap-fit`)** — 헤더·KPI 카드는 고정하고 표 영역만 내부 스크롤해서 페이지(바깥) 스크롤바가 생기지 않게 함. `.dash-wrap`이 `height:100%` + padding 인데 `box-sizing`이 content-box라 40px 넘치던 것도 함께 해결(모디파이어 클래스에만 적용해 본사·매장 대시보드에는 영향 없음). ⑥ **버그 수정**: `/api/auth/select-server`가 파트너에게도 `cc_user` 정보를 병합해서, 동명(同名) `cc_user`가 있으면 파트너 본인의 `p_id`/`ccu_st`/`h_id`가 그 본사 값으로 덮어써졌음 — 로그인 경로(`main.py` 로그인 핸들러)에 이미 있던 파트너 병합 제외 처리를 서버 선택 경로에도 동일 적용.
+
+### [2026-07-31.12] 전역 — 숫자 고정폭(tabular-nums) 적용 (PC·모바일 공통)
+- **파일**: `frontend/src/index.css`, `frontend/src/page-common.css`, `mobile-frontend/src/index.css`
+- **내용**: 기존에는 `page-common.css`의 `td.num`·`td.center`에만 `font-variant-numeric: tabular-nums`가 걸려 있어서, 출퇴근 기록 관리의 ID(휴대폰번호)처럼 **일반 텍스트 컬럼에 담긴 숫자**는 글자마다 폭이 달라(1 vs 0·8) 11자리로 자릿수가 같아도 길이가 들쭉날쭉했음. "숫자는 어떤 화면이든 폭이 동일해야 한다"는 기준에 따라 **`body`에 전역 적용**으로 격상 — 그리드·KPI 카드·툴바·다이얼로그까지 상속된다. 폼 컨트롤(`input/select/textarea/button`)은 폰트 속성을 상속하지 않아 별도 규칙 추가(입력 중 숫자도 동일 폭). 모바일(`mobile-frontend/src/index.css`)에도 같은 규칙 적용. `.data-grid`에 잠시 넣었던 중복 선언은 제거하고 전역 상속으로 일원화. 폰트 자체는 변경 없음(`system-ui` → Windows Segoe UI / 한글 맑은 고딕). 숫자 글리프 폭만 고정되므로 한글·영문 렌더링과 레이아웃에는 영향 없음.
+
+### [2026-07-31.11] 출퇴근 기록 관리(보정) — 보정출근/보정퇴근이 실제 기록과 같으면 빈칸 표시
+- **파일**: `frontend/src/SuserWorkCret.jsx`
+- **내용**: 조회 매핑에 `corrDisp(corrected, real)` 헬퍼 적용 — `_FM_DISP`/`_TO_DISP`가 `_REAL_FM`/`_REAL_TO`와 같으면(=보정한 적 없음) 빈칸으로 둔다. 모바일 출퇴근 기록은 보정값과 실제값이 동일하게 저장되어 두 컬럼이 항상 같은 값으로 중복 표시됐고, 실제로 보정된 건이 눈에 띄지 않았음. 비교는 화면과 동일하게 `HH:MM` 단위. **DB의 `SUW_FM_TM`/`SUW_TO_TM` 원본과 저장 payload는 그대로** — 표시만 감추므로 다른 셀(메모 등)을 수정해 저장해도 보정 시간이 지워지지 않는다. 총시간 재계산도 원본 값 기준이라 영향 없음.
+
+### [2026-07-31.10] 출퇴근 기록 관리(보정) — 「직원분류」 조회 조건 + 근태분류 컬럼 + 시프트명 ALL 폴백
+- **파일**: `frontend/src/SuserWorkCret.jsx`, `backend/suser_work/suser_work_cret_db.py`, `backend/suser_work/suser_work_cret_router.py`
+- **내용**: ⓪ 그리드에서 「회차」(`SUW_NO`) 컬럼 제거 — 저장·삭제 키로는 계속 쓰이므로 행 데이터에는 그대로 유지(백엔드 응답·payload 무변경). 직원명 옆에 「근태분류」(`SUSERMR_NM`) 컬럼 추가 — `SUSER.SUSERMR_EMP_ID` 기준 `SUSER_MINOR`를 `OUTER APPLY TOP 1`(매장 우선 → 없으면 `SHOP_ID='ALL'`, `LIVE_YN='Y'`만)로 조회. ① 툴바 근무일 옆에 「직원분류」 드롭다운 추가(`/api/suser/minor-list?st=E` 재사용, 브랜드·매장 변경 시 재로드+선택 초기화). `fetch_work_day_list`에 `susermr_emp_id` 파라미터 신설 → `AND (? = '' OR u.SUSERMR_EMP_ID = ?)`. 기존 자동조회 effect 의존성에 분류를 추가해 선택 즉시 재조회. ② 시프트 마스터 조인을 `LEFT JOIN ... sk.SHOP_ID = w.SHOP_ID`에서 **`OUTER APPLY TOP 1` (매장 우선 → 없으면 `SHOP_ID='ALL'`)** 로 변경. [2026-07-31.08]에서 근무표 관리가 매장 스케줄 없으면 ALL 스케줄로 배정하도록 바뀌었는데, 이 화면은 매장 스코프로만 조인해서 그렇게 배정된 건의 시프트/근무표시작·종료가 빈칸으로 보였음. APPLY라 매장·ALL 양쪽에 같은 `SUWS_ID`가 있어도 행 중복 없음.
+
+### [2026-07-31.09] 매장근무 스케쥴 등록 — 상단에 본사(전체)/매장 스케줄 적용 규칙 안내 스트립 추가
+- **파일**: `frontend/src/SuserWorkSkdCret.jsx`
+- **내용**: 툴바와 그리드 사이에 항시 표시되는 안내 스트립 추가(`LabelPrint.jsx`의 💡 안내 스트립과 동일 스타일). 문구: 매장을 '전체'로 두고 등록하면 전 매장 공통 사용, 단 매장에 등록된 스케줄이 1건이라도 있으면 그 매장은 본사(전체) 스케줄을 쓰지 않고 자기 매장 스케줄만 사용. [2026-07-31.08]에서 `fetch_shift_master`에 구현한 매장 우선·ALL 폴백 규칙을 등록 화면에서 사용자가 알 수 있게 명시한 것.
+
+### [2026-07-31.08] 직원 근무표 관리 — 시프트 마스터를 매장 우선 → 없으면 본사(ALL) 폴백
+- **파일**: `backend/suser_work/suser_work_mon_db.py`
+- **내용**: `fetch_shift_master`가 `SHOP_ID = CASE ISNULL(?,'ALL') ...` 로 선택 매장 것만 조회하던 것을, **매장에 유효(`LIVE_YN='Y'`, `SUWS_DP_YN='Y'`) 스케줄이 1건이라도 있으면 매장 것, 한 건도 없으면 본사(`SHOP_ID='ALL'`) 공통 스케줄**을 쓰도록 변경. 매장별 스케줄을 따로 안 만든 매장에서 시프트 팔레트가 비어 배정이 불가능하던 문제 해소. 쿼리는 `SHOP_ID IN (?, 'ALL')`로 두 스코프를 1회 조회한 뒤 Python에서 선택(#temp·중복 실행 없음, CLAUDE.md §10). 응답에 `SHOP_ID` 추가. 배정 저장(`assign_shift`)은 직원 매장 기준으로 `SUWS_ID`만 기록하므로 ALL 스케줄을 배정해도 그대로 동작.
+
+### [2026-07-31.07] 직원 근무표 관리 — 조회 조건에 「직원분류」 추가 (월간·주간 공통)
+- **파일**: `frontend/src/SuserWorkSchedule.jsx`, `frontend/src/SuserWorkMon.jsx`, `frontend/src/SuserWorkWeek.jsx`, `backend/suser_work/suser_work_mon_db.py`, `backend/suser_work/suser_work_mon_router.py`
+- **내용**: 두 탭이 공유하는 상단 툴바(`SuserWorkSchedule`)에 「직원분류」 드롭다운 추가. 목록은 [2026-07-31.04]에서 만든 공용 엔드포인트 `/api/suser/minor-list?st=E` 재사용, 브랜드/매장 변경 시 재로드 + 선택 초기화. 선택값은 `susermrEmpId` prop으로 월간(`SuserWorkMon`)·주간(`SuserWorkWeek`)에 내려가 `/api/suser-work-mon/staff` 파라미터로 전달되고, `fetch_staff_for_calendar`가 `AND (? = '' OR SUSERMR_EMP_ID = ?)`로 캘린더 행(직원)을 필터. 두 탭의 stale 판단 시그니처(`loadedSigRef`/`searchSig`)에도 분류를 포함시켜, 분류 변경 시 활성 탭이 자동 재조회된다(기존 월/주 이동과 동일 동작).
+
+### [2026-07-31.06] 출퇴근(근무일지) 조회 — 잔업·야간·지각·조퇴 컬럼 숨김
+- **파일**: `frontend/src/SuserWorkRtv.jsx`
+- **내용**: 그리드에서 `SUW_OT_TM`(잔업)·`SUW_NIGHT_TM`(야간)·`SUW_LTE_YN`/`SUW_LTE_MM`(지각)·`SUW_LVE_YN`/`SUW_LVE_MM`(조퇴) 6개 컬럼 제거. 현재 운영에서 쓰지 않는 항목. 나중에 니즈가 생기면 되살릴 수 있도록 `COLUMNS` 안에 **주석 블록으로 보존**했고, 백엔드 `fetch_work_list`는 계속 내려주므로 주석만 해제하면 복구된다(서버 수정·재시작 불필요). 신규 행 기본값(`SUW_LTE_YN:'N'` 등)과 저장 MERGE 대상 컬럼은 그대로 유지 — 화면에서 안 보일 뿐 기존 값이 덮이지 않는다. 남는 편집 컬럼은 결근·메모.
+
+### [2026-07-31.05] 출퇴근(근무일지) 조회 — 직원분류명 조인에서 사용안함(LIVE_YN='N') 분류 제외
+- **파일**: `backend/suser_work/suser_work_rtv_db.py`
+- **내용**: `fetch_work_list`의 직원분류명 `OUTER APPLY`에 `AND m.LIVE_YN = 'Y'` 추가(LIVE_YN은 NOT NULL이라 NULL 체크 없음. 같은 이유로 `fetch_suser_minor_list`의 NULL 체크도 제거). 매장별로 중복 등록된 옛 분류를 `LIVE_YN='N'`으로 막아둬도 자기 매장 우선 규칙 때문에 그 명칭이 그대로 표시되던 문제(같은 `SUSERMR_ID`가 매장마다 다른 명칭 — 조회 조건은 '바리스타'인데 그리드에는 '정직원'·'바리스타 정직원'이 섞여 표시) 수정. 이제 매장 분류가 'N'이면 본사(`SHOP_ID='ALL'`) 공통 분류명이 표시된다. 드롭다운 목록(`fetch_suser_minor_list`)·직원등록 옵션(`suser_cret_db.fetch_suser_options`)은 이미 `LIVE_YN` 필터가 있어 수정 불필요.
+
+### [2026-07-31.04] 출퇴근(근무일지) 조회 — 상단에 「직원분류」 조회 조건 추가
+- **파일**: `backend/suser_work/suser_common_db.py`, `backend/suser_work/suser_common_router.py`, `backend/suser_work/suser_work_rtv_db.py`, `backend/suser_work/suser_work_rtv_router.py`, `frontend/src/SuserWorkRtv.jsx`
+- **내용**: 툴바 2열 「직원」 앞에 「직원분류」 드롭다운 추가. `fetch_work_list`에 `susermr_emp_id` 파라미터 신설하고 `AND (? = '' OR u.SUSERMR_EMP_ID = ?)`로 `SUSER.SUSERMR_EMP_ID`(근태분류)를 직접 필터. 목록용 공용 엔드포인트 `GET /api/suser/minor-list?h_id&s_id&shop_id&st=E`(`fetch_suser_minor_list`, st: E=근태 / B=판매) 신설 — `SUSERMR_ST`가 `'A'`(전체)이거나 요청 구분과 일치, 유효(`LIVE_YN`) 분류만, 매장 지정 시 자기 매장+본사(`SHOP_ID='ALL'`), 매장별 중복 등록 대비 `GROUP BY SUSERMR_ID, SUSERMR_NM`. 직원 드롭다운은 선택 분류에 속한 직원만 남도록 `staffOptions`로 축소(분류 변경 시 선택 직원 초기화) — 이를 위해 `fetch_staff_list`에 `SUSERMR_EMP_ID` 반환 추가. 직원·분류 두 목록은 병렬 호출이라 `apiFetchRaw` + 공유 AbortController 사용(CLAUDE.md §9). **주의**: 분류 마스터를 본사(ALL) 공통이 아니라 매장별로 각각 등록한 브랜드는 매장마다 같은 `SUSERMR_ID`가 다른 의미일 수 있어, 전체매장(ALL) 조회 + 분류 조건 조합 시 다른 매장의 동일 ID도 함께 걸린다.
+
+### [2026-07-31.03] 출퇴근(근무일지) 조회 — 출근IP·퇴근IP 컬럼 제거
+- **파일**: `frontend/src/SuserWorkRtv.jsx`, `backend/suser_work/suser_work_rtv_db.py`
+- **내용**: 그리드 `SUW_FM_IP`(출근IP)·`SUW_TO_IP`(퇴근IP) 컬럼 삭제. 사용처가 이 화면뿐이라 `fetch_work_list` SELECT 목록에서도 함께 제거해 응답 크기 축소. 모바일 출퇴근 기록 시 IP 저장(`attend_db.py`)과 테이블 컬럼은 그대로 유지 — 필요 시 다시 노출 가능.
+
+### [2026-07-31.02] 직원등록 — 입사일/퇴사일/보건증 발급·만료일이 저장 후 빈칸으로 보이는 문제 수정
+- **파일**: `backend/master_data/suser_cret_db.py`, `frontend/src/SuserCret.jsx`
+- **내용**: `SUSER`의 `_DT` 컬럼은 `datetime`이라 `_cv()`의 `isoformat()`이 `'2026-07-31T00:00:00'`을 반환 → `<input type="date">`는 `YYYY-MM-DD` 형식만 인식하므로 값이 있어도 **빈칸으로 렌더링**되어 "저장해도 값이 안 바뀐다"로 보였음(실제 DB 저장은 정상). ① `fetch_suser_list`의 `SUSER_FM_DT`·`SUSER_TO_DT`·`SUSER_HCARD_FM_DT`·`SUSER_HCARD_TO_DT`를 `CONVERT(varchar(10), col, 23)`으로 날짜만 반환. ② 프론트 `renderInput`에 `toDateInput()` 헬퍼 추가(ISO 문자열·`YYYYMMDD` 모두 `YYYY-MM-DD`로 정규화)하여 `type:'date'` 입력에 적용.
+
+### [2026-07-31.01] 출퇴근(근무일지) 조회 — 매장명·직원분류명 컬럼 추가 + 매장 미선택(본사) 조회 허용
+- **파일**: `backend/suser_work/suser_work_rtv_db.py`, `backend/suser_work/suser_work_rtv_router.py`, `backend/suser_work/suser_common_db.py`, `frontend/src/SuserWorkRtv.jsx`
+- **내용**:
+  ① **매장명** — `fetch_work_list`에 `SHOP` LEFT JOIN(`h_id,s_id,shop_id`) 추가, `SHOP_ID`·`SHOP_NM`(매장 미등록 시 `SHOP_ID` 폴백) 반환. 그리드 첫 컬럼에 「매장명」 배치.
+  ② **직원분류명** — `SUSER.SUSERMR_EMP_ID`(근태분류, 출퇴근 대상 판정에 쓰는 값 — `main.py:640`·`suser_work_mon_db.py:62`)로 `SUSER_MINOR`를 `OUTER APPLY TOP 1` 조회해 `SUSERMR_NM` 반환. 분류 마스터가 자기 매장/본사(`shop_id='ALL'`) 양쪽에 있을 수 있어 자기 매장 우선(`ORDER BY CASE`), LEFT JOIN 대신 APPLY로 행 중복 방지.
+  ③ **본사(전체 매장) 조회** — 프론트 `doSearch`의 `shop_id==='ALL'` 차단 제거(SQL은 이미 `CASE ISNULL(?,'ALL')` 패턴 지원). 정렬 `SHOP_ID, SUW_DT, SUSER_NM, SUW_NO`. 저장은 행의 `SHOP_ID` 기준으로 MERGE(상단이 ALL이어도 행별 매장에 저장), 삭제는 선택 행의 `SHOP_ID` 전송. 매장 지정이 불가능한 **신규 등록만** 매장 선택 필수로 유지.
+  ④ **직원 드롭다운** — 매장별로 `SUSER_ID`가 중복될 수 있어(매장마다 S00001) ALL 조회 시 다른 매장 동일 ID가 섞이는 문제 → option value를 `"매장|직원"` 복합키로 바꾸고 `suser_shop_id` 파라미터 추가. `fetch_staff_list`에 `SHOP_NM` 추가(ALL일 때 「직원명 (매장명)」 표기), 정렬 `SHOP_ID, SUSER_NM`.
+
+## 2026-07-30
+
+### [2026-07-30.07] 상품 엑셀등록 — 상품등록 화면 「엑셀 전환」 헤더 3종 매핑 추가
+- **파일**: `frontend/src/GoodsExcelCret.jsx`
+- **내용**: 상품등록(`GoodsCret.jsx`)·유통형 상품등록(`GoodsRetailCret.jsx`)에서 우클릭 「엑셀 전환」으로 내려받은 파일을 그대로 엑셀등록에 올리는 실사용 경로 대응. `DataGrid.exportExcel()`은 헤더로 컬럼 `label`을 쓰는데(`DataGrid.jsx:648`), 대부분은 `HEADER_MAP_NOSPACE`(공백 제거 매칭)로 통과하나 이름 형태가 다른 3종은 매핑 실패로 **값이 조용히 유실**됐음. `HEADER_MAP`에 별칭 추가: `상품 인쇄 명칭`·`인쇄 명칭`→`GD_PRT_NM`, `Memo(상품설명)`·`Memo`·`상품설명`→`MEMO`, `상품명(영어)`→`GD_ENG_NM`, `상품명(중국어)`→`GD_CHN_NM`, `상품명(일본어)`→`GD_JPN_NM`. 5개 키 모두 `OPTIONAL_COLS`에 이미 있어 업로드 시 미리보기 컬럼이 자동 활성화되고, 백엔드 `ALLOWED`(`goods_excel_cret_db.py:21`)에도 포함되어 있어 백엔드 수정 불필요.
+
+### [2026-07-30.08] 상품등록(외식·유통) — 매장 고정 계정 패널 숨김 조건 확대 + 매장 선택 시 패널 자동 접기
+- **파일**: `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`
+- **내용**: ① `isShopUser` 판정을 `ccu_st === 'S'` → `['S','U'].includes(ccu_st)`로 변경. `PageToolbar`의 매장 드롭다운 잠금 조건(`locked.shop_id = ['S','U']`, `PageToolbar.jsx:83`)과 일치시킴 — 'U'(업로드전용)도 매장이 자기 매장으로 고정되는데 기존에는 좌측 매장 선택 패널이 노출됐음(`SctDpCret.jsx:34`가 이미 같은 패턴 사용). ② 상단 매장이 특정 매장이면 좌측 패널을 자동으로 접고, '전체(ALL)'로 돌아오면 자동으로 펼치는 `useEffect(…, [filters.shop_id])` 추가. 특정 매장 선택 시에는 분배가 불가해 패널이 자리만 차지하기 때문. 자동 처리 후 사용자가 헤더를 눌러 수동으로 여닫는 동작은 그대로 유지됨. `shopPanelOpen` 초기값도 `user.shop_id` 기준으로 계산해 첫 프레임 깜빡임 방지.
+
+### [2026-07-30.07] 유통형 상품등록 — 분배 기능 추가 (백엔드 무변경)
+- **파일**: `frontend/src/GoodsRetailCret.jsx`
+- **내용**: 외식형(`GoodsCret.jsx`)과 동일한 분배 기능을 유통형에 이식. [2026-07-30.06]에서 제거했던 좌측 매장 패널을 분배 대상 선택용으로 복원. 추가 항목: 그리드 `flag`(분배) 체크박스 컬럼(맨 앞), `SHOP_COLUMNS`의 `use_yn`(등록) 체크박스, `doDistribute()`, 「전체 선택/해제」·「분배」 버튼, `toggleAllShops`/`handleShopCellChange`, 신규 행 기본값 `flag:'Y'`. CLAUDE.md §14대로 **상단에서 특정 매장을 고르면** `flag` 컬럼과 분배 버튼을 숨김(분배 대상이 자기 매장뿐). 좌측 패널에 `전체(ALL)` 행은 계속 표시하지 않음([2026-07-30.05]).
+- **백엔드**: 수정 없음. `/api/goods-cret/save`가 이미 `target_shop_ids: List[str]`를 받아 `save_goods_to_shops()`에서 매장별로 등록/수정하며, 명시적 트랜잭션·매장별 바코드 중복검증까지 포함(`goods_cret_router.py:147-174`, `goods_cret_db.py:320`). 유통형 `doSave`도 원래 같은 엔드포인트를 사용 중이라 분배는 `target_shop_ids`만 바꿔 넘기면 됨.
+- **부가 수정**: `flag`는 goods 테이블 컬럼이 아닌 화면 전용 선택값이므로, 분배 체크 시 `_dirty`/`_chg`를 세우지 않도록 `handleGoodsCellChange`·`handleGoodsCellDblClick`에 분기 추가. 기존 외식형 방식대로면 분배 체크만 해도 행이 dirty가 되어 [저장] 시 해당 행이 **전체 컬럼 UPDATE**로 처리됨(백엔드 `_changed_cols`가 `_chg`를 화이트리스트로 걸러 `flag`만 남으면 빈 목록 → 전체 UPDATE 경로). 유통형은 대량(수천 건) 등록 화면이라 불필요한 UPDATE 부하를 차단.
+
+### [2026-07-30.06] 유통형 상품등록 — 좌측 매장 패널 완전 제거
+- **파일**: `frontend/src/GoodsRetailCret.jsx`
+- **내용**: [2026-07-30.05]에서 읽기 전용 목록으로 남겨둔 좌측 매장 패널을 통째로 삭제. 분배 기능이 없어 저장 대상은 상단 툴바 선택값(`doSave`의 `isShopSelected ? [shop_id] : ['ALL']`)만으로 결정되므로 목록 자체가 정보 가치가 없었음. 제거 항목: `SHOP_COLUMNS`, `shopData`/`shopPanelOpen` state, `shopPanelWidth`, `isShopUser`(패널 숨김 용도로만 사용), 패널 JSX 및 flex 래퍼. **`/api/goods-cret/shop-sel` 호출도 제거**되어 조회 시 API 3건 → 2건(서버 부하 감소). 상품 그리드가 전체 폭을 사용. 외식형(`GoodsCret.jsx`)은 분배 대상 선택에 패널이 필요하므로 유지.
+
+### [2026-07-30.05] 상품등록(외식·유통) — 좌측 매장 패널의 '전체(ALL)' 행 제거 + 유통형 패널 읽기전용화
+- **파일**: `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`
+- **내용**: ① **공통** — 상단 매장이 'ALL'일 때 좌측 패널 맨 앞에 `{shop_id:'ALL', shop_nm:'전체(ALL)'}` 행을 주입하던 로직 삭제(DB가 ALL 행을 주더라도 `filter`로 제외). 상단이 이미 '전체'라 중복 표기였음. 외식형 `doDistribute()`는 체크된 **실매장** 대상으로 동작하고, 본사 공통(`shop_id='ALL'`) 저장은 [저장] 버튼(`doSave`)이 담당하므로 기능 손실 없음. 다만 기존에 ALL 행이 기본 체크(`use_yn:'Y'`)여서 매장 미선택 상태로 [분배]를 누르면 ALL로 분배되던 동작은 사라지고 '분배할 매장을 선택하세요.' 안내로 바뀜. ② **유통형만** — 분배 기능이 없어 좌측 체크박스가 저장 대상에 전혀 관여하지 않았으므로(`doSave`는 상단 툴바 값만 사용) 매장 패널을 읽기 전용 목록으로 정리: `SHOP_COLUMNS`에서 `use_yn`(등록) 체크박스 컬럼 제거, 「전체 선택/해제」 버튼·`toggleAllShops`·`handleShopCellChange`·`onCellChange` 삭제, 패널 헤더 '매장 선택' → '매장 목록'.
+
+### [2026-07-30.03] 상품 엑셀등록 — 신규 INSERT `GD_DP_YN` 기본값을 브랜드 업종별로 분기
+- **파일**: `backend/master_data/goods_excel_cret_db.py`
+- **내용**: `fetch_bsn_type(conn, h_id, s_id)` 헬퍼 신설(`SUBSIDIARY.BSN_TYPE`, NULL·미등록 시 `'FOOD'`). `_apply_defaults(row, bsn_type)`에 인자를 추가해 `BSN_TYPE='RETAIL'`이면 `GD_DP_YN` 기본값을 `'Y'` → `'N'`으로 적용. `bulk_save_goods()`에서 행 루프 **밖에서 1회만** 조회(과부하 방지). 엑셀 시트에 `GD_DP_YN` 값이 있으면 기존대로 그 값이 우선(기본값은 빈 칸일 때만). UPDATE 경로는 무관. 업종 판정은 로그인 계정이 아니라 **툴바에서 선택된 저장 대상 브랜드** 기준이라 파트너·마스터 계정도 정상 동작(라우터가 `validate_s_id`로 `(h_id,s_id)` 존재를 이미 검증). 참고: `외부적용/db스키마/SUBSIDIARY.sql`에는 `BSN_TYPE`이 누락되어 있으나 운영 DB에는 존재(`menu_db.py`·`hsb_cret_db.py`에서 사용 중).
+
+### [2026-07-30.02] 유통형 상품등록(PC·모바일) — 신규 행 `gd_dp_yn`(화면보임) 기본값 Y → N
+- **파일**: `frontend/src/GoodsRetailCret.jsx`, `mobile-frontend/src/GoodsRetailCretMobile.jsx`
+- **내용**: 신규 행 기본값에서 `gd_dp_yn`을 `'Y'` → `'N'`으로 변경. PC는 `doNew()`, 모바일은 `buildNewItem()`. 유통형은 POS 화면에 상품 버튼을 띄우지 않고 바코드 스캔으로 판매하는 방식이라 화면보임 기본 해제가 맞음. 외식형(`GoodsCret.jsx`, `GoodsCretMobile.jsx`)은 `'Y'` 유지. 백엔드는 `gd_dp_yn` 기본값 로직이 없어(프론트 값 그대로 INSERT) 수정 불필요.
+
+### [2026-07-30.01] 유통형 상품등록 — 영어·중국어·일본어 상품명 컬럼 추가
+- **파일**: `frontend/src/GoodsRetailCret.jsx`
+- **내용**: 그리드에 `gd_eng_nm`(상품명(영어))·`gd_chn_nm`(상품명(중국어))·`gd_jpn_nm`(상품명(일본어)) 편집 컬럼 추가. 배치 순서는 외식형(`GoodsCret.jsx`)과 동일하게 `trd_id`(거래처ID) 뒤, `gd_if_nm`(연동 상품명) 앞. 신규 행 기본값에도 빈 문자열 3개 추가. 백엔드는 이미 `goods_cret_db.py`의 조회 SELECT(91·114행)와 저장 허용 컬럼 목록(387·399행)에 3컬럼이 포함되어 있어 수정 불필요(NVARCHAR 디코딩도 `setdecoding(SQL_WCHAR, utf-16-le)`로 처리 중).
+
+## 2026-07-29
+
+### [2026-07-29.01] 상품분류 등록 — 상위분류 선택 필수 검증
+- **파일**: `frontend/src/GoodsKindCret.jsx`, `backend/master_data/goods_kind_cret_router.py`
+- **내용**: 중분류 저장/분배 시 **대분류(`gdh_id`)**, 소분류 저장/분배 시 **중분류(`gdmj_id`)** 미선택 행이 있으면 차단. 프론트는 `getActiveInfo()`에 `parentKey/parentLabel` 추가 + `findNoParentRow()` 헬퍼로 `doSave`(dirty+flag 합집합)·`doDistribute`(flag='Y')에서 검증하고 해당 행 이름과 함께 AlertDialog 안내. 백엔드도 `_check_parent()`로 `/save`·`/distribute` 진입 시 400 반환(프론트 우회 방어). 대분류 탭은 상위가 없어 검증 대상 아님.
+
+## 2026-07-24
+
+### [2026-07-24.12] 생산 준비 가이드 — A4 인쇄 버튼(주방 프린트 시트)
+- **파일**: `frontend/src/BakeryPrepGuide.jsx`
+- **내용**: 품목별 권장 생산량 카드 헤더에 `🖨 인쇄` 버튼. 클릭 시 새 창에 **A4 문서 포맷**(@page 14mm, 전체폭 테두리 표) 프린트 시트 생성 후 `window.print()`. 컬럼: 품목·요일평균·전일판매·**권장(편집한 최종값)**·완료체크. 대상일(요일)·참조주수·매장·출력시각 표기. 팝업 차단 시 안내. (열전사/영수증 아님 — 일반 A4 프린터용)
+
+### [2026-07-24.11] 생산 준비 가이드 — 예상 생산판매가 KPI + Z·수동 편집 컬럼(매장별 조정) + 계산식 도움말
+- **파일**: `backend/analysis/bakery_report_db.py`, `frontend/src/BakeryPrepGuide.jsx`
+- **내용**:
+  1. **KPI '예상 투입원가'(원가) → '예상 생산판매가'(판매가)**: 백엔드 `fetch_prep_guide`가 goods.gd_uc 조회, `total_sale = 권장 × 판매가` 반환(기존 total_cost 대체). 프론트는 편집 반영해 실시간 재계산.
+  2. **품목별 권장에 편집 컬럼 배치**: 권장 = (요일평균 + Z×σ) × 보정. 백엔드가 상품별 `z`(기본 0.5)·`boost`(매진1.05/폐기0.90)·`uc` 노출 → 프론트에서 **Z 칸**(입력 시 권장 자동 재계산)·**수동 칸**(최종 수량 override) 편집 가능. 비우면 기본 계산값. 권장 총생산·예상 생산판매가 KPI도 편집 반영 실시간 합산(useMemo).
+  3. **'ⓘ 계산식·입력 도움말' 버튼**: 클릭 시 인라인 패널로 계산식(요일평균·σ·Z·보정)과 Z/수동 입력법 안내.
+- **검증**: 백엔드 파싱 OK, BakeryPrepGuide·PrepGuideMobile esbuild 통과(모바일은 조회 전용이라 영향 없음).
+
+### [2026-07-24.10] 폐기율 분석 — 파레토를 2개 차트로 교체 + 로스과다 배지 + 툴팁 컬럼명 제거
+- **파일**: `backend/analysis/bakery_report_db.py`, `frontend/src/BakeryWasteRtv.jsx`, `frontend/src/BakeryLossAudit.jsx`
+- **내용**:
+  - **파레토 제거 → 2개 차트**: 파레토가 하단 표(품목·폐기금액 내림차순)와 내용이 겹쳐 대체. ① **요일별 생산·판매·폐기**(recharts 그룹막대, 시간 축 = 언제 버리나) ② **총생산 대비 소진**(투입=생산±이동 중 판매/폐기/로스 비중 합성막대 + 생산比%). 백엔드에 `fetch_weekday_breakdown`(요일별 집계, stk_st M/Y 필터) 추가, kpi에 `tot_loss` 추가, 응답 `pareto`→`weekday`.
+  - **'로스 과다' 배지 추가**: `_status`에 양수 로스율(투입 대비) 8% 초과 시 빨강 배지(누수 의심). 배지 기준 도움말 패널에도 반영.
+  - **툴팁 DB 컬럼명 제거**: 사용자 화면이므로 `(gd_uc)`(WasteRtv 2곳)·`(stkm_st='Y')`(LossAudit) → 판매가·확정 등 일반어로.
+- **검증**: 백엔드 파싱 OK, BakeryWasteRtv·BakeryLossAudit esbuild transform 통과.
+
+### [2026-07-24.09] 폐기율 분석 리포트 개선 5건 + InfoTip 스크롤바 제거(공용)
+- **파일**: `backend/analysis/bakery_report_db.py`, `frontend/src/BakeryWasteRtv.jsx`, `frontend/src/InfoTip.jsx`
+- **내용**:
+  1. **폐기금액을 판매가(gd_uc) 기준으로 변경** — `fetch_period_flow`의 `waste_amt = waste × gd_uc`(기존 원가). KPI 재구성: 폐기율(수량)·**폐기금액(판매가)**·소진율·조기매진·총생산 (기존 원가기준 폐기율/기회손실 제거). 로스금액은 원가 유지.
+  2. **파레토 미표시 수정** — 차트 카드를 `height:300 + flex column + 차트 flex:1 minHeight:0`(DaypartAnalysis 패턴)으로 변경해 ResponsiveContainer 높이 확보. 폐기 없을 때 안내문.
+  3. **소진 구성막대 '판매' 파란색**(`#3b82f6`, §12 판매색). 범례·툴팁 문구도 파랑 기준으로.
+  4. **InfoTip 툴팁 스크롤바 제거**(공용) — bubble의 `maxHeight/overflowY:auto` → `overflow:visible`. 내용에 맞춰 표시(flip으로 넓은 쪽 배치). 전 화면 공통 적용.
+  5. **품목별 소진내역에 '배지 기준' 도움말 버튼** — 클릭 시 인라인 패널로 진단 배지 기준(과잉생산/주의/과소생산/입력점검/양호) 안내. 스크롤 없는 확장 패널.
+- **검증**: 백엔드 파싱 OK, BakeryWasteRtv·InfoTip esbuild transform 통과.
+
+### [2026-07-24.08] 빵집 생산·폐기 관리 리포트 3종 신규 구현 (폐기율·로스감사·Prep Guide)
+- **파일**: `backend/analysis/bakery_report_db.py`(신규), `backend/analysis/bakery_report_router.py`(신규), `backend/analysis/__init__.py`, `frontend/src/BakeryWasteRtv.jsx`·`BakeryLossAudit.jsx`·`BakeryPrepGuide.jsx`(신규), `frontend/src/Mdi.jsx`, `mobile-frontend/src/PrepGuideMobile.jsx`(신규), `mobile-frontend/src/App.jsx`
+- **배경**: 수동재고관리(빵집형) 매장의 하루 사이클(생산→판매→이동→폐기) 데이터로 비즈니스 인사이트 리포트 제작. 목업(`외부적용/생산관리/bakery-reports-mockup.html` 및 WebCC 스타일 아티팩트) 검토 후 구현. 손실 3종(폐기=과잉생산 / 로스=누수 / 기회손실=과소생산) 프레임.
+- **공용 백엔드** `bakery_report_db.fetch_period_flow()`: 기간·상품별 **생산(stock_book.stk_pdt_qty)·판매(BSN_GD 실판매)·이동(stk_move_in/out)·폐기(stock_adjust_entry)** 집계 + 파생(투입=생산±이동순, **로스=투입−판매−폐기**, 폐기율·소진율·폐기원가·기회손실). 3개 리포트 공유.
+- **리포트**(모두 `/api/bakery-report/*`, analysis 라우터 자동등록):
+  - **폐기율 분석**(`m_bakery_waste_rtv`, `/waste`): KPI 5(폐기율 원가기준·폐기원가·기회손실·소진율·조기매진) + 폐기원가 **파레토**(recharts) + 품목별 소진구성 막대·진단태그.
+  - **재고 로스 분석**(`m_bakery_loss_audit`, `/loss`): KPI 5(로스율·양수/음수 로스·이동 미확정·정합률) + 상품별 로스 **부호 해석** + 점간이동 내역(미확정 우선). stock_move 조회.
+  - **생산 준비 가이드**(`m_bakery_prep_guide`, `/prep`): 대상일 **요일 기준 최근 12주 판매**로 권장=요일평균+Z×σ(Z=0.5), 매진+5%/폐기−10% 보정, 로스율 임계 초과 품목 **보류**. PC + **모바일**(`PrepGuideMobile`, 아침 주방용) 공유 엔드포인트.
+- **등록**: PC는 `Mdi.jsx` lazy+맵 3건, 모바일은 `App.jsx` PAGE_MAP 1건(`m_bakery_prep_guide`). 메뉴 SQL(menu_cc.sql, m_analysis 편입, BSN_TYPES='ALL')은 사용자가 CP949로 직접 추가.
+- **검증**: 백엔드 AST 파싱 OK, db 4개 함수 확인. 프론트 4개 jsx **esbuild transform 통과**. (npm build는 미실행)
+- **한계/추후**: 조기매진 정확한 매진시각(intraday), Prep Guide 카테고리별 Z·날씨보정(weather 테이블 존재), 로스감사 매장별 비교(ALL 모드)는 v2.
+
+### [2026-07-24.07] 기간별 재고조회(StockTermRtv)에 생산수량(stk_pdt_qty) 컬럼 추가
+- **파일**: `backend/stock/stock_term_rtv_db.py`, `frontend/src/StockTermRtv.jsx`
+- **배경**: 기간별 재고조회에 기초·구매·출고(판매)·조정·기말은 있으나 생산(STK_PDT_QTY)이 빠져 있었음. ([2026-07-23.01] StockRtv 두 탭 생산 추가와 동일 맥락)
+- **내용**: 백엔드 `fetch_stock_term_list`의 기간합계 B 서브쿼리에 `SUM(STK_PDT_QTY)` 추가, 외부 SELECT에 `ISNULL(B.stk_pdt_qty,0) AS pdt_qty` 추가(파라미터 변화 없음). 프론트 COLUMNS에 생산수량(`pdt_qty`, type:'num')을 **구매수량 뒤·출고수량 앞**에 삽입 — 재고흐름 순서(기초→구매→생산→출고→조정→기말).
+- **검증**: 백엔드 AST 파싱 OK.
+
+### [2026-07-24.06] 판매수량 집계 bsn_dt 정확일치→범위 수정 (시간부 datetime 대비)
+- **파일**: `backend/stock/stock_adjust_entry_list_db.py`, `backend/stock/stock_helper_db.py`
+- **배경**: 모바일 빵집 폐기화면에서 판매수량이 0으로 안 보임. 원인은 판매 집계의 `bg.bsn_dt = ?` **정확일치** — bsn_dt가 시간부 datetime이면 자정 매칭만 되어 하루치 전부 탈락. (CONVERT(date) 진단쿼리는 판매가 나오는데 화면은 0인 증상)
+- **내용**: `fetch_loss_list`의 `bsn_day` CTE와 `apply_stock_bsn`의 BSN_GD 집계 WHERE를 `bg.bsn_dt = ?` → `bg.bsn_dt >= ? AND bg.bsn_dt < DATEADD(day,1,?)` 범위형으로 변경(인덱스 활용, 시간 유무 무관). 파라미터 dt 2회 바인딩. (M 포함 로직은 원래 정상 — bsn_day엔 stk_st 필터 없음)
+- **검증**: 2개 파일 AST 파싱 OK. **백엔드 재배포/재시작 필요.**
+
+### [2026-07-24.05] 재고조정(cret) 폐기 반영에 수동관리(M) 포함 — 자동/수동 복사본 필터 정합
+- **파일**: `backend/stock/stock_adjust_entry_cret_db.py`
+- **배경**: 폐기수량→`stock_book.stk_stkae_qty` 반영 함수 `apply_stock_adjust_entry`가 복사본 2개인데 필터가 달랐음. 모바일 빵집(`/list/save`→stock_helper_db)은 stk_st 필터 없어 M 반영되나, PC·모바일 Cret(`/cret/save`→cret_db)은 `g.stk_st='Y'`라 **수동관리(M) 폐기가 stock_book에 안 들어감**.
+- **내용**: cret_db `apply_stock_adjust_entry` 2단계 집계 WHERE를 `g.stk_st='Y'` → `ISNULL(g.stk_st,'N') IN ('Y','M')`로 확장. PC·모바일 Cret도 수동관리 폐기가 반영되어 모바일 빵집화면과 동작 일치. P(대표)/B(BOM)는 특수처리 없어 이번엔 제외.
+- **검증**: AST 파싱 OK.
+
+### [2026-07-24.04] 수동관리(M) 상품 판매 stock_book 반영 — 재고조정/폐기 저장 시 apply_stock_bsn 신설
+- **파일**: `backend/stock/stock_helper_db.py`, `backend/stock/stock_adjust_entry_list_router.py`, `backend/stock/stock_adjust_entry_cret_router.py`
+- **배경**: 수동관리(goods.stk_st='M') 상품은 POS/레거시가 판매를 stock_book에 안 채워 `stk_bsn_qty`가 영영 0. 재고조정/폐기(=일 마감) 저장 시점에 그날 판매를 stock_book에 반영하고 재고를 차감할 필요.
+- **내용**:
+  - **`apply_stock_bsn(conn, h_id, s_id, shop_id, stk_dt, username)` 신설** (stock_helper_db) — 형제 apply_* 패턴 동일. ① `cc_stk_st` 게이트(N+force N이면 -2 skip) ② 그날 **BSN_GD `SUM(bg_qty)`**(취소 제외: `bg_odr_st<>'D'`, bsn_mst·bsn_gd `live_yn<>'N'` — 폐기화면 판매배지와 동일 정의)를 **goods.stk_st='M'** 상품만 집계 ③ stock_book `stk_bsn_qty` 덮어쓰기(SET=) + 판매 증분만큼 `stk_qty`·`goods.stk_qty` **차감** + 이후일자 cascade. **멱등**(delta 방식 → 재저장·POS취소 시 정확히 차감/복원).
+  - **호출 배선**: 두 저장 라우터의 `apply_stock_adjust_entry` 옆에 추가. `/stock-adjust-entry-list/save`(모바일 빵집폐기), `/stock-adjust-entry-cret/save`(PC `StockAdjustEntryCret` + 모바일 `StockAdjustEntryCretMobile` 공유) → **3개 화면 커버**. cret 라우터는 -2 정상 skip이라 실패처리 안 함.
+  - **전제**: 매장 `cc_stk_st='C'`(CubeCenter정산) + 상품 `stk_st='M'`. 자동관리(Y)는 대상 아님(POS/레거시 담당, 덮어쓰기 방지). 판매단위=재고단위 1:1 가정(환산 미적용, 생산 apply와 동일).
+- **검증**: 3개 파일 AST 파싱 OK.
+
+### [2026-07-24.03] 상품등록 '재고관리' 옵션 도움말(InfoTip) 추가 + DataGrid 헤더 headerTip 지원
+- **파일**: `frontend/src/DataGrid.jsx`, `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`
+- **배경**: 상품등록 그리드의 '재고관리'(stk_st) 셀렉트에 관리안함/자동/수동/대표/BOM 5종이 있으나 각 옵션이 어떻게 작동하는지 사용자가 알기 어려움.
+- **내용**:
+  - **DataGrid 공통 기능 추가**: 컬럼 정의에 `headerTip`(+`headerTipWidth`) 지정 시 헤더 라벨 옆에 InfoTip(?) 아이콘 렌더. 클릭은 `stopPropagation`으로 정렬 토글과 분리. 기존 그리드 영향 없음(미지정 시 비표시). `import InfoTip`.
+  - **GoodsCret(외식형)·GoodsRetailCret(유통형)** stk_st 컬럼에 `headerTip` 추가 — 관리안함/자동(판매·입고 자동증감)/수동(생산·폐기·실사 날짜별 직접입력, 빵집형)/대표(대표상품 묶음)/BOM(레시피 원재료 차감) 설명 + "생산·폐기·이동 반영은 매장 [재고관리방식] ON 시 동작" 주의. 컬럼폭 90→96(? 아이콘 여유). 문구는 매뉴얼 `docs/manual/index.html:816` 설명과 일치.
+  - 모바일 상품등록은 재고관리가 Y/N 단순 토글이라 대상 아님.
+
+### [2026-07-24.02] 빵집 일괄 폐기(모바일) — 생산 소스 stock_book으로 환원 (판매만 원장 직접)
+- **파일**: `backend/stock/stock_adjust_entry_list_db.py`, `mobile-frontend/src/StockAdjustEntryListMobile.jsx`
+- **배경**: 생산 배지가 0으로 보인 원인은 코드가 아니라 **매장 재고관리방식(`shop.cc_stk_st`) 옵션 OFF**. 옵션을 켜면 생산/폐기/이동 저장 시 `apply_stock_*` 헬퍼가 `stock_book`에 정상 반영됨. 따라서 [.01]의 생산=PRODUCT_ENTRY 직접집계는 되돌리고 `stock_book`으로 환원.
+- **내용**: `fetch_loss_list`에서 `pe_day`(PRODUCT_ENTRY) CTE 제거, 생산(`stk_pdt_qty`)을 다시 `sb_day`(stock_book)에서 참조. **판매만 `bsn_day`(BSN_GD 직접집계) 유지** — stock_book엔 판매반영 프로세스가 없어 신뢰 불가. 남은수량 = 생산(SB) − 판매(BG) − (이동출−입). 파라미터 바인딩 15개.
+- **참고(운영 설정)**: `goods.stk_st`(재고관리) N=안함/Y=자동/**M=수동(일자별 손관리, 빵집용)**. `shop.cc_stk_st`(재고관리방식) N/S/**C=CubeCenter정산(권장)**/D. apply 게이트는 `cc_stk_st`가 'N'이 아니거나 `shop_cc_stock_force_yn='Y'`면 동작. 옵션 켜기 **전** 저장분은 stock_book 미반영 → 해당일 생산내역 재저장 필요.
+- **검증**: 백엔드 AST 파싱 OK.
+
+### [2026-07-24.01] 빵집 일괄 폐기 등록(모바일) — 판매 원장 직접 집계 + 폐기금액 표시 + 초기화 확인창
+- **파일**: `backend/stock/stock_adjust_entry_list_db.py`, `mobile-frontend/src/StockAdjustEntryListMobile.jsx`
+- **배경**: 판매 배지가 `stock_book.stk_bsn_qty`에서만 읽히는데 판매반영 프로세스가 없어 항상 0.
+- **내용**:
+  - **판매 배지 = BSN_GD 직접 집계**: `fetch_loss_list` 에 `bsn_day` CTE 추가. `bsn_gd`+`bsn_mst` JOIN 후 당일 실판매수량 `SUM(bg_qty)` (취소 제외: `bg_odr_st<>'D'` AND `bsn_gd/bsn_mst live_yn<>'N'`) — `bsn_mst_hq_rtv_db`의 실판매 정의와 동일. (생산은 [.02]에서 stock_book으로 환원)
+  - **상품단가를 상품명 옆으로** 이동, **폐기 상품 총 금액(폐기수량×원가 gd_prs_uc, 원가 0이면 판매단가 gd_uc)을 카드 우측 끝**에 표시(폐기>0 빨강, 0이면 '—').
+  - **하단 합계바에 '폐기 총금액' 추가** (기존 폐기수량·로스수량과 함께).
+  - **[↺ 0] 버튼**: 즉시 초기화 → **ConfirmDialog('전체 로스수량을 초기화 하시겠습니까?')** 확인 후 실행.
+
+## 2026-07-23
+
+### [2026-07-23.01] 재고관리(StockRtv) 두 탭에 생산(stk_pdt_qty) 컬럼 추가
+- **파일**: `backend/stock/stock_rtv_db.py`, `frontend/src/StockRtv.jsx`
+- **배경**: 현재재고/재고히스토리 조회에 판매·구매·조정은 있으나 생산 수량이 빠져 있었음. `STOCK_BOOK.STK_PDT_QTY`(생산)가 존재하나 미노출.
+- **내용**:
+  - **백엔드** `fetch_stock_list`(현재재고): SELECT·OUTER APPLY TOP 1 목록에 `stk_pdt_qty` 추가. `fetch_stock_history`(히스토리): SELECT에 `ISNULL(sb.stk_pdt_qty,0) as stk_pdt_qty` 추가.
+  - **프론트** `CURRENT_COLUMNS`·`HISTORY_COLUMNS` 각각 구매(`stk_prs_qty`) 바로 뒤에 생산(`stk_pdt_qty`, `type:'num'`) 컬럼 삽입.
+- **근거**: 생산 컬럼명은 `외부적용/stock/STOCK_BOOK.sql`의 `STK_PDT_QTY`, 타 화면(`stock_adjust_entry_list_db.py` 등)에서 생산으로 사용 확인.
+
+## 2026-07-21
+
+### [2026-07-21.05] 근무일지 조회(SuserWorkRtv)에 모바일 출퇴근 위치·기기 컬럼 추가
+- **파일**: `backend/suser_work/suser_work_rtv_db.py`, `frontend/src/SuserWorkRtv.jsx`
+- **배경**: 모바일 출퇴근(지오펜싱, `attend_db.py`)은 출근/퇴근 시 매장과의 거리·GPS오차·기기지문·IP를 `SUSER_WORK`에 기록(`SUW_FM_*`/`SUW_TO_*`, DDL `db_scripts/attend_mobile_ddl.sql`)하나, 근무일지 조회 리포트엔 노출되지 않아 대리출석 색출·위치 확인이 불가.
+- **내용**:
+  - **백엔드** `fetch_work_list` SELECT에 `SUW_FM_DIST/ACC/DEV/IP`, `SUW_TO_DIST/ACC/DEV/IP` 8개 컬럼 추가. 기존 값 변환 루프(datetime→isoformat, Decimal→int/float)가 INT·문자열도 그대로 처리.
+  - **프론트** COLUMNS(MEMO 뒤)에 출근거리(m)·출근GPS오차(m)·출근기기·출근IP + 퇴근 4종 추가. 거리·GPS오차는 `type:'num'`이되 합산 무의미하여 `noSum:true`. 기기 컬럼(`SUW_*_DEV`)은 `"<지문해시>|<User-Agent>"` 형식으로, 그리드는 말줄임되어 지문해시가 우선 보이고 엑셀엔 User-Agent까지 전체가 담김.
+  - 저장(MERGE)·삭제는 해당 컬럼 미터치 → 지각/메모 수정 시 위치·기기 기록 보존.
+- **검증**: 백엔드 컬럼명은 `attend_mobile_ddl.sql`·`attend_db.py`의 INSERT/UPDATE 컬럼과 일치. `noSum`은 DataGrid 합계/푸터 제외 정상 동작 확인.
+
+## 2026-07-20
+
+### [2026-07-20.17] 매장계정 로그인 실패 처리 개선 — 세션만료 오표시 수정(401→400) + 사용중지(live_yn=N) 별도 메시지
+- **파일**: `backend/crm/sms_send_router.py`, `backend/crm/sms_send_db.py`
+- **배경**: 매장계정 탭에서 특정 ID 로그인 시 항상 "세션이 만료되었습니다" 경고가 뜸. 원인은 `/shop-login`이 로그인 실패 시 **401**을 반환하는데, 프론트 `fetchUtils`가 **모든 401을 webCC 세션 만료로 처리**(`webcc:session-expired` 이벤트, `fetchUtils.js:55`)하기 때문. 실제로는 그 ID의 SMS_SHOP 계정 로그인 실패(비번 틀림 또는 `live_yn='N'` 사용중지).
+- **내용**:
+  - **상태코드 401→400**: 매장계정 로그인 실패는 webCC 인증과 무관한 업무 오류 → 400으로 변경(세션만료 오탐 제거). 나머지 401 2건(`Not authenticated`=실제 세션없음)은 정상 유지.
+  - **실패 사유 구분**: `sms_send_db.shop_login_status(sms_id, sms_pw)` 신설 — live_yn 필터 없이 id·pw 일치행 조회 후 `'ok'`(활성)/`'disabled'`(live_yn<>'Y')/`'invalid'`(불일치) 판정(중복행 대비 활성 우선 ORDER BY). 라우터가 **`disabled`면 "사용 중지된 계정입니다. 관리자에게 문의하세요."**, `invalid`면 "전송 ID/비밀번호가 올바르지 않습니다." 표시. 발송용 `shop_login`(활성계정만)은 그대로 유지, 라우터 미사용 import 정리.
+- **검증**: 백엔드 import OK(sms_send_db/sms_send_router).
+
+### [2026-07-20.16] 사용자 매뉴얼 좌측 목차 상단에 검색(필터) 기능 추가 — 본문 전체 텍스트 대상
+- **파일**: `docs/manual/index.html`
+- **내용**: 사이드바 상단에 <strong>메뉴 검색 입력창</strong> 추가(sticky, 스크롤해도 상단 고정). **검색 대상은 목차 라벨뿐 아니라 각 항목이 가리키는 본문 섹션의 전체 텍스트**(로드 시 앵커 id→다음 앵커 전까지의 textContent를 인덱싱). 라벨 또는 본문 내용에 검색어가 있으면 해당 목차 항목 표시, 일치 하위가 있는 섹션 헤더는 유지(맥락). 라벨 직접 일치 시 `<mark>` 하이라이트, × 클리어 버튼·ESC 초기화, 결과 없음 안내. 순수 정적 JS(DOMContentLoaded 핸들러에 통합), 다크 사이드바 테마 스타일. 태그 균형·JS 문법 검증 완료.
+
+### [2026-07-20.15] 사용자 매뉴얼 13.9 고객 쿠폰 섹션 전면 갱신(현재 개발상태 반영)
+- **파일**: `docs/manual/index.html`
+- **배경**: 쿠폰 발행이 많이 개발됨(발송방법 알림톡/문자 선택·비용안내 확인창·미발송 재발송·조건검색/CSV 대상선택·적용매장 패널). 기존 매뉴얼은 "요일·시간대 설정", "휴면·VIP 세그먼트" 등 **실제 화면과 불일치**.
+- **내용**: 13.9 섹션을 실제 3탭 기준으로 재작성. ① 쿠폰 마스터 — 실제 컬럼(쿠폰명/유형(금액·율%)/할인율·할인액/최소구매·최대할인/기간/사용/발급·사용) 표 + 적용매장 패널 설명(요일·시간대 언급 제거). ② 고객 발행 — 쿠폰선택→[＋고객 추가](조건검색: 고객명·전화·생일·기념일·가입일·방문일·구매금액·방문횟수·가용포인트·SMS동의 / CSV) → 발송방법(알림톡·문자) 선택 → [🎟️ 발행] 비용안내 확인창 → 고유 쿠폰번호. [🔔 미발송 재발송] 안내. 발송=수신동의자·권한자만, **발신계정·비용은 [SMS 발송]과 동일 매장 SMS 계정**(13.10 링크). ③ 사용현황 — KPI(발급·사용·미사용·사용률·만료·알림톡발송)·내역·조회전용. 태그 균형 검증 완료.
+
+### [2026-07-20.14] 사용자 매뉴얼에 SMS 발송 섹션(13.10) 추가
+- **파일**: `docs/manual/index.html`
+- **내용**: 배포용 매뉴얼(HTML 정식)에 **13.10 SMS 발송(문자·알림톡)** 섹션 신설. 3개 탭(SMS 발송/발송내역/매장계정)별 사용법, SMS/LMS 자동분류(80byte) 표, 발송 옵션(광고문구·예약·금일제외·미동의제외) 표, 발송 상태·실패사유 설명, 수신번호 마스킹 원본발송·발신번호 사전등록 필수·발송권한 주의(note/warn/tip/danger). 사이드바 목차 링크(#c-sms)·FAQ Q11(전량실패=미등록발신번호)·Q12(버튼 비활성=권한) 추가. 버전 v1.4→v1.5, 최종업데이트 2026-07-20. 태그 균형 검증 완료.
+
+### [2026-07-20.13] SMS 발송내역 — 실패사유(errcode) 표시 + 비용은 성공건만 합계
+- **파일**: `frontend/src/smsErrCode.js`(신규), `frontend/src/SmsSend.jsx`
+- **배경**: 발송내역 상태가 '실패'인데 사유가 없어 원인 파악 불가. 비용 합계가 실패·대기 포함 전건 합산이라 실제 과금과 불일치(사용자 요청).
+- **내용**:
+  - **실패사유**: SureM/이동통신사 리포트 에러코드 매핑 모듈 `smsErrCode.js` 신설(슈어엠 `error코드집.xlsx` 153코드 반영, 표시전용). 상세 그리드에 '실패사유' 컬럼 추가 → 실패행만 `smsErrText(errcode)` 표기(예: 90667='미등록 발신번호로 발송하여 실패'). 파생 `histRowsView`에서 계산.
+  - **비용 성공분만 합계**: 상세 비용 컬럼을 `billcost`(성공?unitcost:'')로 교체 → DataGrid 푸터 자동합계가 성공건만 집계(실패/대기/미수신은 공란). 일자별 요약 `cost`도 성공 버킷만 누적.
+  - 90667 원인 확인: `backend/.env`의 `WEBCC_SUREM_SENDER_TEL`이 placeholder `<사전등록 발신번호>`로 미치환 → 쿠폰 발신번호가 미등록번호로 나가 실패(발신번호 실등록·env 치환 필요, 별도 조치).
+- **검증**: 프론트 esbuild 번들 OK.
+
+### [2026-07-20.12] 고객360 거래·포인트 이력 — 일시 컬럼을 cse_dt 로, 잔여P 뒤 메모 컬럼 추가
+- **파일**: `frontend/src/CustomerProfile360.jsx`, `backend/crm/customer_profile_db.py`
+- **내용**: 거래·포인트 이력(dw_entries) 표시 컬럼 조정(사용자 요청). ① 일시 컬럼 key `cse_bsn_dt`(POS영수증일시 COALESCE) → `cse_dt`(적립/입력 일시)로 변경. 표시값은 `ISNULL(ce.cse_dt, COALESCE(ce.cse_bsn_dt, ce.bsn_dt))` — cse_dt 우선, NULL(수동적립 등)이면 거래일 폴백. ② 잔여P(`cse_avb_pnt`) 뒤에 `memo`(customer_entry.MEMO varchar(200)) 컬럼 추가(라벨 '메모', width 180). 백엔드 entries SELECT에 `cse_dt`, `ce.memo` 추가. **필터·정렬·방문일수 계산의 `COALESCE(cse_bsn_dt, bsn_dt)` 로직은 그대로 유지**(수동적립(M) 누락 방지 목적, 표시용 컬럼만 별도 추가).
+
+### [2026-07-20.11] 매장계정 탭 — 잔액 정보를 '가용 잔액'만 표시(충전/사용 누적·손실 제거)
+- **파일**: `frontend/src/SmsSend.jsx`
+- **내용**: tab3 계정 패널 잔액 카드 4개(가용 잔액·충전 누적·사용 누적·손실) 중 **가용 잔액만** 남김. 누적/손실은 사용자에게 '돈을 많이 썼다'는 부담감만 주어 제외(사용자 요청). 단일 카드로 폭 조정(`balGrid` minmax 180~300)·값 폰트 22로 강조. `refreshBalance`/`shop_balance` 반환값은 그대로(가용 잔액만 사용).
+- **검증**: 프론트 esbuild 번들 OK(2.4mb).
+
+### [2026-07-20.10] 매장계정 탭(tab3) 로그인 = cc_user.SMS_ID/PW 에 저장 (브라우저 저장 폐지) + 발송계정 일원화
+- **파일**: `backend/crm/sms_send_router.py`, `frontend/src/SmsSend.jsx`
+- **배경**: [2026-07-20.09]로 발송계정 소스를 `cc_user.SMS_ID/SMS_PW`로 정했으나, 그 값을 **채우는 경로**가 관리자 UPDATE뿐이었음. 사용자 요청: **tab3 '매장 SMS 계정 로그인'에서 로그인하면 그 계정을 내 WebCC 로그인(cc_user)에 저장** → 다음 접속 자동 적용. 기존 localStorage(브라우저) 저장은 DB 방식이라 무의미·충돌 소지 → 폐지.
+- **내용**:
+  - **`/shop-login` 저장 기능**: `ShopLoginRequest.save` 추가. 로그인 성공 시 ① `session['sms_id']/['sms_pw']` **즉시 반영**(서버 메모리 세션 → 이 세션의 SMS/쿠폰 발송이 바로 이 계정 사용) → ② `save=true`면 `UPDATE cc_user SET sms_id,sms_pw WHERE ccu_id`(로그인 세션의 센터DB=`get_db`, **백엔드 API 정상경로**). 컬럼 미존재·rule계정(cc_user에 없음)이면 rowcount=0/예외 → `saved=false`로 로그인은 성공 처리(세션엔 이미 반영). 응답에 `saved` 플래그.
+  - **`/send` 계정 일원화**: 발송계정을 `session_shop_account(session, h_id)`로 해석(= /config·쿠폰과 동일). 프론트가 `sms_shop` 명시 시 그 매장으로 override(재검증). 세션 계정이 잡히면 발신번호·귀속·잔액체크 일관 적용.
+  - **프론트**: localStorage(`LS`)·`applyRemember`·마운트 자동로그인 useEffect **전부 제거**. 자동 적용은 `/config`가 내려주는 `d.shop`(cc_user 계정)로 대체. `doShopLogin`이 `save` 전송, 성공 시 `saved`면 '내 로그인 계정에 저장됨' 안내. 체크박스 문구 '로그인 자동 저장 (이 브라우저에 저장)' → **'내 로그인 계정에 저장 (다음 접속에도 자동 적용)'**(기본 체크). 안내문구도 [고객쿠폰] 포함·cc_user 저장 기준으로 수정.
+  - 효과: 사용자가 tab3에서 한 번 로그인하면 그 SMS 매장계정이 cc_user에 저장되어, 이후 SMS/알림톡/쿠폰 발송이 세션 shop_id와 무관하게 항상 그 계정으로 발송·차감·귀속.
+- **주의**: SMS_ID/SMS_PW 평문 저장(레지스트리 관례 수준). cc_user 저장은 앱 API 경로라 §0(운영DB 직접조작 금지) 위반 아님.
+- **검증**: 백엔드 import OK, 프론트 esbuild 번들 OK(2.4mb).
+
+### [2026-07-20.09] SMS 계정을 cc_user.SMS_ID/SMS_PW 명시 매핑으로 — 세션 shop_id 의존 제거
+- **파일**: `backend/common_shop_db.py`, `backend/main.py`, `backend/crm/sms_send_db.py`, `backend/crm/customer_coupon_router.py`, `backend/crm/sms_send_router.py`
+- **배경**: [2026-07-20.08]은 발송 계정을 **세션 `shop_id`** 로 잡았으나, 브랜드관리자·본사 등 세션 `shop_id`가 `ALL`/빈값이면 `SMS_SHOP` 계정을 못 찾음(쿠폰 `-2`). WebCC 사용자↔SMS 매장계정 매핑을 **명시**하기 위해 `cc_user`에 `SMS_ID`/`SMS_PW` 2개 컬럼 추가(사용자가 DDL 실행: `ALTER TABLE CC_USER ADD SMS_ID VARCHAR(20) NULL; ADD SMS_PW VARCHAR(20) NULL`).
+- **내용**:
+  - **세션 로드**: `fetch_cc_user_info`가 `cc_user.SMS_ID/SMS_PW`를 **별도 try/except SELECT**로 읽어 세션 dict에 실음(컬럼 없어도 로그인 안전). `main.py` 세션 병합 키에 `"sms_id","sms_pw"` 추가(값 있을 때만 병합).
+  - **계정 해석 헬퍼**: `sms_send_db.session_shop_account(session, h_id)` 신설 — ① 세션의 `sms_id/sms_pw`로 `shop_login()` (명시 매핑 우선, `SMS_SHOP.shop_id`와 무관하게 계정 특정) → ② 없으면 세션 `(p_id, shop_id)`로 `shop_account()` 폴백(구 방식) → 둘 다 없으면 None.
+  - **발송 경로 전환**: 쿠폰(`post_issue`/`post_send`/`_do_send`)·SMS(`/config`)·`/send-rate`가 모두 `session_shop_account()` 결과의 `p_id/shop_id`로 발송·단가·잔액 조회. 계정이 잡히면 세션 shop_id가 ALL이어도 정상 발송.
+  - 효과: cc_user에 SMS 계정을 넣어두면 그 사용자의 SMS/알림톡/쿠폰 발송이 항상 지정 매장계정으로 나감. 미설정 사용자는 기존(세션 매장) 동작 유지.
+- **주의**: SMS_ID/SMS_PW는 `SMS_SHOP`(SMS DB)의 로그인값과 동일해야 함. 평문 저장(레지스트리 관례와 동일 수준).
+- **검증**: 백엔드 import OK(sms_send_db/routers/common_shop_db/main), DDL은 사용자 실행 완료.
+
+### [2026-07-20.08] SMS/알림톡 발송 계정 = WebCC 접속 ID의 매장 SMS 계정으로 통일
+- **파일**: `backend/crm/customer_coupon_router.py`, `backend/crm/sms_send_router.py`, `frontend/src/SmsSend.jsx`
+- **배경**: 쿠폰 발송이 `shop_id='ALL'`로 SP 호출 → `SMS_SHOP(CUBET,'ALL')` 없어서 `-2`(계정없음) 실패(TRACKING_SP 확인). 발송은 **WebCC 접속 ID의 매장 계정**(`SMS_SHOP(session.p_id, session.shop_id)`)으로 나가야 함.
+- **내용**:
+  - **쿠폰**: `_do_send`에 `shop_id` 인자 추가 → `send_personalized`를 **`(session.p_id, session.shop_id)`** 로 호출('ALL' 제거). `post_issue`·`post_send`가 `session.get('shop_id')` 전달. `/send-rate`도 세션 매장 단가·잔액 조회.
+  - **SMS 발송 화면**: `/config`가 **세션 매장 SMS 계정(`shop_account(session.p_id, session.shop_id)`)** 을 `shop`으로 반환 → 프론트가 마운트 시 자동으로 그 계정 사용(발신번호·귀속·잔액·단가). 수동 매장계정 로그인은 override로 유지.
+  - 효과: 로그인한 매장의 발신번호·잔액으로 SMS/알림톡/문자 발송, 매장에 귀속·차감.
+- **전제/주의**: **WebCC 세션의 shop_id가 `SMS_SHOP.shop_id`와 일치**해야 계정이 잡힘(예: 테스트1=매장코드 PDW → SMS_SHOP(CUBET,'PDW')). 브랜드관리자 등 세션 shop_id가 'ALL'/빈값이면 계정 없음 → 해당 매장/계정 매핑 필요.
+- **검증**: 백엔드 import OK(`_do_send` shop_id·config shop 반환), 프론트 esbuild OK.
+
+### [2026-07-20.07] SMS 발송내역 정정 — 일자 포맷 버그·조회 테이블(suredata_log)·RESULT 코드 관대화
+- **파일**: `frontend/src/SmsSend.jsx`, `backend/crm/sms_send_db.py`
+- **배경**: 타 세션이 추가한 '일자별 요약'에서 **일자가 `2026--0-7-`로 깨짐**, 리포트가 대기 큐(`SUREData`)만 조회. cube_sms 원본(`d_suredata_shop_cnt_rtv`) 재확인 결과 **완료건은 `suredata_log`** 에 있고 **RESULT는 2/4(cube)** 를 씀(SureM v5.4.9 매뉴얼은 Y/N — 버전차).
+- **내용**:
+  - **일자 버그**: 요약 그룹 키를 `sms_dt`(ISO datetime "2026-07-20T…"를 yyyymmdd로 오해)에서 **`INTIME(char14) 앞8자리`(yyyymmdd)** 로 교정(cube_sms `CONVERT(date, LEFT(intime,8))` 동일) → `dayFmt` 정상.
+  - **조회 테이블**: `fetch_history`·`fetch_today_sent_phones`를 **`SUREData`(대기·진행) + `suredata_log`(완료 아카이브) 통합**으로. daemon이 완료건을 log로 이동하므로 둘 다 봐야 내역이 온전. INTIME 범위(sargable), seqno 중복제거, log 없으면 skip.
+  - **RESULT 코드 관대화**: 프론트 `RESULT_LB`·`bucketOf` 에 **2=성공/4=실패**와 Y/N 둘 다 인식. 금일제외는 `result NOT IN ('4','N')`(실패만 재발송 허용).
+  - CLAUDE.md 점검: 타 세션 코드는 DataGrid props·formatUtils·모듈상수 등 규칙 준수(구조상 문제 없음), 버그는 일자·데이터소스 로직뿐 → 수정 완료.
+  - **발송내역 기본 뷰를 '일자별 요약'으로** 변경(기존 '상세').
+- **검증**: 백엔드 import OK, 프론트 esbuild OK.
+
+### [2026-07-20.06] 고객쿠폰 발송 — 알림톡/문자 선택 + 비용안내 확인 + 알림톡도 CDPOS SP로 통일
+- **파일**: `backend/crm/surem_send_db.py`, `backend/crm/customer_coupon_router.py`, `frontend/src/CustomerCoupon.jsx`
+- **내용**:
+  - **쿠폰 알림톡도 CDPOS SP로 전환**: `send_personalized`가 원본 `SP_SMS_SEND_SUREM_CC`(비원자·reqtime='' 소지) 대신 **`SP_SMS_SEND_SUREM_CDPOS`** 호출(원자적 트랜잭션·reqtime 보정·에러 TRACKING_SP 기록). `autocommit=True` + 수동 commit 제거. **item별 kind 우선**(`it.get('kind') or kind`) 지원.
+  - **발송방법 선택(알림톡/문자)**: 쿠폰 발행 페이지에 라디오 추가. `문자(S)` 선택 시 `_do_send`가 쿠폰 본문 길이로 **SMS(S)/LMS(M) 자동분류**(`classify_kind`), 알림톡(T)은 templatecode/yellowid 사용. 백엔드 `/issue`는 이미 kind 파라미터 지원.
+  - **비용안내 + 확인 다이얼로그**: `GET /api/customer-coupon/send-rate`(매장 SMS 계정 `(p_id,'ALL')` 단가·잔액, `shop_account` 재사용) 조회. 발행+발송 확인 시 **발송방법·예상비용(건수×단가, 대상 상한)·매장잔액·잔액부족/DRY-RUN 경고**를 ConfirmDialog에 표시. 발송 후 잔액 갱신.
+- **검증**: 백엔드 import OK(coupon `/send-rate` 노출, send_personalized CDPOS/autocommit/item.kind), 프론트 esbuild OK. 실발송은 CDPOS SP 생성 + WEBCC_SUREM_* 설정 필요.
+
+### [2026-07-20.05] SMS 대량발송 — 벌크 SP(SP_SMS_SEND_SUREM_CDPOS_BULK) + 소량/대량 자동 분기
+- **파일**: `backend/crm/sp_sms_send_surem_cdpos.sql`(벌크 SP 추가·사용자 실행), `backend/crm/surem_send_db.py`, `backend/crm/sms_send_router.py`
+- **배경**: 건별 SP는 수신자 1명당 원격 SMS서버 왕복 1회 → **1만 건이면 왕복 1만회로 수 분·HTTP 타임아웃(504)·재시도 중복 위험**. (락 문제는 아님 — 건별 autocommit·단일행 락)
+- **내용**:
+  - **벌크 SP `SP_SMS_SEND_SUREM_CDPOS_BULK`**: 콤마구분 수신번호 목록(`@CALLPHONES varchar(max)`)을 받아 서버측 XML split(모든 SQL 버전 호환) → `SUREData` **일괄 INSERT + SMS_SHOP 1회 차감(건수×단가)**, 단일 트랜잭션, `@RET_NO/@RET_MSG/@SENT_CNT` OUTPUT, 에러는 TRACKING_SP 기록. 대량 모드는 수신자명(CALLNAME) 미포함.
+  - **surem_send_db**: `send_campaign_bulk(phones, chunk=1000)` + `_exec_sp_bulk` 추가 — **1,000건 청크**로 벌크 SP 호출(왕복=청크수, 락시간 최소화). dry-run·반환형태는 `send_campaign`과 동일.
+  - **router**: `SMS_BULK_THRESHOLD`(env `WEBCC_SMS_BULK_THRESHOLD`, 기본 200) 초과면 `send_campaign_bulk`, 이하면 기존 건별 `send_campaign`(수신자명·건별결과 유지). 응답에 `bulk` 플래그.
+  - 효과: 1만 건 = 왕복 10회(~수 초) → 타임아웃 회피. 잔액 차감은 청크 단위 원자적.
+- **검증**: 백엔드 import OK, 벌크 EXEC 17개 `?`(SP 입력 17)·라우터 분기·임계값 확인. 사용자는 벌크 SP도 SMS DB에 생성(같은 `.sql` 파일).
+
+### [2026-07-20.04] 파트너 로그인 p_id 오염 수정 — 동명 cc_user 병합이 ca_security.P_ID 덮어씀
+- **파일**: `backend/main.py`
+- **증상**: 파트너 `pdw`(ca_security P_ID=**CUBE**)로 로그인하면 cubeQR 파트너 어드민에 `pdw (**HUMAN**)`로 표시되고 산하 매장이 비어 나옴.
+- **원인**: `/api/auth/login`이 파트너에게도 `fetch_cc_user_info(username)` 결과를 무조건 병합. 그 함수의 `p_id`는 cc_user 자신이 아니라 **소속 headquarters의 설치파트너 p_id**(`common_shop_db.py`) → **동명 `cc_user 'pdw'`(HUMAN 본사 소속)** 가 있어 파트너 본인 p_id(CUBE)가 HUMAN으로 덮어써짐(h_id/shop_id 등도 오염). 이 값이 응답 `user.p_id`로 나가 cubeQR JWT/화면까지 전파.
+- **수정**: `is_partner = (auth_type=='partner')` 이면 cc_user 병합을 **건너뜀**(파트너 식별자는 `ca_security.P_ID` + 기존 headquarters h_id 보충으로 확정). 일반 cc_user 로그인 경로는 무변경.
+- **검증**: `ast.parse` 구문 OK. 백엔드 재시작 후 파트너 재로그인 시 `pdw (CUBE)` 표시·산하 매장 조회 확인 필요.
+
+### [2026-07-20.03] SMS 발송내역 — '일자별 요약' 보기 추가(상세 ↔ 요약 토글)
+- **파일**: `frontend/src/SmsSend.jsx`
+- **배경**: 발송내역이 건별 상세만 나와, 일자별로 몇 건 보냈는지 한눈에 보고 싶다는 요청.
+- **내용**: 발송내역 탭 상단에 **[상세] / [일자별 요약]** 토글 신설. 요약은 **이미 조회된 상세 데이터(`histRows`)를 클라이언트에서 일자별로 집계**(추가 DB 조회 없음 → 상세와 숫자 정확히 일치).
+  - 일자 = `sms_dt`(발송일) 우선, 없으면 `intime` 앞 8자리. 최신 일자 상단 정렬.
+  - 컬럼: **일자 · 총건수 · 성공 · 실패 · 대기 · 미수신 · 비용**. 상태 버킷은 `Y`성공/`N`실패/`6`미수신/그외(0·1·R)=대기 → `총건수 = 성공+실패+미수신+대기`(유실 없음). 건수·비용은 `type:'num'`이라 DataGrid **푸터가 자동 총합**.
+  - 요약 그리드는 `gridId="dw_hist_sum"`(레이아웃 저장 분리), 엑셀명 `SMS발송내역_일자요약`. 상단에 `N일 · 총 M건` 표기.
+- **검증**: esbuild 번들 OK(에러 없음). 서버/DB 무변경(프론트 집계만).
+
+### [2026-07-20.02] SMS 실발송 정합 — WebCC 전용 SP(SP_SMS_SEND_SUREM_CDPOS) + SUREData 조회 교정
+- **파일**: `backend/crm/sp_sms_send_surem_cdpos.sql`(신규·사용자 실행용), `backend/crm/surem_send_db.py`, `backend/crm/sms_send_db.py`, `backend/crm/sms_send_router.py`, `frontend/src/SmsSend.jsx`
+- **배경**: 실발송 시 **잔액만 차감되고 발송 실패·조회 안 됨**. 원본 SP(`SP_SMS_SEND_SUREM_CC`)·테이블 DDL·**SureM DB_EXE daemon 규격**(`H:\WORK\SMS(슈어엠)\db_exe_java\Configure.xml`·Create_Query) 확보로 원인 규명:
+  - 발송은 **`SUREData`(발송 큐, RESULT='0'대기→daemon 픽업)** 에 INSERT. `suredata_log`가 아님(완료건은 daemon이 `SUREData_log`로 이동). RESULT 코드는 **0대기/1전송중/Y성공/N실패/6미수신**(2/4 아님).
+  - 원본 SP 트랜잭션 부실(성공 COMMIT 주석·에러 `COMMIT;ROLLBACK;`·INSERT가 TRY밖·BEGIN TRAN 없음) → 차감·큐INSERT 비원자적. PB의 TRACKING_SP 우회는 PB의 SP OUTPUT 수신 한계 때문(WebCC는 OUTPUT 정상).
+- **내용**:
+  - **신규 SP `SP_SMS_SEND_SUREM_CDPOS`**: SureM 규격대로 `SUREData` INSERT(RESULT='0') + `SMS_SHOP` 차감을 **단일 트랜잭션**(BEGIN TRAN/COMMIT, 실패 시 ROLLBACK → 부분차감 없음), 결과 `@RET_NO/@RET_MSG` OUTPUT 반환. 잔액부족(-1)/계정없음(-2)은 side-effect 없이 반환. **에러 3경로(계정없음/잔액부족/SQL오류)는 `TRACKING_SP`에도 기록**(`SP_SMS_TRACKING_SP_INSERT` 재사용)해 추후 발송에러 확인 가능(성공건은 SUREData에 남음). **운영 DB DDL이라 사용자가 직접 실행**(§0), `.sql` 참고파일 제공.
+  - **surem_send_db**: `_exec_sp(sp_name=)` 인자화 → `send_campaign`만 CDPOS SP 호출(쿠폰 `send_personalized`는 기존 `_CC` 유지). CDPOS SP가 자체 트랜잭션 관리 → send_campaign SMS연결 `autocommit=True` + 수동 commit 제거. ret_msg NVARCHAR(2000).
+  - **sms_send_db**: `fetch_history`·`fetch_today_sent_phones`를 `suredata_log`→**`SUREData`**, 수신번호는 `callphone`(reqphone=발신 오류 수정), 날짜는 **`LEFT(INTIME,8)`**(SMS_DT datetime이라 char(8) 비교 불가) 기준. 금일제외는 오늘 INTIME·`RESULT<>'N'`(대기·전송중·성공=이미 큐 → 제외, 실패만 재발송 허용).
+  - **router**: 예약 `_to_reqtime` → `yyyymmddHHMM+'00'`(14자, `SUREData.REQTIME char(14)`). 즉시는 이미 `'00000000000000'`.
+  - **프론트**: `RESULT_LB`=0대기/1전송중/Y성공/N실패/6미수신, 발송내역 '번호'→'수신번호(callphone)', intime/senttime는 char(14) yyyymmddHHMMSS 포맷터.
+- **검증**: 백엔드 import OK, 프론트 esbuild OK, reqtime 14자·SP명 플러밍 확인. 실발송은 사용자가 CDPOS SP 실행+백엔드 재시작 후 본인번호 1건으로 확인.
+
+### [2026-07-20.01] SMS 발송 — 탭3 '매장계정' 신설(SMS_SHOP 로그인·잔액/단가 표시·매장별 발송)
+- **파일**: `backend/crm/sms_send_db.py`, `backend/crm/sms_send_router.py`, `frontend/src/SmsSend.jsx`
+- **내용**: cube_sms(PB)의 매장별 모델처럼, 매장 SMS 계정(`SMS_SHOP.sms_id/sms_pw`)으로 로그인해 그 매장의 **단가·잔액·발신번호**를 확보하고 그 계정 기준으로 발송하도록 탭 ③ 신설.
+  - **백엔드 db**: `shop_login(sms_id, sms_pw)`(SMS_SHOP 평문 일치·live_yn='Y', sms_pw 미반환), `shop_account(p_id, shop_id)`(발송 재검증·서버 권위), `shop_balance`(잔액 새로고침), `unit_cost_for(account, kind)`(kind→s_*_uc, LMS=s_lms_uc). 모두 원격 SMS DB(`_open_sms_conn`).
+  - **백엔드 라우터**: `POST /shop-login`(성공 시 계정정보, 실패 401, SMS DB 미설정 400), `GET /shop-balance`. **`/send` 확장**: body `sms_shop:{p_id,shop_id}` 있으면 `shop_account`로 재검증 후 **발신번호(shop_tel_nb)·귀속(p_id,shop_id)을 서버 값으로 강제**(클라 위조 방지) + 실발송 설정 시 `잔액 < 예상비용(건수×매장단가)`면 400. 응답에 estimated_cost/shop_avb 추가.
+  - **프론트**: 탭 ③ '매장계정' — 미로그인 시 전송ID/비밀번호 + **'로그인 자동 저장'** 체크(체크 시 `localStorage`에 저장, `Login.jsx`의 ID/PW 저장 패턴 재사용 = **PB 레지스트리 대응**, 마운트 시 자동 로그인). 로그인 후 매장명/코드/발신번호 + **잔액·충전/사용/손실 누적 카드 + 단가표(SMS/LMS/MMS/알림톡/친구톡)** + 잔액 새로고침/로그아웃. **발송탭 연동**: 로그인 상태면 발신번호=매장 발신번호(읽기전용)·상단에 잔액/예상비용 표시·발송 body에 `sms_shop` 포함(그 매장 귀속)·발송 성공 후 잔액 새로고침.
+  - ⚠ '자동 저장'은 sms_pw를 localStorage 평문 저장(PB 레지스트리와 동일 수준, 사용자 선택). SMS DB(`WEBCC_SMS_DB_CONN_STR`) 미설정 시 로그인/잔액 불가.
+
+### [2026-07-19.02] 고객 조회 팝업 — 추가 결과 피드백(담음 카운트·플래시·담김 표시)
+- **파일**: `frontend/src/CustomerSelectDialog.jsx`, `frontend/src/CustomerCoupon.jsx`, `frontend/src/SmsSend.jsx`
+- **내용**: 고객 조회 팝업(`CustomerSelectDialog`)이 부모의 대상 그리드를 가려서 [선택 추가]·더블클릭 시 **추가됐는지 알 수 없던** 문제. 팝업은 SMS·고객쿠폰 공용이라 팝업에 피드백 추가 → 두 화면 동시 적용. ① 하단에 **담음 N명**(부모 cart 총수, `cartCount` prop) 실시간 표시, ② 추가 시 **`✓ N명 담음 · 중복 M 제외`** 플래시(1.8s), ③ 이미 담긴 행은 그리드에서 **초록 배경 + `✓` + `담김` 뱃지**(`addedIds` prop) 표시, ④ [선택 추가] 후 선택 하이라이트 초기화. 부모 `addCustomers`는 실제 추가/중복 건수(`{added, dup}`)를 반환하도록 수정(cart 기준 dedup 계산).
+- **파일**: `frontend/src/SmsSend.jsx`(신규), `backend/crm/sms_send_router.py`(신규), `backend/crm/sms_send_db.py`(신규), `backend/crm/surem_send_db.py`(예약 `result` 인자 추가·후방호환), `backend/crm/__init__.py`(라우터 등록), `frontend/src/Mdi.jsx`(lazy import + PAGE_MAP)
+- **내용**: PB `w_sms_cret.srw`의 SMS 발송 탭을 React+FastAPI로 이식. 고객 조회는 기존 `CustomerSelectDialog`(=`/api/customer-coupon/filter-preview`) **재사용**, 실제 발송은 기존 `surem_send_db.send_campaign`(SP `SP_SMS_SEND_SUREM_CC`) **재사용**.
+  - **발송(POST `/api/sms-send/send`)**: SMS/LMS 자동분류(본문 80byte, 한글 등 non-ASCII 2·ASCII 1 → ≤80 `S`, >80 `M` — PB 80byte 규칙), 광고문구 wrap `(광고)…무료거부{번호}`(무료거부 미입력 시 400), 예약발송(`result='R'`, reqtime `yyyymmddHHMMSS00`, 미래시각만), 금일 발송성공(`result='2'`) 번호 제외, 미동의(cs_sms_rcv_yn≠Y) cs_id 제외. **수신번호는 팝업의 마스킹 전화를 신뢰하지 않고 cs_id로 `customer` 서버 재조회(`resolve_recipients`)** → 원본만 발송. 수동입력/엑셀 번호는 항상 허용. SureM 미설정 시 **dry-run**(미발송, 계획 건수만).
+  - **발송내역(GET `/api/sms-send/history`)·금일제외**: 원격 SMS DB(`WEBCC_SMS_DB_CONN_STR`)의 `suredata_log` 조회. 미설정 시 빈 결과(무해). ⚠ `suredata_log.sms_dt`는 char(8) `yyyymmdd` 가정 — 실 DB가 date/datetime이면 `CAST(sms_dt AS date)` 비교로 교체 필요.
+  - **설정(GET `/api/sms-send/config`)**: 발신번호 `HEADQUARTERS.SMS_TEL_NB` + 무료거부번호 `WEBCC_SUREM_REJECT_NB`(env) 프리필(화면 편집 가능).
+  - **surem_send_db 변경**: `_exec_sp`/`send_campaign`에 `result=''` 인자 추가(기본값 유지) → 예약 지원. `send_personalized`(쿠폰 알림톡 경로)는 **무변경**.
+  - **인증**: CRM 공통(`get_session`/`require_access`/`can_unmask`/`scope_shop_user`). 발송은 `can_unmask` 권한자만. `p_id`는 세션에서만.
+  - **메뉴**: 프론트 `MENU_ID='m_customer_sms'`(Mdi.jsx PAGE_MAP 동일). 메뉴행은 `외부적용/db스키마/menu_cc.sql`에 `m_customer_sms`(부모 `m_cs_mng`, ALL/N/N/N)로 추가됨 — 운영 `SYS_MENU` 반영은 사용자가 직접 실행.
+
+---
+
+## 2026-07-16
+
+### [2026-07-16.17] 고객 쿠폰 발행 탭 — 상단 행 컨트롤 높이 통일(정렬 정리)
+- **파일**: `frontend/src/CustomerCoupon.jsx`
+- **내용**: 발행 탭 상단 행이 컨트롤별 높이가 제각각(쿠폰발행 버튼 36, 나머지 28)이고 `flex-end` 정렬이라 위쪽이 삐뚤빼뚤 → **모든 컨트롤 `height:30`으로 통일**(쿠폰 선택 select, ＋고객 추가, 전체 삭제, 발송방법 라디오 그룹, 🔔 알림톡(SMS) 발송, 🎟️ 쿠폰 발행) + 행 정렬 `alignItems:'flex-end'`→`'center'`. 체크박스 라벨은 텍스트라 세로 가운데 정렬로 자연 정렬.
+
+### [2026-07-16.16] 고객 쿠폰 발행 탭 — 쿠폰 선택 드롭다운 위 '쿠폰' 라벨 제거
+- **파일**: `frontend/src/CustomerCoupon.jsx`
+- **내용**: 발행 탭 쿠폰 선택 드롭다운 위의 '쿠폰' 라벨(`st.sect`)이 드롭다운 placeholder('쿠폰 선택…')와 중복이라 제거. 래퍼 div도 함께 제거해 `<select>`를 상단 행의 직접 플렉스 자식으로 두고, 인접 버튼(28px)과 정렬되도록 `height:28` 지정.
+
+### [2026-07-16.15] 고객 쿠폰 발행 탭 — '알림톡(SMS) 발송' 버튼 배경 추가(버튼처럼 보이게)
+- **파일**: `frontend/src/CustomerCoupon.jsx`
+- **내용**: 발행 탭의 `🔔 알림톡(SMS) 발송` 버튼이 흰색 아웃라인(`ghostBtn`)이라 버튼처럼 안 보인다는 지적 → 채움 스타일 `st.sendBtn`(앰버 `#f59e0b`, 흰 글자, 테두리 없음) 신규 추가·적용. 초록 발행/파랑 고객추가와 구분되는 🔔 알림 계열 색.
+
+### [2026-07-16.14] 고객 쿠폰 재발송 팝업 — 발송방법 라벨/라디오 배경 구조 정리 + 하단 버튼 높이 통일
+- **파일**: `frontend/src/CustomerCoupon.jsx`
+- **내용**: 재발송 미리보기 팝업 하단.
+  - **발송방법 배경 구조**: '발송방법' **제목은 그룹 밖(bg 없음)**, **알림톡/문자 라디오만 회색 pill 배경 유지**하도록 발행탭과 동일 구조로 정리(제목에 배경이 있어 선택이 헷갈린다는 지적 반영). `[2026-07-16.12]`의 '그룹 전체 transparent' 를 대체.
+  - **버튼 높이 통일**: [닫기](`ghostBtn` 기본 28)와 [발송](`issueBtn` 36) 높이가 달라 → 둘 다 `height:36`으로 통일.
+
+### [2026-07-16.13] 고객 쿠폰 발행 탭 — 발송방법 라디오 위치 고정 + 버튼/체크박스 명칭 수정
+- **파일**: `frontend/src/CustomerCoupon.jsx`
+- **내용**: 사용자 요청 3건.
+  - **발송방법 라디오 위치 고정**: 알림톡/문자 선택 시 선택된 항목이 넓어져(체크 span의 이중 padding + 텍스트 폭 차이) 주변 텍스트 위치가 흔들리던 것 → 각 `<label>`에 `minWidth:60 + inline-flex + justify-center`로 폭 고정해 어느 쪽을 선택해도 그룹 폭 불변. 발행 탭·재발송 팝업 양쪽 적용.
+  - **버튼명 수정**: `🔔 미발송 재발송` → `🔔 알림톡(SMS) 발송`.
+  - **체크박스 명칭 수정**: `발행 후 발송(동의자만)` → `쿠폰 발행 후 알림톡(SMS) 발송 (SMS 동의자만)`.
+
+### [2026-07-16.12] 고객 쿠폰 발송 — 문자(SMS/LMS) 본문 상단에 [매장명] 발신자 표기 + 재발송 팝업 발송방법 배경 제거
+- **파일**: `backend/crm/customer_coupon_router.py`, `frontend/src/CustomerCoupon.jsx`
+- **내용**:
+  - **문자 상단 매장명(사용자 요청)**: 문자(SMS/LMS)는 발신자 식별이 없어 고객이 어느 매장인지 모름 → 본문 **맨 위에 `[매장명]` 추가**. `_do_send`에 `shop_nm` 인자 추가, `kind != 'T'`(문자)일 때만 `f"[{shop_nm}]\n" + 본문` 프리펜드 후 `classify_kind` 재계산. **알림톡(T)은 SureM 템플릿(CS_BASE_COUPON) 고정이라 미적용**. 매장명은 발송 SMS 계정(`session_shop_account`)의 `shop_ab_nm`(약칭)>`shop_nm` 순. `post_send`·`post_issue` 두 호출부에서 `shop_nm=_acct_shop_nm(acct)` 전달. PB `wf_send_talk`의 `gst_sms_env.shop_ab_nm`과 동일 개념.
+  - **재발송 팝업 UI**: 좌측 하단 '발송방법' **라벨만** 회색 배경 밖으로 빼고(제목엔 bg 없음), **알림톡/문자 라디오는 회색 pill 배경(`toolbar-radio-group` `#f3f4f6`) 유지**. 최초엔 그룹 전체를 transparent로 뺐다가, 제목까지 배경이 들어가 선택이 헷갈린다는 지적으로 발행탭과 동일하게 '제목=그룹 밖, 라디오=그룹 안' 구조로 수정.
+- **파일**: `frontend/src/CustomerCoupon.jsx`, `backend/crm/customer_coupon_router.py`, `backend/crm/customer_coupon_db.py`
+- **내용**: `[2026-07-16.10]`의 재발송이 건수만 확인 후 바로 발송하던 것을, **대상 고객 목록을 먼저 보여주는 미리보기 모달**로 개선(사용자 요청). [🔔 미발송 재발송] 클릭 → 대상 목록 모달(고객ID/명·전화(마스킹)·수신동의·쿠폰번호·발행일·만료일 + 행별 발송/제외 표시) + 요약(미발송 N / 발송가능 M / 제외 / 예상비용 / DRY-RUN 경고) → 모달 내 발송방법(알림톡/문자) 선택 → **[M명에게 발송]** 버튼으로 실행.
+  - **백엔드**: `[2026-07-16.10]`의 `count_unsent`/`GET /unsent-count`를 **`fetch_unsent_list`/`GET /unsent-list`로 대체**(목록 + 요약 반환, PII 마스킹, `sendable`='동의+번호' 플래그 포함). 발송조건(`sendable`)은 `_do_send`와 동일.
+  - **프론트**: `RESEND_COLS` + `resendDlg` 상태 + 모달 렌더 추가. `askResend`(건수확인)→`openResendPreview`(목록조회+모달)로 교체, `doResend`는 모달의 dst_id로 발송·모달 닫기. 발송가능 0명이면 발송 버튼 비활성화.
+  - **참고**: 라우터 `/send`는 별도 수정분(`session_shop_account`로 cc_user SMS 계정 매핑) 반영 상태 유지.
+- **파일**: `frontend/src/CustomerCoupon.jsx`, `backend/crm/customer_coupon_router.py`, `backend/crm/customer_coupon_db.py`
+- **내용**: 쿠폰 발행 시 '발행 후 발송' 체크를 깜박하면(발행분은 `dstc_kakao_yn='N'`) 고객에게 알림톡/문자를 **다시 보낼 방법이 없던 문제** 해결. 백엔드에 이미 있던 `/send`(미발송·미사용·수신동의분에 재발송 후 `dstc_kakao_yn='Y'` 마킹)를 프론트에 노출.
+  - **프론트(발행 탭)**: 발송방법(알림톡/문자) 라디오를 상시 노출로 변경(발행-후-발송과 재발송 공용), **[🔔 미발송 재발송]** 버튼 추가. 클릭 시 `/unsent-count`로 대상 수를 먼저 조회해 `미발송 발행분 N건 / 발송 대상(동의·번호) M명 / 예상비용·잔액`을 ConfirmDialog로 안내 후 `/send` 호출. 결과는 성공/실패 건수 표시, DRY-RUN(SureM 미설정)도 안내. 발송 후 잔액 갱신.
+  - **백엔드**: `count_unsent(conn,h,s,dst_id)` + `GET /api/customer-coupon/unsent-count` 추가 — 재발송 전 미리보기용(미발송 수 + 실제 발송가능 수). 발송조건은 `_do_send`와 동일(`cs_sms_rcv_yn='Y'` + 전화번호 존재). require_access 게이트, 발송 자체는 기존 `/send`가 can_unmask 게이트.
+  - **참고**: '발송됨' 플래그(`dstc_kakao_yn`)는 채널 무관 공용이라 재발송 성공분은 마킹되어 중복발송 방지. 알림톡/문자 모두 지원.
+- **파일**: `backend/crm/customer_coupon_db.py` (INSERT별 진단 라벨 추가)
+- **내용**: `[2026-07-16.08]`의 축소 후에도 8152 지속. 각 INSERT에 실패 위치·값 길이를 붙이는 진단 라벨을 추가해 재현 → 오류가 **`discount_shop` INSERT**에서 `s_id='CUBETECH'(len=8)`일 때 발생함을 확인. `d_discount_shop_cret.srd` 상 `discount_shop.s_id`가 **char(6)** 이라 8자 브랜드 s_id가 잘림. 같은 계열 `DISCOUNT`/`DISCOUNT_COUPON`/`promotion_shop`의 s_id는 varchar(10)이라 정상 → **discount_shop만의 스키마 불일치**.
+  - **조치(코드)**: 원인 규명용 라벨 유지(except 경로에서만 동작). 코드로는 s_id를 줄일 수 없음(POS 브랜드 매칭 키).
+  - **조치(운영 DDL, 사용자 실행)**: `ALTER TABLE discount_shop ALTER COLUMN s_id varchar(10) NOT NULL;` (PK 구성 컬럼이라 필요 시 PK 드롭→확장→재생성). REDT(s_id 4자)는 통과, CUBETECH(8자)에서만 재현된 것이 char(6) 가설과 일치. AI는 운영 DDL 미실행 — SQL만 안내.
+  - **결과**: 사용자가 운영 DB의 `discount_shop.s_id` 컬럼을 확장하여 저장 정상 확인. 이후 진단용 상세 라벨(값·길이 덤프)은 **어느 테이블 단계에서 실패했는지만 표시하는 간결한 라벨**로 정리(except 경로 전용, 성공 경로 무영향).
+
+### [2026-07-16.08] 고객 쿠폰 저장 시 discount_shop INSERT 8152(데이터 잘림) 오류 수정
+- **파일**: `backend/crm/customer_coupon_db.py` (`_sync_coupon_shops`)
+- **내용**: 쿠폰 마스터 저장 시 `discount_shop` INSERT에서 SQL 8152(문자열/이진 데이터 잘림) 발생. 원인은 `[2026-07-16.05]`에서 PB가 신규행에 넣지 않는 컬럼(`dsts_nm`,`sort_no`,`memo`,`mod_usrid`,`mod_dt`)까지 값을 채워 넣은 것(그 중 하나가 실제 컬럼 길이/타입을 초과). **PB `ue_check`/`ue_dw_validation`이 실제로 채우는 컬럼만**(`h_id, s_id, shop_id, dst_id, live_yn, cret_usrid, cret_dt=GETDATE()`) INSERT하도록 축소 — 나머지는 PB와 동일하게 NULL. 운영 PB가 이미 이 컬럼 조합으로 정상 INSERT해온 값이므로 길이 안전.
+
+### [2026-07-16.07] 고객 쿠폰 — 신규 쿠폰 ID 직접 입력 허용(미입력 시 자동채번)
+- **파일**: `frontend/src/CustomerCoupon.jsx`, `backend/crm/customer_coupon_db.py`
+- **내용**: 쿠폰 생성 시 ID(`dst_id`)를 사용자가 직접 입력할 수 있게 함. 미입력(또는 기본값 `'(신규)'` 유지) 시에는 기존처럼 `R####` 자동 채번.
+  - **프론트**: `MASTER_COLS`의 `dst_id` 컬럼을 `editable: (r) => !!r._is_new`로 변경 — **신규 행만** 편집 가능(기존 쿠폰은 PK라 편집 불가). 기본값 `'(신규)'` 유지 → 그대로 두면 자동채번.
+  - **백엔드**: `save_coupon_master`의 신규 INSERT 분기에서 클라이언트 `dst_id`가 비었거나 `'(신규)'`면 `_next_coupon_id` 자동채번, 아니면 입력값 사용. 입력값은 **10자 이하 검증**(`DISCOUNT.DST_ID varchar(10)`) + **중복 검증**(discount, shop_id='ALL') 후 사용, 실패 시 rollback + 400. 적용 매장(discount_shop) 동기화는 확정된 dst_id로 동작하므로 커스텀 ID도 정상 처리.
+
+### [2026-07-16.06] 고객 쿠폰 — 최초 등록 시 상위 분류(discount_minor `_DCPN`) 1건 자동 시드
+- **파일**: `backend/crm/customer_coupon_db.py`
+- **내용**: 쿠폰 마스터(discount)는 `dstmr_id='_DCPN'` 로 저장되는데 그 **상위 분류가 discount_minor에 없으면** 분류 조회/POS 매핑이 비므로, **최초 쿠폰 등록(신규 INSERT) 시 자동으로 1건 시드**. `_ensure_dcpn_minor()` 추가 — 존재 여부 확인 후 없을 때만 INSERT(멱등), `save_coupon_master`에서 신규 행이 있을 때 루프 전 1회 호출.
+  - **시드 값**: `SHOP_ID='ALL'`, `DSTMR_ID='_DCPN'`, `DSTMR_NM='자동생성쿠폰'`, `LIVE_YN='Y'`, `CRET_USRID=사용자`, `CRET_DT=now`. `SORT_NO`는 기존 분류 뒤(`MAX(sort_no)+1`) 배치. `B_ID/IF_ID/MEMO/INFO/MOD_USRID/MOD_DT`는 미지정(NULL) — 사용자가 제시한 운영 표준 행(REDT)과 동일 형태. (예시행의 `SORT_NO=4`는 REDT 기존 분류 3건 뒤이므로 `MAX+1` 규칙과 일치.)
+- **근거**: discount_minor 스키마는 `backend/master_data/discount_minor_cret_db.py`(할인분류 등록)의 컬럼/INSERT 패턴, 마커 `_DCPN`은 동일 파일 `DCPN_MARKER`.
+
+### [2026-07-16.05] 고객 쿠폰(CustomerCoupon) — 쿠폰 마스터 탭에 '적용 매장(discount_shop)' 선택·저장 추가 (PB 누락분)
+- **파일**: `frontend/src/CustomerCoupon.jsx`, `backend/crm/customer_coupon_db.py`, `backend/crm/customer_coupon_router.py`
+- **내용**: PB `w_discount_coupon_cret` tabpage_1 의 `dw_1_shop`(매장 목록)+`dw_dst_shop`(discount_shop 매핑)이 React 포팅에서 빠져 있어, 쿠폰이 **어느 매장에서 사용 가능한지 지정·저장하는 기능이 없던 것**을 추가. 형제 화면 `PromotionCret`(promotion/promotion_shop)과 동일 패턴으로 구현.
+  - **백엔드 DB**: `fetch_coupon_shop_list`(브랜드 매장목록, shop.live_yn='Y'), `fetch_coupon_shop_map`(discount_shop live_yn='Y' 전체 매핑), `_sync_coupon_shops`(dst_id 기준 DELETE→체크 매장만 INSERT, live_yn='Y') 추가. `save_coupon_master`에 행별 `_shops`(체크된 매장ID 목록) 처리 — 신규/수정 쿠폰은 마스터 저장 후 매핑 동기화, `_shop_only` 행(매장만 변경)은 마스터 미변경·매핑만 동기화. 신규 쿠폰의 서버채번 `dst_id`로 매핑되어 링크 문제 없음.
+  - **백엔드 라우터**: `GET /api/customer-coupon/shop-list`(b_id 선택 필터), `GET /api/customer-coupon/shop-map` 추가(둘 다 require_access + scope_shop_user). 저장은 기존 `/master-save` 재사용(권한 can_unmask 동일).
+  - **프론트**: 쿠폰 마스터 탭을 좌(적용 매장 패널)+우(마스터 그리드) 2분할로 변경. 조회 시 매장목록·매핑을 병렬(apiFetchRaw+공유 AbortController) 로드해 `couponShopsRef`(_uid→Set<shop_id>) 구성. 쿠폰 행 선택 시 체크 동기화(PB rowfocuschanged→ue_shop_check), 체크 토글/전체선택은 dirty 추적, 신규 쿠폰은 전체 매장 기본 체크(PB ue_insert). 저장 시 마스터 변경분 ∪ 매장매핑 변경분을 `_shops`와 함께 전송. 매장 사용자(`ccu_st='S'`)에게는 패널 숨김.
+- **근거**: PB `w_discount_coupon_cret.srw`(ue_shop_check/dw_1_shop.ue_check/ue_save), 데이터윈도우 `d_discount_shop_cret.srd`(테이블 `discount_shop`: PK h_id/s_id/shop_id/dst_id + live_yn), `d_shop_goods_rtv.srd`. discount_shop 스키마는 SRD 컬럼 정의 기준(운영 기존 테이블, 신규 생성 아님).
+
+### [2026-07-16.04] 매출현황 — 고객포인트(`b_pnt_bsn_amt`) 컬럼 추가 + 영수증 결제수단 `M`코드 '기타'→'고객포인트 사용'
+- **파일**: `frontend/src/DayBsnRtv.jsx`, `backend/business/bsn_day_db.py`, `backend/business/receipt_db.py`
+- **내용**: 사용자 요청 2건.
+  - **일 매출현황(DayBsnRtv)**: 결제수단 그룹에 `b_pnt_bsn_amt`(헤더 '고객포인트') 컬럼 추가. 프론트 COLUMNS는 `선불카드(b_etc_amt)` 뒤·`현금받은금액(b_rcv_amt)` 앞에 삽입, 백엔드 `fetch_day_bsn` SELECT에 `ISNULL(bsn_mst.b_pnt_bsn_amt,0)` 추가. `bsn_mst.b_pnt_bsn_amt`는 `b_pnt_amt`(간편결제/포인트)와 별개 컬럼(PB `d_bm_day.srd` dbname 확인, 헤더 '포인트 판매').
+  - **영수증(BmBgBcBdDay 우측)**: `receipt_db.py`의 `_fetch_payments`가 `bc_st='M'`(고객포인트)를 처리하지 않아 `else`로 빠져 '기타'로 표기되던 것을 '고객포인트 사용'으로 표기. 근거: PB `f_make_receipt.srf` `choose case bc_st … case 'M'`(포인트 결제) 및 `bsn_day_db.py` bc_st 매핑 주석(`M=고객포인트`).
+- **파일**: `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`, `mobile-frontend/src/GoodsCretMobile.jsx`, `mobile-frontend/src/GoodsRetailCretMobile.jsx`, `backend/master_data/goods_excel_cret_db.py`
+- **내용**: 상품등록 5개 경로(외식형·유통형·모바일 외식·모바일 유통·엑셀 일괄)에서 신규 행 생성 시 `gd_kds_yn` 기본값을 `N→Y`로 변경(사용자 요청, KDS 출력 기본 사용). jsx 4곳은 doNew의 신규행 defaults 객체, 엑셀은 백엔드 `_apply_defaults()`의 INSERT 기본값 딕셔너리(`GD_KDS_YN`). 엑셀 기본값은 INSERT 분기에서만 적용되어 기존 상품 UPDATE에는 영향 없음.
+
+### [2026-07-16.02] 상품 저장 시 바코드 후행/선행 공백 자동 trim (재발 방지)
+- **파일**: `backend/master_data/goods_cret_db.py`, `frontend/src/GoodsExcelCret.jsx`, `backend/master_data/goods_excel_cret_db.py`
+- **내용**: `[2026-07-16.01]`의 근본원인(바코드 공백)이 앞으로 다시 유입되지 않도록 저장 경로에서 바코드를 trim.
+  - **외식형/유통형 저장(goods_cret_db.py)**: `_save_goods_to_shops_impl`의 값 변환 헬퍼 `_val`에 `_trim_cols = {gd_barcode, gd_barcode2}` 추가 → INSERT/전체UPDATE/부분UPDATE 모두 trim된 값으로 기록.
+  - **엑셀 등록 프론트(GoodsExcelCret.jsx)**: 엑셀 파싱 후 행 생성 시 `GD_BARCODE`를 `String(...).trim()`으로 정규화(셀 서식/복붙 공백 차단).
+  - **엑셀 등록 백엔드(goods_excel_cret_db.py)**: 프론트 우회 대비 방어선으로, 행 처리 루프에서 `GD_BARCODE`/`GD_BARCODE2` 문자열을 strip 후 INSERT/UPDATE.
+
+### [2026-07-16.01] 상품등록 — 바코드 후행공백 시 "자기 자신과 중복" 오판으로 저장 불가 수정
+- **파일**: `backend/master_data/goods_cret_db.py` (`_check_barcode_conflicts`)
+- **내용**: 유통형/외식형 상품등록 저장 시, 레거시(PB) 데이터의 `gd_barcode`에 **후행 공백**이 있는 상품(예: `'8809044422104 '`)은 **그 1건만 수정해도** "바코드 [...]가 이미 사용 중입니다. 기존 상품: (자기 자신)" 에러로 저장이 막히던 버그 수정.
+  - **원인**: 자기 자신 gd_id를 충돌 제외하는 매핑(`self_ids_by_bc`)의 **키는 `strip()`된 바코드**인데, 기존 goods 조회 결과는 **DB 원본값(공백 포함)**으로 조회. SQL Server의 `IN` 비교는 후행 공백을 무시해 자기 행을 찾아오지만, 파이썬 `dict.get(원본공백값)`은 stripped 키와 불일치(miss) → 자기 자신을 중복으로 오판. **SQL 비교(공백·대소문자 무시) vs 파이썬 비교(엄격)의 규칙 불일치**가 근본 원인.
+  - **수정**: 정규화 헬퍼 `_nbc`(바코드=strip), `_nid`(gd_id=strip+upper, SQL 기본 CI 대조 반영) 추가. `self_ids_by_bc` 생성/조회, `existing_gd_id` 비교를 모두 정규화 값으로 통일. 에러 메시지에 걸린 **입력 상품 정보**도 함께 노출(디버깅 편의) + 표시 바코드/ID도 strip 처리.
+  - **참고 데이터정합**: 근본적으론 `goods.gd_barcode`의 후행 공백을 정리하는 게 좋음(스캔/조회 오작동 방지). AI는 운영 DB UPDATE 불가 → 정리 SQL은 사용자에게 별도 안내.
+
+
+### [2026-07-10.02] 직원 근무표 — 매장선택·조회/저장/닫기 툴바를 탭 밖 공유 툴바로 이동
+- **파일**: `frontend/src/SuserWorkSchedule.jsx`, `frontend/src/SuserWorkMon.jsx`, `frontend/src/SuserWorkWeek.jsx`
+- **내용**: 근무표(월간/주간) 탭 화면에서 **PageToolbar(매장선택 + 조회/저장/닫기 버튼)가 각 탭(SuserWorkMon·SuserWorkWeek) 안에 중복** 배치돼 있던 것을, 사용자 요청대로 **탭 페이지 밖 부모(SuserWorkSchedule)의 단일 공유 툴바**로 hoisting. 공통 조회 화면과 달리 두 탭이 동일 매장/기간 컨텍스트를 공유하는 구조 반영.
+  - **부모(SuserWorkSchedule)**: `filters`·`hasSearched`(최초 조회 여부)·월간 네비(`year`/`month`)·주간 네비(`weekStart`) 상태를 위로 lifting. `toolbar-dates-below` 2줄 툴바로 렌더 — 1열=브랜드/지사/매장+조회/저장/닫기, 2열=활성 탭에 따라 월(◀ 2026년 7월 ▶)/주(주 범위 라벨) 네비 자동 교체. 조회/저장 버튼은 활성 탭 ref(`useImperativeHandle`)로 위임(`search`→`doSearch`, `save`→`doSave`, `close`→`onClose`).
+  - **자식(월간/주간)**: `forwardRef`로 전환, `doSearch`/`doSave`를 부모에 노출. 자체 PageToolbar·`filters`·네비 상태·`onButton` 제거하고 `filters`·`hasSearched`·`active`·`year`/`month`(월간)·`weekStart`(주간)를 props로 수신. 기존 2개 자동조회 useEffect(월변경 + initRef 필터변경)를 **단일 stale-감지 effect**로 통합: `active && hasSearched && 유효매장`이고 로드된 시그니처(`s_id|shop_id|year|month`)가 바뀐 경우에만 재조회 → 탭 전환·매장/월 변경 시 활성 탭만 자동 갱신, 비활성 탭은 활성화 시점에 갱신(중복 API 호출 방지, CLAUDE.md §1/§9). `doSearch` 시작 시 시그니처를 낙관적으로 기록해 조회버튼 imperative 호출과 effect의 이중 조회 차단.
+  - 최초 진입 시엔 `hasSearched=false`라 자동조회 없이 "매장을 선택하고 조회하세요" 유지(기존 UX 보존). 시프트 팔레트·드래그/셀 배정·저장·엑셀 로직은 변경 없음.
+
+### [2026-07-10.01] 세트상품 등록 — 좌측 상품 드래그 3종 버그 수정 (가상스크롤 오행/모달알림/포커스·스크롤)
+- **파일**: `frontend/src/GoodsAddFctCret.jsx`
+- **내용**: 세트상품 좌측 상품목록 → 우측(마스터/구성) 드래그&드롭 관련 3가지 개선.
+  - **① 스크롤 내린 뒤 드래그하면 다른 상품이 적용되던 버그**: 기존은 목록 래퍼 div를 통째로 `draggable` + `onMouseDown`에서 `tbody`의 보이는 `tr` DOM 인덱스(`rows.indexOf(tr)`)로 행을 역산 → **가상 스크롤**(DataGrid는 `startIdx`부터 window만 렌더) 특성상 스크롤 시 `filteredGoods[idx]`가 어긋나 엉뚱한 상품이 잡힘. 각 행을 개별 `draggable`로 바꾸고(`rowProps=goodsRowProps`) `onDragStart`에서 **행 객체를 클로저로 직접 캡처** → 인덱스 계산 제거로 근본 해결. (DiscountCret의 `goodsRowProps` 패턴 준용)
+  - **② 드롭 시 버튼으로 닫는 모달 알림 → 자동 소멸 토스트**: 마스터 드롭 성공/중복 메시지가 `AlertDialog`(버튼 클릭해야 닫힘)라 흐름을 끊음. 공용 `Toast.jsx`(비차단·자동 소멸)로 교체. `addToDetail`·`addToBookmark`의 드래그·드롭 경고도 토스트로 통일(저장/삭제/조회 오류는 기존 AlertDialog 유지).
+  - **③ 드롭 후 포커스 + 스크롤 동작**: 드래그 중인 행에 `selected` 하이라이트 부여(`rowClassName`을 `selectedGoods._uid`로 매칭 — 정렬에도 안전). 마스터/구성 그리드에 드롭으로 행 추가 시 `pendingScrollRef` 플래그 + 길이 변화 `useEffect`로 해당 그리드 `.data-grid-scroll`을 맨 아래(신규 행)로 스크롤 → 방금 추가한 행이 바로 보이도록. 마스터는 신규 행 선택(`selectedSplMaster`)으로 포커스도 함께.
+
 ## 2026-07-09
+
+### [2026-07-09.05] 상품등록 신규 시 `gd_uc_mod_yn` 기본값 N→Y (단가 수정 허용)
+- **파일**: `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`, `mobile-frontend/src/GoodsCretMobile.jsx`, `backend/master_data/goods_excel_cret_db.py`
+- **내용**: 상품등록 4개 경로(외식형·유통형·모바일·엑셀일괄)에서 신규 행 생성 시 `gd_uc_mod_yn`(단가 수정)·`gd_dst_yn`(할인 수정)을 기본 `Y`로 요청받음. `gd_dst_yn`은 이미 4곳 모두 `Y`라 무변경, `gd_uc_mod_yn`만 `N→Y`로 변경. jsx 3곳은 doNew의 신규행 defaults 객체, 엑셀은 백엔드 `_apply_defaults()`의 INSERT 기본값 딕셔너리(`GD_UC_MOD_YN`).
+
+### [2026-07-09.04] 모바일 앱 아이콘 전체 CC 통일 (스플래시 + 런처 + 웹) — 빨강 큐브 → 파란 'CC'
+- **파일**: `mobile-twa/app/src/main/res/drawable-*/splash.png`(5), `mobile-twa/app/src/main/res/mipmap-*/{ic_maskable,ic_launcher}.png`(10), `mobile-twa/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`, `mobile-frontend/public/icons/{icon-192,icon-512,apple-touch-icon,badge-72}.png`, `mobile-twa/regen_splash.py`(신규), `mobile-twa/regen_icons.py`(신규), `mobile-frontend/gen_icons.py`(소스 교체)
+- **내용**: 안드로이드 앱(TWA) 스플래시가 못생기다는 지적에서 출발. 원인은 Bubblewrap이 앱 아이콘(꽉 찬 빨강 정사각형 큐브)을 **여백 없이** `@drawable/splash`로 생성 → 흰 배경 위 큰 빨강 네모. 사용자 결정으로 **앱 전체를 PC 프론트 favicon**(`frontend/public/favicon.ico` — 파란 #1F5FD1 라운드 사각형 + 흰 'CC')으로 통일.
+  - **스플래시**(`splash.png` 5종): favicon을 캔버스의 42%로 축소 + 은은한 그림자, 흰 배경(`#FFFFFF` 유지) → `regen_splash.py`.
+  - **런처 아이콘**: `ic_maskable`(적응형 배경, 108dp 5종) = 풀블리드 파란 + **CC 64%**(원/스퀘어클/parallax 안전영역 대응). `ic_launcher.xml`(adaptive) 을 기존 `흰 배경+8.5dp inset` → `background=@mipmap/ic_maskable`(풀블리드)로 수정해 마스크가 파란 전체를 클립하도록 함(기존엔 흰 바탕에 파란 사각형이 뜨는 문제). `ic_launcher.png`(구형 폴백 5종) = 라운드 favicon. → `regen_icons.py`.
+  - **웹(PWA)**: `icon-192/512`, `apple-touch-icon`(192) = 풀블리드 파란 + CC 64%(불투명 RGB; icon-512는 manifest `any maskable`, apple-touch는 iOS 자체 라운드·투명 비허용). `badge-72`(96) = 알림배지용 CC 흰색 모노크롬 실루엣. 소스를 기존 `외부적용/기획/app_icon.png`(빨강 큐브) → favicon 으로 교체한 `gen_icons.py`. **웹 빌드/배포는 미실행**(피드백 준수) — 소스 PNG만 교체, 배포 시 반영.
+  - 기존 파일은 모두 백업(`mobile-twa/_res_backup/`, `mobile-frontend/_icons_backup/` — res/public 안에 두면 Android 리소스 머저가 `.bak`을 거부해 밖으로 이동). **주의**: `bubblewrap build`/`update`는 twa-manifest iconUrl(운영 웹 icon-512)에서 런처·스플래시를 재생성해 덮어씀 → **gradle 직접 빌드**로 res/ 유지하거나, 빌드 직전 `regen_splash.py`+`regen_icons.py` 재실행.
+  - **빌드 완료**: `build.gradle` versionCode 2→3 / versionName 1.0.2→1.0.3 상향 후 `gradlew assembleRelease`·`bundleRelease`(JDK17 `C:\jdk17`, SDK `C:\...\Android\Sdk`, build-tools 36.0.0). 업로드 키(`android.keystore`)로 서명한 산출물: `mobile-twa/webcc_mobile_v1.0.3.apk`(apksigner, 사이드로드/테스트용), `mobile-twa/webcc_mobile_v1.0.3.aab`(jarsigner, Play Store 업로드용). APK 내부 이미지 색상 검증으로 스플래시·적응형 런처(maskable)·구형 런처 모두 파란 CC 반영, 옛 빨강 큐브 없음 확인. mobile-frontend 웹 아이콘은 사용자가 이미 배포함.
+  - **Play Store 스토어 등록 아이콘**(`mobile-twa/store_icon.png`, 512×512): 스토어 페이지·검색결과에 보이는 로고는 AAB와 **별개 자산**이라 앱 업데이트로 안 바뀜 → CC 버전(풀블리드 파란+CC 64%, 불투명)으로 재생성(기존 빨강은 `store_icon.png.bak` 백업, `store_assets/store_icon_512_CC.png`에도 복사). Play Console > 스토어 등록정보 > 그래픽 > 앱 아이콘에서 **수동 교체 필요**.
 
 ### [2026-07-09.03] 상품 엑셀 등록 — 다운로드 양식(.xlsx)에 코드 설명 내장 (헤더 메모 + 입력안내 시트)
 - **파일**: `frontend/src/GoodsExcelCret.jsx`

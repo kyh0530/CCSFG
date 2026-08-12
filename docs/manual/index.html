@@ -29,6 +29,16 @@
   nav.sidebar a.sub:hover { color: #fff; }
   nav.sidebar hr { border: none; border-top: 1px solid #2d4a6e; margin: 8px 20px; }
 
+  .nav-search-wrap { position: sticky; top: 0; z-index: 3; background: #1e3a5f; padding: 2px 16px 12px; }
+  .nav-search-box { position: relative; }
+  #nav-search { width: 100%; box-sizing: border-box; padding: 8px 28px 8px 12px; border: 1px solid #2d4a6e; border-radius: 8px; background: #16304f; color: #e2e8f0; font-size: 13px; outline: none; }
+  #nav-search::placeholder { color: #7d9bc0; }
+  #nav-search:focus { border-color: #60a5fa; background: #16375c; }
+  #nav-search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border: none; background: transparent; color: #93c5fd; font-size: 17px; line-height: 1; cursor: pointer; display: none; padding: 0; }
+  #nav-search-clear:hover { color: #fff; }
+  #nav-noresult { color: #93c5fd; font-size: 12.5px; padding: 8px 20px; display: none; }
+  nav.sidebar a mark { background: #fbbf24; color: #1e293b; border-radius: 2px; padding: 0 1px; }
+
   main { flex: 1; padding: 44px 60px; max-width: 1060px; }
   h2 { font-size: 24px; border-bottom: 3px solid #2563eb; padding-bottom: 7px; margin-top: 52px; margin-bottom: 18px; color: #0f172a; }
   h3 { font-size: 18px; margin-top: 32px; margin-bottom: 8px; color: #1e3a5f; }
@@ -101,6 +111,83 @@ document.addEventListener("DOMContentLoaded", () => {
   sidebar?.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
     if (window.matchMedia("(max-width: 900px)").matches) close();
   }));
+
+  // ── 목차 검색(필터) ──
+  const search   = document.getElementById("nav-search");
+  const clearBtn = document.getElementById("nav-search-clear");
+  const noResult = document.getElementById("nav-noresult");
+  const items = Array.from(sidebar.querySelectorAll("nav.sidebar ul > li"));
+  const isSection = (li) => !!li.querySelector("a.section");
+
+  // 각 목차 항목 → ① 라벨 텍스트 ② 가리키는 본문 섹션의 전체 텍스트(내용 검색용) 인덱싱
+  const targetIds = new Set();
+  items.forEach((li) => { const a = li.querySelector("a[href^='#']"); if (a) targetIds.add(a.getAttribute("href").slice(1)); });
+  const sectionText = (id) => {
+    const el = document.getElementById(id);
+    if (!el) return "";
+    const parts = [el.textContent];
+    let sib = el.nextElementSibling;
+    while (sib) {                                   // 다음 앵커(다른 섹션/하위 항목) 전까지 = 이 섹션의 본문
+      if (sib.id && targetIds.has(sib.id)) break;
+      parts.push(sib.textContent);
+      sib = sib.nextElementSibling;
+    }
+    return parts.join(" ").replace(/\s+/g, " ").toLowerCase();
+  };
+  items.forEach((li) => {
+    const a = li.querySelector("a"); if (!a) return;
+    a.dataset.label = a.textContent;               // 하이라이트 복원용
+    const href = a.getAttribute("href") || "";
+    li._label = a.textContent.toLowerCase();
+    li._body  = href.startsWith("#") ? sectionText(href.slice(1)) : li._label;   // 본문 전체 텍스트
+  });
+
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const highlight = (li, q) => {
+    const a = li.querySelector("a"); if (!a) return;
+    const label = a.dataset.label || a.textContent;
+    if (!q) { a.textContent = label; return; }
+    a.innerHTML = label.replace(new RegExp("(" + escRe(q) + ")", "ig"), "<mark>$1</mark>");
+  };
+
+  const applyFilter = () => {
+    const q = (search.value || "").trim().toLowerCase();
+    clearBtn.style.display = q ? "block" : "none";
+    if (!q) {
+      items.forEach((li) => { li.style.display = ""; highlight(li, ""); });
+      noResult.style.display = "none";
+      return;
+    }
+    // 라벨 또는 본문 내용에 검색어가 있으면 일치
+    items.forEach((li) => {
+      li._labelHit = li._label.includes(q);
+      li._match = li._labelHit || (li._body && li._body.includes(q));
+    });
+    let anyVisible = false;
+    for (let i = 0; i < items.length; i++) {
+      const li = items[i];
+      let show;
+      if (isSection(li)) {
+        show = li._match;
+        for (let j = i + 1; j < items.length && !isSection(items[j]); j++) {
+          if (items[j]._match) { show = true; break; }
+        }
+      } else {
+        // 하위 항목: 자신이 일치하거나, 소속 섹션명이 일치하면 표시
+        let sec = null;
+        for (let k = i - 1; k >= 0; k--) { if (isSection(items[k])) { sec = items[k]; break; } }
+        show = li._match || (sec && sec._match);
+      }
+      li.style.display = show ? "" : "none";
+      highlight(li, show && li._labelHit ? q : "");   // 라벨이 직접 일치할 때만 하이라이트
+      if (show) anyVisible = true;
+    }
+    noResult.style.display = anyVisible ? "none" : "block";
+  };
+
+  search?.addEventListener("input", applyFilter);
+  search?.addEventListener("keydown", (e) => { if (e.key === "Escape") { search.value = ""; applyFilter(); } });
+  clearBtn?.addEventListener("click", () => { search.value = ""; applyFilter(); search.focus(); });
 });
 </script>
 </head>
@@ -112,7 +199,14 @@ document.addEventListener("DOMContentLoaded", () => {
 <!-- ══════ 사이드바 ══════ -->
 <nav class="sidebar" id="sidebar">
   <h1>📊 webCC</h1>
-  <div class="ver">사용자 매뉴얼 · v1.4 </div>
+  <div class="ver">사용자 매뉴얼 · v1.5 </div>
+  <div class="nav-search-wrap">
+    <div class="nav-search-box">
+      <input type="text" id="nav-search" placeholder="🔍 메뉴 검색…" autocomplete="off" spellcheck="false">
+      <button type="button" id="nav-search-clear" aria-label="검색어 지우기">×</button>
+    </div>
+  </div>
+  <div id="nav-noresult">검색 결과가 없습니다.</div>
   <ul>
     <li><a href="#intro" class="section">1. 시작하기</a></li>
     <li><a href="#overview"     class="sub">1.1 시스템 소개</a></li>
@@ -248,6 +342,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#c-credit"   class="sub">13.7 고객 외상·선불 관리</a></li>
     <li><a href="#c-basket"   class="sub">13.8 장바구니/교차구매 분석</a></li>
     <li><a href="#c-coupon"   class="sub">13.9 고객 쿠폰</a></li>
+    <li><a href="#c-sms"      class="sub">13.10 SMS 발송(문자·알림톡)</a></li>
 
     <li><a href="#faq" class="section">14. FAQ</a></li>
   </ul>
@@ -2023,7 +2118,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <!-- ── 13.9 고객 쿠폰 ── -->
 <h3 id="c-coupon">13.9 고객 쿠폰</h3>
-<p>할인 쿠폰을 만들고, 대상 고객에게 발행하며, 사용 현황을 추적합니다. 발행된 쿠폰은 <strong>POS에서 그대로 상환(사용)</strong>됩니다. 상단 탭으로 구성됩니다.</p>
+<p>할인 쿠폰을 만들고, 대상 고객에게 발행하며, 발행과 동시에 <strong>알림톡·문자</strong>로 안내하고, 사용 현황을 추적합니다. 발행된 쿠폰은 <strong>POS에서 그대로 상환(사용)</strong>됩니다. 상단 탭으로 구성됩니다.</p>
 <div class="tab-list">
   <span class="tab-item">쿠폰 마스터</span>
   <span class="tab-item">고객 발행</span>
@@ -2031,18 +2126,116 @@ document.addEventListener("DOMContentLoaded", () => {
 </div>
 
 <h4>① 쿠폰 마스터</h4>
-<p>쿠폰의 종류를 정의합니다. <strong>정액 할인(원) 또는 정률 할인(%)</strong>, 최소 구매금액, 유효기간(시작~종료), 사용 가능 요일·시간대 등을 설정합니다.</p>
+<p>쿠폰의 종류를 정의하는 탭입니다. 상단 <strong>[신규]</strong>로 행을 추가해 값을 입력하고 <strong>[저장]</strong>합니다. <strong>ID는 비워두면 자동 채번</strong>됩니다.</p>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><strong>쿠폰명</strong></td><td>고객·POS에 표시될 이름</td></tr>
+    <tr><td><strong>유형</strong></td><td><strong>금액</strong>(정액 할인, 원) 또는 <strong>율(%)</strong>(정률 할인)</td></tr>
+    <tr><td><strong>할인율 / 할인액</strong></td><td>유형이 율이면 할인율(%), 금액이면 할인액(원)을 입력 (유형에 맞는 칸만 활성)</td></tr>
+    <tr><td><strong>최소구매 / 최대할인</strong></td><td>쿠폰 적용 최소 구매금액, 정률 할인 시 최대 할인 한도</td></tr>
+    <tr><td><strong>시작일 ~ 종료일</strong></td><td>쿠폰 유효기간</td></tr>
+    <tr><td><strong>사용</strong></td><td>체크 해제 시 비활성(발행·상환 불가)</td></tr>
+    <tr><td><strong>발급 / 사용</strong></td><td>지금까지 발급·사용된 건수(자동 집계, 읽기 전용)</td></tr>
+  </tbody>
+</table>
+<p>왼쪽 <strong>[◀ 적용 매장]</strong> 패널에서 이 쿠폰을 <strong>상환할 수 있는 매장</strong>을 선택합니다. [전체 선택/해제]로 일괄 지정할 수 있습니다. (매장 소속 사용자에게는 이 패널이 숨겨지고 본인 매장으로 고정됩니다.)</p>
+<p>상단 필터로 <strong>전체·사용·미사용</strong>, <strong>쿠폰기간</strong>을 지정해 조회할 수 있습니다.</p>
 
 <h4>② 고객 발행</h4>
+<p>선택한 쿠폰을 대상 고객에게 발행하고, 원하면 <strong>발행 즉시 알림톡·문자</strong>로 안내합니다.</p>
 <ol class="step">
-  <li>발행할 <strong>쿠폰(마스터)</strong>을 선택합니다.</li>
-  <li><strong>대상 고객</strong>을 정합니다 — ⓐ 마케팅 세그먼트(생일·휴면·VIP 등) ⓑ 직접 검색해서 추가 ⓒ 엑셀/CSV로 고객ID 목록 업로드.</li>
-  <li>[발행]하면 고객마다 <strong>고유 쿠폰번호</strong>가 생성되어 발급됩니다. 필요 시 <strong>알림톡</strong>으로 함께 안내합니다.</li>
+  <li>상단에서 발행할 <strong>쿠폰</strong>을 선택합니다. (드롭다운에 혜택이 함께 표시됨)</li>
+  <li><strong>[＋ 고객 추가]</strong>로 대상 고객을 담습니다 — <strong>조건검색</strong>(고객명·전화·생일·기념일·가입일·방문일 기간, 구매금액·방문횟수·가용포인트 범위, SMS수신동의) 또는 <strong>CSV 업로드</strong>(첫 열 = 고객ID). 담은 대상은 그리드에 쌓이며 <strong>행을 더블클릭하면 제외</strong>됩니다.</li>
+  <li><strong>발송방법</strong>을 <strong>알림톡</strong> 또는 <strong>문자</strong> 중 선택하고, <strong>[쿠폰 발행 후 알림톡(SMS) 발송]</strong>을 체크하면 발행과 동시에 발송됩니다. (문자는 내용 길이에 따라 SMS/LMS 자동 분류)</li>
+  <li><strong>[🎟️ 쿠폰 발행 (N명)]</strong>을 누르면 <strong>발행 건수·발송방법·예상 비용·매장 잔액</strong>을 안내하는 확인창이 뜹니다. 확인하면 고객마다 <strong>고유 쿠폰번호</strong>가 생성되어 발급됩니다.</li>
 </ol>
-<div class="warn"><strong>발송 동의·권한 확인</strong> — 알림톡 발송은 <strong>수신 동의 고객</strong>에게만, 그리고 <strong>발송 권한이 있는 사용자</strong>만 보낼 수 있습니다. 발송은 비용이 발생할 수 있으므로 발행 전 건수를 확인하세요.</div>
+<div class="tip"><strong>발행할 때 발송 체크를 깜박했다면?</strong> — 상단 <strong>[🔔 알림톡(SMS) 발송]</strong>을 누르면, 이미 발행됐지만 아직 <strong>안내를 못 받은 미사용 건</strong> 목록을 먼저 보여줍니다. 확인 후 그 대상에게만 다시 발송할 수 있습니다.</div>
+<div class="warn"><strong>발송은 수신 동의 고객에게만</strong> 나갑니다(직접 담은 대상 중 SMS 미동의자는 자동 제외). 그리고 <strong>발송 권한이 있는 사용자</strong>만 보낼 수 있습니다.</div>
+<div class="note"><strong>발신 계정·비용은 [SMS 발송] 화면과 동일한 매장 SMS 계정</strong>을 사용합니다(<a href="#c-sms">13.10</a> 참고). 비용은 그 계정의 잔액에서 차감되므로, 발행 전 예상 비용과 잔액을 확인하세요. 계정·발신번호가 설정되지 않았거나 미등록 발신번호면 발송이 실패할 수 있습니다.</div>
 
 <h4>③ 사용현황</h4>
-<p>발급·사용·미사용·사용률·만료 등 KPI와 함께, 쿠폰별 사용 내역(사용 매장·일시)을 확인합니다. 사용 처리는 POS에서 이루어지므로 이 탭은 조회 전용입니다.</p>
+<p>발급된 쿠폰의 사용 여부를 추적하는 <strong>조회 전용</strong> 탭입니다. 상단에서 <strong>쿠폰</strong>·<strong>사용여부(전체/미사용/사용)</strong>·<strong>발행기간</strong>으로 조건을 지정해 조회합니다.</p>
+<ul>
+  <li><strong>KPI</strong> — 발급 · 사용 · 미사용 · 사용률 · 만료(미사용) · 알림톡발송 건수를 한눈에 표시합니다.</li>
+  <li><strong>내역</strong> — 쿠폰·고객·쿠폰번호·사용여부·알림톡 발송여부·만료일·사용일·사용매장을 건별로 확인합니다.</li>
+</ul>
+<p>실제 사용(상환)은 POS에서 이루어지므로 이 탭에서 사용 처리를 하지는 않습니다.</p>
+
+<!-- ══════════════════════════════════════════ -->
+<h3 id="c-sms">13.10 SMS 발송(문자·알림톡)</h3>
+<p>고객에게 <strong>문자(SMS/LMS)</strong>를 직접 발송하고, 발송 내역과 비용·잔액을 관리합니다. 수신 대상은 고객 검색·직접입력·엑셀 업로드로 지정합니다. 상단 탭으로 구성됩니다.</p>
+<div class="tab-list">
+  <span class="tab-item">SMS 발송</span>
+  <span class="tab-item">발송내역</span>
+  <span class="tab-item">매장계정</span>
+</div>
+
+<div class="note"><strong>먼저 [매장계정]을 로그인하세요.</strong> 발신번호·비용·잔액은 매장 SMS 계정 기준으로 동작합니다. 계정을 한 번 로그인해 두면(아래 ③) 다음 접속부터 자동 적용되며, <strong>SMS·알림톡·고객쿠폰이 모두 같은 매장 계정</strong>으로 발송·차감됩니다.</div>
+
+<h4>① SMS 발송 (작성)</h4>
+<p>왼쪽에서 <strong>발신번호·본문·옵션</strong>을 지정하고, 오른쪽에서 <strong>발송 대상</strong>을 담은 뒤 <strong>[📨 SMS 발송]</strong>을 누릅니다.</p>
+<ol class="step">
+  <li><strong>발신번호</strong> — 매장계정 로그인 상태면 그 매장의 발신번호가 자동 표시됩니다. (미로그인 시 <strong>사전 등록된 발신번호</strong>를 직접 입력)</li>
+  <li><strong>본문</strong>을 입력합니다(10자 이상). 입력하는 동안 <strong>byte 수와 SMS/LMS 구분</strong>이 실시간 표시됩니다.</li>
+  <li>필요한 <strong>옵션</strong>을 선택합니다 — 광고 문구 포함 · 예약 발송 · 금일 발송번호 제외 · 미동의 고객 제외.</li>
+  <li>오른쪽에 <strong>발송 대상</strong>을 담습니다 — [＋ 고객 추가](고객 검색 팝업) · 전화번호 직접입력 · 엑셀 업로드.</li>
+  <li><strong>[📨 SMS 발송 (N건)]</strong> → <strong>예상 비용·건수 안내</strong> 창에서 확인 후 발송합니다.</li>
+</ol>
+
+<h5 style="margin:16px 0 4px;font-size:13px;color:#1e3a5f;">문자 종류 자동 분류 (SMS / LMS)</h5>
+<p>본문 <strong>바이트 수(한글 2byte, 영문·숫자·기호 1byte)</strong>로 자동 분류됩니다. 별도 선택이 필요 없습니다.</p>
+<table>
+  <thead><tr><th>구분</th><th>기준</th><th>비용</th></tr></thead>
+  <tbody>
+    <tr><td><strong>SMS</strong></td><td>본문 80 byte 이하 (한글 약 40자)</td><td>단문 단가</td></tr>
+    <tr><td><strong>LMS</strong></td><td>본문 80 byte 초과 (장문)</td><td>장문 단가(더 높음)</td></tr>
+  </tbody>
+</table>
+
+<h5 style="margin:16px 0 4px;font-size:13px;color:#1e3a5f;">발송 옵션</h5>
+<table>
+  <thead><tr><th>옵션</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><strong>광고 문구 포함</strong></td><td>본문 앞에 <code>(광고)</code>, 끝에 <code>무료거부{번호}</code>를 자동 삽입합니다. <strong>무료거부 번호는 필수</strong>입니다. (정보통신망법 준수 — 광고성 문자는 의무)</td></tr>
+    <tr><td><strong>예약 발송</strong></td><td>지정한 <strong>미래 일시</strong>에 발송되도록 예약합니다. (과거 시각은 지정 불가)</td></tr>
+    <tr><td><strong>금일 발송번호 제외</strong></td><td>오늘 이미 발송(대기·성공 포함)한 번호를 제외해 <strong>중복 발송을 방지</strong>합니다. (실패 건은 재발송 허용)</td></tr>
+    <tr><td><strong>미동의 고객 제외</strong></td><td>문자 <strong>수신 동의 고객에게만</strong> 발송합니다. 직접입력·엑셀로 넣은 번호는 이 옵션과 무관하게 항상 발송됩니다.</td></tr>
+  </tbody>
+</table>
+
+<div class="tip"><strong>수신번호는 항상 원본으로 발송됩니다.</strong> 고객 검색 팝업에는 개인정보 보호를 위해 전화번호가 마스킹되어 보이지만, 실제 발송 시 서버가 고객ID로 <strong>원본 번호를 다시 조회</strong>해 보냅니다. 마스킹된 번호가 그대로 발송되지 않으니 안심하세요.</div>
+
+<h4>② 발송내역</h4>
+<p>상단 <strong>발송기간</strong>을 지정해 조회합니다. <strong>[상세]</strong>와 <strong>[일자별 요약]</strong> 두 가지 보기를 제공합니다(기본: 일자별 요약).</p>
+<ul>
+  <li><strong>상세</strong> — 건별로 요청시각·수신자·수신번호·구분(SMS/LMS/알림톡)·내용·상태·<strong>실패사유</strong>·발송시각·비용을 표시합니다.</li>
+  <li><strong>일자별 요약</strong> — 날짜별 총건수와 <strong>성공·실패·대기·미수신 건수, 비용 합계</strong>를 한눈에 봅니다.</li>
+</ul>
+<h5 style="margin:16px 0 4px;font-size:13px;color:#1e3a5f;">발송 상태</h5>
+<table>
+  <thead><tr><th>상태</th><th>의미</th></tr></thead>
+  <tbody>
+    <tr><td><strong>대기 / 전송중</strong></td><td>발송 요청이 접수되어 통신사로 전달 중입니다. 잠시 후 재조회하면 성공/실패로 확정됩니다.</td></tr>
+    <tr><td><strong>성공</strong></td><td>수신자 단말에 정상 도달했습니다.</td></tr>
+    <tr><td><strong>실패</strong></td><td>도달하지 못했습니다. <strong>실패사유</strong> 열에 원인(예: <em>미등록 발신번호, 결번·서비스정지, 단말기 전원 꺼짐, 스팸 차단</em> 등)이 표시됩니다.</td></tr>
+    <tr><td><strong>미수신</strong></td><td>일정 기간 통신사 결과를 받지 못한 건입니다.</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>비용 합계는 성공 건만 집계</strong>합니다. 실패·대기 건은 합계에서 제외되어, 실제 과금 기준에 맞는 금액을 보여줍니다.</div>
+
+<h4>③ 매장계정 (발신 계정 로그인)</h4>
+<p>문자 발송에 사용할 <strong>매장 SMS 계정</strong>으로 로그인하는 탭입니다. 로그인하면 <strong>단가와 가용 잔액</strong>이 표시되고, 이후 발송이 이 매장 계정 기준으로 나갑니다.</p>
+<ol class="step">
+  <li><strong>전송 ID</strong>와 <strong>비밀번호</strong>를 입력합니다. (SMS 발송 대행사에서 발급받은 매장 계정)</li>
+  <li><strong>[내 로그인 계정에 저장]</strong>을 체크하면, 이 계정이 <strong>내 webCC 로그인 계정에 저장</strong>되어 <strong>다음 접속에도 자동 적용</strong>됩니다. (매번 다시 로그인할 필요 없음)</li>
+  <li>[로그인] 후, 상단에 <strong>가용 잔액</strong>과 <strong>SMS·LMS·알림톡 단가</strong>가 표시됩니다.</li>
+</ol>
+<div class="tip">한 번 <strong>[내 로그인 계정에 저장]</strong>으로 로그인해 두면, 이후에는 매장계정 탭을 거치지 않아도 <strong>SMS·알림톡·고객쿠폰 발송이 자동으로 이 매장 계정</strong>으로 발송·귀속·차감됩니다.</div>
+
+<div class="warn"><strong>발신번호는 사전 등록이 필수입니다.</strong> 통신사에 등록되지 않은 번호로 발송하면 <em>"미등록 발신번호로 발송하여 실패"</em>로 전량 실패합니다(발송내역 실패사유에 표시). 발신번호 등록은 SMS 발송 대행사를 통해 진행하세요.</div>
+<div class="warn"><strong>발송 권한이 필요합니다.</strong> 문자 발송은 고객 원본번호를 다루므로 <strong>개인정보 열람(언마스킹) 권한이 있는 사용자</strong>만 발송할 수 있습니다. 버튼이 비활성화되어 있으면 관리자에게 권한을 요청하세요.</div>
+<div class="danger"><strong>발송은 되돌릴 수 없고 비용이 발생합니다.</strong> 발송 전 <strong>대상 건수·본문·예상 비용</strong>을 반드시 확인하세요. 대량 발송 시에는 소수 인원으로 먼저 테스트하는 것을 권장합니다.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -2113,9 +2306,23 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>[상품권 발행] 탭에서 해당 상품권 행을 선택 후 생성 수량을 입력하고 [상품권 생성] 버튼을 클릭하세요.</li>
 </ul>
 
+<h4>Q11. 문자(SMS)가 전량 실패로 나와요.</h4>
+<ul>
+  <li>발송내역 [상세]의 <strong>실패사유</strong> 열을 먼저 확인하세요.</li>
+  <li><strong>"미등록 발신번호로 발송하여 실패"</strong> — 발신번호가 통신사에 사전 등록되지 않았습니다. SMS 발송 대행사를 통해 발신번호를 등록하세요.</li>
+  <li>[매장계정] 탭에 로그인되어 있는지, <strong>가용 잔액이 충분한지</strong> 확인하세요.</li>
+  <li>개별 실패(결번·전원 꺼짐·스팸 차단 등)는 수신자 단말/통신사 사유이므로 재발송해도 동일할 수 있습니다.</li>
+</ul>
+
+<h4>Q12. 문자 발송 버튼이 비활성화되어 있어요.</h4>
+<ul>
+  <li>문자 발송은 <strong>개인정보 열람(언마스킹) 권한</strong>이 있는 사용자만 가능합니다. 관리자에게 권한을 요청하세요.</li>
+  <li>발송 대상이 0건이면 버튼이 동작하지 않습니다. 고객 추가·직접입력·엑셀로 대상을 담으세요.</li>
+</ul>
+
 <hr>
 <p style="text-align:center;color:#94a3b8;margin-top:60px;font-size:12px;">
-  © webCC 사용자 매뉴얼 · 최종 업데이트: 2026-05-22
+  © webCC 사용자 매뉴얼 · 최종 업데이트: 2026-07-20
 </p>
 </main>
 </div>

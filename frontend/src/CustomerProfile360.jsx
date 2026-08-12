@@ -24,12 +24,13 @@ const dateFmt = (v) => (v ? String(v).slice(0, 10) : '');
 const INPUT_ST_LABEL = { O: '판매', M: '수동' };
 
 const ENTRY_COLUMNS = [
-  { key: 'cse_bsn_dt',  label: '일시',   width: 130, align: 'center', format: dtFmt },
+  { key: 'cse_dt',      label: '일시',   width: 130, align: 'center', format: dtFmt },
   { key: 'cse_input_st', label: '구분',  width: 50,  align: 'center', format: v => INPUT_ST_LABEL[v] || v },
   { key: 'cse_amt',     label: '구매액', width: 100, type: 'num' },
   { key: 'cse_add_pnt', label: '적립P',  width: 80,  type: 'num' },
   { key: 'cse_use_pnt', label: '사용P',  width: 80,  type: 'num' },
   { key: 'cse_avb_pnt', label: '잔여P',  width: 80,  type: 'num', noSum: true },
+  { key: 'memo',        label: '메모',   width: 180 },
   { key: 'cse_shop_nm', label: '매장',   width: 120, align: 'center' },
 ];
 const GOODS_COLUMNS = [

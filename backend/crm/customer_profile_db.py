@@ -79,11 +79,13 @@ def fetch_360_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
     #   (종료일 당일 포함 위해 반열림구간 >= fm, < to+1일. cs_id seek 후 소량이라 성능 무해)
     sql_entry = f"""
     SELECT TOP ({entry_limit})
-           COALESCE(ce.cse_bsn_dt, ce.bsn_dt) AS cse_bsn_dt, ce.cse_bsn_no, ce.cse_input_st,
+           COALESCE(ce.cse_bsn_dt, ce.bsn_dt) AS cse_bsn_dt,
+           ISNULL(ce.cse_dt, COALESCE(ce.cse_bsn_dt, ce.bsn_dt)) AS cse_dt, ce.cse_bsn_no, ce.cse_input_st,
            ISNULL(ce.cse_amt,0)     AS cse_amt,
            ISNULL(ce.cse_add_pnt,0) AS cse_add_pnt,
            ISNULL(ce.cse_use_pnt,0) AS cse_use_pnt,
            ISNULL(ce.cse_avb_pnt,0) AS cse_avb_pnt,
+           ce.memo,
            ce.cse_shop_id,
            ISNULL(s.shop_nm, ISNULL(ce.cse_shop_id, ce.shop_id)) AS cse_shop_nm
     FROM customer_entry ce WITH(NOLOCK)

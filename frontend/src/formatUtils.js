@@ -56,3 +56,16 @@ export const fmtMan = (v) => {
  * @example fmtPct(14.3456) → '14.3%'
  */
 export const fmtPct = (v) => `${(Number(v) || 0).toFixed(1)}%`;
+
+/**
+ * 소수점 1자리 포맷 (#,##0.0) – 회전율처럼 단위 기호가 없는 비율/배수에 사용
+ * - null/undefined/빈값 → '' (0.0 으로 채우지 않음)
+ * @example fmtDec1(3.246) → '3.2'
+ * @example fmtDec1(1234.5) → '1,234.5'
+ */
+export const fmtDec1 = (v) => {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '';
+  return n.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+};

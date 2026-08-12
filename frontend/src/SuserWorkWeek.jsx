@@ -16,8 +16,7 @@
  *  - 셀 클릭 → 상단 팔레트의 선택 시프트 적용
  *  - 드래그/배정 해제는 월간 화면과 동일 메커니즘
  */
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import PageToolbar from './PageToolbar';
+import React, { useState, useCallback, useRef, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -58,16 +57,6 @@ const WEEK_DOW = [1, 2, 3, 4, 5, 6, 0];  // 월~일 순서
 /* ── HH:MM 추출 (1900-01-01T08:00:00 → '08:00') ── */
 const toHHMM = (dt) => (dt && typeof dt === 'string' && dt.length >= 16) ? dt.substring(11, 16) : '';
 
-/* ── ISO 주 시작 (월요일) 구하기 ── */
-const getMonday = (date) => {
-  const d = new Date(date);
-  const dow = d.getDay();
-  const diff = dow === 0 ? -6 : 1 - dow;  // 일=>-6, 월=>0, 화=>-1, ...
-  d.setDate(d.getDate() + diff);
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
-
 const fmtDate = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
 const S = {
@@ -101,30 +90,25 @@ const S = {
     borderLeft: '2px solid #e5e7eb', background: '#fafbfc',
     position: 'sticky', right: 0, zIndex: 1,
   },
-  weekNav: { display: 'flex', alignItems: 'center', gap: 8 },
-  arrowBtn: {
-    width: 30, height: 30, border: '1px solid #d1d5db', background: '#fff',
-    borderRadius: 6, cursor: 'pointer', fontSize: 14, color: '#6b7280',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-  },
 };
 
 
-export default function SuserWorkWeek({ user, onClose }) {
+/*
+ * 매장선택 + 조회/저장/닫기 버튼은 부모(SuserWorkSchedule)의 공유 툴바에 있음.
+ * filters·주 시작일(weekStart)·조회여부(hasSearched)·활성여부(active)는 props로 내려받고,
+ * 조회/저장은 useImperativeHandle로 부모 버튼에 노출한다.
+ */
+const SuserWorkWeek = forwardRef(function SuserWorkWeek({ user, filters, hasSearched, active, weekStart, susermrEmpId = '' }, ref) {
   const searchCtrlRef = useRef(null);
   useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
 
-  const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: user?.s_id || '',
-    b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
-  });
+  /* ── 현재 로드된 데이터의 시그니처 (stale 판단·중복 조회 방지) ── */
+  const loadedSigRef = useRef(null);
+
   const [loading, setLoading] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
   const showMsg = useCallback((msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); }, []);
-
-  /* ── 주 시작일 (월요일) 상태 ── */
-  const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
 
   const [staff, setStaff] = useState([]);
   const [shifts, setShifts] = useState([]);
@@ -152,12 +136,6 @@ export default function SuserWorkWeek({ user, onClose }) {
   const displayMonth = useMemo(() => ({
     year: weekStart.getFullYear(), month: weekStart.getMonth() + 1,
   }), [weekStart]);
-
-  const changeWeek = useCallback((delta) => {
-    const d = new Date(weekStart);
-    d.setDate(d.getDate() + delta * 7);
-    setWeekStart(d);
-  }, [weekStart]);
 
   const shiftMap = useMemo(() => {
     const map = {};
@@ -202,6 +180,8 @@ export default function SuserWorkWeek({ user, onClose }) {
     if (!filters.shop_id || filters.shop_id === 'ALL') {
       showMsg('매장을 선택하세요.', 'warning'); return;
     }
+    // 현재 조회 대상 시그니처를 낙관적으로 기록 → 자동조회 effect의 중복 호출 방지
+    loadedSigRef.current = `${filters.s_id}|${filters.shop_id}|${displayMonth.year}|${displayMonth.month}|${susermrEmpId}`;
     setLoading(true);
     searchCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -210,7 +190,8 @@ export default function SuserWorkWeek({ user, onClose }) {
     try {
       const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
       const [staffRes, shiftRes, calRes] = await Promise.all([
-        apiFetchRaw('/api/suser-work-mon/staff', params, opts),
+        apiFetchRaw('/api/suser-work-mon/staff',
+          { ...params, susermr_emp_id: susermrEmpId || '' }, opts),
         apiFetchRaw('/api/suser-work-mon/shifts', params, opts),
         apiFetchRaw('/api/suser-work-mon/calendar',
           { ...params, year: displayMonth.year, month: displayMonth.month }, opts),
@@ -220,23 +201,25 @@ export default function SuserWorkWeek({ user, onClose }) {
       setAssignments(calRes || []);
       setSearched(true);
     } catch (e) {
-      if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
+      if (e.name !== 'AbortError') { loadedSigRef.current = null; showMsg('조회 오류: ' + e.message, 'error'); }
     } finally {
       setLoading(false);
     }
-  }, [filters, displayMonth, showMsg]);
+  }, [filters, displayMonth, susermrEmpId, showMsg]);
 
   /* ── 시프트 로드 후 첫 항목 자동 선택 ── */
   useEffect(() => {
     if (shifts.length > 0 && !selectedShift) setSelectedShift(shifts[0]);
   }, [shifts, selectedShift]);
 
-  useEffect(() => { if (searched) doSearch(); }, [displayMonth.year, displayMonth.month]); // eslint-disable-line
-  const initRef = useRef(true);
+  /* ── 최초 조회 후: 활성 탭이면 필터/월 변경·탭 전환 시 stale 상태 자동 재조회 ── */
+  const periodValid = !!(filters.s_id && filters.shop_id && filters.shop_id !== 'ALL');
+  const searchSig = `${filters.s_id}|${filters.shop_id}|${displayMonth.year}|${displayMonth.month}|${susermrEmpId}`;
   useEffect(() => {
-    if (initRef.current) { initRef.current = false; return; }
-    if (filters.s_id && filters.shop_id && filters.shop_id !== 'ALL') doSearch();
-  }, [filters.s_id, filters.shop_id]); // eslint-disable-line
+    if (!active || !hasSearched || !periodValid) return;
+    if (loadedSigRef.current === searchSig) return;  // 이미 최신 → 재조회 불필요
+    doSearch();
+  }, [active, hasSearched, periodValid, searchSig]); // eslint-disable-line
 
   /* ── 셀 클릭: 단건 배정/해제 (로컬 상태만, 저장은 별도 버튼) ── */
   const handleCellClick = useCallback((suserId, dtStr) => {
@@ -328,11 +311,8 @@ export default function SuserWorkWeek({ user, onClose }) {
     });
   }, [pendingChanges, filters, showMsg]);
 
-  const onButton = useCallback((btn) => {
-    if (btn === 'search') doSearch();
-    else if (btn === 'save') doSave();
-    else if (btn === 'close') onClose?.();
-  }, [doSearch, doSave, onClose]);
+  /* ── 부모 공유 툴바의 조회/저장 버튼에 노출 ── */
+  useImperativeHandle(ref, () => ({ doSearch, doSave }), [doSearch, doSave]);
 
   /* ── 컬럼 너비: 직원(110) + 7일(각 minmax 88) + 합계 2개(56) ── */
   const gridCols = `110px repeat(7, minmax(88px, 1fr)) 64px 64px`;
@@ -364,34 +344,8 @@ export default function SuserWorkWeek({ user, onClose }) {
     return totals;
   }, [assignments, weekDays, shiftMap, staff]);
 
-  const weekRangeLabel = useMemo(() => {
-    const first = weekDays[0];
-    const last = weekDays[6];
-    const sameMonth = first.getMonth() === last.getMonth();
-    if (sameMonth) {
-      return `${first.getFullYear()}년 ${first.getMonth()+1}월 ${first.getDate()}일 ~ ${last.getDate()}일`;
-    }
-    return `${first.getFullYear()}년 ${first.getMonth()+1}월 ${first.getDate()}일 ~ ${last.getMonth()+1}월 ${last.getDate()}일`;
-  }, [weekDays]);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', position: 'relative' }}>
-      <div className="toolbar-dates-below">
-        <PageToolbar
-          user={user} filters={filters} onFilterChange={setFilters}
-          buttons={{ search: true, save: true, close: true }}
-          onButton={onButton}
-        >
-          <div style={S.weekNav}>
-            <button type="button" style={S.arrowBtn} onClick={() => changeWeek(-1)}>◀</button>
-            <span style={{ fontSize: 14, fontWeight: 700, minWidth: 220, textAlign: 'center' }}>
-              {weekRangeLabel}
-            </span>
-            <button type="button" style={S.arrowBtn} onClick={() => changeWeek(1)}>▶</button>
-          </div>
-        </PageToolbar>
-      </div>
-
       {/* ── 시프트 팔레트 (월간 화면과 동일) ── */}
       {searched && shifts.length === 0 && (
         <div style={{
@@ -564,4 +518,6 @@ export default function SuserWorkWeek({ user, onClose }) {
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );
-}
+});
+
+export default SuserWorkWeek;

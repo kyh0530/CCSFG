@@ -17,7 +17,7 @@ from stock.stock_adjust_entry_list_db import (
     fetch_loss_list, save_loss_entries,
 )
 from stock.stock_adjust_entry_cret_db import fetch_stka_list
-from stock.stock_helper_db import apply_stock_adjust_entry, apply_stock_loss
+from stock.stock_helper_db import apply_stock_adjust_entry, apply_stock_loss, apply_stock_bsn
 
 router = APIRouter(prefix="/api/stock-adjust-entry-list", tags=["일괄폐기등록"])
 
@@ -85,6 +85,8 @@ def save_list(
         )
         # STOCK_BOOK.stk_stkae_qty 자동 반영
         apply_stock_adjust_entry(conn, h_id, s_id, shop_id, body.stkae_dt, username)
+        # 판매(BSN_GD) 반영 + 재고 차감 (수동관리 상품 전용, 멱등)
+        apply_stock_bsn(conn, h_id, s_id, shop_id, body.stkae_dt, username)
         # 로스(stk_calc_qty) 갱신
         loss_map = result.pop('loss_map', {})
         apply_stock_loss(conn, h_id, s_id, shop_id, body.stkae_dt, loss_map, username)
