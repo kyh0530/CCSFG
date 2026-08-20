@@ -110,6 +110,9 @@ const GOODS_COLUMNS = [
   { key: 'gd_eng_nm',       label: '상품명(영어)',     width: 130, editable: true },
   { key: 'gd_chn_nm',       label: '상품명(중국어)',    width: 130, editable: true },
   { key: 'gd_jpn_nm',       label: '상품명(일본어)',    width: 130, editable: true },
+  { key: 'gd_desc_eng',     label: '상품설명(영어)',    width: 200, editable: true },
+  { key: 'gd_desc_chn',     label: '상품설명(중국어)',   width: 200, editable: true },
+  { key: 'gd_desc_jpn',     label: '상품설명(일본어)',   width: 200, editable: true },
   { key: 'gd_if_nm',        label: '연동 상품명',      width: 130, editable: true },
   { key: 'cret_usrid',      label: '등록ID',          width: 80 },
   { key: 'cret_dt',         label: '등록일자',         width: 150, align: 'center', format: dtFmt },
@@ -438,6 +441,7 @@ const GoodsCret = ({ user, onClose }) => {
       stk_qty: 0, gd_scale_yn: 'N',
       gd_bsn_min_qty: 0, gd_bsn_first_qty: 0,
       gd_chn_nm: '', gd_jpn_nm: '', gd_if_nm: '',
+      gd_desc_eng: '', gd_desc_chn: '', gd_desc_jpn: '',
       _uid: ++uidRef.current,
       _isNew: true,   // 백엔드 INSERT 분기 진입용
       _dirty: true,   // 편집 없이도 저장 대상 포함

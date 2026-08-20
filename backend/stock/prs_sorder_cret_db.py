@@ -55,6 +55,34 @@ def fetch_sorder_header_list(conn, h_id, s_id, shop_id, so_dt):
     return _row_to_dict(cur, cur.fetchall())
 
 
+def fetch_sorder_month_summary(conn, h_id, s_id, shop_id, first_day, next_first):
+    """월별 입고 요약 — 입고일별 **입고장 수만** (live_yn='Y').
+
+    CDPos 매입등록(PRS_CRET) 입고일 달력의 날짜 배지용 — 그날 입고장이 몇 건인지 표시한다.
+    [first_day, next_first) 반개구간(월 시작 ~ 다음 달 1일)이라 월말 경계가 안전하다.
+
+    성능 메모: 예전엔 품목수·수량까지 `OUTER APPLY` 로 뽑았는데, 배지가 쓰는 값은 `so_cnt`
+    하나뿐이라 입고장 건수만큼 `so_goods` 를 반복 조회하는 순수 낭비였다(달력 표시 지연 원인).
+    `sorder` 단일 테이블 GROUP BY 로 축소. 품목수·수량이 다시 필요해지면 그때
+    `so_goods` 를 **한 번에** 조인해 집계할 것(APPLY 반복 금지).
+    `live_yn` 조건도 `ISNULL(...)='Y'` → SARGable 형태로 바꿔 인덱스를 탈 수 있게 했다.
+    """
+    cur = conn.cursor()
+    fd = first_day.isoformat() if hasattr(first_day, 'isoformat') else str(first_day)
+    nd = next_first.isoformat() if hasattr(next_first, 'isoformat') else str(next_first)
+    cur.execute("""
+        SELECT CONVERT(varchar(10), s.so_dt, 120) as so_dt,
+               COUNT(*) as so_cnt
+        FROM sorder s WITH(NOLOCK)
+        WHERE s.h_id = ? AND s.s_id = ? AND s.shop_id = ?
+          AND s.so_dt >= ? AND s.so_dt < ?
+          AND (s.live_yn = 'Y' OR s.live_yn IS NULL)
+        GROUP BY s.so_dt
+        ORDER BY s.so_dt
+    """, (h_id, s_id, shop_id, fd, nd))
+    return _row_to_dict(cur, cur.fetchall())
+
+
 def fetch_sorder_detail_list(conn, h_id, s_id, shop_id, so_dt, so_no):
     """입고 상세 목록"""
     cur = conn.cursor()

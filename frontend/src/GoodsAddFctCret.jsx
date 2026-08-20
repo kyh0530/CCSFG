@@ -20,6 +20,7 @@ const MENU_ID = 'm_goods_add_fct_cret';
 const API = '/api/goods-add-fct';
 
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
+const grayStyle = () => ({ color: '#999' });
 
 /* ── 좌측 상품 목록 컬럼 ── */
 const GOODS_LEFT_COLS = [
@@ -32,10 +33,10 @@ const GOODS_LEFT_COLS = [
 const SPL_MASTER_COLS = [
   { key: 'gd_id',     label: 'ID',    width: 80, align: 'center' },
   { key: 'gd_nm',     label: '상품명',  width: 200 },
-  { key: 'gd_spl_st', label: '구분',   width: 80, align: 'center', format: (v) => v === 'S' ? '세트상품' : v === 'C' ? '코스상품' : v },
-  { key: 'gd_prt_nm', label: '출력명', width: 120 },
-  { key: 'gdmr_nm',   label: '소분류', width: 100 },
   { key: 'gd_uc',     label: '단가',   width: 80, type: 'num', noSum: true },
+  { key: 'gdmr_nm',   label: '소분류',  width: 100 },
+  { key: 'gdtmr_nm',  label: '가상분류', width: 100 },
+  { key: 'gd_spl_st', label: '구분',   width: 80, align: 'center', format: (v) => v === 'S' ? '세트상품' : v === 'C' ? '코스상품' : v },
 ];
 
 /* ── 세트 구성 상세 컬럼 (dw_1_1 = d_goods_special_cret) ── */
@@ -43,18 +44,18 @@ const SPL_DETAIL_COLS = [
   { key: 'gds_id',       label: 'ID',          width: 80, align: 'center' },
   { key: 'gds_nm',       label: '구성 상품명',   width: 150, editable: true },
   { key: 'gdsmr_id',     label: '세트 분류',    width: 120, type: 'select', editable: true },
-  { key: 'gds_prt_nm',   label: '영수증 출력명', width: 120, editable: true },
+  { key: 'gds_uc',       label: '세트 단가',    width: 80, type: 'num', editable: true, noSum: true },
   { key: 'gds_bs_yn',    label: '기본',         width: 50, align: 'center', type: 'checkbox' },
   { key: 'gds_bs_sub_yn',  label: '자동주문',   width: 60, align: 'center', type: 'checkbox' },
   { key: 'gds_bs_sub_qty', label: '자동주문수량',   width: 70, type: 'num', editable: true, noSum: true },
-  { key: 'gds_uc',       label: '세트 단가',    width: 80, type: 'num', editable: true, noSum: true },
   { key: 'gds_kd_qty',   label: '수량',         width: 50, type: 'num', editable: true, noSum: true },
   { key: 'live_yn',      label: '사용',         width: 50, align: 'center', type: 'checkbox' },
-  { key: 'sort_no',      label: '순서',         width: 50, type: 'num', editable: true, noSum: true },
-  { key: 'cret_usrid',   label: '등록ID',       width: 70, align: 'center' },
-  { key: 'cret_dt',      label: '등록일',       width: 130, align: 'center', format: dtFmt },
-  { key: 'mod_usrid',    label: '수정ID',       width: 70, align: 'center' },
-  { key: 'mod_dt',       label: '수정일',       width: 130, align: 'center', format: dtFmt },
+  { key: 'sort_no',      label: '순서',         width: 50, type: 'num', align: 'center', noSum: true },
+  { key: 'gds_prt_nm',   label: '영수증 출력명', width: 120, editable: true },
+  { key: 'cret_usrid',   label: '등록ID',       width: 70, align: 'center', cellStyle: grayStyle },
+  { key: 'cret_dt',      label: '등록일',       width: 130, align: 'center', format: dtFmt, cellStyle: grayStyle },
+  { key: 'mod_usrid',    label: '수정ID',       width: 70, align: 'center', cellStyle: grayStyle },
+  { key: 'mod_dt',       label: '수정일',       width: 130, align: 'center', format: dtFmt, cellStyle: grayStyle },
 ];
 
 /* ── 즐겨찾기 컬럼 (dw_1_bookmark = d_goods_special_bookmark_cret) ── */
@@ -451,16 +452,20 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       showToast('이미 추가된 상품입니다.', 'warning'); return;
     }
     pendingDetailScrollRef.current = true;
-    setSplDetail(prev => [...prev, {
-      _uid: ++uidRef.current, _dirty: true,
-      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-      gd_id: selectedSplMaster.gd_id, gds_id: gd.gd_id, gds_nm: gd.gd_nm,
-      gdsmr_id: '', gds_st: selectedSplMaster.gd_spl_st || 'S',
-      gds_prt_nm: '', gds_bs_yn: 'N',
-      gds_uc_reapl_yn: 'N', gds_kd_qty: 1, gds_uc: 0,
-      gds_ovp_yn: 'Y', gds_bs_sub_yn: 'N', gds_bs_sub_qty: 0,
-      live_yn: 'Y', sort_no: prev.filter(r => r.gd_id === selectedSplMaster.gd_id).length + 1,
-    }]);
+    setSplDetail(prev => {
+      const groupRows = prev.filter(r => r.gd_id === selectedSplMaster.gd_id);
+      const maxSort = groupRows.reduce((m, r) => Math.max(m, Number(r.sort_no) || 0), 0);
+      return [...prev, {
+        _uid: ++uidRef.current, _dirty: true,
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+        gd_id: selectedSplMaster.gd_id, gds_id: gd.gd_id, gds_nm: gd.gd_nm,
+        gdsmr_id: '', gds_st: selectedSplMaster.gd_spl_st || 'S',
+        gds_prt_nm: '', gds_bs_yn: 'N',
+        gds_uc_reapl_yn: 'N', gds_kd_qty: 1, gds_uc: 0,
+        gds_ovp_yn: 'Y', gds_bs_sub_yn: 'N', gds_bs_sub_qty: 0,
+        live_yn: 'Y', sort_no: maxSort + 10,
+      }];
+    });
   };
 
   const addToBookmark = (gd) => {
@@ -549,6 +554,50 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   };
   const handleDragOver = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; e.currentTarget.style.outline = '2px dashed #1976d2'; };
   const handleDragLeave = (e) => { e.currentTarget.style.outline = ''; };
+
+  /* ═══════════════════════════════════════════ */
+  /* 세트 구성 상세 — 행 드래그로 순서 변경 (10 단위로 재부여) */
+  /* ═══════════════════════════════════════════ */
+  const detailDragUidRef = useRef(null);
+  const [dragOverDetailUid, setDragOverDetailUid] = useState(null);
+
+  const handleDetailReorder = useCallback((targetRow) => {
+    const dragUid = detailDragUidRef.current;
+    detailDragUidRef.current = null;
+    if (!dragUid || dragUid === targetRow._uid) return;
+    setSplDetail(prev => {
+      const groupId = targetRow.gd_id;
+      const groupRows = prev.filter(r => r.gd_id === groupId);
+      const others = prev.filter(r => r.gd_id !== groupId);
+      const fromIdx = groupRows.findIndex(r => r._uid === dragUid);
+      const toIdx = groupRows.findIndex(r => r._uid === targetRow._uid);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const reordered = [...groupRows];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+      const renumbered = reordered.map((r, i) => ({ ...r, sort_no: (i + 1) * 10, _dirty: true }));
+      return [...others, ...renumbered];
+    });
+  }, []);
+
+  const detailRowProps = useCallback((row) => ({
+    draggable: true,
+    onDragStart: (e) => {
+      detailDragUidRef.current = row._uid;
+      e.stopPropagation();
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(row._uid));
+    },
+    onDragOver: (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setDragOverDetailUid(row._uid); },
+    onDragLeave: (e) => { e.stopPropagation(); setDragOverDetailUid(prev => (prev === row._uid ? null : prev)); },
+    onDrop: (e) => { e.preventDefault(); e.stopPropagation(); setDragOverDetailUid(null); handleDetailReorder(row); },
+    onDragEnd: () => { detailDragUidRef.current = null; setDragOverDetailUid(null); },
+    style: { cursor: 'grab' },
+  }), [handleDetailReorder]);
+
+  const detailRowClassName = useCallback((row) => (
+    dragOverDetailUid === row._uid ? 'drag-over-row' : ''
+  ), [dragOverDetailUid]);
 
   /* ═══════════════════════════════════════════ */
   /* 셀 변경 핸들러 (filteredRef 패턴)            */
@@ -669,19 +718,22 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       return;
     }
 
-    // 기존 행 이어서 하단에 추가
-    const curCount = filteredSplDetail.length;
-    const newRows = bookmarkData.map((r, i) => ({
-      _uid: ++uidRef.current, _dirty: true,
-      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-      gd_id: selectedSplMaster.gd_id, gds_id: r.gds_id, gds_nm: r.gds_nm,
-      gdsmr_id: r.gdsmr_id || '', gds_st: selectedSplMaster.gd_spl_st || 'S',
-      gds_prt_nm: r.gds_prt_nm || '', gds_bs_yn: r.gds_bs_yn || 'N',
-      gds_uc_reapl_yn: r.gds_uc_reapl_yn || 'N', gds_kd_qty: r.gds_kd_qty || 1,
-      gds_uc: r.gds_uc || 0, gds_ovp_yn: r.gds_ovp_yn || 'Y',
-      gds_bs_sub_yn: r.gds_bs_sub_yn || 'N', gds_bs_sub_qty: r.gds_bs_sub_qty || 0,
-      live_yn: 'Y', sort_no: curCount + i + 1,
-    }));
+    // 기존 행 이어서 하단에 추가 (10 단위로 순번 부여)
+    let maxSort = filteredSplDetail.reduce((m, r) => Math.max(m, Number(r.sort_no) || 0), 0);
+    const newRows = bookmarkData.map((r) => {
+      maxSort += 10;
+      return {
+        _uid: ++uidRef.current, _dirty: true,
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+        gd_id: selectedSplMaster.gd_id, gds_id: r.gds_id, gds_nm: r.gds_nm,
+        gdsmr_id: r.gdsmr_id || '', gds_st: selectedSplMaster.gd_spl_st || 'S',
+        gds_prt_nm: r.gds_prt_nm || '', gds_bs_yn: r.gds_bs_yn || 'N',
+        gds_uc_reapl_yn: r.gds_uc_reapl_yn || 'N', gds_kd_qty: r.gds_kd_qty || 1,
+        gds_uc: r.gds_uc || 0, gds_ovp_yn: r.gds_ovp_yn || 'Y',
+        gds_bs_sub_yn: r.gds_bs_sub_yn || 'N', gds_bs_sub_qty: r.gds_bs_sub_qty || 0,
+        live_yn: 'Y', sort_no: maxSort,
+      };
+    });
     setSplDetail(prev => [...prev, ...newRows]);
     showMsg(`${newRows.length}건 적용 완료`, 'success');
   };
@@ -806,11 +858,6 @@ const GoodsAddFctCret = ({ user, onClose }) => {
             <label><input type="radio" name="mode" value="etc"
               checked={mode === 'etc'} onChange={() => setMode('etc')} /><span>분류등록</span></label>
           </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-            <input type="checkbox" checked={showLiveOnly}
-              onChange={e => setShowLiveOnly(e.target.checked)} />
-            사용만
-          </label>
           {mode === 'set' && (
             <ClearableInput value={masterSearch}
               onChange={e => setMasterSearch(e.target.value)} onClear={() => setMasterSearch('')}
@@ -931,6 +978,12 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                       : '상위 세트상품을 클릭하세요'}
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
+                      <input type="checkbox" checked={showLiveOnly}
+                        onChange={e => setShowLiveOnly(e.target.checked)} />
+                      사용만
+                    </label>
+                    <div style={{ width: 1, height: 12, background: '#d1d5db' }} />
                     <span style={{ fontSize: 11, color: '#555' }}>즐겨찾기</span>
                     <select value={bookmarkNo} onChange={e => loadBookmark(Number(e.target.value))}
                       style={{ height: 22, fontSize: 11, border: '1px solid #ccc', borderRadius: 3, padding: '0 2px' }}>
@@ -958,7 +1011,14 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                     data={filteredSplDetail}
                     onCellChange={handleSplDetailChange}
                     onRowClick={(row, idx) => setSelectedDetailIdx(idx)}
-                    emptyMessage={selectedSplMaster ? '구성 없음 (좌측 상품 드래그 또는 더블클릭으로 추가)' : ''}
+                    rowProps={detailRowProps}
+                    rowClassName={detailRowClassName}
+                    emptyMessage={selectedSplMaster ? (
+                      <span style={{ textAlign: 'center' }}>
+                        구성 없음 (좌측 상품 드래그 또는 더블클릭으로 추가)<br />
+                        <span style={{ fontSize: 11 }}>추가된 행은 위아래로 드래그하여 순서를 정렬할 수 있습니다.</span>
+                      </span>
+                    ) : ''}
                     excelName="세트구성" />
                 </div>
               </div>
@@ -1012,13 +1072,25 @@ const GoodsAddFctCret = ({ user, onClose }) => {
 
         {/* ═══ rb_2: 분류등록 모드 ═══ */}
         {mode === 'etc' && (
-          <div ref={minorGridRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <DataGrid menuId={MENU_ID} gridId="dw_1_2" columns={SPL_MINOR_COLS}
-              data={splMinorCret}
-              onCellChange={handleSplMinorChange}
-              onRowClick={(row, idx) => setSelectedMinorIdx(idx)}
-              emptyMessage={searched ? '소분류가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-              excelName="특상소분류" />
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+            border: '1px solid #d1d5db', borderRadius: 10, background: '#fff' }}>
+            <div style={{ padding: '4px 10px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0',
+              borderRadius: '10px 10px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>특상 소분류 목록</span>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
+                <input type="checkbox" checked={showLiveOnly}
+                  onChange={e => setShowLiveOnly(e.target.checked)} />
+                사용만
+              </label>
+            </div>
+            <div ref={minorGridRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <DataGrid menuId={MENU_ID} gridId="dw_1_2" columns={SPL_MINOR_COLS}
+                data={splMinorCret}
+                onCellChange={handleSplMinorChange}
+                onRowClick={(row, idx) => setSelectedMinorIdx(idx)}
+                emptyMessage={searched ? '소분류가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+                excelName="특상소분류" />
+            </div>
           </div>
         )}
       </div>

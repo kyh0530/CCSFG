@@ -19,10 +19,10 @@ const MENU_ID = 'm_good_excel_cret';
 /* ── 기본 컬럼 (필수, 항상 포함) ── */
 const BASE_COLS = [
   { key: 'SHOP_ID', header: '매장코드',  width: 90,  desc: 'ALL=본사상품', required: true },
-  { key: 'GD_ID',   header: '상품ID',   width: 90,  desc: '비우면 자동채번' },
-  { key: 'GD_NM',   header: '상품명',    width: 200, desc: '상품 이름', required: true },
+  { key: 'GD_ID',   header: '상품ID',   width: 90,  desc: '비우면 자동채번(신규) · 기존 상품ID면 작성한 컬럼만 수정' },
+  { key: 'GD_NM',   header: '상품명',    width: 200, desc: '상품 이름 (신규 등록 시 필수)', required: true },
   { key: 'GD_UC',   header: '상품단가',  width: 90,  desc: '숫자', type: 'num', noSum: true },
-  { key: 'GDMR_ID', header: '분류코드',  width: 100, desc: '소분류 ID', required: true },
+  { key: 'GDMR_ID', header: '분류코드',  width: 100, desc: '소분류 ID (신규 등록 시 필수)', required: true },
   { key: 'LIVE_YN', header: '사용여부',  width: 60,  desc: 'Y / N', align: 'center' },
 ];
 
@@ -47,6 +47,9 @@ const OPTIONAL_COLS = [
   { key: 'GD_ENG_NM',     header: '영어명',       width: 130 },
   { key: 'GD_CHN_NM',     header: '중국어명',     width: 130 },
   { key: 'GD_JPN_NM',     header: '일본어명',     width: 130 },
+  { key: 'GD_DESC_ENG',   header: '상품설명(영어)',   width: 200 },
+  { key: 'GD_DESC_CHN',   header: '상품설명(중국어)', width: 200 },
+  { key: 'GD_DESC_JPN',   header: '상품설명(일본어)', width: 200 },
   { key: 'GD_IF_NM',      header: '연동상품명',   width: 130 },
   { key: 'IF_ID',         header: '연동ID',       width: 100 },
   { key: 'GD_REF_ID',     header: '참조ID',       width: 100 },
@@ -70,6 +73,7 @@ Object.assign(HEADER_MAP, {
   '상품 인쇄 명칭': 'GD_PRT_NM', '인쇄 명칭': 'GD_PRT_NM',
   'Memo(상품설명)': 'MEMO', 'Memo': 'MEMO', '상품설명': 'MEMO',
   '상품명(영어)': 'GD_ENG_NM', '상품명(중국어)': 'GD_CHN_NM', '상품명(일본어)': 'GD_JPN_NM',
+  '상품설명(영어)': 'GD_DESC_ENG', '상품설명(중국어)': 'GD_DESC_CHN', '상품설명(일본어)': 'GD_DESC_JPN',
 });
 const HEADER_MAP_NOSPACE = {};
 for (const [k, v] of Object.entries(HEADER_MAP)) HEADER_MAP_NOSPACE[k.replace(/\s+/g, '')] = v;
@@ -242,7 +246,7 @@ export default function GoodsExcelCret({ user, onClose }) {
             if (key) out[key] = val;
           }
           return out;
-        }).filter(r => r.GD_NM);
+        }).filter(r => r.GD_NM || (r.SHOP_ID && r.GD_ID));   // 상품명 없어도 매장+상품ID로 기존 상품 수정 가능
 
         if (mapped.length === 0) {
           showMsg('매핑 가능한 데이터가 없습니다. 엑셀 헤더를 확인하세요.', 'warning');
@@ -260,15 +264,22 @@ export default function GoodsExcelCret({ user, onClose }) {
         const result = mapped.map(r => {
           const errors = [];
           const shopId = String(r.SHOP_ID || '').trim();
+          const gdId = String(r.GD_ID || '').trim();
+          // 매장코드+상품ID가 기존 상품과 일치 → 수정. 이 경우 작성된 컬럼만 반영하므로
+          // 상품명/분류코드는 필수가 아니다 (예: 다국어명만 채운 엑셀로 업데이트).
+          const isExisting = shopId && gdId && existingIds.has(`${shopId}|${gdId}`);
+
           if (!shopId) errors.push('매장코드 필수');
-          if (!r.GD_NM || !String(r.GD_NM).trim()) errors.push('상품명 필수');
-          if (!r.GDMR_ID || !String(r.GDMR_ID).trim()) errors.push('분류코드 필수');
+          if (!isExisting) {
+            if (!r.GD_NM || !String(r.GD_NM).trim()) errors.push('상품명 필수');
+            if (!r.GDMR_ID || !String(r.GDMR_ID).trim()) errors.push('분류코드 필수');
+          }
           if (r.GD_UC !== '' && r.GD_UC !== undefined && isNaN(Number(r.GD_UC))) errors.push('단가 숫자');
 
-          const gdId = String(r.GD_ID || '').trim();
-          const isExisting = gdId && existingIds.has(`${shopId}|${gdId}`);
-
-          const row = { ...r, SHOP_ID: shopId || '', GD_ID: gdId, LIVE_YN: r.LIVE_YN || 'Y' };
+          const row = { ...r, SHOP_ID: shopId || '', GD_ID: gdId };
+          // 신규 행만 사용여부 기본값(Y) 적용. 기존 상품 수정 행은 엑셀에 사용여부 컬럼이
+          // 없으면 손대지 않는다 (안 그러면 매번 강제로 사용중 상태로 되돌아감).
+          if (!isExisting && !row.LIVE_YN) row.LIVE_YN = 'Y';
           numKeys.forEach(k => {
             if (k in row) {
               const v = typeof row[k] === 'string' ? row[k].replace(/[,\s]/g, '') : row[k];
@@ -434,6 +445,28 @@ export default function GoodsExcelCret({ user, onClose }) {
       {data.length === 0 ? (
         /* ════ 업로드 전 화면 ════ */
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+          {/* ── 신규/수정 안내 ── */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                <span style={{ ...TAG_BASE, padding: '1px 8px', background: '#dcfce7', color: '#166534' }}>신규</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#166534' }}>매장코드+상품ID가 기존에 없는 경우</span>
+              </div>
+              <div style={{ fontSize: 11, color: '#166534', lineHeight: 1.5 }}>
+                새 상품으로 등록됩니다. 상품ID를 비우면 자동 채번됩니다. <b>상품명·분류코드는 필수</b>입니다.
+              </div>
+            </div>
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                <span style={{ ...TAG_BASE, padding: '1px 8px', background: '#dbeafe', color: '#1e40af' }}>수정</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#1e40af' }}>매장코드+상품ID가 기존 상품과 일치하는 경우</span>
+              </div>
+              <div style={{ fontSize: 11, color: '#1e40af', lineHeight: 1.5 }}>
+                <b>엑셀에 작성한 컬럼만 반영</b>되고 나머지 값은 그대로 유지됩니다. 상품명·분류코드 없이 다국어명 등 원하는 컬럼만 채워 올려도 됩니다.
+              </div>
+            </div>
+          </div>
 
           {/* ── 기본 컬럼 ── */}
           <div>

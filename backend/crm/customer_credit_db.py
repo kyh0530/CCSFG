@@ -3,8 +3,9 @@ customer_credit_db.py  –  외상·선불 관리 DB 함수 (PB 이관)
 
 PB 원본: d_customer_tick_shop_rtv, d_bsn_cs_tick_dtl_rtv
 
-외상(미수): bsn_cs_tick (bct_st='I' 발생, bct_ccl_yn='L' 정상,
+외상(미수): bsn_cs_tick (bct_st='O' 발생/판매, bct_ccl_yn='L' 정상,
             bct_remain_st N미납/P부분납/Y완납, bct_remain_amt 미수잔액)
+            ※ bct_st='I'는 입금(수금). PB 원본(w_bsn_order.srw) 기준.
 선불/잔액:  customer.cs_shop_tick_amt (미/선수금) + customer_pay_entry
 
 조회 전용(1차). 수금 입력(UPDATE)은 별도 백엔드 API 정상 경로로만.
@@ -41,7 +42,7 @@ def fetch_credit(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
     ) c
     WHERE t.h_id = ? AND t.s_id = ? AND t.shop_id = ?
       AND t.bsn_dt BETWEEN ? AND ?
-      AND t.bct_st = 'I'
+      AND t.bct_st = 'O'
       AND ISNULL(t.bct_ccl_yn,'L') = 'L'
       {remain_filter}
     ORDER BY t.bsn_dt DESC, t.bct_no DESC

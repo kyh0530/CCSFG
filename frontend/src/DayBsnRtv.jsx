@@ -47,7 +47,7 @@ const COLUMNS = [
   { key: 'b_odr_cnt',     label: '주문수',     width: 65,  align: 'right', type: 'num' },
   { key: 'b_odr_gd_cnt',  label: '주문상품수', width: 80,  align: 'right', type: 'num' },
   { key: 'b_tax_amt',     label: '부가세',     width: 90,  align: 'right', type: 'num' },
-  { key: 'b_svc_crg_amt', label: '봉사료',     width: 80,  align: 'right', type: 'num' },
+  { key: 'b_crg_pos_id',  label: '결제 POS',   width: 90,  align: 'center' },
   { key: 'stb_id',        label: '테이블',     width: 70,  align: 'center' },
 ];
 

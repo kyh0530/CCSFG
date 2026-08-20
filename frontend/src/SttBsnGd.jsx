@@ -78,6 +78,31 @@ function insertGroupSubtotals(data, groupKey, labelKey, numericKeys) {
   return result;
 }
 
+/**
+ * 세트상품처럼 상품 1건에 하위상품이 여러 행으로 붙는 데이터에서,
+ * 같은 그룹키(gd_id)가 연속될 때 상품 단위 합계 컬럼은 첫 행에만 남기고
+ * 이후 행은 비워 합계(Footer) 중복 합산을 방지한다.
+ * @param {Array} data - groupKey 기준으로 이미 정렬된 데이터
+ * @param {string} groupKey - 그루핑 기준 필드명 (예: gd_id)
+ * @param {Array} blankKeys - 첫 행 이후 비울 컬럼 목록 (상품 단위 합계 컬럼)
+ */
+function blankRepeatedGroupValues(data, groupKey, blankKeys) {
+  if (!data || data.length === 0) return data;
+  let prevKey;
+  let first = true;
+  return data.map((row) => {
+    const gv = row[groupKey];
+    if (!first && gv === prevKey) {
+      const blanked = { ...row };
+      blankKeys.forEach((k) => { blanked[k] = ''; });
+      return blanked;
+    }
+    first = false;
+    prevKey = gv;
+    return row;
+  });
+}
+
 
 /* ═══════════════════════════════════════════════ */
 /*  컬럼 정의                                        */
@@ -495,12 +520,16 @@ const SttBsnGd = ({ user, onClose }) => {
   /* ─── 탭5 프론트 분류 필터 (PB ue_filter, 포함 전용) ─── */
   const tab5Filtered = useMemo(() => {
     const { gdh_id, gdmj_id, gdmr_id } = appliedClass;
-    if (!(gdh_id || gdmj_id || gdmr_id)) return tab5Data;
     const eq = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
-    return tab5Data.filter((r) =>
-      (!gdmr_id || eq(r.gdmr_id, gdmr_id)) &&
-      (!gdmj_id || eq(r.gdmj_id, gdmj_id)) &&
-      (!gdh_id  || eq(r.gdh_id,  gdh_id)));
+    const filtered = (gdh_id || gdmj_id || gdmr_id)
+      ? tab5Data.filter((r) =>
+          (!gdmr_id || eq(r.gdmr_id, gdmr_id)) &&
+          (!gdmj_id || eq(r.gdmj_id, gdmj_id)) &&
+          (!gdh_id  || eq(r.gdh_id,  gdh_id)))
+      : tab5Data;
+    // 하위상품 행마다 상품 단위 합계(실단가/판매수량/매출금액)가 반복 표시되어
+    // 합계(Footer)가 하위상품 개수만큼 부풀려지는 문제 방지 → 첫 행에만 남기고 나머지는 비움
+    return blankRepeatedGroupValues(filtered, 'gd_id', ['gd_uc', 'sbg_real_qty', 'cal_sbg_real_amt']);
   }, [tab5Data, appliedClass]);
 
 

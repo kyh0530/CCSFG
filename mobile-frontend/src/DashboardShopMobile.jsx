@@ -4,7 +4,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell,
 } from 'recharts';
-import { numFmt, shortAmt, BRAND, COLORS } from './mobileUtils';
+import { numFmt, shortAmt, BRAND, COLORS, today } from './mobileUtils';
 import { useAbort } from './fetchUtils';
 
 /**
@@ -119,7 +119,7 @@ const InfoTip = ({ text, light = false }) => {
 };
 
 /* ─── 증감 뱃지 ─── */
-const DeltaBadge = ({ curr, prev, light = false }) => {
+const DeltaBadge = ({ curr, prev, light = false, label = '전일대비' }) => {
   const c = Number(curr)||0, p = Number(prev)||0;
   if (p === 0) return <span style={light ? s.deltaNeutralLight : s.deltaNeutral}>-</span>;
   const pct = ((c-p)/p*100).toFixed(1);
@@ -129,7 +129,7 @@ const DeltaBadge = ({ curr, prev, light = false }) => {
     : (up ? '#ef4444' : '#2563eb');
   return (
     <span style={{ color, fontWeight:600, fontSize:11 }}>
-      {up ? '▲' : '▼'} {Math.abs(pct)}% 전일대비
+      {up ? '▲' : '▼'} {Math.abs(pct)}% {label}
     </span>
   );
 };
@@ -210,18 +210,18 @@ const ChartSection = ({ title, tooltip, children }) => (
 const DashboardShopMobile = ({ user, onMenuOpen }) => {
   const [data,    setData]    = useState(null);
   const [loading, setLoading] = useState(true);
-  const [bsnDt,   setBsnDt]   = useState(() => {
-    const d = new Date(); d.setDate(d.getDate()-1);
-    return d.toISOString().slice(0,10);
-  });
+  const [bsnDt,   setBsnDt]   = useState(() => today());
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState(null);
+  const isLiveToday = bsnDt === today();
   const { apiFetch } = useAbort();
 
   const fetchDashboard = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await apiFetch('/api/dashboard/shop', { bsn_dt: bsnDt });
+      const result = await apiFetch('/api/dashboard/shop', { bsn_dt: bsnDt, live: bsnDt === today() ? 1 : 0 });
       setData(result);
+      setFetchedAt(new Date());
     } catch { setData(null); }
     finally  { setLoading(false); }
   }, [bsnDt, apiFetch]);
@@ -237,7 +237,7 @@ const DashboardShopMobile = ({ user, onMenuOpen }) => {
           {onMenuOpen && <div style={{ ...s.hamburgerBtn, background:'#f3f4f6' }} />}
           <div>
             <div style={s.headerShopName}>{user?.ccu_nm || user?.shop_nm || '매장'}</div>
-            <div style={s.headerSub}>매출 대시보드</div>
+            <div style={s.headerSub}>{isLiveToday ? '실시간 매출 대시보드' : '매출 대시보드'}</div>
           </div>
         </div>
         <div style={s.headerRight}>
@@ -316,7 +316,7 @@ const DashboardShopMobile = ({ user, onMenuOpen }) => {
           )}
           <div>
             <div style={s.headerShopName}>{user?.ccu_nm || user?.shop_nm || '매장'}</div>
-            <div style={s.headerSub}>매출 대시보드</div>
+            <div style={s.headerSub}>{isLiveToday ? '실시간 매출 대시보드' : '매출 대시보드'}</div>
           </div>
         </div>
         <div style={s.headerRight}>
@@ -346,19 +346,33 @@ const DashboardShopMobile = ({ user, onMenuOpen }) => {
         {/* ── KPI 카드 2×2 ── */}
         <div style={s.kpiGrid}>
           <KpiCard
-            label="마감 매출" value={numFmt(todayAmt)} unit="원" accent
-            tooltip={"[산출식]\n선택한 영업일의 **최종 마감 매출**\n전일 동일 매장 매출과 비교\n\n[활용 방법]\n{#4ade80}매출 상승{/} → 객단가·건수 중 기여 요인 확인\n{#f87171}매출 하락{/} → 시간대별·상품별 원인 분석"}
-            badge={<DeltaBadge curr={todayAmt} prev={yestAmt} light />}
+            label={isLiveToday ? '실시간 매출' : '마감 매출'} value={numFmt(todayAmt)} unit="원" accent
+            tooltip={isLiveToday
+              ? "[산출식]\n오늘 **현재까지 누적된 실시간 매출**\n마감 전 집계이므로 최종 금액과 다를 수 있음\n전일 같은 시각까지의 누적 매출과 비교\n\n[활용 방법]\n{#4ade80}매출 상승{/} → 객단가·건수 중 기여 요인 확인\n{#f87171}매출 하락{/} → 시간대별·상품별 원인 분석"
+              : "[산출식]\n선택한 영업일의 **최종 마감 매출**\n전일 동일 매장 매출과 비교\n\n[활용 방법]\n{#4ade80}매출 상승{/} → 객단가·건수 중 기여 요인 확인\n{#f87171}매출 하락{/} → 시간대별·상품별 원인 분석"}
+            badge={
+              <>
+                <DeltaBadge curr={todayAmt} prev={yestAmt} light
+                  label={isLiveToday ? '전일 동시간 대비' : '전일대비'} />
+                {isLiveToday && fetchedAt && (
+                  <div style={{ marginTop:2, fontSize:9, color:'rgba(255,255,255,0.65)' }}>
+                    {String(fetchedAt.getHours()).padStart(2,'0')}:{String(fetchedAt.getMinutes()).padStart(2,'0')} 기준
+                  </div>
+                )}
+              </>
+            }
           />
           <KpiCard
             label="매출 건수" value={numFmt(todayCnt)} unit="건"
-            tooltip={"[산출식]\n당일 **결제 완료된 영수증 수**\n취소·환불 건은 제외\n\n[활용 방법]\n{#4ade80}건수 증가{/} → 방문 고객 증가 (프로모션 효과)\n{#f87171}건수 감소{/} → 유동인구·날씨·이벤트 점검"}
-            badge={<DeltaBadge curr={todayCnt} prev={yestCnt} />}
+            tooltip={isLiveToday
+              ? "[산출식]\n오늘 **현재까지 결제 완료된 영수증 수**\n취소·환불 건은 제외\n\n[활용 방법]\n{#4ade80}건수 증가{/} → 방문 고객 증가 (프로모션 효과)\n{#f87171}건수 감소{/} → 유동인구·날씨·이벤트 점검"
+              : "[산출식]\n당일 **결제 완료된 영수증 수**\n취소·환불 건은 제외\n\n[활용 방법]\n{#4ade80}건수 증가{/} → 방문 고객 증가 (프로모션 효과)\n{#f87171}건수 감소{/} → 유동인구·날씨·이벤트 점검"}
+            badge={<DeltaBadge curr={todayCnt} prev={yestCnt} label={isLiveToday ? '전일 동시간 대비' : '전일대비'} />}
           />
           <KpiCard
             label="객단가" value={numFmt(avgPrice)} unit="원"
             tooltip={"[산출식]\n**객단가** = 마감매출 ÷ 매출건수\n영수증 1건당 평균 결제금액\n\n[활용 방법]\n{#4ade80}객단가 상승{/} → 세트/업셀링 효과\n{#f87171}객단가 하락{/} → 할인·프로모션 영향 점검"}
-            badge={<DeltaBadge curr={avgPrice} prev={yestAvg} />}
+            badge={<DeltaBadge curr={avgPrice} prev={yestAvg} label={isLiveToday ? '전일 동시간 대비' : '전일대비'} />}
           />
           <KpiCard
             label="메뉴 평균단가" value={numFmt(aiv)} unit="원"

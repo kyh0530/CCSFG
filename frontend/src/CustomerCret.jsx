@@ -707,7 +707,11 @@ const CustomerCret = ({ user, onClose }) => {
                 양식 다운로드
               </button>
               <input ref={bulkFileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: 'none' }} onChange={handleBulkFileChange} />
-              <span style={{ fontSize: 11, color: '#6b7280' }}>[신규]로 행 추가 또는 엑셀 업로드 후 [저장]. 가입매장은 행별 선택.</span>
+              {canUnmask ? (
+                <span style={{ fontSize: 11, color: '#6b7280' }}>[신규]로 행 추가 또는 엑셀 업로드 후 [저장]. 가입매장은 행별 선택.</span>
+              ) : (
+                <span style={{ fontSize: 11, color: '#dc2626' }}>엑셀 등록은 관리자만 가능합니다. 고객관리자 권한이 있어야 합니다.</span>
+              )}
             </div>
           ) : (
             <>

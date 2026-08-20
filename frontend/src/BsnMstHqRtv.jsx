@@ -122,6 +122,8 @@ const BsnMstHqRtv = ({ user, onClose }) => {
   const [dates, setDates] = useState({ fromDate: today(), toDate: today() });
   // 탭3용 기간 범위 (동일 DateRangePicker 재사용)
   const [goodsDates, setGoodsDates] = useState(getDefaultDates());
+  // 탭3 전용: 키오스크 [기본품목+옵션조합] 판매를 GOODS_KIOSK_OPT_MAP 매핑으로 재집계할지 여부
+  const [mergeKioskOpt, setMergeKioskOpt] = useState(false);
 
   const [activeTab, setActiveTab] = useState('shop');
   const [shopData, setShopData] = useState([]);
@@ -207,6 +209,7 @@ const BsnMstHqRtv = ({ user, onClose }) => {
           shop_id: filters.shop_id,
           fm_dt:   goodsDates.fromDate,
           to_dt:   goodsDates.toDate,
+          merge_kiosk_opt: mergeKioskOpt,
         });
         if (!json) return; // aborted
         setGoodsData(enrichGoodsData(json));
@@ -216,7 +219,7 @@ const BsnMstHqRtv = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, filters, dates, goodsDates, enrichShopData, enrichBranchData, enrichGoodsData]);
+  }, [activeTab, filters, dates, goodsDates, mergeKioskOpt, enrichShopData, enrichBranchData, enrichGoodsData]);
 
   /* ─── 버튼 핸들러 ─── */
   const onButton = useCallback((action) => {
@@ -293,12 +296,23 @@ const BsnMstHqRtv = ({ user, onClose }) => {
             />
           </div>
         ) : (
-          <DateRangePicker
-            fromDate={goodsDates.fromDate}
-            toDate={goodsDates.toDate}
-            onChange={setGoodsDates}
-            label="기간"
-          />
+          <>
+            <DateRangePicker
+              fromDate={goodsDates.fromDate}
+              toDate={goodsDates.toDate}
+              onChange={setGoodsDates}
+              label="기간"
+            />
+            <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
+              title="키오스크의 [기본품목+옵션조합] 판매를 매핑 규칙에 따라 POS 완결형 단품코드로 재집계합니다.">
+              <input
+                type="checkbox"
+                checked={mergeKioskOpt}
+                onChange={(e) => setMergeKioskOpt(e.target.checked)}
+              />
+              키오스크 옵션조합 매핑 적용
+            </label>
+          </>
         )}
       </PageToolbar>
 

@@ -111,7 +111,8 @@ def _fetch_goods_list_impl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_i
         ISNULL(goods.gd_bsn_min_qty, 0) AS gd_bsn_min_qty,
         ISNULL(goods.gd_bsn_first_qty, 0) AS gd_bsn_first_qty,
         goods.gd_img_path, goods.gd_img_file_no,
-        goods.gd_chn_nm, goods.gd_jpn_nm, goods.gd_if_nm
+        goods.gd_chn_nm, goods.gd_jpn_nm, goods.gd_if_nm,
+        goods.gd_desc_eng, goods.gd_desc_chn, goods.gd_desc_jpn
     FROM goods WITH(NOLOCK)
     LEFT OUTER JOIN goods_minor WITH(NOLOCK)
         ON goods.h_id = goods_minor.h_id
@@ -484,6 +485,7 @@ def _save_goods_to_shops_impl(conn: pyodbc.Connection, h_id: str, s_id: str,
         'tablet_use_yn',
         'gd_scale_yn', 'gd_bsn_min_qty', 'gd_bsn_first_qty',
         'gd_chn_nm', 'gd_jpn_nm', 'gd_if_nm',
+        'gd_desc_eng', 'gd_desc_chn', 'gd_desc_jpn',
     ]
 
     # 숫자형 컬럼 (DB: numeric/int/decimal) → 문자열로 넘어오면 변환 필요

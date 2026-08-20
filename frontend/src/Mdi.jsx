@@ -74,6 +74,7 @@ const GoodsVrf = lazy(() => import('./GoodsVrf'));
 const GoodsSoldoutMng = lazy(() => import('./GoodsSoldoutMng'));
 const PrinterGdCret = lazy(() => import('./PrinterGdCret'));
 const GoodsAddFctCret = lazy(() => import('./GoodsAddFctCret'));
+const GoodsKioskOptMapCret = lazy(() => import('./GoodsKioskOptMapCret'));
 const ShopCret = lazy(() => import('./ShopCret'));
 const ShopMasterCret = lazy(() => import('./ShopMasterCret'));
 const HsbCret = lazy(() => import('./HsbCret'));
@@ -96,6 +97,7 @@ const PromotionCret = lazy(() => import('./PromotionCret'));
 const GoodsExcelCret = lazy(() => import('./GoodsExcelCret'));
 const LabelPrint = lazy(() => import('./LabelPrint'));
 const BmTemplateConfig = lazy(() => import('./BmTemplateConfig'));
+const DdlChangeMng = lazy(() => import('./DdlChangeMng'));
 const SctDpCret = lazy(() => import('./SctDpCret'));
 const BbsCret = lazy(() => import('./BbsCret'));
 /*근태관리*/
@@ -186,6 +188,7 @@ const PAGE_MAP = {
   m_goods_soldout_mng: GoodsSoldoutMng,
   m_pos_printer_gd_cret: PrinterGdCret,
   m_goods_add_fct_cret: GoodsAddFctCret,
+  m_goods_kiosk_opt_map: GoodsKioskOptMapCret,
   m_suser_cret: SuserCret,
   m_suser_minor_cret: SuserMinorCret,
   m_shop_cret: ShopCret,
@@ -204,6 +207,7 @@ const PAGE_MAP = {
   m_goods_image_cret: GoodsImageCret,
   m_promotion_cret: PromotionCret,
   m_delivery_templete: BmTemplateConfig,
+  m_ddl_change_mng: DdlChangeMng,  // 사이드바 메뉴 없음 — DashboardHQ의 "DDL 관리" 버튼이 openSheet로 직접 호출
   m_sct_dp_cret: SctDpCret,
   m_good_excel_cret: GoodsExcelCret,
   m_barcode_label_mng: LabelPrint,
@@ -588,7 +592,7 @@ const MDI = ({ user, onLogout }) => {
               ? <DashboardPartner user={user} />
               : isShopDashboard
                 ? <DashboardShop user={user} />
-                : <DashboardHQ user={user} />
+                : <DashboardHQ user={user} onOpenDdlMng={() => openSheet({ id: 'm_ddl_change_mng', name: 'DB 변경관리(DDL)' })} />
             }
           </div>
 

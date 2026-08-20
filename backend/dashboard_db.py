@@ -126,14 +126,17 @@ def fetch_dash_hourly(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: st
     return _fetch_list(cur)
 
 
-def fetch_dash_weekly(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, bsn_dt: str) -> list:
-    """최근 7일 매출 추이
+def fetch_dash_weekly(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, bsn_dt: str,
+                       days: int = 7) -> list:
+    """최근 N일(기본 7일) 매출 추이
     [성능] DATEADD(day,-6,?) 함수 연산 제거 → Python에서 날짜 계산 후 리터럴 바인딩
            → (h_id, s_id, shop_id, bsn_dt) 인덱스 Range Seek 보장
+    [실시간 대시보드] days=6으로 호출하면 bsn_dt(=어제) 기준 마감된 6일만 반환
+           → 라우터에서 당일 실시간 포인트를 이어붙여 총 7일 구성
     """
     from datetime import datetime, timedelta
     dt = datetime.strptime(bsn_dt, '%Y-%m-%d')
-    fm_dt = (dt - timedelta(days=6)).strftime('%Y-%m-%d')
+    fm_dt = (dt - timedelta(days=days - 1)).strftime('%Y-%m-%d')
 
     sql = """
         SELECT bsn_dt,
@@ -171,6 +174,121 @@ def fetch_dash_top_products(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
            AND stt_bsn_gd.bsn_dt = ?
          GROUP BY ISNULL(goods.gd_nm, '미등록')
          ORDER BY SUM(stt_bsn_gd.SBG_REAL_AMT) DESC
+    """
+    cur = conn.cursor()
+    cur.execute(sql, h_id, s_id, shop_id, bsn_dt)
+    return _fetch_list(cur)
+
+
+# ──────────────────────────────────────────────
+# 매장 대시보드 — 당일 실시간 (마감 전, 원장 bsn_mst/bsn_gd 직접 집계)
+# [취소 제외] live_yn = 'Y' AND ISNULL(B_CRG_CHG_YN,'N') <> 'Y'
+#   → backend/bsnManagement/bsn_mst_hq_rtv_db.py "실시간 매장별 조회"와 동일 관례
+# ──────────────────────────────────────────────
+
+_LIVE_FILTER = "AND m.live_yn = 'Y' AND ISNULL(m.B_CRG_CHG_YN, 'N') <> 'Y'"
+
+
+def fetch_dash_today_summary_live(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                                   bsn_dt: str) -> dict:
+    """당일 실시간 매출 요약 + 전일 '동시간대' 누적 매출 (전일대비 왜곡 방지)
+    - 반환 키는 fetch_dash_today_summary와 동일하게 맞춰 프론트/라우터 무수정
+    - 매출 확정 시각: COALESCE(b_crg_dt, b_odr_dt)
+    """
+    from datetime import datetime, timedelta
+    dt = datetime.strptime(bsn_dt, '%Y-%m-%d')
+    yest_dt = (dt - timedelta(days=1)).strftime('%Y-%m-%d')
+    now_cut = datetime.combine((dt - timedelta(days=1)).date(), datetime.now().time())
+
+    cur = conn.cursor()
+
+    # ── 당일 실시간 합계 (bsn_dt 단일 Seek) ──
+    cur.execute(f"""
+        SELECT
+            ISNULL(SUM(m.b_real_amt - m.b_dst_amt), 0) AS today_amt,
+            COUNT(*)                                    AS today_cnt,
+            ISNULL(SUM(m.b_cash_amt), 0) AS today_cash,
+            ISNULL(SUM(m.b_crt_amt),  0) AS today_card,
+            ISNULL(SUM(m.b_vcr_amt),  0) AS today_vcr,
+            ISNULL(SUM(m.b_pnt_amt),  0) AS today_pnt,
+            ISNULL(SUM(m.b_oln_amt),  0) AS today_oln,
+            ISNULL(SUM(m.b_vst_cnt),  0) AS today_vst
+          FROM bsn_mst m WITH(NOLOCK)
+         WHERE m.h_id = ? AND m.s_id = ? AND m.shop_id = ?
+           AND m.bsn_dt = ?
+           {_LIVE_FILTER}
+    """, h_id, s_id, shop_id, bsn_dt)
+    row = _fetch_dict(cur)
+
+    # ── 당일 판매수량 (bsn_gd JOIN bsn_mst) ──
+    cur.execute(f"""
+        SELECT ISNULL(SUM(g.BG_QTY), 0) AS today_qty
+          FROM bsn_gd g WITH(NOLOCK)
+          JOIN bsn_mst m WITH(NOLOCK)
+            ON m.h_id = g.h_id AND m.s_id = g.s_id AND m.shop_id = g.shop_id
+           AND m.bsn_dt = g.bsn_dt AND m.bsn_no = g.bsn_no
+         WHERE g.h_id = ? AND g.s_id = ? AND g.shop_id = ?
+           AND g.bsn_dt = ?
+           AND g.BG_ODR_ST <> 'D'
+           {_LIVE_FILTER}
+    """, h_id, s_id, shop_id, bsn_dt)
+    row.update(_fetch_dict(cur))
+
+    # ── 전일 동시간대 누적 (같은 필터 + 시각 컷오프) ──
+    cur.execute(f"""
+        SELECT
+            ISNULL(SUM(m.b_real_amt - m.b_dst_amt), 0) AS yest_amt,
+            COUNT(*)                                    AS yest_cnt
+          FROM bsn_mst m WITH(NOLOCK)
+         WHERE m.h_id = ? AND m.s_id = ? AND m.shop_id = ?
+           AND m.bsn_dt = ?
+           AND COALESCE(m.b_crg_dt, m.b_odr_dt) <= ?
+           {_LIVE_FILTER}
+    """, h_id, s_id, shop_id, yest_dt, now_cut)
+    row.update(_fetch_dict(cur))
+
+    return row
+
+
+def fetch_dash_hourly_live(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                            bsn_dt: str) -> list:
+    """당일 실시간 시간대별 매출 (정시 0~23시 단순 집계 — 매장별 커스텀 TM_ID 근사)"""
+    sql = f"""
+        SELECT DATEPART(HOUR, COALESCE(m.b_crg_dt, m.b_odr_dt)) AS tm_id,
+               SUM(m.b_real_amt - m.b_dst_amt)                   AS sbt_real_amt
+          FROM bsn_mst m WITH(NOLOCK)
+         WHERE m.h_id = ? AND m.s_id = ? AND m.shop_id = ?
+           AND m.bsn_dt = ?
+           {_LIVE_FILTER}
+         GROUP BY DATEPART(HOUR, COALESCE(m.b_crg_dt, m.b_odr_dt))
+         ORDER BY tm_id
+    """
+    cur = conn.cursor()
+    cur.execute(sql, h_id, s_id, shop_id, bsn_dt)
+    return _fetch_list(cur)
+
+
+def fetch_dash_top_products_live(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                                  bsn_dt: str, top_n: int = 10) -> list:
+    """당일 실시간 상품 판매 TOP N"""
+    sql = f"""
+        SELECT TOP {top_n}
+               ISNULL(goods.gd_nm, '미등록') AS gd_nm,
+               SUM(g.BG_QTY)                 AS qty,
+               SUM(g.BG_REAL_AMT - g.BG_DST_AMT) AS amt
+          FROM bsn_gd g WITH(NOLOCK)
+          JOIN bsn_mst m WITH(NOLOCK)
+            ON m.h_id = g.h_id AND m.s_id = g.s_id AND m.shop_id = g.shop_id
+           AND m.bsn_dt = g.bsn_dt AND m.bsn_no = g.bsn_no
+     LEFT JOIN goods WITH(NOLOCK)
+            ON goods.h_id = g.h_id AND goods.s_id = g.s_id
+           AND goods.shop_id = g.shop_id AND goods.gd_id = g.gd_id
+         WHERE g.h_id = ? AND g.s_id = ? AND g.shop_id = ?
+           AND g.bsn_dt = ?
+           AND g.BG_ODR_ST <> 'D'
+           {_LIVE_FILTER}
+         GROUP BY ISNULL(goods.gd_nm, '미등록')
+         ORDER BY SUM(g.BG_REAL_AMT - g.BG_DST_AMT) DESC
     """
     cur = conn.cursor()
     cur.execute(sql, h_id, s_id, shop_id, bsn_dt)

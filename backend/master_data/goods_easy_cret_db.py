@@ -246,12 +246,12 @@ def save_goods_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 INSERT INTO goods (h_id, s_id, shop_id, gd_id, gd_nm, gdmr_id,
                     gd_uc, gd_pkg_uc, gd_dlr_uc, gd_cs_uc,
                     unit_id, gd_dp_spc_yn, gd_dp_yn, gd_dp_color, gd_text_bold_yn,
-                    gd_svc_crg_dval, gd_env_crg_dval, stk_qty,
+                    gd_svc_crg_dval, gd_env_crg_dval, stk_qty, gd_tax_st,
                     sort_no, live_yn, cret_usrid, cret_dt, mod_usrid, mod_dt)
                 VALUES (?, ?, ?, ?, ?, ?,
                         ?, 0, 0, 0,
                         'EA', ?, ?, ?, ?,
-                        0, 0, 0,
+                        0, 0, 0, 'V',
                         ?, 'Y', ?, ?, ?, ?)
             """,
                 h_id, s_id, shop_id, gd_id,
@@ -399,7 +399,7 @@ def save_transform_plu(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
                         ?, ?)
             """,
                 h_id, s_id, shop_id, gdmr_id, next_no,
-                item.get('gd_id', ''), item.get('gd_nm', '') or None,
+                item.get('gd_id', ''), None,  # gdt_nm: 표시명 override 편집 UI가 없으므로 항상 NULL (조회 시 goods.gd_nm로 자동 대체)
                 item.get('gd_uc', 0) or None,
                 item.get('gd_dp_color', 0), item.get('gd_text_bold_yn', 'Y'),
                 sort_no,

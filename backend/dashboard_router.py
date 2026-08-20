@@ -22,6 +22,9 @@ from dashboard_db import (
     fetch_dash_hourly,
     fetch_dash_weekly,
     fetch_dash_top_products,
+    fetch_dash_today_summary_live,
+    fetch_dash_hourly_live,
+    fetch_dash_top_products_live,
     fetch_dash_hq_summary,
     fetch_dash_hq_shop_rank,
     fetch_dash_hq_monthly,
@@ -123,10 +126,12 @@ def _pick_compare(session: dict):
 def get_shop_dashboard(
     request: Request,
     bsn_dt: str = Query(default="", description="기준일 YYYY-MM-DD"),
+    live: int = Query(default=0, description="1=당일 실시간(원장 bsn_mst 집계). 오늘 날짜가 아니면 무시됨"),
 ):
     """
     매장 대시보드 – 4개 데이터 세트를 병렬 조회하여 반환
     ★ Depends(get_db) 제거 → 각 스레드에서 별도 연결 사용 (병렬 쿼리 대응)
+    ★ live=1 + bsn_dt=오늘 → 마감 전 원장(bsn_mst/bsn_gd) 실시간 집계 (모바일 전용, PC는 미사용)
     """
     session = _require_session(request)
 
@@ -145,34 +150,64 @@ def get_shop_dashboard(
     if not bsn_dt:
         bsn_dt = date.today().strftime("%Y-%m-%d")
 
-    # ── 캐시 확인 ──
-    cache_key = f"shop:{h_id}:{s_id}:{shop_id}:{bsn_dt}"
-    cached = _cache_get(cache_key)
-    if cached:
-        return cached
+    is_live = bool(live) and bsn_dt == date.today().strftime("%Y-%m-%d")
+
+    # ── 캐시 확인 (실시간 모드는 수동 새로고침이 항상 최신값을 받아야 하므로 캐시 미사용) ──
+    cache_key = f"shop:{h_id}:{s_id}:{shop_id}:{bsn_dt}:{'live' if is_live else 'close'}"
+    if not is_live:
+        cached = _cache_get(cache_key)
+        if cached:
+            return cached
 
     try:
-        # ★ 4개 쿼리를 동시에 실행 (기존 직렬 → 병렬)
         cc_id = session.get("cc_id", "")
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            f_summary  = pool.submit(_run_with_pool, cc_id, fetch_dash_today_summary,
-                                     h_id, s_id, shop_id, bsn_dt)
-            f_hourly   = pool.submit(_run_with_pool, cc_id, fetch_dash_hourly,
-                                     h_id, s_id, shop_id, bsn_dt)
-            f_weekly   = pool.submit(_run_with_pool, cc_id, fetch_dash_weekly,
-                                     h_id, s_id, shop_id, bsn_dt)
-            f_products = pool.submit(_run_with_pool, cc_id, fetch_dash_top_products,
-                                     h_id, s_id, shop_id, bsn_dt)
+        if is_live:
+            from datetime import timedelta
+            yest_dt = (date.today() - timedelta(days=1)).strftime("%Y-%m-%d")
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                f_summary  = pool.submit(_run_with_pool, cc_id, fetch_dash_today_summary_live,
+                                         h_id, s_id, shop_id, bsn_dt)
+                f_hourly   = pool.submit(_run_with_pool, cc_id, fetch_dash_hourly_live,
+                                         h_id, s_id, shop_id, bsn_dt)
+                f_weekly   = pool.submit(_run_with_pool, cc_id, fetch_dash_weekly,
+                                         h_id, s_id, shop_id, yest_dt, 6)
+                f_products = pool.submit(_run_with_pool, cc_id, fetch_dash_top_products_live,
+                                         h_id, s_id, shop_id, bsn_dt)
 
-        result = {
-            "bsn_dt":       bsn_dt,
-            "summary":      f_summary.result(),
-            "hourly":       f_hourly.result(),
-            "weekly":       f_weekly.result(),
-            "top_products": f_products.result(),
-        }
+            summary = f_summary.result()
+            weekly = f_weekly.result()
+            weekly.append({"bsn_dt": bsn_dt, "amt": summary.get("today_amt", 0),
+                            "cnt": summary.get("today_cnt", 0)})
 
-        _cache_set(cache_key, result, _get_ttl(bsn_dt))
+            result = {
+                "bsn_dt":       bsn_dt,
+                "summary":      summary,
+                "hourly":       f_hourly.result(),
+                "weekly":       weekly,
+                "top_products": f_products.result(),
+            }
+        else:
+            # ★ 4개 쿼리를 동시에 실행 (기존 직렬 → 병렬)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                f_summary  = pool.submit(_run_with_pool, cc_id, fetch_dash_today_summary,
+                                         h_id, s_id, shop_id, bsn_dt)
+                f_hourly   = pool.submit(_run_with_pool, cc_id, fetch_dash_hourly,
+                                         h_id, s_id, shop_id, bsn_dt)
+                f_weekly   = pool.submit(_run_with_pool, cc_id, fetch_dash_weekly,
+                                         h_id, s_id, shop_id, bsn_dt)
+                f_products = pool.submit(_run_with_pool, cc_id, fetch_dash_top_products,
+                                         h_id, s_id, shop_id, bsn_dt)
+
+            result = {
+                "bsn_dt":       bsn_dt,
+                "summary":      f_summary.result(),
+                "hourly":       f_hourly.result(),
+                "weekly":       f_weekly.result(),
+                "top_products": f_products.result(),
+            }
+
+            _cache_set(cache_key, result, _get_ttl(bsn_dt))
+
         return result
 
     except Exception as e:

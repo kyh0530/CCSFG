@@ -29,6 +29,7 @@ ALLOWED = {
     "GD_PGR_YN", "GD_COOK_YN",
     "STK_ST", "GD_BARCODE", "GD_KR_NM",
     "GD_ENG_NM", "GD_CHN_NM", "GD_JPN_NM", "GD_IF_NM",
+    "GD_DESC_ENG", "GD_DESC_CHN", "GD_DESC_JPN",
     "GD_ORIGIN_NM", "GD_REF_ID",
     "IF_ID", "MEMO", "SORT_NO", "LIVE_YN",
     "GD_ENV_CRG_ST", "GD_ENV_CRG_DVAL",
@@ -247,16 +248,20 @@ def bulk_save_goods(conn: pyodbc.Connection, h_id: str, s_id: str,
             errors.append(f"{idx}행 [{gd_nm}]: 매장코드 '{shop_id}' 없음")
             continue
 
-        # 분류코드 검증
-        if not gdmr_id:
+        is_update = bool(gd_id) and (shop_id, gd_id) in existing
+
+        # 분류코드 검증 — 신규 상품은 필수. 기존 상품 수정은 엑셀에 값이 있을 때만 검증
+        # (다국어명 등 일부 컬럼만 채운 엑셀로 기존 상품을 업데이트할 수 있어야 하므로).
+        if gdmr_id:
+            shop_gdmr = valid_gdmr.get(shop_id, set())
+            if gdmr_id not in shop_gdmr:
+                errors.append(f"{idx}행 [{gd_nm}]: 분류코드 '{gdmr_id}' 없음 (매장: {shop_id})")
+                continue
+        elif not is_update:
             errors.append(f"{idx}행 [{gd_nm}]: 분류코드 필수")
             continue
-        shop_gdmr = valid_gdmr.get(shop_id, set())
-        if gdmr_id not in shop_gdmr:
-            errors.append(f"{idx}행 [{gd_nm}]: 분류코드 '{gdmr_id}' 없음 (매장: {shop_id})")
-            continue
 
-        if gd_id and (shop_id, gd_id) in existing:
+        if is_update:
             # ── UPDATE ──
             updates = {k: v for k, v in row.items() if k in ALLOWED}
             if not updates:

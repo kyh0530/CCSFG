@@ -34,7 +34,8 @@ const OPT_PMT_ST = [
 
 /* ── 프로모션 그리드 컬럼 ── */
 const COLUMNS = [
-  { key: 'pmt_id',             label: 'ID',         width: 65, align: 'center' },
+  { key: 'pmt_id',             label: 'ID',         width: 65, align: 'center',
+    format: (v) => (typeof v === 'string' && v.startsWith('__NEW_')) ? '(자동채번)' : v },
   { key: 'pmt_nm',             label: '프로모션명', width: 180, editable: true },
   { key: 'pmt_st',             label: '유형',       width: 65,  editable: true, type: 'select', options: OPT_PMT_ST },
   { key: 'pmt_fm_dt',          label: '시작일',     width: 120, editable: true, type: 'date' },
@@ -295,20 +296,15 @@ const PromotionCret = ({ user, onClose }) => {
   const doNew = () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
 
-    // 기존 데이터에서 최대 ID 찾기 (클라이언트 측 임시 ID)
-    let maxNum = 0;
-    for (const r of data) {
-      const id = r.pmt_id || '';
-      const m = id.match(/^P(\d{3})$/);
-      if (m) {
-        const n = parseInt(m[1], 10);
-        if (n > maxNum) maxNum = n;
-      }
-    }
-    const newPmtId = `P${String(maxNum + 1).padStart(3, '0')}`;
+    // ID는 서버가 브랜드 전체(h_id+s_id) 기준으로 저장 시 채번한다.
+    // 현재 화면 data는 매장 선택 시 그 매장에 배정된 프로모션만 담긴
+    // 부분집합이라 여기서 max를 미리 계산하면 실제 채번값과 어긋난다.
+    // → 저장 전에는 임시 키만 부여하고 ID 컬럼은 '(자동채번)'으로 표시.
+    const uid = ++uidRef.current;
+    const newPmtId = `__NEW_${uid}__`;
 
     const newRow = {
-      _uid: ++uidRef.current, _isNew: true, _dirty: true,
+      _uid: uid, _isNew: true, _dirty: true,
       h_id: filters.h_id, s_id: filters.s_id, shop_id: 'ALL',
       pmt_id: newPmtId, pmt_nm: '', pmt_st: '',
       pmt_fm_dt: '', pmt_to_dt: '',

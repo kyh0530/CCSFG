@@ -9,6 +9,7 @@ CubeStation/CubeKiosk 등 매장 측 프로세스가 세션 로그인 없이 매
   GET  /api/shop-direct/sorder/goods-by-barcode   바코드로 상품 1건 조회 (현재고 포함)
   GET  /api/shop-direct/sorder/goods-list         입고용 상품 목록 (상품명 검색·추가용)
   GET  /api/shop-direct/sorder/day-goods-qty      그 영업일 gd별 입고합계 (매장 로컬 재고 반영용)
+  GET  /api/shop-direct/sorder/month-summary      월별 입고 요약 (달력 배지용 — 일자별 입고장 수)
   GET  /api/shop-direct/sorder/header-list        입고일 기준 입고장 헤더 목록
   GET  /api/shop-direct/sorder/detail-list        입고장 1건 상세 목록
   POST /api/shop-direct/sorder/save               헤더 자동 생성 + 상세 저장 + 재고 반영
@@ -35,6 +36,7 @@ from stock.prs_sorder_cret_db import (
     fetch_goods_for_sorder_by_barcode,
     fetch_goods_for_sorder,
     fetch_sorder_header_list,
+    fetch_sorder_month_summary,
     fetch_sorder_detail_list,
     fetch_sorder_day_goods_qty,
     create_sorder_header,
@@ -249,6 +251,38 @@ def get_day_goods_qty(
     except Exception as e:
         logger.exception("[shop-direct] sorder/day-goods-qty 실패")
         raise HTTPException(status_code=500, detail=f"입고합계 조회 오류: {e}") from e
+
+
+# ── 3-1) 월별 입고 요약 (달력 배지) ────────────────────────
+@router.get("/month-summary")
+def get_month_summary(
+    ym: str = Query(..., description="조회 월 YYYY-MM (또는 YYYYMM)"),
+    ctx: dict = Depends(verify_shop_token),
+    conn: pyodbc.Connection = Depends(get_shop_db),
+):
+    """월별 입고 요약 — 입고일별 입고장 수.
+
+    CDPos 매입등록 입고일 달력에서 날짜 밑에 그날 입고장 수를 표시하는 데 쓴다.
+    반환: { code:0, data:[{so_dt:'YYYY-MM-DD', so_cnt}, ...] }
+    (품목수·수량은 배지가 안 쓰고 so_goods 반복 조회 비용만 들어 제거했다 — db 함수 주석 참고)
+    """
+    try:
+        digits = "".join(ch for ch in (ym or "") if ch.isdigit())
+        if len(digits) < 6:
+            raise HTTPException(status_code=400, detail=f"월 형식 오류(YYYY-MM): {ym}")
+        y, m = int(digits[:4]), int(digits[4:6])
+        if not (1 <= m <= 12):
+            raise HTTPException(status_code=400, detail=f"월 범위 오류: {ym}")
+        first_day = date(y, m, 1)
+        next_first = date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1)
+        data = fetch_sorder_month_summary(
+            conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"], first_day, next_first)
+        return {"code": 0, "data": data}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("[shop-direct] sorder/month-summary 실패")
+        raise HTTPException(status_code=500, detail=f"월별 입고 요약 조회 오류: {e}") from e
 
 
 # ── 4) 입고장 헤더 목록 (날짜별) ───────────────────────────

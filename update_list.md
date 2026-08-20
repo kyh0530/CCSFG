@@ -6,7 +6,233 @@
 
 ---
 
-## 2026-08-11
+## 2026-08-20
+
+### [2026-08-20.07] BSN_GD_GDS 부모/자식 GD_ID 데이터 정합 스크립트 작성(미실행)
+- **파일**: `db_scripts/bsn_gd_gds_update.sql`(신규, 미실행)
+- **내용**: [2026-08-15.xx] 세트상품 부모/자식 컬럼(GD_ID=부모/기본품목, GDS_ID=하위/옵션) 조사 과정에서, POS 매출 등록 시 일부 케이스(H_ID='INC')에서 `bsn_gd_gds.GD_ID`가 정상적으로 `bsn_gd.GD_ID`로 채워지지 않고 `GDS_ID`와 동일 값으로 남는 데이터 오류를 발견. 원본 백업(`SELECT INTO bak_20260814`) 후 `SHOP`·`bsn_gd` 조인으로 `GD_ID`를 올바른 값으로 맞추는 UPDATE 스크립트를 작성. 운영 DB DML 직접 실행 금지 원칙(CLAUDE.md 0번)에 따라 Claude는 실행하지 않고 스크립트만 작성 — 사용자가 직접 검토 후 실행 예정.
+
+### [2026-08-20.06] 매장직송 입고(CDPos 매입등록) — 월별 입고 요약(달력 배지) API 신설
+- **파일**: `backend/shop_direct/sorder_router.py`, `backend/stock/prs_sorder_cret_db.py`
+- **내용**: CDPos 매입등록(PRS_CRET) 화면의 입고일 달력에서 날짜별로 입고장이 몇 건 있는지 배지로 보여주기 위해 `GET /api/shop-direct/sorder/month-summary` 엔드포인트 신설(`ym=YYYY-MM` 파라미터, `verify_shop_token` 인증 재사용). `fetch_sorder_month_summary`는 `sorder` 테이블을 h_id/s_id/shop_id + `[월초, 다음달초)` 반개구간으로 `GROUP BY` 집계(WITH NOLOCK)해 `{so_dt, so_cnt}` 목록만 반환. 기존에 품목수·수량까지 `OUTER APPLY`로 뽑던 방식은 배지가 실제 쓰지 않는 값까지 입고장 건수만큼 `so_goods`를 반복 조회하는 낭비였음(달력 표시 지연 원인) — 단일 테이블 `GROUP BY`로 축소. 품목수·수량이 다시 필요해지면 `so_goods`를 한 번에 조인해 집계할 것(APPLY 반복 금지).
+
+### [2026-08-20.05] 고객 일괄등록 — 엑셀 불러오기 권한 안내 문구 추가
+- **파일**: `frontend/src/CustomerCret.jsx`
+- **내용**: 일괄등록 탭에서 `canUnmask`(전체관리자A/본사H/매장관리자/고객관리자 dpte_admin_yn) 권한이 없으면 버튼이 비활성화되는데, 이유를 알기 어렵다는 문의가 있어 버튼 옆 안내문을 조건부로 변경. 권한자에겐 기존 사용법 안내, 비권한자에겐 빨간 글씨로 "엑셀 등록은 관리자만 가능합니다. 고객관리자 권한이 있어야 합니다." 표시.
+
+### [2026-08-20.04] DB 변경관리(DDL) 진입 방식 변경 — 사이드바 메뉴 철회, 대시보드 버튼으로 전환
+- **파일**: `외부적용/db스키마/menu_cc.sql`, `db_scripts/ddl_change_mst_create.sql`, `frontend/src/Mdi.jsx`, `frontend/src/DashboardHQ.jsx`, `frontend/src/DdlChangeMng.jsx`
+- **내용**: [2026-08-20.02]에서 SYS_MENU(`menu_cc.sql`)에 등록하고 `Mdi.jsx`의 `CC_ONLY_MENUS`로 사이드바에 노출하던 방식을, CC(개발자) 전용 도구라는 성격에 맞게 사이드바 메뉴 자체를 없애고 **DashboardHQ.jsx 상단에 "DDL 관리" 버튼**을 추가해 클릭 시 바로 화면이 열리는 방식으로 변경.
+  - `menu_cc.sql`에 추가했던 `m_ddl_change_mng` 행을 원상복구(이전 상태와 byte-identical 확인 후 반영), `Mdi.jsx`의 `CC_ONLY_MENUS`에서도 제거.
+  - `Mdi.jsx`의 `PAGE_MAP['m_ddl_change_mng']`(탭 콘텐츠 매핑)는 사이드바 메뉴 트리(`menus` state)와 독립적으로 동작하므로 그대로 유지 — `DashboardHQ`에 새로 전달한 `onOpenDdlMng` prop이 `openSheet({id:'m_ddl_change_mng', name:...})`를 직접 호출해 탭을 연다.
+  - `DashboardHQ.jsx`는 `user.auth_type`이 CC 마스터 로그인(master/date_pw/admin/bixdev)일 때만 헤더에 버튼을 노출(`main.py`의 `_auth_rule_based`와 동일 기준). 백엔드 `_require_cc_master` 403 방어는 기존 그대로 유지.
+
+### [2026-08-20.03] 외상·선불 관리(customer_credit_db) — BCT_ST 조건값 오류 수정
+- **파일**: `backend/crm/customer_credit_db.py`
+- **내용**: 외상 미수 상세 조회 WHERE절이 `bct_st = 'I'`(입금)로 되어 있어 실제로는 반대 의미(외상 발생 건)를 조회해야 하는 로직이 뒤집혀 있었음. PB 원본(`w_bsn_order.srw`) 기준 `BCT_ST`는 `'O'`=외상 발생/판매, `'I'`=입금이 정답이라, 미수 발생 건 조회 조건을 `t.bct_st = 'O'`로 수정하고 상단 주석도 정정. 이 화면은 아직 미가동 상태라 실데이터로 드러나지 않았던 버그.
+
+### [2026-08-20.02] DB 변경관리(DDL 등록) 화면 신설 — CC 슈퍼관리자 전용, 다중 센터 자동 적용
+- **파일**: `db_scripts/ddl_change_mst_create.sql`(신규, 미실행), `backend/ddl_change_mng_db.py`(신규), `backend/ddl_change_mng_router.py`(신규), `backend/main.py`, `frontend/src/DdlChangeMng.jsx`(신규), `frontend/src/Mdi.jsx`, `외부적용/db스키마/menu_cc.sql`
+- **내용**: PowerBuilder로 산발적으로 하던 DB 스키마 변경(DDL)을 WebCC로 이관. CC 마스터 로그인(`auth_type`: master/date_pw/admin/bixdev) 전용 메뉴에서 DDL을 등록(DRAFT)→승인(APPROVED)/반려(REJECTED)한 뒤, 승인 건에 한해 적용 대상 센터(CC1/CC2/CCG/CCHM 등)를 체크박스로 선택하면 백엔드가 해당 센터의 CUBECENTER DB에 각각 접속해 DDL을 직접 실행하고 서버별 성공/실패를 기록.
+  - 등록/이력 테이블(`DDL_CHANGE_MST`/`DDL_CHANGE_DTL`)은 센터 DB마다 두지 않고, 전 센터 공용 인증DB인 CUBE_ACCDT(`WEBCC_AUTH_DB_CONN_STR`) 한 곳에만 생성 — 실행 대상(센터별 `CUBECENTER`)과 등록소(CUBE_ACCDT)를 분리.
+  - 적용 시 DDL을 `GO` 단독 라인 기준 배치로 나눠 순차 실행, 서버 1곳 실패해도 나머지는 계속 진행. 각 서버 결과는 `DDL_CHANGE_DTL`에 PENDING→SUCCESS/FAILED로 기록.
+  - 메뉴 노출은 `Mdi.jsx`의 `CC_ONLY_MENUS`(기존 `m_delivery_templete` 패턴 재사용)로 클라이언트 필터링 + 라우터 전체에 `_require_cc_master`로 서버단 403 이중 방어(DDL 원문이 민감정보라 메뉴 숨김만으론 부족하다고 판단).
+  - `DDL_CHANGE_MST`/`DDL_CHANGE_DTL` 테이블 자체는 사용자가 CUBE_ACCDT에 직접 생성 예정이라 AI가 DDL 실행하지 않음. `menu_cc.sql`(CP949) 항목 추가는 iconv 왕복검증 후 바이트 단위로 안전 삽입(CRLF 보존, 기존 라인 무변경 diff 확인).
+
+### [2026-08-20.01] 상품등록/엑셀등록 — 키오스크 다국어 상품설명 컬럼 추가
+- **파일**: `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsExcelCret.jsx`, `backend/master_data/goods_cret_db.py`, `backend/master_data/goods_excel_cret_db.py`
+- **내용**: 키오스크 다국어 기능에 상품명(GD_ENG_NM/GD_CHN_NM/GD_JPN_NM)만 있고 상품설명 컬럼이 없어 `GD_DESC_ENG`/`GD_DESC_CHN`/`GD_DESC_JPN` 3컬럼을 기존 다국어 상품명과 동일 패턴으로 추가. GoodsCret 그리드 컬럼+신규행 기본값, goods_cret_db SELECT/insert_cols(UPDATE·`_chg` 화이트리스트 겸용), GoodsExcelCret OPTIONAL_COLS+HEADER_MAP, goods_excel_cret_db ALLOWED 세트. DB 컬럼(GD_DESC_ENG/CHN/JPN)은 사용자가 직접 서버에 생성 예정이라 DDL 미실행.
+
+## 2026-08-19
+
+### [2026-08-19.01] 매장 등록(ShopCret) — 매장비서(StoreSec) 연동을 QR 오더 유형에 별도 항목으로 추가
+- **파일**: `frontend/src/ShopCret.jsx`
+- **내용**: 매장비서(넥스트뱅크) 배달연동은 `H:\CubeStation\docs\integration\storesec\README.md` 규약상 기존 `qr_order_yn`/`SHOP_QR_API_TOKEN` 컬럼을 그대로 재사용하고 `SHOP_QR_TYPE`은 비워두는 방식이라, 화면상으로는 "QR 오더 사용" 토글만 보여 운영자가 매장비서 연동인지 실제 QR 오더인지 구분할 수 없었음(현재 값이 CHANDA/CUBEQR 둘 뿐이라 빈 값도 화면에는 찬다 admin QR로 표시되던 부수 버그 포함).
+  ① QR 오더 유형 라디오에 `STORESEC`(매장비서) 옵션 추가 — 저장 컬럼은 기존 `shop_qr_type` 그대로.
+  ② 유형이 매장비서일 때 토글 라벨을 "매장비서 연동 사용"으로, admin QR 블록 대신 매장비서 안내 문구(admin QR 없음, 토큰을 넥스트뱅크에 전달)로 분기 표시. "QR등록기능(테이블 QR카드)" 토글도 매장비서 유형에서는 숨김.
+  ③ CubeStation 쪽 `qr_sync_ws_client.py`(`_use_chanda_gateway`)·`qr_token_bootstrap.py`는 `SHOP_QR_TYPE`을 `=='CHANDA'` 단순 비교로만 쓰고 매장비서 판별은 로컬 레지스트리 `BM_IF_ST='M'`을 쓰므로, `STORESEC` 값 추가는 기존 로직에 영향 없음(확인 후 진행). DB 스키마 변경 없음.
+
+## 2026-08-15
+
+### [2026-08-15.18] 키오스크 옵션조합 매핑 리포트 — 완전일치 → 포함매칭으로 변경
+- **파일**: `backend/master_data/goods_kiosk_opt_map_db.py`, `backend/bsnManagement/bsn_mst_hq_rtv_db.py`, `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 실제 영수증(아메리카노 ICED+다크오리진+샷추가+연하게) 검증 중, 기존 매칭이 `frozenset` 완전일치라 "샷추가"/"연하게"처럼 목표단품 코드에 영향 없는 선택형 옵션이 하나라도 더/덜 붙으면 매칭이 깨지는 문제 확인. 옵션마다 있음/없음 경우의 수(2ⁿ)를 전부 등록해야 하는 비현실적 구조였음.
+  ① `fetch_map_dict_for_report`: 반환 구조를 `{(shop_id,base_gd_id,opt_set): target}` 완전일치 dict에서 `{(shop_id,base_gd_id): [(opt_set,target), ...]}` (조합 원소 수 내림차순 정렬) 리스트로 변경.
+  ② `_fetch_goods_list_merged`: 신규 헬퍼 `_match_target`으로 "등록된 옵션조합 ⊆ 실제 판매 옵션조합"(부분집합) 매칭 적용 — 등록 안 한 다른 옵션이 더 붙어있어도 무시하고 매칭. 후보가 여러 개면 정렬 덕분에 가장 구체적인(원소 수 많은) 조합이 우선 매치.
+  ③ 관리화면에 "포함매칭 — 핵심 옵션 조합 1개만 등록하면 충분합니다" 안내 문구 추가.
+- **주의**: 매장별 매핑도 없고 ALL 매핑도 없을 때만 원본 기본품목 코드로 폴백하는 우선순위(매장별 → ALL → 원본)는 그대로 유지.
+
+### [2026-08-15.17] 세트상품 등록 — 세트상품 마스터에 "소분류"/"가상분류" 컬럼 추가
+- **파일**: `backend/master_data/goods_add_fct_cret_db.py`, `frontend/src/GoodsAddFctCret.jsx`
+- **내용**: 단가 다음에 "소분류"(`goods_minor`)·"가상분류" 두 컬럼 추가. 처음엔 `goods.gdmr_id = goods_transform_minor.gdtmr_id`로 조인했는데 실제로는 항상 빈 값 — `goods`와 `goods_transform`(PLU 가상상품)은 별개 테이블이라 `goods.gdmr_id`가 `goods_transform_minor`를 직접 가리키지 않음. 올바른 경로는 `goods_transform.GD_ID`가 실제상품(`goods.gd_id`)을 참조하고, 그 `goods_transform` 행의 `GDMR_ID`가 `goods_transform_minor.GDTMR_ID`를 가리키는 구조(`GoodsEasyCret.jsx` 관리 대상) → `fetch_spl_master`를 `goods_transform` JOIN `goods_transform_minor` OUTER APPLY(TOP 1, gd_id 기준. 상품 1개가 여러 가상PLU에 매핑될 수 있어 제한)로 수정.
+
+### [2026-08-15.16] 세트상품 등록 — 세트 구성 저장/삭제/즐겨찾기 적용 시 goods.mod_dt 갱신 누락 수정
+- **파일**: `backend/master_data/goods_add_fct_cret_db.py`, `backend/master_data/goods_add_fct_cret_router.py`
+- **내용**: `save_spl_detail`·`delete_spl_detail`·`apply_bookmark_to_detail` 3곳 모두 `goods_special` 변경 후 `goods.gd_spl_st`(세트/코스/정상상품 구분)를 자동 재계산해 UPDATE하면서 `mod_usrid`/`mod_dt`는 갱신하지 않던 문제. 매장 POS가 `mod_dt` 기준으로 변경분을 수신하는 구조라 세트 구성만 바뀌고 `goods.mod_dt`가 그대로면 매장에 반영이 안 됨 → 세 UPDATE문에 `mod_usrid = ?, mod_dt = GETDATE()` 추가. `delete_spl_detail`은 `username` 파라미터가 없어서 새로 추가하고 라우터(`/spl/detail/delete`)에서 `_get_username(request)` 반환값을 전달하도록 수정.
+
+### [2026-08-15.15] 세트상품 등록 — 세트상품 마스터/세트 구성 컬럼 정리 + 세트 구성 행 드래그 정렬
+- **파일**: `frontend/src/GoodsAddFctCret.jsx`, `frontend/src/page-common.css`
+- **내용**:
+  - 세트상품 마스터 그리드(우측 상단): 출력명·소분류 컬럼 제거, "구분" 컬럼을 맨 마지막으로 이동(세트/코스 직접 선택 편집은 추후 작업 — `goods_special` 저장/삭제 시 `goods.gd_spl_st`를 자동 재계산하는 로직과 충돌해 별도 검토 필요).
+  - 세트 구성 상세 그리드(dw_1_1): "세트 단가"를 "세트 분류" 바로 다음으로 이동, "영수증 출력명"을 "사용" 다음으로 이동.
+  - 행 드래그 앤 드롭으로 순서를 바꾸도록 변경. 드롭 시 그룹(같은 `gd_id`) 내에서 재배치 후 `sort_no`를 10 단위(10,20,30…)로 재부여해 `_dirty` 처리, 새 행 추가(좌측 드래그/더블클릭/즐겨찾기 적용)도 그룹 내 최대값+10으로 순번 부여하도록 통일. 드롭 대상 행 표시용 `.drag-over-row` CSS 추가. "순서" 컬럼은 편집 불가(읽기전용)로 다시 표시(값 확인용, 실제 변경은 드래그로만).
+  - 등록ID·등록일·수정ID·수정일 4개 컬럼은 `ProductCret.jsx` 등에서 쓰던 `grayStyle`(`cellStyle: () => ({ color: '#999' })`) 패턴을 적용해 회색 시스템값으로 표시.
+
+### [2026-08-15.14] 세트상품 등록 — "사용만" 체크박스 위치 이동 + 반대로 동작하던 필터 SQL 수정
+- **파일**: `frontend/src/GoodsAddFctCret.jsx`, `backend/master_data/goods_add_fct_cret_db.py`
+- **내용**: 상단 공용 툴바에 있던 "사용만" 체크박스가 실제로는 세트상품 탭의 "세트 구성" 그리드와 분류등록 탭의 "특상 소분류" 그리드에만 적용되는데, 위치가 툴바라 오해 소지가 있다는 지적. 세트상품 탭은 기존 "세트 구성" 헤더(즐겨찾기·적용·삭제 옆)로, 분류등록 탭은 그리드에 헤더가 없어 "특상 소분류 목록" 헤더를 새로 만들어 그 안으로 이동. 옮기는 과정에서 백엔드 SQL 버그 발견: `fetch_spl_detail`·`fetch_spl_minor_cret`의 `live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END` 패턴이 THEN/ELSE가 뒤바뀌어 있어 체크(기본값 'Y')하면 오히려 미사용 포함 전체가 보이고, 해제해야 사용중만 보이는 반대 동작이었음 → `CASE ? WHEN 'Y' THEN 'Y' ELSE live_yn END`로 수정(체크='사용중만', 해제=전체).
+
+### [2026-08-15.13] 일 매출현황 — 봉사료 컬럼 제거, 결제 POS 컬럼 추가
+- **파일**: `frontend/src/DayBsnRtv.jsx`, `backend/business/bsn_day_db.py`
+- **내용**: 부가세 다음에 있던 봉사료(`b_svc_crg_amt`) 컬럼 삭제, 같은 자리에 결제 POS 컬럼 추가. `bsn_mst.b_crg_pos_id`를 `pos` 테이블과 서브쿼리 조인해 `pos_nm`으로 표시(POS 미등록 시 ID 그대로 fallback) — `bm_bg_bc_bd_day_db.py`의 `b_crg_pos_id` 조회 패턴과 동일하게 맞춤.
+
+### [2026-08-15.12] 키오스크 옵션조합 매핑관리 — 세트상품 목록에 등록된 조합 수 컬럼 표시
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 등록화면(탭1) 좌측 세트상품 목록에서 이미 매핑이 몇 건 등록돼 있는지 알 수 없던 문제 → `mapList`를 `base_gd_id` 기준으로 집계한 `baseComboCountMap`을 만들어 표시. 처음엔 상품명 옆 인라인 배지로 넣었으나 가시성이 낮다는 지적에 따라 **ID/상품명 사이에 "등록조합" 전용 컬럼**으로 변경(뱃지 스타일, 0건은 "-"). 현재 상단에서 선택한 매장 범위(mapList와 동일 스코프) 기준.
+
+### [2026-08-15.11] 키오스크 옵션조합 매핑관리 — 목표단품 팝업 재오픈 시 이전 검색조건 초기화
+- **파일**: `frontend/src/ProductSelectDialog.jsx`, `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: [목표단품 선택] 버튼으로 팝업을 다시 열면 직전에 검색했던 조건(검색어/기간/분류)과 결과·선택 상태가 그대로 남아있던 문제. 공용 `ProductSelectDialog`는 `show`로만 표시를 껐다 켤 뿐 컴포넌트가 계속 마운트돼 있어 state가 유지되는 구조라, 다른 화면(LabelPrint 등)에 영향 없도록 옵트인 prop `resetOnOpen`(기본 false)을 추가 — true면 `show`가 false→true로 바뀔 때마다 검색조건/결과/선택을 초기화. 키오스크 옵션조합 매핑관리 화면의 목표단품 팝업 호출부에만 `resetOnOpen` 적용.
+
+### [2026-08-15.10] 키오스크 옵션조합 매핑관리 — 목표단품 선택 버튼 위치를 "만들고 있는 조합" 타이틀 옆으로 이동
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 플로팅 요약카드 안에서 [목표단품 선택] 버튼이 목표단품 배지 뒤(구분선 다음)에 있어 눈에 잘 안 띈다는 지적 → "🧩 만들고 있는 조합" 타이틀 바로 다음(구분선 앞)으로 이동.
+
+### [2026-08-15.09] 키오스크 옵션조합 매핑관리 — 매핑 적용 결과 확인 위치 안내 문구 추가
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 여기서 등록한 매핑이 실제로 어디에 반영되는지 화면만 봐서는 알 수 없다는 지적 → 유틸리티 버튼 줄 아래에 "매핑 적용 결과는 본사 상품 합산 리포트 → 상품 합산 조회 탭의 '키오스크 옵션조합 매핑 적용' 체크박스에서 확인할 수 있습니다" 안내 문구 추가.
+
+### [2026-08-15.08] 키오스크 옵션조합 매핑관리 — 신규/삭제 버튼 설명 문구 추가
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 유틸리티 버튼 줄의 빈 공간(양식다운로드/엑셀업로드 왼쪽)에 안내 문구 추가 — "신규: 지금 만들고 있는 조합을 지웁니다(저장된 데이터는 그대로) · 삭제: 이미 저장된 조합을 삭제합니다(등록현황에서 불러온 경우)". 신규=작업중 초기화, 삭제=저장된 것 제거라는 차이가 헷갈릴 수 있어 명시.
+
+### [2026-08-15.07] 키오스크 옵션조합 매핑관리 — 조합 요약을 플로팅 카드로 분리 + 세부옵션 클릭 토글
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: "작업중인 조합" 요약이 툴바처럼 보여 다른 UI와 안 섞이고 초보자도 알아보기 쉽게 만들어달라는 요청.
+  ① 유틸리티 버튼(양식 다운로드/엑셀 업로드)을 얇은 상단 줄로 분리하고, 그 아래에 "🧩 만들고 있는 조합" 카드를 별도 배치 — 흰 배경·둥근 모서리·그림자(`boxShadow`)로 아래 목록 영역과 시각적으로 분리되는 플로팅 카드 스타일. 목표단품/세트상품/옵션 각각에 작은 라벨을 붙여 초보자가 무엇을 고르는 중인지 바로 알 수 있게 구성.
+  ② "매장: INC07" 같은 매장 표시는 카드에서 제거(요청).
+  ③ 세부옵션 리스트 클릭 동작을 "추가만"(`addOption`)에서 "토글"(`toggleOption`)로 변경 — 이미 선택된 옵션 행을 다시 클릭하면 해제됨(기존엔 요약 카드의 배지 × 클릭으로만 해제 가능했음). 안내문구에도 "다시 클릭하면 해제됩니다" 추가.
+
+### [2026-08-15.06] 키오스크 옵션조합 매핑관리 — "새로 만들기" 버튼을 툴바 "신규" 버튼으로 통합
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 상단바에 따로 있던 "새로 만들기"(`resetCombo`) 버튼을 제거하고, 그 기능을 PageToolbar 표준 "신규" 버튼에 통합. 기존엔 툴바 "신규"가 목표단품 팝업(`openTargetPopup`)을 열었는데, 이제 작업중인 조합을 초기화(`resetCombo`)하도록 변경 — 목표단품 선택은 요약바의 [목표단품 선택] 버튼으로 별도 수행.
+
+### [2026-08-15.05] 키오스크 옵션조합 매핑관리 — 목표단품 먼저 선택 강제 제거, 세트상품/세부옵션부터 골라도 되게 변경
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: "세트상품을 목표상품에 등록하는 것"이라는 관점에서 보면 세트상품이 먼저고 목표단품은 나중에 정해도 되는 흐름이 자연스럽다는 재검토 → 목표단품을 먼저 선택해야만(`selectedCombo` 존재 조건) 본문의 세트상품/세부옵션 리스트가 보이던 게이팅을 제거.
+  ① `pickBaseSet`(세트상품 선택): 기존엔 `!selectedCombo`면 "먼저 목표단품을 선택하세요" 경고 후 중단 → 이제 `pickTargetItem`과 동일하게 기존 조합 있으면 갱신, 없으면 세트상품만 채운 새 조합을 바로 시작.
+  ② 본문 2열(세트상품/세부옵션) 리스트를 감싸던 `{!selectedCombo ? 안내문구 : ...}` 조건 제거 — 탭1 진입 시 항상 두 리스트가 보임(세부옵션은 세트상품을 아직 안 골랐으면 데이터 의존성상 당연히 빈 상태, "먼저 왼쪽에서 세트상품을 선택하세요" 안내는 유지).
+  ③ 상단바 목표단품 배지: `selectedCombo` 존재 여부가 아니라 `selectedCombo?.target_gd_nm` 존재 여부로 표시 조건 변경(세트상품만 고르고 목표단품 미지정 상태에서 빈 배지가 뜨는 것 방지). 저장 시 유효성 검증(목표단품→세트상품→옵션 순 체크)은 그대로 유지 — 화면 탐색 순서와 저장 필수조건은 별개.
+
+### [2026-08-15.04] 키오스크 옵션조합 매핑관리 — 매장 ALL 조회 시 등록현황에도 특정매장 매핑 안 섞이게 수정
+- **파일**: `backend/master_data/goods_kiosk_opt_map_db.py`(fetch_map_list), `backend/master_data/goods_kiosk_opt_map_router.py`
+- **내용**: [2026-08-15.03]에서 상품목록(`fetch_goods_master_list`)은 고쳤는데, 등록현황(탭2, `fetch_map_list`)엔 여전히 "shop_id='ALL'이면 매장 무관 전체 매핑 조회"(엑셀 업로드 검토용으로 넣어둔 `CASE ISNULL(?,'ALL') WHEN 'ALL' THEN shop_id ELSE ?` 패턴)가 남아있어, 상단에서 브랜드="인크커피"+매장="전체" 조회 시 실제로는 `shop_id='INC07'`(특정 매장)에 저장된 매핑까지 같이 나오는 버그. `fetch_goods_master_list`와 동일하게 `shop_id`를 리터럴 그대로 매칭(`WHERE ... AND m.shop_id = ?`)하도록 마스터/상세 쿼리 모두 단순화 — 이제 ALL로 조회하면 실제 `shop_id='ALL'`(본사 공통)로 저장된 매핑만 나옴. 라우터 파라미터 설명도 갱신.
+
+### [2026-08-15.03] 키오스크 옵션조합 매핑관리 — 매장 ALL 조회 시 매장별 상품 섞이지 않게 수정
+- **파일**: `backend/master_data/goods_kiosk_opt_map_db.py`(fetch_goods_master_list)
+- **내용**: [2026-08-14.04]에서 "매장 미선택 시에도 상품을 고를 수 있어야 한다"는 요구로 `shop_id='ALL'`일 때 브랜드 전체 매장 상품을 `gd_id` 기준 `ROW_NUMBER()`로 중복 제거해 보여주도록 만들었는데, 사용자가 재검토 후 "ALL로 조회하면 매장에 속한(=특정 매장에만 있는) 상품은 안 보이게" 요청 — ALL 매핑은 실제로 모든 매장에 존재하는 진짜 공통 상품만 참조해야 의미가 있으므로. `shop_id`를 항상 리터럴 그대로(`ALL`이든 특정 매장이든) `WHERE g.shop_id = ?`로 정확히 매칭하는 단일 쿼리로 단순화 — 두 분기·`ROW_NUMBER` 서브쿼리 제거. 결과적으로 ALL 조회 시 `goods.shop_id`가 실제로 `'ALL'`인 본사 공통 상품만 나옴(매장별 상품은 특정 매장을 선택해야 보임).
+
+### [2026-08-15.02] 키오스크 옵션조합 매핑관리 — 탭1/탭2 모두 2열(좌우) 레이아웃으로 변경
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 상하 분할이 보기 불편하다는 피드백으로 좌우 2열로 재배치.
+  ① 탭1(등록/수정): "세트상품(기본품목) 선택"(좌) / "세부옵션 선택"(우) — 기존 상하 50%/50%를 좌우 50%/50%로 변경.
+  ② 탭2(등록현황): 기존 단일 평면 그리드(조합 1건=1행, 매장/기본품목/옵션조합/목표단품/사용)를 목표단품 기준 마스터-디테일 2열로 재구성 — 좌측(40%)은 `target_gd_id` 기준으로 그룹핑한 목표단품 목록(구성수 포함), 우측(60%)은 좌측에서 선택한 목표단품에 매핑되는 조합들(매장/세트상품/옵션조합/사용)만 표시. 우측 행 클릭 시 기존과 동일하게 탭1로 불러와 수정. 목표단품 하나에 여러 조합(다른 세트상품·매장)이 걸릴 수 있는 구조를 더 명확히 보여줌.
+
+### [2026-08-15.01] 키오스크 옵션조합 매핑관리 — 세부옵션을 goods_special로 한정 + 선택 순서를 목표단품→세트상품으로 변경
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`, `backend/master_data/goods_kiosk_opt_map_db.py`, `backend/master_data/goods_kiosk_opt_map_router.py`
+- **내용**: 실사용 화면 스크린샷(세트상품 등록)으로 실제 데이터 구조 확인 — 키오스크가 파는 "기본품목"(예: 아메리카노)은 실제로 이미 `GOODS.GD_SPL_ST='S'`인 세트상품이고, 옵션(예: ICED)은 `goods_special.GDS_ID`. 직원용 POS 완결형 단품(예: 003030 I아메리카노(D))과는 별개 개념임을 확인. 또한 같은 옵션코드(예: 021000 ICED)가 여러 세트상품에 재사용된다는 것도 확인 — DTL의 PK가 이미 `(...,BASE_GD_ID,MAP_NO,OPT_GDS_ID)`라 컬럼 추가 없이 구분 가능함을 사용자와 함께 검증.
+  ① `fetch_goods_special_list`(신규) + `/api/goods-kiosk-opt-map/goods-special`: 특정 기본품목(세트상품)의 `goods_special` 구성상품만 조회(`live_yn='Y'`만, 취소/미사용 옵션 제외). "세부옵션 선택" 리스트를 전체 상품이 아니라 이 결과로 한정 — 실제 키오스크에서 나올 수 없는 조합을 등록하는 실수 방지.
+  ② `fetch_goods_master_list`에 `gd_spl_st` 컬럼 추가(두 분기 모두) — 프론트에서 세트상품(`GD_SPL_ST='S'`)만 걸러 "세트상품 선택" 리스트로 사용.
+  ③ 화면 흐름을 목표단품(TARGET_GD_ID, 팝업) → 세트상품(BASE_GD_ID, 본문 상단 리스트, gd_spl_st='S'만) → 세부옵션(OPT_GDS_ID, 본문 하단 리스트, goods_special 구성만) 순서로 변경 — 이전엔 기본품목 팝업이 먼저였으나, "집계하고 싶은 상품(target)을 먼저 정하고 그게 어떤 세트+옵션 조합에서 오는지 찾는" 사용자 작업 흐름에 맞춤. 세트상품 변경 시 이전에 고른 옵션은 초기화(다른 세트의 구성일 수 있으므로).
+
+## 2026-08-14
+
+### [2026-08-14.09] ProductSelectDialog — 단일선택 모드(singleSelect) 옵션 추가
+- **파일**: `frontend/src/ProductSelectDialog.jsx`, `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: 공용 `ProductSelectDialog`는 Ctrl/Shift/드래그로 여러 상품을 한 번에 고르는 다중선택이 기본인데, 키오스크 옵션조합 매핑관리의 "기본품목 선택"은 정의상 1개만 골라야 함(여러 개 고르면 의미 없음). 기존 3개 사용처(`LabelPrint.jsx`/`PrinterGdCret.jsx`/`PromotionGoodsModal.jsx`)에 영향 없이 고치기 위해, 기본값 `false`인 신규 선택적 prop `singleSelect`를 추가 — `true`일 때만 Ctrl/Shift 토글과 드래그 범위선택을 막아 항상 0~1건만 선택되게 하고 안내문구도 바꿈. 세 화면 모두 이 prop을 넘기지 않아 기존 동작 그대로 유지되는 것 확인. `GoodsKioskOptMapCret.jsx`의 기본품목 팝업에만 `singleSelect` 적용.
+
+### [2026-08-14.08] 세트상품 분석(SttBsnGd 탭5) — 직접판매수량 0인 옵션류 상품이 목록에 나오던 버그 수정
+- **파일**: `backend/business/stt_bsn_gd_db.py`(fetch_tab5_gds)
+- **내용**: HOT/ICED/샷추가/오트밀크 등 "요청"(옵션) 분류 상품들이 하위ID 없이 판매수량 0·매출금액 0인 채로 목록에 그대로 나오는 문제. 이 상품들은 다른 상품의 옵션(하위상품)으로만 쓰여도 `stt_bsn_gd`에 자기 자신의 집계 행이 생기지만, 직접(단독) 판매수량(SBG_REAL_QTY)은 0으로 유지됨. 세트상품 분석은 "실제 판매된 상품 + 그 구성"을 보는 화면이므로 직접판매수량이 0인 행은 노이즈 → 서브쿼리 A의 GROUP BY 뒤에 `HAVING SUM(stt_bsn_gd.SBG_REAL_QTY) <> 0` 추가해 제외.
+
+### [2026-08-14.07] 세트상품 분석(SttBsnGd 탭5) — 하위상품 행마다 상품 합계가 반복되어 Footer 합계가 부풀려지던 버그 수정
+- **파일**: `frontend/src/SttBsnGd.jsx`
+- **내용**: [2026-08-14.05]에서 매장 GROUP BY 문제는 고쳤지만, 매장 1곳만 선택해도 세트상품 1건이 하위상품 개수만큼 여러 행으로 나오는 구조(하위ID별 1행)는 그대로라 상품 단위 합계(실단가/판매 수량/매출 금액)가 매 행마다 반복 출력됨 → `showFooter` 합계가 하위상품 개수배로 부풀려짐(스크린샷: 하위 3개인 상품이 775,200원을 3번 합산). `insertGroupSubtotals` 옆에 `blankRepeatedGroupValues(data, groupKey, blankKeys)` 유틸 추가 — `tab5Filtered`에서 같은 `gd_id`가 연속될 때 `gd_uc`/`sbg_real_qty`/`cal_sbg_real_amt`를 첫 행에만 남기고 이후 행은 빈 문자열로 비움(빈 문자열은 Footer 합산 시 `Number('')‖0`으로 0 처리되고 셀 표시도 공백 처리되는 DataGrid 기존 규칙 재사용). 하위ID/수량/금액(하위상품 자체 합계) 컬럼은 그대로 유지.
+
+### [2026-08-14.06] 키오스크 옵션조합 매핑관리 — 기본품목 선택 팝업을 공용 ProductSelectDialog로 교체
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **내용**: [2026-08-14.04]에서 인라인으로 새로 만든 "기본품목 선택 팝업"(대/중/소분류 버튼+검색+그리드)이 CLAUDE.md 공용모듈 우선 원칙 위반이라는 지적. 조사 결과 이미 `ProductSelectDialog.jsx`(+ `CategorySelectDialog.jsx`)가 `PromotionGoodsModal.jsx`/`PrinterGdCret.jsx`/`LabelPrint.jsx`에서 쓰이는 정식 상품검색 팝업으로 존재해 그걸로 교체. 자체 조회 버튼·기간필터·가상스크롤·다중선택이 포함된 큰 팝업이라 "조회 버튼이 없다"던 문제도 함께 해결됨.
+  - 처음엔 `CategorySelectDialog`만 재사용하고 상품 그리드는 직접 만든 `goodsAll`(매장 미선택시 전체매장 gd_id 중복제거) 기반으로 유지하려 했으나, 사용자가 "프로모션에서 쓰는 큰 팝업처럼" 요청 → `ProductSelectDialog` 전체를 그대로 사용하는 것으로 최종 결정.
+  - 트레이드오프: `ProductSelectDialog`는 `/api/label-print/products/list`에 결합되어 있고 이 API는 `shop_id='ALL'`을 "전체매장"이 아니라 문자 그대로 "본사공통상품"만 필터링함 — 매장 미선택 시 본사공통 상품만 뜬다(직접 구현했던 전체매장 중복제거 로직과 다름). 탭1 본문의 목표단품/세부옵션 리스트는 여전히 자체 `/goods-master`(전체매장 중복제거 지원) 사용이라 거기엔 영향 없음.
+
+### [2026-08-14.05] 세트상품 분석(SttBsnGd 탭5) — 매장 ALL 조회 시 상품·하위상품이 매장별로 쪼개져 따로따로 나오던 버그 수정
+- **파일**: `backend/business/stt_bsn_gd_db.py`(fetch_tab5_gds)
+- **내용**: 탭5는 두 서브쿼리(A=stt_bsn_gd 상품합계, B=bsn_gd_gds 하위상품합계) 모두 `GROUP BY`에 `shop_id`가 포함되어 있어, 매장을 'ALL'(또는 멀티매장)로 조회하면 같은 상품+같은 하위상품 조합이 매장 수만큼 별도 행으로 쪼개져 나왔음(화면엔 매장 컬럼이 없어 사용자 눈엔 "상품명 옆에 하위ID가 안 붙고 따로따로 리포팅"되는 것처럼 보임). tab1(fetch_tab1_gd)은 애초에 `GROUP BY`에 shop_id를 넣지 않아 매장 선택과 무관하게 상품 단위로 정상 합산되는 것과 대조. A·B 서브쿼리의 SELECT/GROUP BY/조인 조건에서 shop_id를 모두 제거해 tab1과 동일하게 상품+하위상품 단위로 매장을 합산하도록 수정.
+- **부수 확인**: `db스키마/bsn_gd_gds.sql` 파일 하단 주석("gds_id=부모, gd_id=하위")은 `bsn_mst_hq_rtv_db.py`(_fetch_goods_list_merged, 최근 수정분)의 반대 취지 주석·조인 전제(GD_ID=기본/부모품목, GDS_ID=옵션/하위상품)와 모순됨. 후자가 실제 조인 로직(A.gd_id=B.bgg_id)의 근거로 이미 검증되어 쓰이고 있어 이번 수정도 그 전제를 따름 — DDL 파일 주석이 오기일 가능성이 있으니 필요 시 스키마 문서 쪽을 확인/정정 권장.
+
+### [2026-08-14.04] 키오스크 옵션조합 매핑관리 — 탭+팝업 구조로 재설계 (기본품목 팝업, 탭1 등록/수정·탭2 등록현황)
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`, `frontend/src/GoodsAddFctCret.jsx`(레이아웃 참고, 수정 없음)
+- **내용**: [2026-08-14.03]의 좌(상품목록)/우(조합목록) 3분할 안이 화면이 좁아 불편하다는 피드백 → 기본품목은 검색 팝업(대/중/소분류+검색, `GoodsAddFctCret.jsx` 좌측 패널과 동일한 필터 UX)으로 분리하고, 본문은 탭 2개로 재구성.
+  ① 탭1(등록/수정): 상단바에 기본품목 배지+[기본품목 선택](팝업 오픈) 버튼, 선택 후 본문 상단=목표단품(POS 완결형) 선택 리스트(클릭=지정, 이미 지정된 행은 `✓` 표시), 본문 하단=세부옵션 선택 리스트(클릭=누적 추가, 이미 추가된 행은 `✓` 표시). 상단바에 기본품목+옵션 배지들(×로 제거)+목표단품이 실시간 조합 형태로 표시.
+  ② 탭2(등록현황): 등록된 조합 그리드(세트상품명=기본품목명 검색). 행 클릭 시 해당 조합을 탭1로 그대로 불러와 수정 상태로 전환(`selectExistingCombo`) — 신규/수정 모두 같은 탭1 작업 흐름 재사용.
+  ③ 엑셀 업로드/양식 다운로드는 탭1 상단바에 유지.
+- 설계 논의: `GOODS_KIOSK_OPT_MAP`(마스터=기본품목+목표단품+map_no)/`GOODS_KIOSK_OPT_MAP_DTL`(상세=옵션코드, 여러 행) 스키마를 컬럼분할·JSON 저장 대안과 비교 검토 후 현행(여러 행) 유지로 확정 — 매핑 dict는 리포트 조회 시 1회만 로드해 캐싱하므로 DTL 행 구조가 분석 성능에 영향 없고, 오히려 정규화된 행 구조가 향후 임시 분석 SQL 작성 시 인덱스를 탈 수 있어 유리하다는 결론.
+
+### [2026-08-14.03] 키오스크 옵션조합 매핑관리 — UI 전면 재설계(좌/우 클릭식 조합구성) + 매장 미선택(ALL) 저장 지원
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`, `backend/master_data/goods_kiosk_opt_map_db.py`, `backend/bsnManagement/bsn_mst_hq_rtv_db.py`
+- **내용**: DDL 실행 후 실제 화면(HMR)으로 확인해보니 [2026-08-14.02]에서 만든 "그리드 직접 편집 + 옵션 체크리스트 팝업" UI가 불편하다는 피드백. `GoodsAddFctCret.jsx`(세트상품 등록)의 좌/우 분할 패턴을 참고해 전면 재설계.
+  ① UI: 좌측 = 전체 상품 목록(대/중/소분류 캐스케이딩 `/api/goods-cret/gdh·gdmj·gdmr` 재사용 + 상품명/ID 검색), 우측 상단 = 등록된 조합(세트) 목록(세트상품명 검색), 우측 하단 = 선택한 조합의 옵션(구성품) 목록. 좌측 상품 클릭 → 상단 "선택 상품" 배지 표시 → [기본품목 지정]/[옵션 추가]/[목표단품 지정] 버튼으로 "작업 중인 조합" 바에 배지 형태로 조립 → 저장. 우측 목록 클릭 시 기존 조합을 그대로 불러와 수정. 그리드 직접 타이핑·모달 팝업 방식은 제거.
+  ② 매장 선택 필수 요건 제거: "매장 선택 안 해도 됨, 안 하면 shop_id='ALL'로 저장"이라는 요청에 따라 프론트 검증(`ALL 불가`) 삭제, `save_map`도 `row_shop_id`가 비어있으면 무조건 `'ALL'` 기본값으로 저장하도록 변경(기존엔 `'ALL'`이면 스킵하던 로직 제거).
+  ③ `fetch_goods_master_list`(좌측 상품목록): `shop_id='ALL'`일 때는 특정 매장 상품만 보여주는 게 아니라 브랜드 전체 매장의 상품을 `gd_id` 기준 `ROW_NUMBER() OVER(PARTITION BY gd_id ...)`로 중복 제거해 보여주도록 분기 — 매장을 안 골라도 상품을 고를 수 있어야 하므로.
+  ④ `bsn_mst_hq_rtv_db.py::_fetch_goods_list_merged`: 매핑 dict 조회 시 `(매장,base,옵션집합)` 매장별 매핑을 먼저 찾고, 없으면 `('ALL',base,옵션집합)` 브랜드 전체 공통 매핑으로 폴백하도록 수정 — 매장별 매핑 없이 등록된 공통 매핑도 리포트에서 정상 매칭되도록.
+
+### [2026-08-14.02] 키오스크 옵션조합 → POS 완결형 단품코드 매핑 (신규 화면 + 본사 상품 합산 리포트 확장)
+- **파일**: `backend/master_data/goods_kiosk_opt_map_db.py`(신규), `backend/master_data/goods_kiosk_opt_map_router.py`(신규), `backend/master_data/__init__.py`, `frontend/src/GoodsKioskOptMapCret.jsx`(신규), `frontend/src/Mdi.jsx`, `backend/bsnManagement/bsn_mst_hq_rtv_db.py`, `backend/bsnManagement/bsn_mst_hq_rtv_router.py`, `frontend/src/BsnMstHqRtv.jsx`
+- **내용**: 인케이코리아 문의 — POS는 온도·원두까지 포함한 완결형 단품코드(예 A103=아메리카노·아이스·디카페인)로 상품을 개별 생성하는데, 키오스크는 기본품목(아메리카노) 선택 후 옵션(온도/원두)을 순차 선택하는 구조라 판매가 "기본품목+옵션조합"으로 기록돼 매장(키오스크 운영 여부)마다 상품별 집계가 어긋난다는 요청. 조사 결과 세트상품(`goods_special`/`bsn_gd_gds`)은 반대로 매출이 새 세트코드에 집계되는 구조라 부적합했고, 매출은 항상 `BSN_GD`(기본품목) 행에만 찍히고 옵션은 `BSN_GD_GDS`(수량/부가금액만, 매출 없음)에 별도 기록되는 구조임을 확인. N:1(기본품목+옵션 여러 개 → 단품 1개) 매핑이 필요해 기존 `GOODS.GD_UPP_ST/GD_UPP_GD_ID`(1:1 레거시 컬럼)로는 표현 불가 → 별도 매핑 테이블 신설.
+  ① 신규 테이블 `GOODS_KIOSK_OPT_MAP`(마스터: 기본품목+조합번호→목표단품)/`GOODS_KIOSK_OPT_MAP_DTL`(상세: 조합 구성 옵션코드) — Claude는 운영 DB DDL 실행 불가(CLAUDE.md 원칙 0)라 DDL은 `db_scripts/goods_kiosk_opt_map_create.sql`에 작성만 해둠(SYS_MENU 등록 템플릿 포함), 아직 미실행 상태.
+  ② `goods_kiosk_opt_map_db.py`/`_router.py`: 매핑 CRUD(`fetch_map_list`/`save_map`/`delete_map`, MERGE+삭제 후 재입력 패턴은 `goods_add_fct_cret_db.py::save_spl_detail` 참고) + 리포트용 매핑 dict 로더(`fetch_map_dict_for_report`). `/api/goods-kiosk-opt-map/*`.
+  ③ `GoodsKioskOptMapCret.jsx`("키오스크 옵션조합 매핑관리", `m_goods_kiosk_opt_map`): 그리드 CRUD + 엑셀 양식 다운로드/업로드(`xlsx` 라이브러리로 프론트에서 파싱, `GoodsExcelCret.jsx`와 동일 패턴) — 인케이코리아가 회신할 [매장/기본품목코드/옵션조합/목표단품코드] 매핑표를 그대로 업로드해 일괄 반영하도록 설계.
+  ④ `bsn_mst_hq_rtv_db.py`: 기존 "탭3 상품 합산 조회"(`fetch_goods_list`)에 `merge_kiosk_opt` 옵션 추가. `False`(기본)면 기존 SQL 집계 그대로(회귀 없음). `True`면 `BSN_GD`+`BSN_GD_GDS` raw 행을 그대로 가져와(#temp 금지, CTE·Python 집계 원칙) `(shop_id,bsn_dt,bsn_no,gd_id)` 단위로 옵션조합을 모아 매핑 dict와 대조 → 매핑되면 목표단품코드로, 안되면 기존 기본품목 코드로 그대로 집계(원장 데이터는 절대 수정하지 않고 조회 시점에만 적용). 신규 함수 `_fetch_goods_list_merged`.
+  ⑤ `BsnMstHqRtv.jsx` 탭3에 "키오스크 옵션조합 매핑 적용" 체크박스 추가.
+  ⑥ SYS_MENU 등록 완료(사용자가 `외부적용/db스키마/menu_cc.sql`에 직접 추가) — `m_goods_kiosk_opt_map` / '세트상품 옵션 매핑설정' / 부모 `m_gd_mng` / sort_no 1190 / group 5. `GOODS_KIOSK_OPT_MAP`/`_DTL` 테이블 DDL(`db_scripts/goods_kiosk_opt_map_create.sql`)은 아직 미실행.
+
+### [2026-08-14.01] 모바일 매장 대시보드 — 전일 마감 매출 → 당일 실시간 매출 전환
+- **파일**: `backend/dashboard_db.py`, `backend/dashboard_router.py`, `mobile-frontend/src/DashboardShopMobile.jsx`
+- **내용**: 모바일 대시보드(`DashboardShopMobile.jsx`) 기본 조회일이 "어제"였던 이유는 데이터 소스인 `stt_bsn_mst`/`stt_bsn_gd`가 마감(정산) 시점에만 채워지는 집계 테이블이라 당일 행이 마감 전엔 존재하지 않았기 때문. 모바일 화면만 원장 테이블(`bsn_mst`/`bsn_gd`, 거래 즉시 기록)에서 직접 집계하는 "실시간" 경로를 추가해 기본 조회일을 오늘로 전환. PC 대시보드(`DashboardShop.jsx`, 동일 API 공유)는 `live` 파라미터를 보내지 않아 기존 마감 데이터 기준 그대로 유지.
+  ① `dashboard_db.py`: `fetch_dash_today_summary_live`/`fetch_dash_hourly_live`/`fetch_dash_top_products_live` 신규 추가 — `bsn_mst`/`bsn_gd`를 `live_yn='Y' AND ISNULL(B_CRG_CHG_YN,'N')<>'Y'` 필터로 집계(`backend/bsnManagement/bsn_mst_hq_rtv_db.py`의 기존 "실시간 매장별 조회" 관례 재사용). 전일대비 왜곡 방지를 위해 "전일 같은 시각까지의 누적 매출"을 별도 계산. 시간대별 차트는 매장별 커스텀 시간대(`SHOP_TM`) 매칭 로직을 재현할 수 없어 정시(0~23시) 단순 집계로 근사. `fetch_dash_weekly`에는 `days` 선택 인자를 추가(기본 7일 유지)해 실시간 모드에서 마감된 6일 + 당일 실시간 포인트로 7일 추이 구성.
+  ② `dashboard_router.py`: `/api/dashboard/shop`에 `live` 쿼리 파라미터 추가, `bsn_dt`가 오늘 날짜일 때만 실시간 경로로 분기. 실시간 모드는 캐시를 사용하지 않아 새로고침 버튼이 항상 최신값을 반환.
+  ③ `DashboardShopMobile.jsx`: 기본 날짜를 `mobileUtils.today()`(KST 로컬 기준, 기존 UTC 기준 버그도 함께 정리)로 변경, 오늘 날짜 조회 시 `live=1` 전송. "마감 매출"→"실시간 매출" 라벨, 툴팁, "전일대비"→"전일 동시간 대비" 배지 문구, 하단 "HH:MM 기준" 캡션을 조건부로 전환해 실시간/마감 데이터를 혼동하지 않도록 처리.
+
+## 2026-08-13
+
+### [2026-08-13.06] 프로모션 등록 — 신규 행 미리보기 ID가 실제 채번값과 어긋나던 문제 수정
+- **파일**: `frontend/src/PromotionCret.jsx`
+- **내용**: `promotion` 테이블은 브랜드(h_id+s_id) 단위 마스터라 `shop_id`는 항상 `'ALL'`로 저장되고(→ `promotion_cret_db.py` `_gen_next_pmt_id`도 매장 무관 브랜드 전체 기준 채번), 실제 매장 배정은 `promotion_shop` 매핑 테이블이 담당하는 구조. 그런데 프론트 `doNew()`는 특정 매장을 선택한 상태에서 화면에 로드된 `data`(그 매장에 배정된 프로모션만 담긴 부분집합, INNER JOIN 결과)를 기준으로 다음 ID를 미리 계산해 보여주고 있어, 저장 시 서버가 채번하는 실제 ID(브랜드 전체 기준 max+1)와 어긋나 보이는 문제가 있었음. 클라이언트에서 실제 ID를 미리 계산하지 않도록 변경 — 신규 행에는 내부 식별용 임시 키(`__NEW_{uid}__`)만 부여하고, 저장 전까지 ID 컬럼은 `(자동채번)`으로 표시(DataGrid `format` 활용). 저장 후 재조회(`doSearch`)되면 서버가 채번한 실제 ID로 자연스럽게 교체됨. `promotion_shop` 매핑용 키(`pmtShopsRef`)·선택 행 매칭 등 내부 로직은 기존과 동일하게 `pmt_id` 값을 그대로 키로 사용하므로 백엔드(`save_promotions`의 `id_remap`) 변경 불필요.
+
+### [2026-08-13.05] 쉬운상품등록 — 드래그로 PLU 추가 시 gdt_nm 항상 NULL 처리
+- **파일**: `backend/master_data/goods_easy_cret_db.py`
+- **내용**: `save_transform_plu` 신규 PLU INSERT 시 `gdt_nm`에 프론트가 넘긴 `item.gd_nm`(마스터 상품명 스냅샷)을 그대로 저장하던 것을 항상 `NULL`로 변경. `gdt_nm`은 조회 쿼리(`fetch_transform_plu_list`)에서 비어있으면 `goods.gd_nm`으로 자동 대체되는 표시명 override 필드인데, PLU 화면에 이름을 직접 편집하는 UI가 없어 드래그/더블클릭으로 추가할 때마다 원본 상품명이 그대로 override로 굳어지고 있었음(→ 이후 실제 상품명을 바꿔도 PLU에는 반영 안 됨). NULL로 두면 조회 시 항상 `goods.gd_nm`을 따라가 실제 상품명과 동기화됨.
+
+### [2026-08-13.04] 상품 이미지 등록 — 가상분류 선택 시 상품 안 보이는 버그 수정
+- **파일**: `frontend/src/GoodsImageCret.jsx`
+- **내용**: [2026-08-13.03]에서 분류구분 라디오 추가 후 "가상분류" 선택 시 그리드가 항상 비어 보이는 문제 발견. 원인은 `doSearch`의 기존 상품 중복 제거 로직 — 같은 상품(gd_id)이 실제분류(goods_minor)와 가상분류(goods_transform)에 동시에 매핑돼 백엔드가 두 행을 내려주는데, 프론트가 `gd_id` 단독 기준으로 중복 제거하면서 SQL UNION ALL 순서상 항상 먼저 나오는 실제분류 행만 남기고 가상분류 행을 통째로 버리고 있었음(라디오 추가 전에도 잠재하던 버그, 단일 소분류 버튼 목록에 섞여 있어 드러나지 않았음). 중복 제거 키를 `gd_id` → `gd_id+gdmr_id` 조합으로 변경해 같은 상품이 실제/가상 두 분류 모두에서 보이도록 수정.
+
+### [2026-08-13.03] 상품 이미지 등록 — 분류구분(상품분류/가상분류) 라디오 추가
+- **파일**: `frontend/src/GoodsImageCret.jsx`
+- **내용**: 상단 조건 영역에 "분류구분"(상품분류/가상분류) 라디오 그룹 추가. 백엔드 `goods_image_cret_db.fetch_minor_list`가 이미 `goods_minor`(flag='gdmr')·`goods_transform_minor`(flag='gdtmr')를 UNION해 내려주고 있어, 프론트에서 `flag` 기준으로 소분류 버튼 목록(`filteredMinors`)과 상품 그리드(`filteredGoods`, `minorIdsByKind`)를 함께 필터링하도록 구성 — 백엔드 변경 없음. 라디오 전환 시 선택된 소분류·상품·이미지 미리보기 초기화.
+
+### [2026-08-13.02] 상품 엑셀 등록 — 신규/수정 안내 박스 추가
+- **파일**: `frontend/src/GoodsExcelCret.jsx`
+- **내용**: [2026-08-13.01]에서 "매장코드+상품ID가 기존 상품과 일치하면 작성한 컬럼만 업데이트" 되도록 검증 로직을 바꿨는데, 화면만 봐서는 이 규칙을 알기 어려워 업로드 전 화면 상단(기본 컬럼 카드 위)에 신규/수정 조건을 색으로 구분한 안내 박스 추가. `_status` 배지 색상(신규=초록/수정=파랑)과 동일한 톤으로 통일 — 신규: "상품ID 비우면 자동 채번, 상품명·분류코드 필수" / 수정: "엑셀에 작성한 컬럼만 반영, 나머지 값 유지".
+
+### [2026-08-13.01] 상품 엑셀 등록 — 기존 상품은 작성한 컬럼만 업데이트 (다국어명 등)
+- **파일**: `frontend/src/GoodsExcelCret.jsx`, `backend/master_data/goods_excel_cret_db.py`
+- **내용**: 엑셀 대량 등록 화면에서 매장코드+상품ID가 **기존 상품과 일치하면 "수정"**으로 인식하는데도, 신규 등록과 동일하게 상품명·분류코드를 필수로 요구해 다국어명(영어/중국어/일본어)만 채운 엑셀로는 업데이트가 불가능했던 문제를 해결. 신규 상품(매칭 안 되는 행)은 기존 방식 그대로 상품명·분류코드 필수 유지.
+  ① 프론트 `parseExcel`: `isExisting` 판정을 검증보다 먼저 계산해 기존 상품 행은 상품명/분류코드 필수 체크를 건너뜀. 초기 행 필터도 `r.GD_NM` 단독 조건이라 상품명 없는 행이 통째로 걸러지던 것을 `r.GD_NM || (SHOP_ID && GD_ID)` 로 완화.
+  ② 사용여부(`LIVE_YN`) 기본값 `'Y'` 적용을 **신규 행에만** 한정 — 기존엔 엑셀에 사용여부 컬럼이 없어도 항상 `'Y'`가 채워져 전송돼, 다국어명만 고치려 해도 매번 사용중 상태로 강제 복귀되던 부수 버그를 함께 수정.
+  ③ 백엔드 `bulk_save_goods`: 분류코드(GDMR_ID) 필수+유효성 검사를 INSERT/UPDATE 분기보다 먼저 무조건 실행하던 순서를 변경 — 값이 있으면 그대로 검증하되, 없을 때는 신규 행에서만 오류 처리. UPDATE는 원래부터 엑셀에 실제로 있는 컬럼만 SET하는 구조라 백엔드 쿼리 자체는 변경 없음.
+
+
 
 ### [2026-08-11.07] 상품 대량 저장/분배 — goods 테이블 락 승격 제거 (MERGE HOLDLOCK 폐지 + 청크 커밋 + 저장 멱등화)
 - **파일**: `backend/master_data/goods_cret_db.py`, `backend/master_data/goods_cret_router.py`, `backend/master_data/goods_excel_cret_db.py`, `backend/master_data/goods_excel_cret_router.py`, `frontend/src/goodsSaveUtils.js`(신규), `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`, `frontend/src/GoodsExcelCret.jsx`

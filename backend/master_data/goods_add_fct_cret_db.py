@@ -60,18 +60,34 @@ def fetch_goods_all(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str)
 # 세트상품 마스터 (gd_spl_st IN ('S','C'))
 # ═══════════════════════════════════════════
 def fetch_spl_master(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """세트/코스 상품 마스터 목록 (d_goods_spl_mst_rtv)"""
+    """세트/코스 상품 마스터 목록 (d_goods_spl_mst_rtv).
+    분류(gdmr_id)는 실제 소분류(goods_minor)를 표시.
+    가상분류는 goods.gdmr_id가 아니라 별도 테이블 goods_transform(GD_ID로 실제상품 참조) →
+    goods_transform_minor(GDMR_ID=GDTMR_ID) 경로로 연결됨. 한 상품이 여러 가상PLU에 중복 매핑될 수
+    있어 OUTER APPLY TOP 1로 제한."""
     sql = """
     SELECT
         goods.gd_id, goods.gd_nm, goods.gd_spl_st,
         goods.gd_prt_nm, goods.gdmr_id,
-        ISNULL(gm.gdmr_nm, goods.gdmr_id) AS gdmr_nm,
+        gm.gdmr_nm,
+        gtm.gdtmr_nm,
         goods.gd_uc, goods.live_yn,
         goods.h_id, goods.s_id, goods.shop_id
     FROM goods WITH(NOLOCK)
     LEFT OUTER JOIN goods_minor gm WITH(NOLOCK)
         ON goods.h_id = gm.h_id AND goods.s_id = gm.s_id
         AND goods.shop_id = gm.shop_id AND goods.gdmr_id = gm.gdmr_id
+    OUTER APPLY (
+        SELECT TOP 1 gtm2.gdtmr_nm
+        FROM goods_transform gt WITH(NOLOCK)
+        JOIN goods_transform_minor gtm2 WITH(NOLOCK)
+            ON gtm2.h_id = gt.h_id AND gtm2.s_id = gt.s_id
+            AND gtm2.shop_id = gt.shop_id AND gtm2.gdtmr_id = gt.gdmr_id
+        WHERE gt.h_id = goods.h_id AND gt.s_id = goods.s_id
+            AND gt.shop_id = goods.shop_id AND gt.gd_id = goods.gd_id
+            AND gt.live_yn = 'Y'
+        ORDER BY gt.gdmr_id, gt.gdt_no
+    ) gtm
     WHERE goods.h_id = ?
         AND goods.s_id = ?
         AND goods.shop_id = ?
@@ -112,7 +128,7 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
         ON gs.h_id = gsm.h_id AND gs.s_id = gsm.s_id
         AND gs.shop_id = gsm.shop_id AND gs.gdsmr_id = gsm.gdsmr_id
     WHERE gs.h_id = ? AND gs.s_id = ? AND gs.shop_id = ?
-        AND gs.live_yn = CASE ? WHEN 'Y' THEN gs.live_yn ELSE 'Y' END
+        AND gs.live_yn = CASE ? WHEN 'Y' THEN 'Y' ELSE gs.live_yn END
     ORDER BY gsm.sort_no, gsm.gdsmr_nm, gs.sort_no, gs.gds_nm
     """
     cur = conn.cursor()
@@ -200,17 +216,19 @@ def save_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
                 SELECT TOP 1 gds_st FROM goods_special WITH(NOLOCK)
                 WHERE h_id = ? AND s_id = ? AND shop_id = ?
                     AND gd_id = ? AND live_yn = 'Y'
-            ) ELSE 'N' END
+            ) ELSE 'N' END,
+            mod_usrid = ?, mod_dt = GETDATE()
         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
     """, (h_id, s_id, shop_id, gd_id,
           h_id, s_id, shop_id, gd_id,
+          username,
           h_id, s_id, shop_id, gd_id))
     conn.commit()
     return {"saved": saved}
 
 
 def delete_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
-                      shop_id: str, gd_id: str, gds_ids: list):
+                      shop_id: str, gd_id: str, gds_ids: list, username: str):
     """세트 구성 삭제"""
     cur = conn.cursor()
     for gds_id in gds_ids:
@@ -220,7 +238,7 @@ def delete_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
                 AND gd_id = ? AND gds_id = ?
         """, (h_id, s_id, shop_id, gd_id, gds_id))
 
-    # goods.gd_spl_st 업데이트
+    # goods.gd_spl_st 업데이트 (매장이 mod_dt 기준으로 변경분을 수신하므로 갱신 필수)
     cur.execute("""
         UPDATE goods SET gd_spl_st =
             CASE WHEN EXISTS(
@@ -231,10 +249,12 @@ def delete_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
                 SELECT TOP 1 gds_st FROM goods_special WITH(NOLOCK)
                 WHERE h_id = ? AND s_id = ? AND shop_id = ?
                     AND gd_id = ? AND live_yn = 'Y'
-            ) ELSE 'N' END
+            ) ELSE 'N' END,
+            mod_usrid = ?, mod_dt = GETDATE()
         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
     """, (h_id, s_id, shop_id, gd_id,
           h_id, s_id, shop_id, gd_id,
+          username,
           h_id, s_id, shop_id, gd_id))
     conn.commit()
     return {"deleted": len(gds_ids)}
@@ -253,7 +273,7 @@ def fetch_spl_minor_cret(conn: pyodbc.Connection, h_id: str, s_id: str,
            cret_usrid, cret_dt, mod_usrid, mod_dt
     FROM goods_special_minor WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ? AND shop_id = ?
-        AND live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END
+        AND live_yn = CASE ? WHEN 'Y' THEN 'Y' ELSE live_yn END
     ORDER BY sort_no, gdsmr_nm
     """
     cur = conn.cursor()
@@ -498,10 +518,12 @@ def apply_bookmark_to_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
                 SELECT TOP 1 gds_st FROM goods_special WITH(NOLOCK)
                 WHERE h_id = ? AND s_id = ? AND shop_id = ?
                     AND gd_id = ? AND live_yn = 'Y'
-            ) ELSE 'N' END
+            ) ELSE 'N' END,
+            mod_usrid = ?, mod_dt = GETDATE()
         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ?
     """, (h_id, s_id, shop_id, gd_id,
           h_id, s_id, shop_id, gd_id,
+          username,
           h_id, s_id, shop_id, gd_id))
     conn.commit()
     return {"applied": applied}

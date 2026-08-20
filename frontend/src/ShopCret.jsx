@@ -95,8 +95,9 @@ const OPT_GOODS_REPORT = [
 const ADMIN_QR_URLS = {
   CHANDA: 'https://cd.cube-tech.co.kr/admin/login',
   CUBEQR: 'https://www.cube-tech.co.kr/qr-admin/login',
+  // STORESEC(매장비서)은 admin 페이지가 넥스트뱅크 앱 쪽에 있어 여기서 QR을 만들지 않는다.
 };
-const QR_TYPE_LABELS = { CHANDA: '찬다', CUBEQR: '큐브QR' };
+const QR_TYPE_LABELS = { CHANDA: '찬다', CUBEQR: '큐브QR', STORESEC: '매장비서' };
 
 
 export default function ShopCret({ user, onClose }) {
@@ -140,7 +141,8 @@ export default function ShopCret({ user, onClose }) {
   /* ── admin QR: QR 오더 유형/사용여부 기준 ── */
   const adminQrType = selected?.shop_qr_type || 'CHANDA';
   const qrOrderOn = !!selected && (selected?.qr_order_yn ?? 'N') === 'Y';
-  const adminUrl = ADMIN_QR_URLS[adminQrType] || ADMIN_QR_URLS.CHANDA;
+  // STORESEC(매장비서)는 admin 로그인 QR 개념이 없다 — URL 없음(빈 문자열)으로 admin QR 블록을 건너뛴다.
+  const adminUrl = ADMIN_QR_URLS[adminQrType] || '';
 
   /* ── 검색 필터 ── */
   const filteredData = useMemo(() => {
@@ -514,7 +516,7 @@ export default function ShopCret({ user, onClose }) {
 
   /* ── admin QR 이미지 생성 (qrcode 동적 import — 미설치 시에도 화면 유지) ── */
   useEffect(() => {
-    if (!qrOrderOn) { setAdminQrDataUrl(''); setQrLibMissing(false); return; }
+    if (!qrOrderOn || !adminUrl) { setAdminQrDataUrl(''); setQrLibMissing(false); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -828,20 +830,24 @@ export default function ShopCret({ user, onClose }) {
                   {/* ── QR 오더 + QR API 토큰 그룹 ── */}
                   <fieldset className="qr-token-group">
                     <legend>
-                      QR 오더 / API 토큰 (cubeQR)
+                      QR 오더 / 매장비서 연동 (API 토큰)
                       <InfoTip text={
-                        '[cubeQR 서버가 webCC API 호출 시 사용하는 매장별 토큰]\n'
-                        + '• **QR 오더 사용** 토글로 매장의 QR 오더 기능을 켜고/끕니다.\n'
+                        '[매장별 API 토큰 — cubeQR / 매장비서(넥스트뱅크) 공용]\n'
+                        + '• 아래 토글로 기능을 켜고, **유형**에서 용도를 선택하세요.\n'
+                        + '  {#60a5fa}찬다/큐브QR{/} = 매장 내 QR 주문 · {#4ade80}매장비서{/} = 배달앱 통합주문 연동\n'
+                        + '• 발급되는 토큰(SHOP_QR_API_TOKEN)은 두 용도 모두 **같은 컬럼**을 씁니다.\n'
                         + '• **발급**: 새 토큰 생성 ({#f87171}기존 토큰은 즉시 무효화{/})\n'
-                        + '• **회수**: 토큰 삭제 → cubeQR 호출 401 (최대 {#fbbf24}60초 후{/} 적용, 캐시 TTL)\n'
-                        + '• 발급 후 cubeQR 어드민 설정에 입력하세요.'
+                        + '• **회수**: 토큰 삭제 → 연동 호출 401 (최대 {#fbbf24}60초 후{/} 적용, 캐시 TTL)\n'
+                        + '• 발급 후 해당 연동처(cubeQR 어드민 또는 매장비서)에 입력하세요.'
                       } />
                     </legend>
 
                     {/* QR 오더 on/off 토글 + 유형 라디오 — 그룹 최상단 */}
                     <div className="qr-order-toggle-row">
                       <div className={`detail-toggle${(selected?.qr_order_yn ?? 'N') === 'Y' ? ' on' : ''}${!selected ? ' disabled' : ''}`}>
-                        <span className="detail-toggle-label">QR 오더 사용</span>
+                        <span className="detail-toggle-label">
+                          {adminQrType === 'STORESEC' ? '매장비서 연동 사용' : 'QR 오더 사용'}
+                        </span>
                         <label className="toggle-switch">
                           <input type="checkbox"
                             checked={(selected?.qr_order_yn ?? 'N') === 'Y'}
@@ -850,21 +856,21 @@ export default function ShopCret({ user, onClose }) {
                           <span className="toggle-track" />
                         </label>
                       </div>
-                      {/* QR 오더 유형 — QR 오더 사용 시에만 활성 */}
+                      {/* QR 오더 유형 — QR 오더 사용 시에만 활성. STORESEC = 매장비서(배달앱 통합) 연동 */}
                       {(() => {
                         const qrTypeOn = !!selected && (selected?.qr_order_yn ?? 'N') === 'Y';
-                        const curType = (selected?.shop_qr_type || 'CHANDA');
                         const QR_TYPES = [
                           { value: 'CHANDA', label: '찬다' },
                           { value: 'CUBEQR', label: '큐브QR' },
+                          { value: 'STORESEC', label: '매장비서' },
                         ];
                         return (
                           <div className={`qr-type-radio${qrTypeOn ? '' : ' disabled'}`}>
                             <span className="qr-type-radio-label">유형</span>
                             {QR_TYPES.map(o => (
-                              <label key={o.value} className={`qr-type-opt${curType === o.value ? ' active' : ''}`}>
+                              <label key={o.value} className={`qr-type-opt${adminQrType === o.value ? ' active' : ''}`}>
                                 <input type="radio" name="shop_qr_type" value={o.value}
-                                  checked={curType === o.value} disabled={!qrTypeOn}
+                                  checked={adminQrType === o.value} disabled={!qrTypeOn}
                                   onChange={() => handleDetailChange('shop_qr_type', o.value)} />
                                 {o.label}
                               </label>
@@ -872,8 +878,9 @@ export default function ShopCret({ user, onClose }) {
                           </div>
                         );
                       })()}
-                      {/* QR 등록기능 사용 토글 — QR 오더 사용 ON일 때만 활성 (SHOP_QR_CARD_YN) */}
-                      {(() => {
+                      {/* QR 등록기능 사용 토글 — QR 오더 사용 ON + 유형이 찬다/큐브QR일 때만 (SHOP_QR_CARD_YN)
+                          매장비서는 테이블 QR카드 개념이 없어 표시하지 않는다 */}
+                      {adminQrType !== 'STORESEC' && (() => {
                         const qrOn = !!selected && (selected?.qr_order_yn ?? 'N') === 'Y';
                         const cardOn = (selected?.shop_qr_card_yn ?? 'N') === 'Y';
                         return (
@@ -896,8 +903,8 @@ export default function ShopCret({ user, onClose }) {
                       })()}
                     </div>
 
-                    {/* ── admin QR (찬다/큐브QR 운영자 admin 로그인 페이지) — QR 오더 사용 ON일 때만 ── */}
-                    {qrOrderOn && (
+                    {/* ── admin QR (찬다/큐브QR 운영자 admin 로그인 페이지) — QR 오더 사용 ON + 유형이 찬다/큐브QR일 때만 ── */}
+                    {qrOrderOn && adminUrl && (
                       <div className="qr-admin-row">
                         <div className="qr-admin-qr">
                           {adminQrDataUrl
@@ -922,6 +929,24 @@ export default function ShopCret({ user, onClose }) {
                               disabled={!adminQrDataUrl}>PNG 다운로드</button>
                             <a className="qr-token-btn qr-admin-open" href={adminUrl}
                               target="_blank" rel="noopener noreferrer">열기 ↗</a>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ── 매장비서(넥스트뱅크) 연동 안내 — 유형이 매장비서일 때만 (admin QR 없음) ── */}
+                    {qrOrderOn && adminQrType === 'STORESEC' && (
+                      <div className="qr-admin-row">
+                        <div className="qr-admin-info">
+                          <div className="qr-admin-title">
+                            매장비서(넥스트뱅크) 배달연동
+                            <InfoTip text={
+                              '[매장비서 연동]\n'
+                              + '위에서 발급한 토큰은 {#4ade80}매장비서(넥스트뱅크) 배달주문 연동{/}에 사용됩니다.\n'
+                              + '• 배민·요기요·쿠팡 등 배달앱 통합주문을 매장비서가 수집해 본사 서버를 거쳐 매장 CubeStation으로 전달합니다.\n'
+                              + '• 관리자 페이지는 {#60a5fa}매장비서(넥스트뱅크) 자체 앱/사이트{/}에서 접속합니다 — 여기서는 admin QR을 만들지 않습니다.\n'
+                              + '• 발급된 토큰을 넥스트뱅크(매장비서) 담당자에게 전달하세요.'
+                            } />
                           </div>
                         </div>
                       </div>

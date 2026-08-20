@@ -20,6 +20,10 @@
  *   - onAdd    : (row) => void
  *   - onAddMany: (rows) => void
  *   - onClose  : () => void
+ *   - singleSelect : true면 Ctrl/Shift/드래그 다중선택을 막고 항상 0~1건만 선택되게 함
+ *                    (기본 false — 미지정 시 기존 동작 그대로, 다른 화면에 영향 없음)
+ *   - resetOnOpen  : true면 show가 false→true로 바뀔 때마다 이전 검색조건/결과/선택을 초기화
+ *                    (기본 false — 미지정 시 기존 동작 그대로, 다른 화면에 영향 없음)
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { apiFetchRaw } from './fetchUtils';
@@ -43,7 +47,7 @@ const OVERSCAN = 6;
 /** row 고유 키 — (shop_id, gd_id) 조합 */
 const rowKey = (r) => `${r.shop_id}_${r.gd_id}`;
 
-const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onClose }) => {
+const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onClose, singleSelect = false, resetOnOpen = false }) => {
   const [dateType, setDateType] = useState('');
   const [dates, setDates] = useState(getDefaultDates());
   const [keyword, setKeyword] = useState('');
@@ -148,6 +152,17 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
     setCategory({ level: '', gdh_id: '', gdh_nm: '', gdmj_id: '', gdmj_nm: '', gdmr_id: '', gdmr_nm: '' });
   };
 
+  // resetOnOpen=true인 화면 전용: 열릴 때마다 이전 검색조건/결과/선택 초기화
+  useEffect(() => {
+    if (!show || !resetOnOpen) return;
+    handleResetFilter();
+    setData([]);
+    setSearched(false);
+    setSelectedIds(new Set());
+    setAnchorIdx(-1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, resetOnOpen]);
+
   const categoryText = useMemo(() => {
     if (!category.level) return '전체';
     if (category.level === 'gdmr') return `소분류: ${category.gdmr_nm}`;
@@ -169,8 +184,8 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
   const handleRowMouseDown = (e, idx, row) => {
     // 더블클릭은 별도 처리이므로 단일 pointerdown만 여기서
     if (e.button !== 0) return; // 좌클릭만
-    // Ctrl/⌘ 토글
-    if (e.ctrlKey || e.metaKey) {
+    // Ctrl/⌘ 토글 (singleSelect일 땐 다중선택 자체를 막음)
+    if (!singleSelect && (e.ctrlKey || e.metaKey)) {
       setSelectedIds(prev => {
         const next = new Set(prev);
         const k = rowKey(row);
@@ -180,18 +195,20 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
       setAnchorIdx(idx);
       return;
     }
-    // Shift 범위
-    if (e.shiftKey && anchorIdx >= 0) {
+    // Shift 범위 (singleSelect일 땐 비활성)
+    if (!singleSelect && e.shiftKey && anchorIdx >= 0) {
       e.preventDefault(); // 텍스트 드래그 방지
       selectRange(anchorIdx, idx);
       return;
     }
-    // 일반 클릭: 단일 선택 + 드래그 시작
+    // 일반 클릭: 단일 선택 + 드래그 시작 (singleSelect일 땐 드래그로 범위 확장 안 함)
     e.preventDefault();
     setSelectedIds(new Set([rowKey(row)]));
     setAnchorIdx(idx);
-    dragStartIdxRef.current = idx;
-    isDraggingRef.current = true;
+    if (!singleSelect) {
+      dragStartIdxRef.current = idx;
+      isDraggingRef.current = true;
+    }
   };
 
   const handleRowMouseEnter = (idx) => {
@@ -224,7 +241,7 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
       <div style={headerStyle}>
         <span style={{ fontSize: 14, fontWeight: 700 }}>📦 상품 조회</span>
         <span style={{ fontSize: 11, color: '#9ca3af', marginLeft: 10 }}>
-          클릭·드래그로 선택 / 더블클릭 즉시 추가 / Ctrl·Shift 보조 선택
+          {singleSelect ? '클릭으로 선택 / 더블클릭 즉시 추가' : '클릭·드래그로 선택 / 더블클릭 즉시 추가 / Ctrl·Shift 보조 선택'}
         </span>
         <div style={{ flex: 1 }} />
         <button type="button" onClick={onClose} style={closeBtnStyle} title="닫기">×</button>

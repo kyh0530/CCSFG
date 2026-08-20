@@ -130,10 +130,10 @@ def post_spl_detail_delete(
     body: SplDetailDeleteRequest,
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    username = _get_username(request)
     try:
         return delete_spl_detail(conn, body.h_id, body.s_id, body.shop_id,
-                                 body.gd_id, body.gds_ids)
+                                 body.gd_id, body.gds_ids, username)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"세트 구성 삭제 오류: {e}") from e
 

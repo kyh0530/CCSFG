@@ -42,6 +42,7 @@ export default function GoodsImageCret({ user, onClose }) {
   const [selectedMinor, setSelectedMinor] = useState(''); // 선택된 소분류 ID
   const [selectedGd, setSelectedGd] = useState(null);    // 선택된 상품
   const [imgFilter, setImgFilter] = useState('ALL');     // 이미지 여부 필터 (ALL/Y/N)
+  const [classKind, setClassKind] = useState('gdmr');    // 분류 구분 (gdmr=상품분류/gdtmr=가상분류)
 
   /* ── 이미지 상태 ── */
   const [imageInfo, setImageInfo] = useState(null);      // sys_file_dtl 정보
@@ -64,13 +65,24 @@ export default function GoodsImageCret({ user, onClose }) {
 
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
-  /* ── 소분류 + 이미지 보유 여부 필터링 (참조 안정화 → 업로드 등 무관한 state 변경 시 그리드 리렌더 방지) ── */
+  /* ── 분류 구분(상품분류/가상분류)에 해당하는 소분류만 추출 ── */
+  const filteredMinors = useMemo(
+    () => minorList.filter(m => m.flag === classKind),
+    [minorList, classKind]
+  );
+  const minorIdsByKind = useMemo(
+    () => new Set(filteredMinors.map(m => m.gdmr_id)),
+    [filteredMinors]
+  );
+
+  /* ── 분류 구분 + 소분류 + 이미지 보유 여부 필터링 (참조 안정화 → 업로드 등 무관한 state 변경 시 그리드 리렌더 방지) ── */
   const filteredGoods = useMemo(() => goodsList.filter(g => {
+    if (!minorIdsByKind.has(g.gdmr_id)) return false;
     if (selectedMinor && g.gdmr_id !== selectedMinor) return false;
     if (imgFilter === 'Y' && !g.gd_img_path) return false;
     if (imgFilter === 'N' && g.gd_img_path) return false;
     return true;
-  }), [goodsList, selectedMinor, imgFilter]);
+  }), [goodsList, minorIdsByKind, selectedMinor, imgFilter]);
 
   /* ── 조회 ── */
   const doSearch = useCallback(async () => {
@@ -98,11 +110,14 @@ export default function GoodsImageCret({ user, onClose }) {
       const minorMap = new Map();
       (minors || []).forEach(m => { if (!minorMap.has(m.gdmr_id)) minorMap.set(m.gdmr_id, m); });
       setMinorList([...minorMap.values()]);
-      // 상품 중복 제거 (gd_id 기준, 첫 번째만 유지)
+      // 상품 중복 제거 (gd_id+gdmr_id 기준) — 같은 상품이 실제분류(goods_minor)와
+      // 가상분류(goods_transform)에 동시에 매핑될 수 있어 gd_id 단독 기준으로 제거하면
+      // 항상 먼저 나오는 실제분류 행만 남고 가상분류 행이 사라짐
       const gdSet = new Set();
       const goodsRows = [];
       (goods || []).forEach(g => {
-        if (!gdSet.has(g.gd_id)) { gdSet.add(g.gd_id); goodsRows.push(g); }
+        const key = `${g.gd_id}_${g.gdmr_id}`;
+        if (!gdSet.has(key)) { gdSet.add(key); goodsRows.push(g); }
       });
       setGoodsList(goodsRows);
       setSearched(true);
@@ -117,6 +132,15 @@ export default function GoodsImageCret({ user, onClose }) {
   /* ── 소분류 클릭 ── */
   const handleMinorClick = (gdmr_id) => {
     setSelectedMinor(prev => prev === gdmr_id ? '' : gdmr_id);
+    setSelectedGd(null);
+    setImageInfo(null);
+    setImageSrc('');
+  };
+
+  /* ── 분류 구분(상품분류/가상분류) 변경 ── */
+  const handleClassKindChange = (kind) => {
+    setClassKind(kind);
+    setSelectedMinor('');
     setSelectedGd(null);
     setImageInfo(null);
     setImageSrc('');
@@ -301,6 +325,13 @@ export default function GoodsImageCret({ user, onClose }) {
           menuId={MENU_ID}
           buttons={{ new: false, search: true, delete: false, save: false, close: true }}
         >
+          {/* 분류 구분 필터 */}
+          <span className="filter-label">분류구분</span>
+          <div className="toolbar-radio-group">
+            <label><input type="radio" checked={classKind === 'gdmr'} onChange={() => handleClassKindChange('gdmr')} /><span>상품분류</span></label>
+            <label><input type="radio" checked={classKind === 'gdtmr'} onChange={() => handleClassKindChange('gdtmr')} /><span>가상분류</span></label>
+          </div>
+
           {/* 이미지 보유 여부 필터 */}
           <div className="toolbar-radio-group">
             <label><input type="radio" checked={imgFilter === 'ALL'} onChange={() => setImgFilter('ALL')} /><span>전체</span></label>
@@ -330,7 +361,7 @@ export default function GoodsImageCret({ user, onClose }) {
             <div style={{
               display: 'flex', flexWrap: 'wrap', gap: 4, padding: '4px 8px',
             }}>
-              {minorList.map(m => (
+              {filteredMinors.map(m => (
                 <button
                   key={m.gdmr_id}
                   type="button"
@@ -348,7 +379,7 @@ export default function GoodsImageCret({ user, onClose }) {
                   {m.gdmr_nm}
                 </button>
               ))}
-              {minorList.length === 0 && searched && (
+              {filteredMinors.length === 0 && searched && (
                 <span style={{ fontSize: 12, color: '#9ca3af', padding: 8 }}>소분류 데이터가 없습니다.</span>
               )}
             </div>

@@ -87,6 +87,7 @@ def get_goods_list(
     gdh_id:  str = Query("",    description="상품 대분류 ID"),
     gdmj_id: str = Query("",    description="상품 중분류 ID"),
     gdmr_id: str = Query("",    description="상품 소분류 ID"),
+    merge_kiosk_opt: bool = Query(False, description="키오스크 옵션조합 매핑 적용 (GOODS_KIOSK_OPT_MAP 기준 재집계)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """상품 합산 매출 조회"""
@@ -96,6 +97,7 @@ def get_goods_list(
         return fetch_goods_list(
             conn, h_id, s_id, shop_id, fm_dt, to_dt,
             gdh_id, gdmj_id, gdmr_id,
+            merge_kiosk_opt=merge_kiosk_opt,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"상품 합산 조회 오류: {e}") from e

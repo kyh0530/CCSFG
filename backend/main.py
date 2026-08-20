@@ -30,6 +30,7 @@ from bm_template_config_router import router as bm_template_router  # 배달 영
 from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
 from notify_setting_router import router as notify_setting_router  # 푸시 알림 구독
 from kiosk_ctrl_router import router as kiosk_ctrl_router  # 키오스크 원격 제어
+from ddl_change_mng_router import router as ddl_change_mng_router  # DB 변경관리(DDL 등록)
 
 from contextlib import asynccontextmanager
 from datetime import date
@@ -62,6 +63,7 @@ app.include_router(bm_template_router)  # 배달 영수증 템플릿
 app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
 app.include_router(notify_setting_router)  # 푸시 알림 구독
 app.include_router(kiosk_ctrl_router)  # 키오스크 원격 제어
+app.include_router(ddl_change_mng_router)  # DB 변경관리(DDL 등록)
 
 for r in business_routers:
     app.include_router(r)

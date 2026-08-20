@@ -63,7 +63,13 @@ def fetch_day_bsn(
             ISNULL(bsn_mst.b_odr_cnt, 0)       AS b_odr_cnt,
             ISNULL(bsn_mst.b_odr_gd_cnt, 0)    AS b_odr_gd_cnt,
             ISNULL(bsn_mst.b_tax_amt, 0)       AS b_tax_amt,
-            ISNULL(bsn_mst.b_svc_crg_amt, 0)   AS b_svc_crg_amt,
+            ISNULL((
+                SELECT pos_nm FROM pos WITH(NOLOCK)
+                WHERE  pos.h_id    = bsn_mst.h_id
+                  AND  pos.s_id    = bsn_mst.s_id
+                  AND  pos.shop_id = bsn_mst.shop_id
+                  AND  pos.pos_id  = bsn_mst.b_crg_pos_id
+            ), bsn_mst.b_crg_pos_id)           AS b_crg_pos_id,
             bsn_mst.live_yn,
             NULLIF(RTRIM(bsn_mst.stb_id), '')  AS stb_id
         FROM bsn_mst WITH(NOLOCK)

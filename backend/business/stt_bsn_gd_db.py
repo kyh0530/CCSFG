@@ -431,7 +431,7 @@ def fetch_tab5_gds(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdm
     shop_frag_b, _ = build_shop_filter(shop_id, "BGG.shop_id")
     sql = f"""
     SELECT * FROM (
-        SELECT stt_bsn_gd.h_id, stt_bsn_gd.s_id, stt_bsn_gd.shop_id,
+        SELECT stt_bsn_gd.h_id, stt_bsn_gd.s_id,
             stt_bsn_gd.GD_ID AS gd_id, ISNULL(goods.gdmr_id,'') AS gdmr_id,
             ISNULL(goods_minor.gdmj_id,'') AS gdmj_id, ISNULL(goods_major.gdh_id,'') AS gdh_id,
             ISNULL(goods_minor.gdmr_nm,'') AS gdmr_nm, ISNULL(goods_minor.sort_no,'') AS gdmr_sort_no,
@@ -461,13 +461,18 @@ def fetch_tab5_gds(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdm
           AND ISNULL(goods.gdmr_id,'')=CASE ISNULL(?,'') WHEN '' THEN ISNULL(goods.gdmr_id,'') ELSE ? END
           AND ISNULL(goods_minor.gdmj_id,'')=CASE ISNULL(?,'') WHEN '' THEN goods_minor.gdmj_id ELSE ? END
           AND ISNULL(goods_major.gdh_id,'')=CASE ISNULL(?,'') WHEN '' THEN goods_major.gdh_id ELSE ? END
-        GROUP BY stt_bsn_gd.h_id, stt_bsn_gd.s_id, stt_bsn_gd.shop_id, stt_bsn_gd.GD_ID,
+        GROUP BY stt_bsn_gd.h_id, stt_bsn_gd.s_id, stt_bsn_gd.GD_ID,
             ISNULL(goods.gdmr_id,''), ISNULL(goods_minor.gdmj_id,''), ISNULL(goods_major.gdh_id,''),
             ISNULL(goods_minor.gdmr_nm,''), ISNULL(goods_minor.sort_no,''),
             ISNULL(goods.gd_nm,'미등록 상품'), ISNULL(goods.gd_uc,0), ISNULL(goods.gd_barcode,'')
+        -- 옵션류 상품(HOT/ICED/샷추가 등)은 다른 상품의 옵션으로만 쓰여도 stt_bsn_gd에
+        -- 자기 행이 생기지만 직접 판매수량(SBG_REAL_QTY)은 0 → 세트상품 분석에선 제외
+        HAVING SUM(stt_bsn_gd.SBG_REAL_QTY) <> 0
     ) AS A
     LEFT OUTER JOIN (
-        SELECT BGG.h_id, BGG.s_id, BGG.shop_id, BGG.gd_id AS bgg_id,
+        -- BSN_GD_GDS: GD_ID=기본(부모)품목 코드, GDS_ID=옵션(구성)상품 코드
+        -- (bsn_mst_hq_rtv_db.py::_fetch_goods_list_merged 주석과 동일 전제)
+        SELECT BGG.h_id, BGG.s_id, BGG.gd_id AS bgg_id,
             gds_id, ISNULL(gd_nm,BGG.gds_id) AS gds_nm, SUM(bgg_qty) AS bgg_qty, SUM(bgg_uc) AS bgg_uc
         FROM shop WITH(NOLOCK)
         JOIN bsn_gd_gds BGG WITH(NOLOCK) ON shop.h_id=BGG.h_id AND shop.s_id=BGG.s_id AND shop.shop_id=BGG.shop_id
@@ -477,8 +482,8 @@ def fetch_tab5_gds(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdm
         WHERE BGG.h_id=? AND BGG.s_id=?
           {shop_frag_b}
           AND BGG.bsn_dt BETWEEN ? AND ?
-        GROUP BY BGG.h_id, BGG.s_id, BGG.shop_id, BGG.gd_id, gds_id, ISNULL(gd_nm,BGG.gds_id)
-    ) AS B ON A.h_id=B.h_id AND A.s_id=B.s_id AND A.shop_id=B.shop_id AND A.gd_id=B.bgg_id
+        GROUP BY BGG.h_id, BGG.s_id, BGG.gd_id, gds_id, ISNULL(gd_nm,BGG.gds_id)
+    ) AS B ON A.h_id=B.h_id AND A.s_id=B.s_id AND A.gd_id=B.bgg_id
     ORDER BY A.gdh_id, A.gdmj_id, A.gdmr_sort_no, A.gdmr_nm, A.gd_nm, B.gds_id
     """
     cur = conn.cursor()
