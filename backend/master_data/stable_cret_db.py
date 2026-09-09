@@ -27,11 +27,21 @@ def _rows_to_dicts(cur):
 
 def fetch_list(conn: pyodbc.Connection,
                h_id: str, s_id: str, shop_id: str,
-               live_yn: str, stbmr_id: str):
-    """테이블 목록 조회"""
-    sql = """
+               live_yn: str, stbmr_id: str,
+               hide_dp_n: str = 'N'):
+    """테이블 목록 조회
+
+    hide_dp_n='Y' 면 stb_dp_spc_yn='N'(미표시로 지정한 테이블)을 뺀다.
+    모바일 [테이블 QR카드 등록] 화면 전용이고, PC 테이블등록 화면은 편집 대상이라
+    전부 보여야 하므로 기본값 'N'(안 뺌)을 그대로 쓴다.
+    stb_dp_spc_yn 은 nullable(기본값 NULL)이라 NULL·빈값은 '미지정'으로 보고 남긴다.
+    """
+    dp_filter = ("AND (stb_dp_spc_yn IS NULL OR stb_dp_spc_yn <> 'N')"
+                 if hide_dp_n == 'Y' else "")
+    sql = f"""
     SELECT h_id, s_id, shop_id, stb_id, stb_nm, stbmr_id,
         sort_no, live_yn, if_id, memo, info,
+        stb_qr_code, stb_dp_spc_yn,
         cret_usrid, cret_dt, mod_usrid, mod_dt
     FROM stable WITH(NOLOCK)
     WHERE h_id = ?
@@ -39,6 +49,7 @@ def fetch_list(conn: pyodbc.Connection,
       AND shop_id = ?
       AND live_yn = CASE ? WHEN 'Y' THEN live_yn ELSE 'Y' END
       AND stbmr_id = CASE ISNULL(?, '') WHEN '' THEN stbmr_id ELSE ? END
+      {dp_filter}
     ORDER BY sort_no, stb_nm, stb_id
     """
     cur = conn.cursor()
@@ -138,3 +149,117 @@ def delete_stable(conn: pyodbc.Connection,
     """, (h_id, s_id, shop_id, stb_id))
     conn.commit()
     return {"deleted": cur.rowcount}
+
+
+# ──────────────────────────────────────────────────────────────
+# 사전제작 QR 카드 바인딩 (역방향 QR)
+#
+# 카드는 매장·테이블을 모르는 채 인쇄소에 선발주하고, 설치 시점에
+# 모바일 앱 [테이블 QR카드 등록] 화면에서 카메라로 스캔해 테이블에 붙인다.
+# 저장 위치는 stable.STB_QR_CODE (db_scripts/stable_qr_code_alter.sql).
+#
+# ※ save_list 는 이 컬럼을 건드리지 않는다. PC 테이블등록 화면이 보내는
+#   dirty 행에는 stb_qr_code 가 없어서, save 에 컬럼을 넣으면 테이블명만
+#   고쳐 저장해도 카드 바인딩이 지워진다. 바인딩은 아래 전용 함수로만 한다.
+# ──────────────────────────────────────────────────────────────
+
+# Crockford Base32 — I·L·O·U 제외 (사람이 헷갈리는 글자 없음)
+_QR_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_QR_CODE_LEN = 12          # 발행일 3 + 난수 8 + 검증문자 1
+
+
+def _qr_check_char(payload: str) -> str:
+    """검증문자 — 앞 11자의 가중합 mod 32.
+
+    생성 쪽은 cubeQR scripts/gen_qr_cards.py 의 check_char() 이다.
+    한쪽만 바꾸면 기존에 발행된 카드가 전부 등록 불가가 되므로 같이 바꿔야 한다.
+    """
+    return _QR_ALPHABET[
+        sum(_QR_ALPHABET.index(c) * (i + 1) for i, c in enumerate(payload)) % 32
+    ]
+
+
+def normalize_qr_code(raw: str) -> str:
+    """스캔 결과(URL 또는 코드)를 카드 코드 12자로 정규화 + 검증문자 확인.
+
+    - 스캐너는 URL 전체(https://qr.cube-tech.co.kr/q/07SA7K3M9P2X)를 돌려주므로 '/q/' 뒤만 취한다
+      2026-09-08 도메인 변경 전 카드(https://www.cube-tech.co.kr/qr-app/q/...)도 '/q/' 뒤를
+      취하는 방식이라 그대로 통과한다 — 이미 인쇄된 카드를 버릴 필요 없다
+    - 대문자화, 공백·하이픈 제거 (카드 표기 07S-A7K3M9P2-X 를 그대로 쳐도 통과)
+    - Crockford 관례상 I·L → 1, O → 0 으로 치환 (수기 입력 오독 보정)
+    - 실패 시 ValueError → 라우터가 400 으로 변환
+    """
+    s = (raw or "").strip()
+    if not s:
+        raise ValueError("QR 카드 코드가 비어 있습니다.")
+
+    # URL 이면 /q/ 뒤만 사용
+    if "/q/" in s:
+        s = s.split("/q/", 1)[1]
+    s = s.split("?")[0].split("#")[0].strip("/")
+
+    s = s.upper().replace("-", "").replace(" ", "")
+    s = s.replace("I", "1").replace("L", "1").replace("O", "0")
+
+    if len(s) != _QR_CODE_LEN or any(c not in _QR_ALPHABET for c in s):
+        raise ValueError("QR 카드 코드가 올바르지 않습니다.")
+    if _qr_check_char(s[:-1]) != s[-1]:
+        raise ValueError("QR 카드 코드가 올바르지 않습니다.")
+    return s
+
+
+def bind_qr_code(conn: pyodbc.Connection,
+                 h_id: str, s_id: str, shop_id: str, stb_id: str,
+                 raw_code: str, username: str):
+    """사전제작 QR 카드를 테이블에 바인딩. 한 카드 = 한 테이블 (최신 바인딩 우선)."""
+    code = normalize_qr_code(raw_code)
+    cur = conn.cursor()
+    try:
+        # 같은 코드를 쓰던 다른 테이블 해제 (카드 이동). IX_STABLE_QR_CODE 사용
+        cur.execute("""
+            UPDATE stable
+               SET stb_qr_code = NULL, mod_usrid = ?, mod_dt = GETDATE()
+             WHERE h_id = ?
+               AND stb_qr_code = ?
+               AND NOT (s_id = ? AND shop_id = ? AND stb_id = ?)
+        """, (username, h_id, code, s_id, shop_id, stb_id))
+        released = cur.rowcount or 0
+
+        cur.execute("""
+            UPDATE stable
+               SET stb_qr_code = ?, mod_usrid = ?, mod_dt = GETDATE()
+             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stb_id = ?
+        """, (code, username, h_id, s_id, shop_id, stb_id))
+        if cur.rowcount == 0:
+            conn.rollback()
+            raise ValueError("테이블을 찾을 수 없습니다.")
+        conn.commit()
+    except ValueError:
+        raise
+    except Exception:
+        conn.rollback()
+        raise
+    return {"stb_id": stb_id, "stb_qr_code": code, "released": released}
+
+
+def unbind_qr_code(conn: pyodbc.Connection,
+                   h_id: str, s_id: str, shop_id: str, stb_id: str,
+                   username: str):
+    """테이블에 붙은 QR 카드 연결 해제."""
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+            UPDATE stable
+               SET stb_qr_code = NULL, mod_usrid = ?, mod_dt = GETDATE()
+             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stb_id = ?
+        """, (username, h_id, s_id, shop_id, stb_id))
+        if cur.rowcount == 0:
+            conn.rollback()
+            raise ValueError("테이블을 찾을 수 없습니다.")
+        conn.commit()
+    except ValueError:
+        raise
+    except Exception:
+        conn.rollback()
+        raise
+    return {"stb_id": stb_id, "stb_qr_code": None}

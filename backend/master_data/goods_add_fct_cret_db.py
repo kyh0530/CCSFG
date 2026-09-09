@@ -227,6 +227,39 @@ def save_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
     return {"saved": saved}
 
 
+def sync_spl_gds_nm(conn: pyodbc.Connection, h_id: str, s_id: str,
+                    shop_id: str, username: str):
+    """세트 구성 상품명(goods_special.gds_nm) 일괄 갱신 — 상품 마스터(goods.gd_nm)로 맞춘다.
+
+    배경: 구성품 표시명(gds_nm)은 등록 시점 상품명이 그대로 박히는 값이라, 나중에 상품등록에서
+      상품명을 바꿔도 따라오지 않는다. 태블릿·CDPos 세트 선택 화면이 이 값을 그대로 표시하고,
+      PB 주문서도 세트는 gds_nm 을 gd_prt_nm 보다 우선 쓴다(f_pos_prt_get_bsn_gd cur_bsn_gd_set)
+      — 어긋나면 화면·주문서에 옛 이름이 계속 나온다.
+
+    · 대상: 해당 매장의 사용중(live_yn='Y') 구성품 중 gds_nm 이 goods.gd_nm 과 다른 행.
+    · 영수증 출력명(gds_prt_nm)은 건드리지 않는다 — 매장이 따로 지정한 값이라 보존.
+    · mod_dt/mod_usrid 를 함께 갱신한다(매장 다운로드 대상 판정 기준).
+    """
+    cur = conn.cursor()
+    cur.execute("""
+        UPDATE gs
+           SET gs.gds_nm    = g.gd_nm,
+               gs.mod_usrid = ?,
+               gs.mod_dt    = GETDATE()
+          FROM goods_special gs
+          JOIN goods g
+            ON gs.h_id = g.h_id AND gs.s_id = g.s_id AND gs.shop_id = g.shop_id
+           AND gs.gds_id = g.gd_id
+         WHERE gs.h_id = ? AND gs.s_id = ? AND gs.shop_id = ?
+           AND ISNULL(gs.live_yn, 'Y') = 'Y'
+           AND ISNULL(g.gd_nm, '') <> ''
+           AND ISNULL(gs.gds_nm, '') <> ISNULL(g.gd_nm, '')
+    """, (username, h_id, s_id, shop_id))
+    updated = cur.rowcount
+    conn.commit()
+    return {"updated": int(updated or 0)}
+
+
 def delete_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
                       shop_id: str, gd_id: str, gds_ids: list, username: str):
     """세트 구성 삭제"""

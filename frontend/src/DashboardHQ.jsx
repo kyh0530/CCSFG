@@ -84,13 +84,9 @@ const ChartSkeleton = ({ title, height = 300, full = false }) => (
 );
 
 
-/* CC 마스터(개발자) 로그인 계정 — 규칙 기반 로그인(CC/CC2/CCAK 등). main.py의 _auth_rule_based와 동일 기준 */
-const CC_MASTER_AUTH_TYPES = ['master', 'date_pw', 'admin', 'bixdev'];
-
-const DashboardHQ = ({ user, onOpenDdlMng }) => {
+const DashboardHQ = ({ user }) => {
   const searchCtrlRef = useRef(null);
   const openCtrlRef = useRef(null);
-  const isCcMaster = CC_MASTER_AUTH_TYPES.includes(user?.auth_type);
 
   // ── Phase 1: 요약 데이터 (빠르게 도착) ──
   const [summary, setSummary] = useState(null);
@@ -256,18 +252,6 @@ const DashboardHQ = ({ user, onOpenDdlMng }) => {
           <span className="dash-subtitle">{bsnDt}</span>
         </div>
         <div className="dash-header-right">
-          {isCcMaster && onOpenDdlMng && (
-            <button type="button" className="dash-refresh-btn" onClick={onOpenDdlMng}
-              title="DB 변경관리(DDL) 등록/승인/적용 — CC 전용">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <ellipse cx="12" cy="5" rx="8" ry="3" />
-                <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
-                <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
-              </svg>
-              DDL 관리
-            </button>
-          )}
           <SingleDatePicker value={bsnDt} onChange={setBsnDt} />
           <button type="button" className="dash-refresh-btn"
             onClick={() => { fetchDashboard(); fetchOpenStatus(); }}>

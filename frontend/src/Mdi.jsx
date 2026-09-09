@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import './mdi.css';
 import './weather_widget.css';  // 날씨
@@ -25,6 +25,7 @@ const BsnDstTerm = lazy(() => import('./BsnDstTerm'));
 const SttBsnCrgCard = lazy(() => import('./SttBsnCrgCard'));
 const SttBsnGd = lazy(() => import('./SttBsnGd'));
 const SttBsnCrg = lazy(() => import('./SttBsnCrg'));
+const RtSalesMix = lazy(() => import('./RtSalesMix'));
 /*영업관리*/
 const BsnAllGraphRtv = lazy(() => import('./BsnAllGraphRtv'));
 const AbcMenuReport = lazy(() => import('./AbcMenuReport'));
@@ -87,6 +88,8 @@ const DelPpsCret = lazy(() => import('./DelPpsCret'));
 const StableCret = lazy(() => import('./StableCret'));
 const StableMinorCret = lazy(() => import('./StableMinorCret'));
 const VoucherCret = lazy(() => import('./VoucherCret'));
+const GiftCouponCret = lazy(() => import('./GiftCouponCret'));
+const OnlineCrgCodeCret = lazy(() => import('./OnlineCrgCodeCret'));
 const PrepaidCardRateCret = lazy(() => import('./PrepaidCardRateCret'));
 const ShopAuditCret = lazy(() => import('./ShopAuditCret'));
 const CustomerCret = lazy(() => import('./CustomerCret'));
@@ -98,10 +101,12 @@ const GoodsExcelCret = lazy(() => import('./GoodsExcelCret'));
 const LabelPrint = lazy(() => import('./LabelPrint'));
 const BmTemplateConfig = lazy(() => import('./BmTemplateConfig'));
 const DdlChangeMng = lazy(() => import('./DdlChangeMng'));
+const QrCardIssue = lazy(() => import('./QrCardIssue'));
 const SctDpCret = lazy(() => import('./SctDpCret'));
 const BbsCret = lazy(() => import('./BbsCret'));
 /*근태관리*/
 const SuserWorkRtv = lazy(() => import('./SuserWorkRtv'));
+const SuserWorkSum = lazy(() => import('./SuserWorkSum'));
 const SuserSalaryRtv = lazy(() => import('./SuserSalaryRtv'));
 const SuserSalaryCret = lazy(() => import('./SuserSalaryCret'));
 const SuserScheduleCret = lazy(() => import('./SuserScheduleCret'));
@@ -132,6 +137,7 @@ const PAGE_MAP = {
   m_day_bsn_rtv: DayBsnRtv,
   m_bsn_dtl_day: BsnDtlDay,
   m_bm_bg_bc_bd_day: bmBgBcBdDay,
+  m_rt_sales_mix: RtSalesMix,
   m_stt_bsn_mst: sttBsnMst,
   m_bsn_all_graph_rtv: BsnAllGraphRtv,
   m_env_cret: CcUserCretRtv,
@@ -201,18 +207,22 @@ const PAGE_MAP = {
   m_stable_cret: StableCret,
   m_stable_minor_cret: StableMinorCret,
   m_voucher_cret: VoucherCret,
+  m_gift_coupon_cret: GiftCouponCret,
+  m_online_crg_code_cret: OnlineCrgCodeCret,
   m_prepaid_card_rate_cret: PrepaidCardRateCret,
   m_shop_audit_cret: ShopAuditCret,
   m_shop_tm_minor_cret: ShopTmMinorCret,
   m_goods_image_cret: GoodsImageCret,
   m_promotion_cret: PromotionCret,
   m_delivery_templete: BmTemplateConfig,
-  m_ddl_change_mng: DdlChangeMng,  // 사이드바 메뉴 없음 — DashboardHQ의 "DDL 관리" 버튼이 openSheet로 직접 호출
+  m_ddl_change_mng: DdlChangeMng,  // 사이드바 메뉴 없음 — 대시보드 우상단 "DDL 관리" 버튼이 openSheet로 직접 호출
+  m_qr_card_issue: QrCardIssue,    // 사이드바 메뉴 없음 — 대시보드 우상단 "QR 발행" 버튼이 openSheet로 직접 호출
   m_sct_dp_cret: SctDpCret,
   m_good_excel_cret: GoodsExcelCret,
   m_barcode_label_mng: LabelPrint,
   m_bbs_cret: BbsCret,
   m_suser_work_rtv: SuserWorkRtv,
+  m_suser_work_sum: SuserWorkSum,
   m_suser_salary_rtv: SuserSalaryRtv,
   m_suser_salary: SuserSalaryCret,
   m_suser_schedule: SuserScheduleCret,
@@ -314,6 +324,14 @@ const defaultIcon = (
   </svg>
 );
 
+/* CC 마스터(개발자) 전용 버튼 — 대시보드 우상단의 DDL 관리 / QR 발행이 함께 쓴다 */
+const CC_MASTER_BTN_STYLE = {
+  display: 'flex', alignItems: 'center', gap: 6,
+  padding: '6px 12px', border: '1px solid #7c3aed', borderRadius: 6,
+  background: '#ede9fe', color: '#6d28d9', fontSize: 12, fontWeight: 700,
+  cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+};
+
 const ChevronIcon = ({ open }) => (
   <svg
     width="14" height="14" viewBox="0 0 24 24" fill="none"
@@ -361,6 +379,29 @@ const MDI = ({ user, onLogout }) => {
   const [expandedMenu, setExpandedMenu] = useState(null);
   const [weather, setWeather] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  /* ── 메뉴 스크롤 영역 / 현재 펼쳐진 대분류 DOM 참조 ── */
+  const menuNavRef = useRef(null);
+  const expandedGroupRef = useRef(null);
+
+  /* ── 대분류를 펼쳤을 때 하위 메뉴가 화면 아래로 잘리면 자동 스크롤 ──
+     (하위 메뉴가 많은 그룹은 펼쳐도 아래쪽이 안 보여서 스크롤을 놓치기 쉬움) */
+  useEffect(() => {
+    if (!expandedMenu || sidebarCollapsed) return;
+    // 펼침 애니메이션(max-height 0.25s)이 끝난 뒤 실제 높이로 계산
+    const timer = setTimeout(() => {
+      const nav = menuNavRef.current;
+      const el = expandedGroupRef.current;
+      if (!nav || !el) return;
+      const navRect = nav.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      if (elRect.bottom <= navRect.bottom) return;          // 이미 다 보임
+      // 아래를 최대한 보이게 하되, 대분류 제목이 위로 넘어가지 않는 선까지만
+      const delta = Math.min(elRect.bottom - navRect.bottom, elRect.top - navRect.top);
+      if (delta > 0) nav.scrollBy({ top: delta, behavior: 'smooth' });
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [expandedMenu, sidebarCollapsed]);
 
   /* ── 탭 상태 → sessionStorage 동기화 ── */
   useEffect(() => {
@@ -436,6 +477,9 @@ const MDI = ({ user, onLogout }) => {
   //   auth_type='partner'(ca_security 인증)가 우선, 하위호환으로 ccu_st='P'도 인정.
   const isPartnerDashboard = user?.auth_type === 'partner' || user?.ccu_st === 'P';
   const isShopDashboard = !isPartnerDashboard && user?.shop_id && user.shop_id !== 'ALL';
+  // CC 마스터(개발자) 로그인 계정 — 규칙 기반 로그인(CC/CC2/CCAK 등). main.py의 _auth_rule_based와 동일 기준.
+  // 매장 고정 계정(ccu_st S/U)이어도 DashboardShop이 뜰 수 있어, 대시보드 종류와 무관하게 판정한다.
+  const isCcMaster = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
 
   return (
     <div className="webcc-mdi-layout">
@@ -509,9 +553,10 @@ const MDI = ({ user, onLogout }) => {
 
         {!sidebarCollapsed && <div className="sidebar-section-label">메뉴</div>}
 
-        <nav className="mdi-menu">
+        <nav className="mdi-menu" ref={menuNavRef}>
           {menus.map(p => (
-            <div key={p.id} className="menu-group">
+            <div key={p.id} className="menu-group"
+                 ref={expandedMenu === p.id ? expandedGroupRef : null}>
               {sidebarCollapsed ? (
                 /* ── 접힌 상태: 아이콘만 표시, 클릭 시 펼침 ── */
                 <div
@@ -587,12 +632,37 @@ const MDI = ({ user, onLogout }) => {
             display: openTabs.length === 0 ? 'flex' : 'none',
             flexDirection: 'column',
             height: '100%',
+            position: 'relative',
           }}>
+            {/* CC 마스터(개발자) 전용 — 대시보드 종류(HQ/매장/파트너)와 무관하게 항상 우상단에 노출 */}
+            {isCcMaster && (
+              <div style={{
+                position: 'absolute', top: 10, right: 16, zIndex: 20,
+                display: 'flex', alignItems: 'center', gap: 6,
+              }}>
+                <button
+                  type="button"
+                  onClick={() => openSheet({ id: 'm_ddl_change_mng', name: 'DB 변경관리(DDL)' })}
+                  title="DB 변경관리(DDL) 등록/승인/적용 — CC 전용"
+                  style={CC_MASTER_BTN_STYLE}
+                >
+                  🛠️ DDL 관리
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSheet({ id: 'm_qr_card_issue', name: 'QR 카드 발행' })}
+                  title="사전제작 테이블 QR 카드 발행 (인쇄소 발주용) — CC 전용"
+                  style={CC_MASTER_BTN_STYLE}
+                >
+                  🔳 QR 발행
+                </button>
+              </div>
+            )}
             {isPartnerDashboard
               ? <DashboardPartner user={user} />
               : isShopDashboard
                 ? <DashboardShop user={user} />
-                : <DashboardHQ user={user} onOpenDdlMng={() => openSheet({ id: 'm_ddl_change_mng', name: 'DB 변경관리(DDL)' })} />
+                : <DashboardHQ user={user} />
             }
           </div>
 

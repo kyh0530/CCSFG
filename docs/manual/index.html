@@ -67,6 +67,9 @@
   .badge.food   { background: #ea580c; color: #fff; }
   .badge.retail { background: #0891b2; color: #fff; }
   .badge.admin  { background: #dc2626; color: #fff; }
+  .badge.new    { background: #16a34a; color: #fff; }
+  .badge.bakery { background: #b45309; color: #fff; }
+  .badge.staff  { background: #0f766e; color: #fff; }
 
   .env-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 16px 0; }
   .env-card > div { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; border-top: 3px solid #2563eb; }
@@ -199,7 +202,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <!-- ══════ 사이드바 ══════ -->
 <nav class="sidebar" id="sidebar">
   <h1>📊 webCC</h1>
-  <div class="ver">사용자 매뉴얼 · v1.5 </div>
+  <div class="ver">사용자 매뉴얼 · v1.6</div>
   <div class="nav-search-wrap">
     <div class="nav-search-box">
       <input type="text" id="nav-search" placeholder="🔍 메뉴 검색…" autocomplete="off" spellcheck="false">
@@ -213,6 +216,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#login"        class="sub">1.2 접속 및 로그인</a></li>
     <li><a href="#screen"       class="sub">1.3 화면 구성</a></li>
     <li><a href="#favorites"    class="sub">1.4 즐겨찾기</a></li>
+    <li><a href="#dashboard"    class="sub">1.5 대시보드 (첫 화면)</a></li>
 
     <li><a href="#common" class="section">2. 공통 기능</a></li>
     <li><a href="#brand-shop"   class="sub">2.1 브랜드·매장 선택</a></li>
@@ -223,17 +227,18 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#sales" class="section">3. 매출조회</a></li>
     <li><a href="#s-day"        class="sub">3.1 일 매출현황</a></li>
     <li><a href="#s-dtl"        class="sub">3.2 일 상세 매출현황</a></li>
-    <li><a href="#s-class"      class="sub">3.3 일 분류별 매출현황</a></li>
-    <li><a href="#s-mst"        class="sub">3.4 기간별 매출 조회</a></li>
+    <li><a href="#s-class"      class="sub">3.3 일 매출 통합현황</a></li>
+    <li><a href="#s-mst"        class="sub">3.4 마감 매출 조회</a></li>
     <li><a href="#s-gd"         class="sub">3.5 상품 조회</a></li>
     <li><a href="#s-compare"    class="sub">3.6 기간 비교 조회</a></li>
-    <li><a href="#s-month"      class="sub">3.7 월별 조회</a></li>
+    <li><a href="#s-month"      class="sub">3.7 달력 조회 (월별)</a></li>
     <li><a href="#s-term"       class="sub">3.8 기간별 조회</a></li>
     <li><a href="#s-tm"         class="sub">3.9 시간대별 조회</a></li>
     <li><a href="#s-ccl"        class="sub">3.10 취소/반품 조회</a></li>
-    <li><a href="#s-dst"        class="sub">3.11 배달 조회</a></li>
+    <li><a href="#s-dst"        class="sub">3.11 할인 조회</a></li>
     <li><a href="#s-card"       class="sub">3.12 카드사별 조회</a></li>
     <li><a href="#s-crg"        class="sub">3.13 결제 조회</a></li>
+    <li><a href="#s-rtmix"      class="sub">3.14 실시간 판매 분석</a></li>
 
     <li><a href="#analytics" class="section">4. 비즈니스 인사이트</a></li>
     <li><a href="#a-pnl"        class="sub">4.1 매장 손익 시뮬레이션</a></li>
@@ -248,6 +253,9 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#a-promo"      class="sub">4.10 할인/프로모션 효과</a></li>
     <li><a href="#a-rfm"        class="sub">4.11 고객 세분화 분석(RFM)</a></li>
     <li><a href="#a-retention"  class="sub">4.12 고객 재방문 분석</a></li>
+    <li><a href="#a-waste"      class="sub">4.13 폐기율 분석</a></li>
+    <li><a href="#a-loss"       class="sub">4.14 재고 로스 감사</a></li>
+    <li><a href="#a-prep"       class="sub">4.15 생산 준비 가이드</a></li>
 
     <li><a href="#bsnmng" class="section">5. 영업경영분석</a></li>
     <li><a href="#b-hq"         class="sub">5.1 본사별 실시간 현황</a></li>
@@ -278,6 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#g-image"      class="sub">7.9 상품이미지 등록</a></li>
     <li><a href="#g-label"      class="sub">7.10 바코드 라벨 출력</a></li>
     <li><a href="#g-promo"      class="sub">7.11 프로모션 등록</a></li>
+    <li><a href="#g-optmap"     class="sub">7.12 세트상품 옵션 매핑설정</a></li>
 
     <li><a href="#shopmng" class="section">8. 매장관리</a></li>
     <li><a href="#sh-shop"        class="sub">8.1 매장 등록</a></li>
@@ -294,6 +303,8 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#sh-voucher"     class="sub">8.12 상품권 등록</a></li>
     <li><a href="#sh-time"        class="sub">8.13 시간대 등록</a></li>
     <li><a href="#sh-checklist"   class="sub">8.14 매장 체크리스트 등록</a></li>
+    <li><a href="#sh-giftcoupon"  class="sub">8.15 할인쿠폰 등록</a></li>
+    <li><a href="#sh-onlinecrg"   class="sub">8.16 온라인결제 등록</a></li>
 
     <li><a href="#hr" class="section">9. 근태관리</a></li>
     <li><a href="#hr-rtv"       class="sub">9.1 출퇴근 조회</a></li>
@@ -305,6 +316,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#hr-skd"       class="sub">9.7 매장근무 스케줄 등록</a></li>
     <li><a href="#hr-skdcret"   class="sub">9.8 근태 기초정보 등록</a></li>
     <li><a href="#hr-cret"      class="sub">9.9 출퇴근 보정 등록</a></li>
+    <li><a href="#hr-sum"       class="sub">9.10 직원별 출퇴근 조회</a></li>
 
     <li><a href="#stock" class="section">10. 재고관리</a></li>
     <li><a href="#st-in"        class="sub">10.1 매장 입고 등록</a></li>
@@ -316,11 +328,14 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#st-inrtv"     class="sub">10.7 매장 입고 조회</a></li>
     <li><a href="#st-adjrtv"    class="sub">10.8 재고조정/폐기 조회</a></li>
     <li><a href="#st-reason"    class="sub">10.9 재고조정 원인 등록</a></li>
+    <li><a href="#st-move"      class="sub">10.10 점간이동 등록</a></li>
 
     <li><a href="#env" class="section">11. 기본환경설정</a></li>
     <li><a href="#env-user"     class="sub">11.1 CC 사용자 등록</a></li>
     <li><a href="#env-auth"     class="sub">11.2 사용자 권한 등록</a></li>
     <li><a href="#env-card"     class="sub">11.3 카드사·선불카드 설정</a></li>
+    <li><a href="#env-ddl"      class="sub">11.4 DB 변경관리</a></li>
+    <li><a href="#env-qrcard"   class="sub">11.5 QR 카드 발행</a></li>
 
     <li><a href="#mobile" class="section">12. 모바일</a></li>
     <li><a href="#m-access"     class="sub">12.1 접속 방법</a></li>
@@ -331,6 +346,14 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#m-vrf"        class="sub">12.6 실사 등록</a></li>
     <li><a href="#m-goods"      class="sub">12.7 상품 등록</a></li>
     <li><a href="#m-kiosk"      class="sub">12.8 키오스크 장비관리</a></li>
+    <li><a href="#m-attend"     class="sub">12.9 출퇴근 (근태)</a></li>
+    <li><a href="#m-wastelist"  class="sub">12.10 폐기 일괄등록</a></li>
+    <li><a href="#m-move"       class="sub">12.11 점간이동 등록</a></li>
+    <li><a href="#m-product"    class="sub">12.12 생산수량 등록</a></li>
+    <li><a href="#m-tablet"     class="sub">12.13 태블릿 상품 관리</a></li>
+    <li><a href="#m-audit"      class="sub">12.14 매장 체크리스트</a></li>
+    <li><a href="#m-qrcard"     class="sub">12.15 테이블 QR카드 등록</a></li>
+    <li><a href="#m-notify"     class="sub">12.16 알림 설정</a></li>
 
     <li><a href="#crm" class="section">13. 고객관리 (CRM)</a></li>
     <li><a href="#c-cret"     class="sub">13.1 고객 정보관리</a></li>
@@ -344,7 +367,14 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#c-coupon"   class="sub">13.9 고객 쿠폰</a></li>
     <li><a href="#c-sms"      class="sub">13.10 SMS 발송(문자·알림톡)</a></li>
 
-    <li><a href="#faq" class="section">14. FAQ</a></li>
+    <li><a href="#product" class="section">14. 생산관리</a></li>
+    <li><a href="#p-entry"    class="sub">14.1 생산수량 등록</a></li>
+    <li><a href="#p-rtv"      class="sub">14.2 생산 조회</a></li>
+    <li><a href="#p-cret"     class="sub">14.3 생산품 등록</a></li>
+
+    <li><a href="#faq" class="section">15. FAQ</a></li>
+
+    <li><a href="#history" class="section">16. 변경 이력</a></li>
   </ul>
 </nav>
 
@@ -361,7 +391,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <div class="env-card">
   <div><h5><span class="badge pc">PC</span> webCC 데스크탑</h5><p>PC 브라우저 접속. 매출 분석·상품·재고·근태 관리 등 전체 기능.</p></div>
-  <div><h5><span class="badge mobile">M</span> webCC 모바일</h5><p>스마트폰 브라우저. 바코드 스캔 기반 현장 재고·입고·실사.</p></div>
+  <div><h5><span class="badge mobile">M</span> webCC 모바일</h5><p>스마트폰 브라우저. 바코드 스캔 기반 현장 재고·입고·실사 + 출퇴근·매장 점검·생산 입력.</p></div>
 </div>
 
 <h3 id="login">1.2 접속 및 로그인</h3>
@@ -419,13 +449,26 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>홈 탭에서 즐겨찾기 항목을 <strong>길게 누른 채 드래그</strong>해 순서를 변경할 수 있습니다.</li>
 </ul>
 
+<h3 id="dashboard">1.5 대시보드 (첫 화면)</h3>
+<p>로그인 직후 열리는 첫 화면입니다. 로그인한 계정의 권한(본사·지사·매장)에 따라 표시되는 내용이 달라집니다.</p>
+<table>
+  <thead><tr><th>패널</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td><strong>매출 요약·추이</strong></td><td>당일·당월 매출과 기간 추이 그래프.</td></tr>
+    <tr><td><strong>매장 개점 현황</strong></td><td><strong>항상 오늘 기준</strong>으로 매장별 개점 여부를 목록으로 보여줍니다. 개점 시각·마감 시각이 함께 표시되고, 아직 개점하지 않은 매장은 따로 구분되어 나옵니다.</td></tr>
+    <tr><td><strong>날씨</strong></td><td>지역 날씨 위젯. 4.7 날씨 매출 분석과 같은 자료를 사용합니다.</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 개점 현황 활용</strong> — 영업시간이 지났는데도 <strong>미개점</strong>으로 남아 있는 매장은 POS를 켜지 않았거나 개점 처리를 하지 않은 경우입니다. 반대로 지난 날짜 자료가 계속 <strong>영업중</strong>이면 매장에서 마감을 누르지 않은 것이므로 확인이 필요합니다.</div>
+<div class="note"><strong>💡 관리자 전용 버튼</strong> — 최고 관리자(CC 마스터) 계정으로 로그인하면 대시보드 오른쪽 위에 <strong>[DDL 관리]</strong>·<strong>[QR 발행]</strong> 버튼이 추가로 표시됩니다. (11.4 / 11.5 참조) 일반 사용자에게는 보이지 않습니다.</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="common">2. 공통 기능</h2>
 <p class="lead">모든 화면에서 반복 사용되는 기본 조작을 먼저 익혀두세요.</p>
 
 <h3 id="brand-shop">2.1 브랜드·매장 선택</h3>
-<p>상단 툴바에는 거의 모든 화면에 <strong>브랜드(S_ID)</strong>와 <strong>매장</strong> 드롭다운이 있습니다. 브랜드를 먼저 선택해야 매장 목록이 채워집니다.</p>
+<p>상단 툴바에는 거의 모든 화면에 <strong>브랜드</strong>와 <strong>매장</strong> 드롭다운이 있습니다. 브랜드를 먼저 선택해야 매장 목록이 채워집니다.</p>
 <table>
   <thead><tr><th>선택값</th><th>의미</th></tr></thead>
   <tbody>
@@ -482,8 +525,10 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td>객단가</td><td>매출 ÷ 건수 (1회 평균 결제금액)</td></tr>
     <tr><td>결제수단별</td><td>카드·현금·간편결제·후불 등 수단별 금액</td></tr>
     <tr><td>취소금액/건수</td><td>당일 취소·반품 현황</td></tr>
+    <tr><td>결제 POS</td><td>어느 계산대(POS)에서 결제됐는지. 계산대가 여러 대인 매장에서 대별 매출을 가려낼 때 사용합니다.</td></tr>
   </tbody>
 </table>
+<div class="note"><strong>💡 매장 여러 곳 동시 조회</strong> — 상단 매장 선택은 <strong>체크박스 다중 선택</strong>이 가능합니다. 필요한 매장만 골라 합산해서 볼 수 있습니다.</div>
 
 <h3 id="s-dtl">3.2 일 상세 매출현황</h3>
 <p>거래 건별 주문·결제 상세 내역을 조회합니다. 특정 거래를 클릭하면 주문 상품 목록과 결제 정보가 하단 또는 팝업에 표시됩니다.</p>
@@ -492,14 +537,37 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>영수증 번호, 결제 시각, 상품 수, 결제금액 포함</li>
 </ul>
 
-<h3 id="s-class">3.3 일 분류별 매출현황</h3>
-<p>상품 대분류·중분류·소분류 기준으로 하루 단위 매출을 집계합니다. 어떤 카테고리가 잘 팔리는지 빠르게 파악할 수 있습니다.</p>
+<h3 id="s-class">3.3 일 매출 통합현황</h3>
+<p>한 건의 판매를 <strong>상품·할인·결제까지 한 줄로 펼쳐서</strong> 보는 화면입니다. 어떤 영수증에서 무엇이 팔리고 어떻게 결제됐는지를 한 화면에서 확인할 수 있어, 고객 문의나 금액 확인에 가장 많이 쓰입니다.</p>
+<ul>
+  <li>행을 클릭하면 <strong>오른쪽에 실제 영수증 모양의 미리보기</strong>가 열립니다.</li>
+  <li><strong>취소된 판매</strong>는 취소선으로 표시됩니다.</li>
+  <li>POS 번호를 입력해 화면 안에서 바로 걸러볼 수 있습니다. (다시 조회하지 않아도 즉시 반영)</li>
+  <li>유통 업종 매장은 주문시간·취소금액·객수 컬럼이 자동으로 숨겨집니다.</li>
+</ul>
 
-<h3 id="s-mst">3.4 기간별 매출 조회</h3>
-<p>날짜 범위를 지정해 기간 합산 매출·건수·객단가를 조회합니다. 여러 매장(ALL)을 한 화면에서 비교할 수 있습니다.</p>
+<h3 id="s-mst">3.4 마감 매출 조회</h3>
+<p>매장이 하루 영업을 마치고 <strong>마감한 매출</strong>을 기간으로 조회합니다. 여러 매장(ALL)을 한 화면에서 비교할 수 있습니다. 회전율은 배수라서 합계를 내지 않고 소수점 한 자리로 표시됩니다.</p>
 <div class="tab-list">
-  <span class="tab-item">기본 집계</span><span class="tab-item">결제수단별</span><span class="tab-item">시간대별</span><span class="tab-item">판매유형별(매장/포장/배달)</span>
+  <span class="tab-item">① 마감 매출 조회</span>
+  <span class="tab-item">② 엑셀 등록 (권한자 전용)</span>
 </div>
+
+<h4>② 엑셀 등록 탭 <span style="font-weight:400;color:#64748b;font-size:13px;">(관리자·대리점 이상)</span></h4>
+<p>POS를 도입하기 전 기간의 매출이나 외부에서 관리하던 마감 매출을 엑셀로 한 번에 올릴 수 있습니다. <strong>권한이 없으면 탭 자체가 보이지 않고</strong> 기존 조회 화면과 완전히 같습니다.</p>
+<ol class="step">
+  <li><strong>[양식 다운로드]</strong>로 엑셀 양식을 받습니다. 머리글(헤더) 명칭은 바꾸지 마세요.</li>
+  <li>값을 채운 뒤 화면에 <strong>드래그&amp;드롭</strong>으로 올립니다.</li>
+  <li>미리보기에서 오류 표시를 확인하고 <strong>[저장]</strong>합니다.</li>
+</ol>
+
+<h4>선택 행 삭제</h4>
+<ul>
+  <li>조회 그리드 맨 앞 <strong>[선택]</strong> 체크박스로 행을 고른 뒤 상단 <strong>[삭제]</strong>를 누릅니다.</li>
+  <li>체크박스를 <strong>더블클릭</strong>하면 그 행부터 마지막 행까지 한꺼번에 선택/해제됩니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 이미 등록된 (매장 + 일자)는 덮어쓰지 않고 건너뜁니다.</strong> 사유가 미리보기에 표시됩니다. 다시 올리려면 조회 탭에서 그 행을 <strong>삭제한 뒤</strong> 등록하세요. 마감 매출은 되돌리기 어려워 일부러 덮어쓰지 않도록 만들었습니다. 엑셀 파일 안에 같은 (매장 + 일자)가 두 번 있으면 <strong>첫 행만</strong> 등록됩니다.</div>
+<div class="note"><strong>💡 이 화면의 등록·삭제는 마감 매출 자료만 대상</strong>입니다. 실제 판매 원본(영수증)과 상품별 집계는 건드리지 않습니다.</div>
 
 <h3 id="s-gd">3.5 상품 조회</h3>
 <p>상품 단위 판매 통계입니다. 어떤 상품이 얼마나 팔렸는지 가장 상세하게 볼 수 있는 화면입니다.</p>
@@ -524,11 +592,25 @@ document.addEventListener("DOMContentLoaded", () => {
 <h3 id="s-compare">3.6 기간 비교 조회</h3>
 <p>두 기간(예: 이번 달 vs 지난달, 올해 vs 작년)의 매출을 나란히 비교합니다. 성장/감소율을 컬럼으로 한눈에 확인할 수 있습니다.</p>
 
-<h3 id="s-month">3.7 월별 조회</h3>
-<p>연도를 선택하면 1~12월 컬럼으로 각 매장의 월별 매출이 나열됩니다. 연간 계절성 파악에 유용합니다.</p>
+<h3 id="s-month">3.7 달력 조회 (월별)</h3>
+<p>한 달치 매출을 <strong>달력 모양</strong>으로 펼쳐 보여줍니다. 날짜 칸마다 매출·건수가 들어가 어느 날이 좋았고 어느 날이 빠졌는지 한눈에 보입니다. 주차별로 묶어 보는 탭도 함께 제공됩니다.</p>
 
 <h3 id="s-term">3.8 기간별 조회</h3>
-<p>자유 기간 내 매장별 합산 매출·건수·객단가를 한 화면에서 비교합니다. 다(多) 매장 비교에 가장 많이 사용되는 화면입니다.</p>
+<p>기간 안의 매출을 <strong>주별·요일별·월별·분기별</strong>로 묶어서 봅니다. 매장 비교와 추세 확인에 가장 많이 사용되는 화면입니다.</p>
+<div class="tab-list">
+  <span class="tab-item">① 주별 매출</span>
+  <span class="tab-item">② 요일별 매출</span>
+  <span class="tab-item">③ 월별 매출</span>
+  <span class="tab-item">④ 분기별 매출</span>
+</div>
+
+<h4>매장 다중 선택과 소계</h4>
+<ul>
+  <li>상단 매장 선택은 <strong>체크박스 다중 선택</strong>입니다. 보고 싶은 매장만 골라 조회할 수 있습니다.</li>
+  <li>매장을 <strong>2곳 이상</strong> 조회하면 <strong>소계행</strong>이 자동으로 들어갑니다.</li>
+  <li>상단 <strong>정렬</strong> 선택으로 소계 기준을 바꿉니다 — <strong>기간순</strong>(기본: 주차·요일·월·분기별 소계) / <strong>매장순</strong>(매장별 소계).</li>
+</ul>
+<div class="note"><strong>💡 소계 계산 방식</strong> — 금액·건수는 단순 합계, <strong>빌 평균은 소계매출 ÷ 소계빌수</strong>로 다시 계산합니다. <strong>회전율은 배수</strong>라서 합계 대신 그룹 평균으로 표시되며 하단 전체 합계에서는 제외됩니다.</div>
 
 <h3 id="s-tm">3.9 시간대별 조회</h3>
 <p>1시간 단위로 매출·건수 분포를 확인합니다. 기간 내 시간대별 평균값으로 집계되어 피크 시간 파악에 유용합니다.</p>
@@ -556,8 +638,26 @@ document.addEventListener("DOMContentLoaded", () => {
   </tbody>
 </table>
 
-<h3 id="s-dst">3.11 배달 조회</h3>
-<p>배달 주문의 매출·건수·플랫폼별(배달의민족·요기요 등) 현황을 조회합니다. 매장이 배달 서비스를 운영하는 경우에 해당합니다.</p>
+<h3 id="s-dst">3.11 할인 조회</h3>
+<p>기간 내 <strong>할인·서비스 제공 내역</strong>을 5개 탭으로 분석합니다. 할인이 어디서 얼마나 나갔는지, 특정 직원에게 몰려 있지 않은지 점검하는 화면입니다.</p>
+<div class="tab-list">
+  <span class="tab-item">① 할인 분석</span>
+  <span class="tab-item">② 일간 할인 분석</span>
+  <span class="tab-item">③ 직원할인</span>
+  <span class="tab-item">④ 할인 상품 분석</span>
+  <span class="tab-item">⑤ 할인 주문 분석</span>
+</div>
+<table>
+  <thead><tr><th>탭</th><th>내용</th><th>특이사항</th></tr></thead>
+  <tbody>
+    <tr><td>① 할인 분석</td><td>할인 종류별 건수·금액. 매장별 / 전체합산 선택</td><td>행을 <strong>더블클릭</strong>하면 오른쪽에 상세 내역 패널이 열립니다.</td></tr>
+    <tr><td>② 일간 할인 분석</td><td>일자별 할인 금액·건수 추이</td><td>①②에서만 <strong>전체조회 / 서비스만</strong> 선택이 표시됩니다.</td></tr>
+    <tr><td>③ 직원할인</td><td>직원별 할인 사용 내역</td><td>과다 할인 점검용</td></tr>
+    <tr><td>④ 할인 상품 분석</td><td>어떤 상품에 할인이 붙었는지</td><td></td></tr>
+    <tr><td>⑤ 할인 주문 분석</td><td>할인이 적용된 주문(영수증) 단위 내역</td><td></td></tr>
+  </tbody>
+</table>
+<div class="tip"><strong>💡 배달 매출을 보려면</strong> — 배달은 별도 화면이 아니라 <strong>판매유형(매장/포장/배달)</strong> 구분으로 조회합니다. 3.13 결제 조회의 [판매유형별 결제] 탭, 또는 3.4 마감 매출 조회의 배달 주문수 항목을 사용하세요.</div>
 
 <h3 id="s-card">3.12 카드사별 조회</h3>
 <p>신용카드 결제의 카드사별·단말기별 승인 내역을 조회합니다.</p>
@@ -598,6 +698,31 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td>⑤ 판매유형별</td><td>매장/포장/배달 유형별 건수·판매금액·비율</td></tr>
   </tbody>
 </table>
+
+<h3 id="s-rtmix">3.14 실시간 판매 분석 <span class="badge new">신규</span></h3>
+<p>메뉴 위치: <strong>매출조회 &gt; 실시간 판매 분석</strong></p>
+<p><strong>마감하기 전이라도 "지금 이 순간까지" 무엇이 얼마나 팔렸는지</strong> 바로 확인하는 화면입니다. 마감 집계를 기다리지 않고 영업 중에 판매 구성을 점검할 수 있습니다.</p>
+<div class="tab-list">
+  <span class="tab-item">① 상품</span>
+  <span class="tab-item">② 결제</span>
+  <span class="tab-item">③ 시간대</span>
+</div>
+<table>
+  <thead><tr><th>탭</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td>① 상품</td><td>상품별 판매수량·실매출·비중. <strong>상품 / 소분류 / 중분류 / 대분류</strong> 네 가지 보기로 전환됩니다. 함께 <strong>TOP 10 막대그래프</strong>와 <strong>대분류 구성 도넛</strong>이 표시됩니다.</td></tr>
+    <tr><td>② 결제</td><td>결제수단별 금액·건수·비중. 영수증 실매출과 대조해 결제 누락·불일치를 점검합니다.</td></tr>
+    <tr><td>③ 시간대</td><td>시간대별 실매출을 <strong>오늘 vs 어제</strong>로 비교합니다. 어제는 <strong>같은 시각까지의 누적</strong>과 비교하므로 "지금 시점에서 어제보다 나은가"를 바로 알 수 있습니다.</td></tr>
+  </tbody>
+</table>
+
+<h4>조회 조건</h4>
+<ul>
+  <li><strong>매장을 최소 1곳 선택</strong>해야 합니다. 여러 곳을 선택하면 합산됩니다. <strong>전체(ALL)로는 조회할 수 없습니다.</strong></li>
+  <li>날짜는 <strong>하루</strong>만 지정합니다. (영업일 기준)</li>
+</ul>
+<div class="note"><strong>💡 자동 갱신은 되지 않습니다</strong> — 최신 값을 보려면 <strong>[조회]</strong>를 다시 누르세요. [조회]는 지금 열려 있는 탭만 조회하고, 탭을 바꾸면 그 탭이 같은 조건으로 자동 조회됩니다.</div>
+<div class="warn"><strong>⚠ 마감 매출과 값이 다를 수 있습니다</strong> — 이 화면은 영수증을 그 자리에서 직접 집계한 <strong>진행 중인 값</strong>입니다. 확정 수치가 필요할 때는 마감 후 <strong>3.4 마감 매출 조회</strong>를 기준으로 사용하세요.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -670,13 +795,87 @@ document.addEventListener("DOMContentLoaded", () => {
 <h3 id="a-retention">4.12 고객 재방문 분석</h3>
 <p>첫 구매 고객이 이후 재방문하는 비율(리텐션율)을 기간별로 분석합니다. 신규 고객 유치보다 기존 고객 유지가 더 효율적인 시점을 파악하는 데 활용합니다.</p>
 
+<h3 id="a-waste">4.13 폐기율 분석 <span class="badge bakery">생산·베이커리</span></h3>
+<p>빵집처럼 <strong>미리 만들어 놓고 파는 매장</strong>에서 "만든 양이 팔린 양과 맞았는지"를 점검하는 리포트입니다. 너무 많이 만들어 버렸는지(폐기), 너무 적게 만들어 일찍 떨어졌는지(조기매진)를 함께 봅니다.</p>
+
+<h4>상단 요약 지표</h4>
+<table>
+  <thead><tr><th>지표</th><th>의미</th></tr></thead>
+  <tbody>
+    <tr><td><strong>폐기율</strong></td><td>만든 양 대비 버린 양의 비율. 낮을수록 좋습니다.</td></tr>
+    <tr><td><strong>폐기금액</strong></td><td>버린 수량을 <strong>판매가</strong>로 환산한 금액(= 놓친 매출).</td></tr>
+    <tr><td><strong>소진율</strong></td><td>만든 양 중 실제로 팔린 비율.</td></tr>
+    <tr><td><strong>조기매진</strong></td><td>다 팔려서 더 팔 수 있었는데 물건이 없던 품목 수.</td></tr>
+    <tr><td><strong>총생산</strong></td><td>기간 동안 만든 총 수량.</td></tr>
+  </tbody>
+</table>
+
+<h4>본문 구성</h4>
+<ul>
+  <li><strong>요일별 생산·판매·폐기</strong> 막대그래프 — 어느 요일에 과·부족이 생기는지 보입니다.</li>
+  <li><strong>총생산 대비 구성</strong> — 판매 / 폐기 / 로스가 각각 몇 %인지.</li>
+  <li><strong>품목별 소진 내역</strong> — 투입(생산 ± 점간이동) 대비 판매·폐기·로스를 구성 막대로 보여주고, 품목마다 <strong>진단 태그</strong>(과잉생산·조기매진 등)를 붙여줍니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 생산·폐기 입력이 전제입니다</strong> — <strong>14.1 생산수량 등록</strong>(또는 모바일 12.12)으로 만든 수량을 넣고, <strong>10.2 재고조정/폐기 등록</strong>(또는 모바일 12.10)으로 버린 수량을 넣어야 값이 맞습니다. 입력이 빠진 날은 폐기율이 0으로 보입니다.</div>
+
+<h3 id="a-loss">4.14 재고 로스 감사 <span class="badge bakery">생산·베이커리</span></h3>
+<p><strong>로스 = 투입 − 판매 − 폐기</strong>. 즉 만든 양에서 팔린 양과 버린 양을 빼도 설명되지 않는 차이입니다. 미기록 판매·입력 누락·분실 등을 찾아내는 점검 리포트입니다.</p>
+
+<h4>상단 요약 지표</h4>
+<table>
+  <thead><tr><th>지표</th><th>의미</th></tr></thead>
+  <tbody>
+    <tr><td><strong>로스율</strong></td><td>투입 대비 설명되지 않는 차이의 비율.</td></tr>
+    <tr><td><strong>양수 로스</strong></td><td>물건이 <strong>사라진</strong> 경우(판매·폐기 기록 없이 없어짐).</td></tr>
+    <tr><td><strong>음수 로스</strong></td><td>판매·폐기가 만든 양보다 많은 경우 → <strong>생산 입력 누락</strong>이 의심됩니다.</td></tr>
+    <tr><td><strong>이동 미확정</strong></td><td>점간이동을 보냈는데 받는 매장에서 확정하지 않은 건수.</td></tr>
+    <tr><td><strong>정합률</strong></td><td>계산이 딱 맞는 품목의 비율. 높을수록 입력이 정확합니다.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><strong>상품별 로스</strong> — 부호(+/−)에 따라 해석 문구가 함께 표시됩니다.</li>
+  <li><strong>점간이동 내역</strong> — 미확정 건은 강조 표시됩니다.</li>
+</ul>
+<div class="tip"><strong>💡 보는 순서</strong> — 먼저 <strong>이동 미확정</strong>을 정리하고, 그다음 <strong>음수 로스</strong>(입력 누락)를 바로잡은 뒤 남은 <strong>양수 로스</strong>를 조사하면 원인이 빠르게 좁혀집니다.</div>
+
+<h3 id="a-prep">4.15 생산 준비 가이드 <span class="badge bakery">생산·베이커리</span> <span class="badge mobile">모바일</span></h3>
+<p><strong>"내일 무엇을 몇 개 만들까"</strong>에 답하는 리포트입니다. 대상일과 <strong>같은 요일</strong>의 지난 몇 주 판매 실적으로 품목별 권장 생산량을 계산해 줍니다. 기본 대상일은 <strong>내일</strong>입니다.</p>
+
+<h4>계산 방식 (요약)</h4>
+<ul>
+  <li>기본값 = <strong>같은 요일 평균 판매량 + 여유분</strong>. 여유분은 판매량이 들쭉날쭉한 품목일수록 크게 잡힙니다.</li>
+  <li><strong>조기매진</strong>이 잦은 품목은 권장량을 <strong>올리고</strong>, <strong>폐기율</strong>이 높은 품목은 <strong>내립니다</strong>.</li>
+  <li>로스가 크거나 자료가 부족한 품목은 계산이 신뢰되지 않아 <strong>산출 보류</strong>로 표시됩니다.</li>
+</ul>
+
+<h4>상단 요약 지표</h4>
+<p>권장 총생산 / 예상 투입원가 / 대상일 요일 / 산출 보류 품목 수 / 참조한 주(週) 수</p>
+
+<h4>품목별 표</h4>
+<p>요일 평균·편차·<strong>권장 수량</strong>·전일 실적·폐기 추이·자동 조정 내용이 한 줄로 표시됩니다. 여유분 크기와 수량은 <strong>화면에서 직접 고쳐</strong> 매장 사정에 맞출 수 있습니다.</p>
+<div class="note"><strong>💡 모바일에서도 볼 수 있습니다</strong> — 아침에 폰으로 열어 그대로 생산에 들어가면 됩니다.</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="bsnmng"><span class="badge pc">PC</span> 5. 영업경영분석</h2>
 <p class="lead">본사 경영진·슈퍼바이저가 전 매장 성과를 심층 분석하는 메뉴입니다. 매장 단독 권한 사용자에게는 표시되지 않습니다.</p>
 
 <h3 id="b-hq">5.1 본사별 실시간 현황</h3>
-<p>본사 단위로 전체 매장의 실시간 매출 현황을 조회합니다. 당일 매출 진행 상황을 본사에서 한눈에 모니터링합니다.</p>
+<p>본사 단위로 전체 매장의 매출 현황을 조회합니다. 당일 매출 진행 상황을 본사에서 한눈에 모니터링합니다.</p>
+<div class="tab-list">
+  <span class="tab-item">① 매장별 매출</span>
+  <span class="tab-item">② 지사별 매출</span>
+  <span class="tab-item">③ 상품 합산 조회</span>
+</div>
+<table>
+  <thead><tr><th>탭</th><th>내용</th><th>조회 기간</th></tr></thead>
+  <tbody>
+    <tr><td>① 매장별 매출</td><td>매장별 매출·건수와 <strong>첫 판매일시</strong>(개점 확인용), 결제수단·상품권 등 내역</td><td>하루</td></tr>
+    <tr><td>② 지사별 매출</td><td>같은 내용을 지사 단위로 묶어서 집계</td><td>하루</td></tr>
+    <tr><td>③ 상품 합산 조회</td><td><strong>전 매장 상품을 하나로 합산</strong>한 판매 순위·수량·금액</td><td>기간</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 [키오스크 옵션조합 매핑 적용] 체크박스 (③ 상품 합산 조회)</strong> — 키오스크에서 <strong>기본품목 + 옵션</strong> 형태로 팔린 건을, 미리 등록한 규칙에 따라 <strong>POS에서 쓰는 완성된 상품 하나</strong>로 다시 묶어 집계합니다. 예: "아메리카노 + 아이스 + 다크오리진"을 "아이스 다크오리진 아메리카노" 한 줄로 합산. 규칙 등록은 <strong>7.12 세트상품 옵션 매핑설정</strong>에서 합니다. 체크를 해제하면 키오스크가 보낸 원래 상품 코드 기준으로 집계됩니다.</div>
 
 <h3 id="b-shopterm">5.2 매장 기간별 조회</h3>
 <p>브랜드 내 전 매장의 기간 매출을 한 화면에서 비교 조회합니다. 매장별 성과 순위와 전기 대비 증감을 확인합니다.</p>
@@ -808,7 +1007,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <h4>선택 항목 (자주 쓰는 것)</h4>
 <ul>
-  <li><strong>단가 체계</strong> — <strong>기본</strong>(하나의 단가만 사용) / <strong>구분</strong>(매장내·포장·배달·회원 별도 단가) / <strong>시간별</strong>(시간대마다 다른 단가)</li>
+  <li><strong>단가 체계</strong> — <strong>기본</strong>(하나의 단가만 사용) / <strong>구분</strong>(매장내·포장·배달·회원 별도 단가) / <strong>시간별</strong>(시간대마다 다른 단가) / <strong>저울단가</strong>(저울이 붙인 라벨의 금액으로 무게를 역산) / <strong>중량금액단가</strong>(저울 라벨에서 무게·단가·금액을 각각 읽음)
+    <div class="note" style="margin:6px 0 0;"><strong>💡 저울단가·중량금액단가</strong>를 쓰려면 <strong>7.10 바코드 라벨 출력</strong>의 <strong>[⚖️ 저울 바코드 설정]</strong> 탭에서 저울 라벨의 자릿수를 먼저 지정해야 합니다. 지정하지 않으면 POS가 저울 라벨을 해석하지 못합니다.</div>
+  </li>
+  <li><strong>다국어 이름·설명</strong> — 키오스크 다국어(영어·중국어·일본어)를 쓰는 매장은 상품명과 <strong>상품설명</strong>을 언어별로 입력할 수 있습니다. 비워두면 기본(한국어) 이름이 그대로 표시됩니다.</li>
   <li><strong>옵션 사용</strong> — 사이즈·온도·샷 추가 등 옵션 그룹을 연결할 때 Y</li>
   <li><strong>세트/코스</strong> — 다른 상품과 묶어 파는 경우 (구체 구성은 <strong>7.8 세트상품 등록</strong>에서)</li>
   <li><strong>포인트 적립/결제</strong> — 멤버십 포인트 사용 가능 여부와 적립 점수</li>
@@ -871,6 +1073,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td>소분류 <span style="color:#dc2626;">*</span></td><td>그리드 셀 클릭 → 트리뷰 팝업에서 대/중/소를 한 번에 선택</td></tr>
     <tr><td>판매단가 <span style="color:#dc2626;">*</span> / 매입단가</td><td>둘 다 입력하면 <strong>마진율(%)이 자동 표시</strong>됩니다.</td></tr>
     <tr><td>포장/배달/회원단가</td><td>유형별 별도 가격</td></tr>
+    <tr><td>단가 체계</td><td>기본 / 구분(포장·배달·회원) / 시간별 / <strong>저울단가</strong> / <strong>중량금액단가</strong>. 정육·반찬·베이커리처럼 <strong>저울 라벨을 스캔해 판매</strong>하는 상품은 저울단가 또는 중량금액단가를 선택하고, <strong>7.10의 [⚖️ 저울 바코드 설정]</strong>을 함께 지정하세요.</td></tr>
     <tr><td>VAT 방식</td><td>포함 / 별도 / 면세 / 미사용</td></tr>
     <tr><td>재고관리 유형</td><td>자동(판매시 차감) / 수동 / 관리안함 / 대표상품</td></tr>
     <tr><td>안전재고</td><td>이 수량 미만이면 재고 알람·경고가 표시됩니다.</td></tr>
@@ -911,7 +1114,18 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>잘못된 숫자 형식 (단가·재고 등)</li>
 </ul>
 
-<div class="tip"><strong>💡 신규 vs 수정 자동 판별</strong> — 바코드(또는 상품ID)가 기존에 있으면 자동으로 <strong>수정</strong>으로, 없으면 <strong>신규</strong>로 분류됩니다. 미리보기에서 한눈에 확인 가능합니다.</div>
+<h4>신규 · 수정 판별 규칙</h4>
+<p>업로드 화면 위쪽에 같은 내용의 안내 박스가 색으로 구분되어 표시됩니다.</p>
+<table>
+  <thead><tr><th>구분</th><th>판별 조건</th><th>동작</th></tr></thead>
+  <tbody>
+    <tr><td><strong style="color:#16a34a;">신규</strong></td><td>매장코드 + 상품ID 조합이 기존에 <strong>없는</strong> 행</td><td>상품ID를 비워두면 저장 시 <strong>자동 채번</strong>됩니다. <strong>상품명·분류코드는 필수</strong>입니다.</td></tr>
+    <tr><td><strong style="color:#2563eb;">수정</strong></td><td>매장코드 + 상품ID 조합이 기존 상품과 <strong>일치</strong>하는 행</td><td><strong>엑셀에 적어 넣은 항목만 반영</strong>되고 나머지 값은 그대로 유지됩니다. 상품명·분류코드를 비워둬도 됩니다.</td></tr>
+  </tbody>
+</table>
+<div class="tip"><strong>💡 다국어 이름·설명만 골라서 수정하기</strong> — 양식에서 <strong>매장코드·상품ID + 다국어 항목</strong>만 채워 올리면 그 항목만 바뀝니다. 판매가·사용여부 등 나머지는 건드리지 않습니다.</div>
+<div class="warn"><strong>⚠ 사용여부를 비워두면?</strong> — <strong>신규</strong> 행만 자동으로 <strong>사용(Y)</strong>이 됩니다. <strong>수정</strong> 행은 엑셀에 사용여부 열이 없으면 기존 상태를 그대로 유지합니다. (중지해 둔 상품이 다시 살아나지 않습니다.)</div>
+<div class="note"><strong>💡 대량 등록 진행률</strong> — 수천 건을 올리면 <strong>1,000건 단위로 나눠 저장</strong>되며 "저장 중입니다… (1,000/7,814)" 처럼 진행률이 표시됩니다. 중간에 끊겨도 앞부분은 이미 저장되어 있고, <strong>같은 파일을 다시 저장하면 중복 없이 이어집니다.</strong></div>
 
 <!-- ─────────────────────────────────────────── -->
 <h3 id="g-kind">7.4 상품분류 등록</h3>
@@ -1138,7 +1352,27 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>비슷한 구성의 세트를 반복 만들 때 시간 절약.</li>
 </ul>
 
+<h4>순서 변경은 드래그로</h4>
+<ul>
+  <li>세트 구성 행을 <strong>끌어다 놓아</strong> 순서를 바꿉니다. 놓을 자리의 행이 강조 표시됩니다.</li>
+  <li>순서 번호는 놓는 즉시 <strong>10·20·30…</strong> 으로 다시 매겨집니다. 새로 추가한 행은 맨 뒤로 붙습니다.</li>
+  <li><strong>순서 칸은 직접 입력할 수 없습니다</strong>(값 확인용). 변경은 드래그로만 합니다.</li>
+</ul>
+
+<h4>세트 목록에서 함께 보이는 정보</h4>
+<ul>
+  <li>세트상품 목록에 <strong>소분류</strong>와 <strong>가상분류</strong>(POS 버튼 배치용 분류, 7.6에서 관리)가 함께 표시되어 어떤 자리에 놓인 상품인지 바로 확인할 수 있습니다.</li>
+  <li>등록ID·등록일·수정ID·수정일은 시스템이 자동으로 채우는 값이라 <strong>회색</strong>으로 표시됩니다.</li>
+</ul>
+
+<h4>[사용중만] 체크박스</h4>
+<ul>
+  <li><strong>세트상품 탭</strong>은 <strong>세트 구성</strong> 헤더 옆, <strong>분류등록 탭</strong>은 <strong>특상 소분류 목록</strong> 헤더 옆에 있습니다.</li>
+  <li><strong>체크</strong>: 사용중인 항목만 / <strong>해제</strong>: 사용 안 함까지 전체.</li>
+</ul>
+
 <div class="tip"><strong>💡 패널 크기 조절</strong> — 좌측 상품 패널과 중앙 상하 분할은 <strong>경계선을 드래그</strong>해서 너비·높이를 조정할 수 있습니다.</div>
+<div class="note"><strong>💡 세트 구성을 바꾸면 매장에 자동 반영</strong> — 세트 구성을 저장·삭제하거나 즐겨찾기를 적용하면 해당 상품의 수정 시각이 갱신되어, 매장 POS가 다음 마스터 수신 때 변경된 구성을 받아갑니다.</div>
 
 <!-- ─────────────────────────────────────────── -->
 <h3 id="g-image">7.9 상품이미지 등록</h3>
@@ -1153,6 +1387,13 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td><strong>우측</strong></td><td>이미지 미리보기 + [이미지 등록/변경]·[이미지 삭제] 버튼.</td></tr>
   </tbody>
 </table>
+
+<h4>분류구분 선택 (상품분류 / 가상분류)</h4>
+<ul>
+  <li><strong>상품분류</strong> — 7.4에서 등록한 대/중/소분류 기준으로 상품을 찾습니다. (기본)</li>
+  <li><strong>가상분류</strong> — 7.6 상품 PLU 등록에서 만든 <strong>POS 버튼 배치용 분류</strong> 기준으로 찾습니다.</li>
+  <li>같은 상품이 두 분류에 모두 들어 있을 수 있으며, 선택한 쪽 기준으로 목록이 다시 구성됩니다. 전환하면 선택된 분류·상품·미리보기가 초기화됩니다.</li>
+</ul>
 
 <h4>이미지 보유 필터</h4>
 <ul>
@@ -1174,7 +1415,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <!-- ─────────────────────────────────────────── -->
 <h3 id="g-label">7.10 바코드 라벨 출력 <span class="badge retail">유통</span></h3>
-<p>상품 가격표(바코드 라벨)를 디자인·인쇄하고, 신규 상품에 부여될 <strong>바코드 자동생성 규칙</strong>을 설정합니다. 탭 2개로 구성됩니다.</p>
+<p>상품 가격표(바코드 라벨)를 디자인·인쇄하고, 신규 상품에 부여될 <strong>바코드 자동생성 규칙</strong>과 <strong>저울 라벨 해석 규칙</strong>을 설정합니다. 탭 3개로 구성됩니다.</p>
+<div class="tab-list">
+  <span class="tab-item">① 🖨️ 라벨 인쇄</span>
+  <span class="tab-item">② ⚙️ 바코드 규칙</span>
+  <span class="tab-item">③ ⚖️ 저울 바코드 설정</span>
+</div>
+<div class="note"><strong>💡 설정 탭의 저장은 상단 툴바 [저장]</strong> — ②③ 탭은 화면 안에 저장 버튼이 없습니다. 값을 고친 뒤 <strong>상단 툴바의 [저장]</strong>을 누르세요. (라벨 인쇄 탭에서는 [저장]이 비활성입니다.)</div>
 
 <h4>① [🖨️ 라벨 인쇄] 탭 — 3단 레이아웃</h4>
 <table>
@@ -1236,6 +1483,32 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <div class="tip"><strong>💡 규칙을 따로 설정하지 않으면</strong> — 자동으로 <strong>기본값(시작값 38 / 순번 6자리 / 난수 3자리 / 생산연도 미사용)</strong>이 적용됩니다. 대부분의 매장은 별도 설정 없이 기본값으로도 충분합니다.</div>
 
+<h4>③ [⚖️ 저울 바코드 설정] 탭 — 저울 라벨 해석 규칙</h4>
+<p>정육·반찬·베이커리처럼 <strong>저울이 무게를 재서 라벨을 붙이는</strong> 매장에서 사용합니다. 저울이 출력한 바코드 안에는 상품코드·금액·단가·무게가 <strong>자리(위치)</strong>로 박혀 있는데, 그 자리를 본사에서 지정해 주면 매장 POS가 그대로 읽습니다.</p>
+
+<h4>자릿수 항목</h4>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><strong>상품코드 자리</strong></td><td>바코드에서 상품을 구분하는 번호가 들어 있는 위치</td></tr>
+    <tr><td><strong>금액 자리</strong></td><td>저울이 찍은 판매금액 위치. <strong>시작과 종료가 같으면 금액을 쓰지 않습니다.</strong></td></tr>
+    <tr><td><strong>단가 자리</strong></td><td>상품의 단가 체계가 <strong>[중량금액단가]</strong>일 때만 사용</td></tr>
+    <tr><td><strong>수량(무게) 자리</strong></td><td>상품의 단가 체계가 <strong>[중량금액단가]</strong>일 때만 사용</td></tr>
+    <tr><td><strong>유효기한 자리</strong></td><td>저울 라벨에 유효기한이 찍히는 위치. 쓰지 않으면 0</td></tr>
+    <tr><td><strong>바코드 전체 자릿수</strong></td><td>저울 라벨 바코드의 전체 길이. POS가 이 길이로 저울 라벨인지 먼저 판단합니다.</td></tr>
+    <tr><td><strong>사용</strong></td><td>체크해야 POS가 이 설정을 읽습니다. <strong>필수</strong></td></tr>
+  </tbody>
+</table>
+
+<h4>화면 보조 기능</h4>
+<ul>
+  <li><strong>자릿수 맵</strong> — 1번 자리부터 끝까지를 영역별 색상으로 그려 줍니다. <strong>자리가 겹치면 빨간색으로 경고</strong>합니다.</li>
+  <li><strong>샘플 바코드 확인</strong> — 실제 저울 라벨 숫자를 넣어 보면 상품코드·금액·단가·무게·유효기한이 어떻게 잘리는지 미리 보여줍니다. 해석이 안 되면 사유(길이 불일치·앞자리 불일치 등)를 알려줍니다.</li>
+</ul>
+
+<div class="warn"><strong>⚠ 자리 번호는 1번부터 셉니다.</strong> 바코드 맨 앞자리가 1번입니다. 자리가 겹치면 값이 뒤섞여 잘못된 금액으로 판매될 수 있으니 자릿수 맵의 빨간 경고를 반드시 해소하세요.</div>
+<div class="note"><strong>💡 매장에 반영되는 조건</strong> — 이 설정은 <strong>[매장관리 &gt; 매장 등록 &gt; 다운로드 설정 &gt; 상품수신]</strong>이 지정되어 있어야 매장 POS로 내려갑니다. 저장 후에도 매장에서 값이 바뀌지 않으면 그 설정을 먼저 확인하세요.</div>
+
 <!-- ─────────────────────────────────────────── -->
 <h3 id="g-promo">7.11 프로모션 등록</h3>
 <p>1+1·묶음 할인·증정 등 <strong>판촉 행사</strong>를 등록하면 키오스크/POS가 자동 적용합니다. 키오스크 음성 안내까지 자동 처리됩니다.</p>
@@ -1291,6 +1564,46 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <div class="warn"><strong>⚠ 같은 상품에 여러 프로모션</strong> — 한 상품에 여러 프로모션이 동시 등록된 경우 <strong>순번(작은 숫자)</strong>이 먼저 적용됩니다. 1+1과 시즌할인이 동시 적용되지 않도록 우선순위를 명확히 설정하세요.</div>
 
+<!-- ─────────────────────────────────────────── -->
+<h3 id="g-optmap">7.12 세트상품 옵션 매핑설정 <span class="badge new">신규</span></h3>
+<p>키오스크에서는 손님이 <strong>기본 상품을 고르고 옵션을 얹는</strong> 방식으로 주문합니다(예: 아메리카노 + 아이스 + 다크오리진). 그런데 본사 상품 분석에서는 이런 주문이 "아메리카노"로만 잡혀서, POS에서 쓰는 <strong>완성된 상품 이름</strong>(아이스 다크오리진 아메리카노)으로 보고 싶을 때가 있습니다.</p>
+<p>이 화면에서 <strong>"기본상품 + 어떤 옵션 조합 = 어떤 완성 상품"</strong> 규칙을 등록해 두면, <strong>5.1 본사별 실시간 현황</strong>의 [상품 합산 조회] 탭에서 <strong>[키오스크 옵션조합 매핑 적용]</strong>을 체크했을 때 그 규칙대로 다시 묶어 집계합니다.</p>
+
+<div class="tab-list">
+  <span class="tab-item">① 등록/수정</span>
+  <span class="tab-item">② 등록현황</span>
+</div>
+
+<h4>① 등록/수정 탭</h4>
+<table>
+  <thead><tr><th>고르는 것</th><th>위치</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><strong>목표단품</strong></td><td>상단 [선택] 버튼 → 팝업</td><td>합산해서 보여줄 <strong>완성된 상품</strong>. POS에 등록된 상품 중에서 고릅니다.</td></tr>
+    <tr><td><strong>세트상품(기본품목)</strong></td><td>본문 왼쪽 목록</td><td>키오스크에서 손님이 처음 고르는 상품. <strong>세트로 등록된 상품만</strong> 나옵니다.</td></tr>
+    <tr><td><strong>세부옵션</strong></td><td>본문 오른쪽 목록</td><td>왼쪽에서 세트상품을 고르면 그 상품의 옵션들이 나옵니다. <strong>클릭할 때마다 조합에 쌓입니다</strong>(여러 개 선택 가능).</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>세 가지는 <strong>순서에 상관없이</strong> 고를 수 있습니다. 고르는 대로 상단 바에 조합이 실시간으로 조립되어 보입니다.</li>
+  <li>왼쪽 세트상품 목록에는 <strong>등록조합</strong> 수가 함께 표시되어 이미 몇 건 등록했는지 알 수 있습니다.</li>
+  <li>새로 만들 때는 상단 툴바의 <strong>[신규]</strong>를 누릅니다.</li>
+  <li>엑셀 양식(<strong>매장코드 · 기본품목코드 · 옵션조합(콤마 구분) · 목표단품코드</strong>)으로 <strong>한꺼번에 등록</strong>할 수도 있습니다.</li>
+</ul>
+
+<h4>② 등록현황 탭</h4>
+<ul>
+  <li>왼쪽: <strong>목표단품별 그룹 목록</strong>(이름으로 검색). 오른쪽: 선택한 목표단품의 <strong>구성(세트상품 + 옵션조합)</strong> 상세.</li>
+  <li>오른쪽 행을 클릭하면 <strong>① 등록/수정 탭으로 불려와</strong> 수정할 수 있습니다.</li>
+</ul>
+
+<div class="tip"><strong>💡 핵심 옵션만 등록하면 됩니다 (포함 매칭)</strong> — 등록한 옵션 조합이 실제 주문에 <strong>포함되어 있으면</strong> 매칭됩니다. 예를 들어 "아이스 + 다크오리진"만 등록해 두면 손님이 "샷추가"나 "연하게"를 더 붙여 주문해도 같은 규칙으로 잡힙니다. 옵션의 있음/없음 경우를 전부 등록할 필요가 없습니다. 조건이 겹치면 <strong>옵션 수가 더 많은(더 구체적인) 규칙</strong>이 우선 적용됩니다.</div>
+
+<h4>매장 범위</h4>
+<ul>
+  <li>상단에서 <strong>매장을 고르지 않으면(전체)</strong> 브랜드 전체에 공통으로 적용되는 규칙으로 저장됩니다.</li>
+  <li>특정 매장을 고르면 그 매장 전용 규칙이 됩니다. 적용 우선순위는 <strong>매장 전용 → 브랜드 공통 → 규칙 없음(원래 상품 그대로)</strong> 입니다.</li>
+</ul>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="shopmng"><span class="badge pc">PC</span> 8. 매장관리</h2>
@@ -1323,6 +1636,22 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td>선불/외상 설정</td><td>선불카드·외상 결제 사용 여부</td></tr>
   </tbody>
 </table>
+
+<h4>QR 오더 · 매장비서 연동</h4>
+<p>우측 상세의 연동 설정 영역에서 지정합니다. <strong>매장별 API 토큰 하나를 QR 주문과 매장비서(배달앱 통합주문)가 함께 사용</strong>합니다.</p>
+<table>
+  <thead><tr><th>유형</th><th>용도</th><th>화면 동작</th></tr></thead>
+  <tbody>
+    <tr><td><strong>찬다</strong></td><td>매장 안에서 손님이 QR로 주문</td><td>토글 라벨이 <strong>[QR 오더 사용]</strong>. 관리자 로그인용 QR이 화면에 표시됩니다.</td></tr>
+    <tr><td><strong>큐브QR</strong></td><td>매장 안에서 손님이 QR로 주문 (자사 QR)</td><td>찬다와 동일. 관리자 로그인용 QR 표시.</td></tr>
+    <tr><td><strong>매장비서</strong></td><td>배달앱 통합주문 연동 (넥스트뱅크)</td><td>토글 라벨이 <strong>[매장비서 연동 사용]</strong>으로 바뀌고, 관리자 QR 대신 <strong>연동 안내</strong>가 표시됩니다.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><strong>[QR등록기능(테이블 QR카드)]</strong> 토글은 <strong>찬다·큐브QR</strong>에서만 표시됩니다. 매장비서는 테이블 QR카드를 쓰지 않습니다.</li>
+  <li>테이블에 붙이는 실물 QR 카드 연결은 모바일 <strong>12.15 테이블 QR카드 등록</strong>에서 합니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 토큰은 발급만으로 끝나지 않습니다</strong> — 발급한 API 토큰을 <strong>연동처</strong>(QR 어드민 또는 매장비서)에 입력해야 실제로 주문이 들어옵니다.</div>
 
 <h4>다운로드 설정 (중요)</h4>
 <p>각 항목(상품·할인·POS 설정 등)을 본사 / 매장 / 받지 않음 중 어디에서 받을지 지정합니다.</p>
@@ -1592,18 +1921,110 @@ document.addEventListener("DOMContentLoaded", () => {
 </ul>
 <div class="tip"><strong>💡 표준화의 가치</strong> — 모든 매장이 같은 체크리스트로 점검하면 매장 간 비교가 쉬워지고, 본사가 어느 매장에 어떤 개선이 필요한지 한눈에 파악할 수 있습니다.</div>
 
+<!-- ─────────────────────────────────────────── -->
+<h3 id="sh-giftcoupon">8.15 할인쿠폰 등록 <span class="badge new">신규</span></h3>
+<p><strong>인쇄해서 손님에게 나눠주는 실물 금액 쿠폰</strong>(만원권·오천원권 등)의 번호를 등록하고, 발행·사용 현황을 확인하는 화면입니다. 고객을 지정하지 않는 <strong>무기명 쿠폰</strong>이라 누구나 가져와서 쓸 수 있습니다.</p>
+<div class="note"><strong>💡 13.9 고객 쿠폰과 다릅니다</strong> — 고객 쿠폰은 <strong>고객 한 명에게 시스템이 번호를 만들어 발급</strong>합니다. 이 화면은 <strong>인쇄소에서 받은 번호를 시스템에 등록</strong>하는 방식입니다.</div>
+
+<div class="tab-list">
+  <span class="tab-item">① 권종 등록</span>
+  <span class="tab-item">② 쿠폰 등록</span>
+  <span class="tab-item">③ 발행·사용 현황</span>
+</div>
+
+<h4>① 권종 등록 — 금액별 쿠폰 종류 만들기</h4>
+<ul>
+  <li><strong>금액을 입력하면 권종 코드와 이름이 자동으로 채워집니다.</strong> (예: 10,000원 → 1만원권)</li>
+  <li>사용시작일·사용종료일·사용여부·메모를 지정합니다.</li>
+  <li>권종별 <strong>발행 / 사용 / 미사용</strong> 수량이 함께 표시됩니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 권종은 [할인 등록](8.7)에서 손대지 마세요.</strong> 할인 등록 화면에서 이 권종을 저장하면 쿠폰과의 연결이 끊어질 수 있습니다. 권종 수정은 반드시 이 화면에서 하세요. 또한 <strong>이미 쿠폰이 발행된 권종은 삭제할 수 없습니다.</strong></div>
+
+<h4>② 쿠폰 등록 — 번호 올리기</h4>
+<ol class="step">
+  <li><strong>[양식 다운로드]</strong>로 엑셀 양식을 받습니다. 열은 <strong>쿠폰번호·쿠폰금액(필수)</strong> + <strong>사용시작일·사용종료일(선택)</strong> 4개입니다.</li>
+  <li>번호를 채운 엑셀을 화면에 <strong>드래그&amp;드롭</strong>하거나 그리드에 직접 입력합니다.</li>
+  <li>미리보기 그리드에서 <strong>상태</strong>와 <strong>확인 필요</strong> 열을 확인합니다.</li>
+  <li><strong>[저장]</strong> — 1,000건 단위로 나눠 저장됩니다.</li>
+</ol>
+<div class="danger"><strong>🚨 엑셀에서 쿠폰번호 열은 반드시 [텍스트] 서식으로 저장하세요.</strong> 숫자 서식이면 12자리가 넘는 번호가 <code>5.24026E+13</code> 처럼 깨져 저장됩니다. 화면에서 깨진 값은 걸러내지만, 애초에 텍스트로 넣는 것이 안전합니다.</div>
+<ul>
+  <li><strong>양식에 없는 금액</strong>이 들어오면 그 금액의 권종이 저장 시 <strong>자동으로 만들어집니다.</strong></li>
+  <li>사용기간은 <strong>① 엑셀 행에 적은 값 → ② 화면 상단 [기본 사용기간] → ③ 권종에 등록된 기간 → ④ 시스템 기본값</strong> 순서로 적용됩니다.</li>
+  <li>머리글 이름을 알아보지 못하면 <strong>열 위치</strong>(A=번호, B=금액, C=시작일, D=종료일)로 처리합니다.</li>
+  <li>날짜는 <code>2026-09-08</code>, <code>20260908</code>, 엑셀 날짜 서식 모두 인식합니다.</li>
+  <li>한 번에 올릴 수 있는 최대 행 수는 <strong>20,000행</strong>입니다.</li>
+</ul>
+<div class="note"><strong>💡 저장 중 끊겼을 때</strong> — 1,000건 단위로 확정 저장되므로 앞부분은 이미 등록되어 있습니다. <strong>남은 분만 다시 올리면</strong> 됩니다.</div>
+
+<h4>③ 발행·사용 현황</h4>
+<ul>
+  <li>상단 요약: <strong>발행 / 사용 / 미사용 / 사용률 / 기간만료</strong>(미사용 + 종료일 경과)</li>
+  <li>권종별 <strong>수량·금액 요약</strong>과 발행묶음별 목록을 확인합니다.</li>
+  <li>잘못 올린 묶음은 <strong>[등록취소]</strong>로 일괄 처리합니다.</li>
+  <li>[등록일] 기간 조건은 체크했을 때만 적용됩니다. (미체크 시 흐리게 비활성)</li>
+</ul>
+
+<div class="warn"><strong>⚠ 권한</strong> — 금액이 걸린 유가증권이라 <strong>등록·등록취소는 브랜드 이상 권한</strong>만 가능합니다. (지사·매장·업로드 권한 제외) 조회는 모든 계정에서 됩니다.</div>
+<div class="danger"><strong>🚨 등록취소·기간만료 쿠폰도 POS에서 사용될 수 있습니다.</strong> 현재 POS는 쿠폰의 취소 여부와 사용기간을 확인하지 않습니다. 회수가 필요한 쿠폰은 <strong>매장에 별도로 안내</strong>하세요. (POS 개선 협의 중)</div>
+
+<!-- ─────────────────────────────────────────── -->
+<h3 id="sh-onlinecrg">8.16 온라인결제 등록 <span class="badge new">신규</span></h3>
+<p>POS 결제 화면에서 <strong>[온라인]</strong> 버튼을 눌렀을 때 나타나는 <strong>세부항목 목록</strong>을 관리합니다. 배달앱·간편결제처럼 "실제 입금은 나중에 들어오는" 결제를 구분해서 기록할 때 사용합니다.</p>
+
+<h4>기본 제공 항목</h4>
+<p>카드 · 현금 · 현금영수증 · 요기요 · 쿠팡이츠 · 배달의민족 · 땡겨요</p>
+<ul>
+  <li><strong>[기본값 불러오기]</strong>를 누르면 위 항목 중 <strong>아직 없는 것만</strong> 화면에 채워집니다. <strong>[저장]</strong>을 눌러야 실제로 등록됩니다.</li>
+</ul>
+
+<h4>입력 항목</h4>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td>ID</td><td>내부 구분 코드(영문 권장). 등록 후 바꾸지 않는 것이 좋습니다.</td></tr>
+    <tr><td>세부항목명</td><td>POS 화면에 보이는 이름</td></tr>
+    <tr><td>사용</td><td>체크 해제하면 POS 목록에서 사라집니다.</td></tr>
+    <tr><td>순서</td><td>POS에 표시되는 순서</td></tr>
+    <tr><td>메모</td><td>참고용 설명</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 매장 범위</strong> — 상단에서 <strong>매장을 고르지 않으면(전체)</strong> 모든 매장 공통으로 등록되고, 특정 매장을 고르면 그 매장 전용 항목이 됩니다.</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="hr"><span class="badge pc">PC</span> 9. 근태관리</h2>
 <p class="lead">직원의 출퇴근 기록, 급여 산정, 근무 스케줄을 관리합니다. 본사 관리자 전용 메뉴입니다.</p>
 
 <h3 id="hr-rtv">9.1 출퇴근 조회</h3>
-<p>기간 내 직원별 출근·퇴근 기록과 근무 시간을 조회합니다.</p>
+<p>기간 내 직원별 출근·퇴근 기록과 근무 시간을 <strong>하루 한 줄</strong>로 조회합니다. 기간 전체를 직원 1명당 한 줄로 합산해서 보려면 <strong>9.10 직원별 출퇴근 조회</strong>를 사용하세요.</p>
 <ul>
-  <li><strong>필터</strong>: 매장·직원명·기간 선택</li>
+  <li><strong>필터</strong>: 매장·직원분류·직원명·기간 선택</li>
   <li><strong>이상 강조</strong>: 지각·조기퇴근·결근 등이 색상으로 자동 강조됩니다.</li>
   <li>조회 결과는 마우스 우클릭 → 엑셀 저장으로 내려받아 급여 계산 자료로 활용합니다.</li>
 </ul>
+
+<h4>시프트 배지</h4>
+<ul>
+  <li>근무표(9.3)에서 배정한 시프트가 <strong>등록한 색상 그대로 배지</strong>로 표시됩니다.</li>
+  <li>배지에 마우스를 올리면 <strong>시프트 이름과 근무표 기준 시간</strong>(예: 08:00~17:00)이 표시됩니다.</li>
+  <li>매장에 등록된 시프트가 없으면 본사 표준 시프트를 대신 보여줍니다.</li>
+</ul>
+
+<h4>퇴근 칸 표시 읽는 법</h4>
+<table>
+  <thead><tr><th>표시</th><th>의미</th></tr></thead>
+  <tbody>
+    <tr><td><strong>시각(예: 18:05)</strong></td><td>정상 퇴근 기록</td></tr>
+    <tr><td><strong>근무중</strong></td><td>출근은 찍었고, 근무일이 <strong>오늘(또는 미래)</strong>인 경우 — 실제로 지금 일하는 중</td></tr>
+    <tr><td><strong style="color:#dc2626;">퇴근X</strong></td><td>출근은 찍었는데 퇴근이 없고 근무일이 <strong>지난 날짜</strong>인 경우 — <strong>보정이 필요</strong>합니다 (9.9)</td></tr>
+    <tr><td><strong>빈칸</strong></td><td>출근 기록 자체가 없음 — 근무표에 배정만 되어 있고 아직 출근 전</td></tr>
+  </tbody>
+</table>
+
+<h4>출근·퇴근 기기번호</h4>
+<p>모바일로 출퇴근을 찍은 <strong>폰을 구분하는 번호</strong>가 함께 기록됩니다. 같은 직원의 기록에 <strong>서로 다른 번호가 여러 개</strong> 있으면 다른 사람 폰으로 찍었을 가능성을 점검할 수 있습니다.</p>
+<div class="warn"><strong>⚠ 기기번호는 2026-09-08 이후 기록부터 남습니다.</strong> 그 이전 기간을 조회하면 기기번호가 비어 있습니다. 또한 직원이 <strong>폰 저장소를 지우거나 시크릿 모드</strong>로 접속하면 새 번호가 발급되므로, 번호가 여러 개라고 해서 곧바로 부정으로 단정하지 말고 참고 자료로만 사용하세요.</div>
 
 <h3 id="hr-salary">9.2 급여 조회</h3>
 <p>월별·직원별 산정된 급여 내역을 조회합니다.</p>
@@ -1624,6 +2045,23 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>우측 sticky 컬럼: 직원별 월 근무일·총시간 합계</li>
   <li>하단 합계 행: 일별 근무자 수·시간합</li>
   <li>저장 전 변경은 노란색 점선으로 표시되며, <strong>[저장]</strong> 버튼으로 일괄 반영</li>
+</ul>
+
+<h4>📥 엑셀 일괄등록 (외부에서 작성한 근무표 올리기)</h4>
+<p>직원 수가 많아 한 명씩 배정하기 번거로울 때, 엑셀로 작성한 근무표를 올려 <strong>한 번에 반영</strong>할 수 있습니다. 시프트 팔레트 오른쪽 <strong>[📥 엑셀 일괄등록]</strong> 버튼이나 캘린더에서 <strong>우클릭 → 엑셀 일괄등록</strong>으로 엽니다.</p>
+<ol class="step">
+  <li>캘린더에서 <strong>우클릭 → 엑셀 전환</strong>으로 현재 근무표를 내려받습니다. 이 파일을 양식으로 씁니다.</li>
+  <li>엑셀에서 각 칸에 시프트 이름(오픈·미들·마감 등 팔레트에 보이는 이름)을 채웁니다. 쉬는 날은 빈칸으로 둡니다.</li>
+  <li><strong>[📥 엑셀 일괄등록]</strong> → 저장한 엑셀 파일을 끌어다 놓거나 선택합니다.</li>
+  <li>배정·해제 건수와 직원별 요약을 확인한 뒤 <strong>[화면에 적용]</strong>.</li>
+  <li>캘린더에 반영된 내용을 확인하고 상단 <strong>[저장]</strong> 버튼으로 최종 저장합니다.</li>
+</ol>
+<ul>
+  <li><strong>직원 찾기</strong> — 내려받은 파일 맨 오른쪽 <code>직원ID</code> 열로 정확히 찾습니다. 이 열을 지우면 직원명으로 찾으며, 같은 이름이 두 명 이상이면 그 행은 건너뜁니다.</li>
+  <li><strong>빈칸 처리</strong> — 기본은 <strong>빈칸이면 배정 해제</strong>입니다. 일부 날짜만 추가하려면 창에서 체크를 해제하세요.</li>
+  <li>등록된 시프트에 없는 이름이 적힌 칸은 건너뛰고, 어떤 값이 무시됐는지 창에 표시됩니다.</li>
+  <li><strong>이미 출근을 찍은 날</strong>은 해제 대상이라도 기록이 지워지지 않습니다.</li>
+  <li>현재 화면에서 보고 있는 <strong>연월</strong>에만 적용됩니다.</li>
 </ul>
 
 <h4>📋 주간표 탭</h4>
@@ -1684,13 +2122,13 @@ document.addEventListener("DOMContentLoaded", () => {
 <h3 id="hr-skdcret">9.8 근태 기초정보 등록 (시프트 마스터)</h3>
 <p>9.3 직원 근무표 관리에서 사용하는 <strong>시프트 카테고리(오픈/미들/마감/주휴/연차/병가/입사/퇴사 등)</strong>를 매장별로 등록·수정합니다.</p>
 
-<h4>주요 컬럼</h4>
+<h4>주요 입력 항목</h4>
 <table>
-  <thead><tr><th>컬럼</th><th>설명</th></tr></thead>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
   <tbody>
-    <tr><td>코드 (SUWS_ID)</td><td>S00001 형식 자동 채번. 신규는 빈 값으로 두면 저장 시 부여</td></tr>
+    <tr><td>시프트 코드</td><td>S00001 형식 자동 채번. 신규는 빈 값으로 두면 저장 시 부여</td></tr>
     <tr><td>명칭 / 약어</td><td>UI에 노출되는 이름. 약어는 캘린더 뱃지에 짧게 표시</td></tr>
-    <tr><td>구분 (SUWS_ST)</td><td>T=시간제 / A=전일제 / I=입사 / O=퇴사 / D=이동 / X=시스템 / B=기타(휴무류)</td></tr>
+    <tr><td>구분</td><td>시간제 / 전일제 / 입사 / 퇴사 / 이동 / 시스템 / 기타(휴무·연차류)</td></tr>
     <tr><td>시작·종료시간</td><td><code>0830</code> 입력 → <code>08:30</code> 자동 포맷. 휴무·연차 등 시간 없는 시프트는 비워둠</td></tr>
     <tr><td>근무일 환산</td><td>1.0=전일 / 0.5=반차 / 0.0=미근무. 직원별 월 근무일수 합산에 사용</td></tr>
     <tr><td>급여포함</td><td>이 시프트가 급여 계산에 포함되는지 (병가·결근 = N 권장)</td></tr>
@@ -1704,12 +2142,12 @@ document.addEventListener("DOMContentLoaded", () => {
 <h4>기본마스터 불러오기</h4>
 <p>매장에 시프트가 하나도 없을 때 <strong>[기본마스터 불러오기]</strong> 버튼으로 표준 시프트 13종(오픈·미들·마감·전일·주휴·연차·반차오전·반차오후·병가·공가·결근·입사·퇴사)을 일괄 추가할 수 있습니다.</p>
 <ul>
-  <li>이미 등록된 SUWS_ID는 건너뜀(중복 추가 방지)</li>
+  <li>이미 등록된 시프트 코드는 건너뜀(중복 추가 방지)</li>
   <li>불러오기 후 색상·시간을 매장 상황에 맞게 수정 → [저장]으로 확정</li>
 </ul>
 
 <div class="warn">
-  ⚠ <strong>기본 마스터가 없는 신규 환경</strong>에서는 운영 DB에 <code>SUSER_WORK_SKD (H_ID='ALL', S_ID='ALL', SHOP_ID='ALL')</code> 행을 먼저 등록해야 합니다. 프로젝트 폴더의 <code>db_scripts/suser_work_skd_master_init.sql</code> 스크립트를 운영 DB에서 1회 실행하세요.
+  ⚠ <strong>본사 표준 시프트가 아직 없는 신규 환경</strong>에서는 [기본 시프트 불러오기]에 가져올 원본이 없어 목록이 비어 있습니다. 이 경우 매장에서 시프트를 직접 등록하거나, 본사 표준 시프트를 먼저 만들어 달라고 관리자에게 요청하세요.
 </div>
 
 <div class="tip">
@@ -1717,7 +2155,7 @@ document.addEventListener("DOMContentLoaded", () => {
 </div>
 
 <h3 id="hr-cret">9.9 출퇴근 보정 등록 (점장 보정)</h3>
-<p>모바일(AttendMobile)에서 기록된 출퇴근 시간을 매장 점장이 일별로 확인·보정합니다. 직원이 출근 버튼을 깜빡 잊었거나 GPS 오류로 잘못된 시간이 들어간 경우 점장이 PC에서 보정합니다.</p>
+<p>모바일 근태 화면(12.9)에서 기록된 출퇴근 시간을 매장 점장이 일별로 확인·보정합니다. 직원이 출근 버튼을 깜빡 잊었거나 GPS 오류로 잘못된 시간이 들어간 경우 점장이 PC에서 보정합니다.</p>
 
 <h4>화면 구성</h4>
 <ul>
@@ -1726,11 +2164,11 @@ document.addEventListener("DOMContentLoaded", () => {
   <li><strong>읽기 전용 셀(회색 배경)</strong> — 실제 출근·실제 퇴근 (모바일 GPS 기록, 감사용으로 절대 변경 안 됨)</li>
 </ul>
 
-<h4>컬럼 그룹</h4>
+<h4>화면에 표시되는 항목</h4>
 <table>
-  <thead><tr><th>그룹</th><th>컬럼</th></tr></thead>
+  <thead><tr><th>그룹</th><th>항목</th></tr></thead>
   <tbody>
-    <tr><td>식별</td><td>ID (SUSER.IF_ID) / 직원명 / 직원ID / 회차</td></tr>
+    <tr><td>식별</td><td>사번 / 직원명 / 직원ID / 회차</td></tr>
     <tr><td>근무표 (참고용)</td><td>시프트 약어 / 근무표 시작 / 근무표 종료</td></tr>
     <tr><td>실제 GPS 기록 (회색·읽기)</td><td>실제 출근 / 실제 퇴근</td></tr>
     <tr><td><strong>보정 시간 (노란·편집)</strong></td><td><strong>보정 출근 / 보정 퇴근</strong></td></tr>
@@ -1751,12 +2189,34 @@ document.addEventListener("DOMContentLoaded", () => {
 </ol>
 
 <div class="note">
-  💡 <strong>실제 GPS 기록은 변경되지 않습니다.</strong> SUW_REAL_FM_TM / SUW_REAL_TO_TM은 감사용으로 보존되며, 보정 시간(SUW_FM_TM / SUW_TO_TM)만 UPDATE됩니다. 추후 의심 사례 추적 시 원본 기록과 비교 가능합니다.
+  💡 <strong>실제 GPS 기록은 변경되지 않습니다.</strong> 직원이 폰으로 찍은 원래 시각은 감사용으로 그대로 보존되고, <strong>보정 시간만</strong> 저장됩니다. 나중에 의심스러운 사례를 확인할 때 원본 기록과 나란히 비교할 수 있습니다.
 </div>
 
 <div class="warn">
-  ⚠ <strong>[삭제] 버튼은 논리 삭제(LIVE_YN=N)</strong>입니다. 실제 row는 보존되며 취소선으로 표시됩니다. 잘못 삭제했을 경우 운영 DB에서 LIVE_YN='Y'로 복원 가능합니다.
+  ⚠ <strong>[삭제] 버튼은 실제로 지우지 않고 '사용 안 함' 처리</strong>입니다. 기록은 그대로 남고 목록에 취소선으로 표시됩니다. 잘못 눌렀다면 다시 [사용]으로 되돌릴 수 있습니다.
 </div>
+
+<h3 id="hr-sum">9.10 직원별 출퇴근 조회 <span class="badge new">신규</span></h3>
+<p>메뉴 위치: <strong>근태관리 &gt; 직원별 출퇴근 조회</strong> (출퇴근 조회 바로 아래)</p>
+<p>9.1이 <strong>하루 한 줄</strong>인 일별 명세라면, 이 화면은 <strong>조회기간 전체를 직원 1명당 한 줄</strong>로 합산해서 보여주는 조회 전용 리포트입니다. 급여 마감 전 근무일수·근무시간을 확인할 때 엑셀로 직접 집계하지 않아도 됩니다.</p>
+
+<h4>표시 항목</h4>
+<table>
+  <thead><tr><th>항목</th><th>계산 기준</th></tr></thead>
+  <tbody>
+    <tr><td><strong>총근무일수</strong></td><td>실제로 출근한 날의 수. 하루에 두 번 출퇴근했어도 <strong>1일</strong>로 셉니다.</td></tr>
+    <tr><td><strong>총근무시간</strong></td><td><code>205시간45분</code> 형식으로 표시. 엑셀 계산용 <strong>분 단위</strong> 열도 함께 제공됩니다.</td></tr>
+    <tr><td><strong>퇴근 누락수</strong></td><td>출근은 있는데 퇴근이 없고 근무일이 <strong>지난 날짜</strong>인 건수. (9.1의 <strong>퇴근X</strong>와 같은 기준) 1건 이상이면 <strong style="color:#dc2626;">빨간색</strong>.</td></tr>
+    <tr><td><strong>등록 핸드폰수</strong></td><td>출퇴근에 사용된 서로 다른 폰의 수. 2대 이상이면 <strong style="color:#b45309;">주황색</strong>.</td></tr>
+    <tr><td><strong>최초·마지막 출근일</strong></td><td>기간 내 첫 출근일과 마지막 출근일</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>조회 조건은 9.1과 같습니다 — 기간 / 직원분류 / 직원.</li>
+  <li>상단에서 <strong>매장을 고르지 않으면</strong> 브랜드 전체 매장이 합산되어 나오고, 매장명 열로 구분됩니다.</li>
+</ul>
+<div class="note"><strong>💡 근무표에 배정만 되고 한 번도 출근하지 않은 직원</strong>도 총근무일수 0으로 표시됩니다. 누락 파악용으로 활용하세요.</div>
+<div class="warn"><strong>⚠ 등록 핸드폰수는 2026-09-08 이후 기록만 셉니다.</strong> 그 이전 기간을 조회하면 0으로 나옵니다.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -1835,6 +2295,27 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>원인명·순서·사용여부 입력</li>
 </ul>
 <div class="note"><strong>💡 분석을 위한 분류</strong> — 원인을 너무 많이 만들면 입력이 번거롭고, 너무 적으면 분석이 어렵습니다. 보통 5~10개 정도로 운영합니다.</div>
+
+<h3 id="st-move">10.10 점간이동 등록</h3>
+<p>같은 브랜드의 <strong>다른 매장으로 상품을 넘길 때</strong> 사용합니다. 저장하는 즉시 <strong>보내는 매장은 차감, 받는 매장은 증가</strong>로 양쪽 재고에 동시에 반영됩니다.</p>
+
+<h4>화면 구성</h4>
+<table>
+  <thead><tr><th>영역</th><th>역할</th></tr></thead>
+  <tbody>
+    <tr><td><strong>좌측</strong></td><td>상품 검색·추가. 상품ID·상품명·단위·단가와 함께 <strong>현재 재고</strong>가 표시됩니다.</td></tr>
+    <tr><td><strong>우측</strong></td><td>이동 명세. 이동할 수량을 입력합니다.</td></tr>
+  </tbody>
+</table>
+
+<h4>사용 순서</h4>
+<ol class="step">
+  <li>이동일과 <strong>보내는 매장 · 받는 매장</strong>을 지정합니다.</li>
+  <li>좌측에서 상품을 찾아 우측 명세에 추가합니다.</li>
+  <li>이동 수량을 입력하고 <strong>[저장]</strong>합니다.</li>
+</ol>
+<div class="warn"><strong>⚠ 저장하면 바로 양쪽 재고가 바뀝니다.</strong> 보내는 매장과 받는 매장을 잘못 지정하지 않았는지 저장 전에 반드시 확인하세요.</div>
+<div class="note"><strong>💡 로스 점검과 연결됩니다</strong> — 점간이동은 <strong>4.14 재고 로스 감사</strong>의 계산에 포함됩니다. 이동을 기록하지 않으면 보내는 매장에서 재고가 사라진 것처럼 보이므로 반드시 등록하세요.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -1917,17 +2398,55 @@ document.addEventListener("DOMContentLoaded", () => {
   <li><strong>선불카드 수수료율 등록</strong>: 선불카드 충전·사용 시 적용될 수수료율을 매장별로 설정합니다.</li>
 </ul>
 
+<h3 id="env-ddl">11.4 DB 변경관리 <span class="badge admin">CC 마스터 전용</span></h3>
+<p>진입 경로: <strong>대시보드(첫 화면) 오른쪽 위 [DDL 관리] 버튼</strong> — 좌측 메뉴에는 없습니다. <strong>최고 관리자(CC 마스터) 계정</strong>에만 버튼이 보입니다.</p>
+<p>데이터베이스 구조 변경 작업을 <strong>등록 → 승인 → 적용</strong> 순서로 관리하는 개발·운영 담당자용 도구입니다. 이전에는 개별 프로그램에서 산발적으로 처리하던 작업을 여기서 이력과 함께 관리합니다.</p>
+<table>
+  <thead><tr><th>단계</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td><strong>등록</strong></td><td>변경 내용을 제목·대상과 함께 등록합니다. (상태: 등록)</td></tr>
+    <tr><td><strong>승인 / 반려</strong></td><td>검토 후 승인 또는 반려합니다. <strong>승인된 건만</strong> 적용할 수 있습니다.</td></tr>
+    <tr><td><strong>적용</strong></td><td>적용할 <strong>센터를 체크</strong>하고 [적용]을 누르면 각 센터에 순서대로 실행되고, 센터별로 <strong>진행중 / 성공 / 실패</strong>가 기록됩니다.</td></tr>
+  </tbody>
+</table>
+<div class="warn"><strong>⚠ 한 센터가 실패해도 나머지는 계속 진행됩니다.</strong> 적용 후 반드시 <strong>센터별 결과</strong>를 확인하고, 실패한 센터는 원인을 해결한 뒤 다시 적용하세요.</div>
+
+<h3 id="env-qrcard">11.5 QR 카드 발행 <span class="badge admin">CC 마스터 전용</span></h3>
+<p>진입 경로: <strong>대시보드(첫 화면) 오른쪽 위 [QR 발행] 버튼</strong> — 좌측 메뉴에는 없습니다.</p>
+<p>테이블에 붙이는 <strong>실물 QR 카드(74×105mm 스티커)</strong>를 인쇄소에 넘길 파일로 만들어 <strong>ZIP 한 개로 내려받는</strong> 화면입니다. 카드는 어느 매장·어느 테이블에 쓸지 정하지 않은 상태로 미리 100장 단위로 제작하고, <strong>설치할 때 모바일 12.15 테이블 QR카드 등록</strong>에서 스캔해 테이블에 연결합니다.</p>
+
+<h4>입력값</h4>
+<ul>
+  <li><strong>발행일</strong> — 카드 번호 앞자리에 들어갑니다. (기본: 오늘)</li>
+  <li><strong>장수</strong> — 한 번에 최대 <strong>2,000장</strong></li>
+  <li><strong>QR 주소</strong> — 손님이 카드를 스캔했을 때 열릴 주문 주소</li>
+</ul>
+
+<h4>내려받는 파일 (ZIP 한 개)</h4>
+<ul>
+  <li>카드별 인쇄용 이미지 파일 — <strong>인쇄소 납품물</strong></li>
+  <li>발행 목록 파일 — 어떤 번호를 만들었는지</li>
+  <li><strong>검수용 대지</strong> — 브라우저로 열어 인쇄 전에 눈으로 확인</li>
+</ul>
+<p>번호 목록만 필요하면 <strong>[코드 CSV]</strong> 버튼으로 따로 받을 수 있습니다.</p>
+
+<h4>카드 번호 규칙</h4>
+<p>번호는 <strong>12자</strong>이며 <strong>발행일 3자 + 무작위 8자 + 검증문자 1자</strong>로 구성됩니다. 표기는 <code>07S-A7K3M9P2-X</code> 처럼 하이픈으로 끊어 보여주고, 저장은 하이픈 없이 12자입니다.</p>
+<div class="danger"><strong>🚨 번호 규칙은 절대 바꾸지 마세요.</strong> 이미 인쇄된 카드는 이 규칙으로 검증됩니다. 규칙이 달라지면 <strong>기존에 발행한 카드 전부가 등록 불가</strong>가 됩니다.</div>
+<div class="note"><strong>💡 발행 장수는 넉넉하게</strong> — 카드는 서버를 거치지 않고 브라우저에서 바로 만들어지며 발행 이력이 따로 남지 않습니다. 같은 날 여러 번 발행해도 번호는 겹치지 않지만, 인쇄 발주 단위(예: 100장)에 맞춰 한 번에 만들어 두는 것이 관리하기 쉽습니다.</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="mobile"><span class="badge mobile">모바일</span> 12. webCC 모바일</h2>
-<p class="lead">스마트폰 브라우저에서 바코드 스캔으로 현장 재고 업무를 처리합니다. <strong>스캔 → 수량 → 저장</strong> 3단계로 대부분의 업무가 완결됩니다.</p>
+<p class="lead">스마트폰 브라우저에서 현장 업무를 바로 처리합니다. 재고·입고·실사는 <strong>스캔 → 수량 → 저장</strong> 3단계로 끝나고, 출퇴근·매장 점검·생산 입력·테이블 QR카드 연결도 폰에서 처리할 수 있습니다.</p>
+<div class="note"><strong>💡 보이는 메뉴는 매장 환경에 따라 다릅니다</strong> — 업종(외식/유통)과 사용 중인 옵션(QR 오더·태블릿·키오스크)에 맞는 메뉴만 표시됩니다. 안 보이는 메뉴가 있으면 본사에 브랜드 설정을 확인해 달라고 요청하세요.</div>
 
 <h3 id="m-access">12.1 접속 방법</h3>
 <p>모바일 전용 주소: <code>https://www.cube-tech.co.kr/webcc-mobile/</code></p>
 <ol class="step">
   <li>스마트폰에서 Chrome(Android) 또는 Safari(iOS)를 엽니다.</li>
   <li>위 주소를 입력하거나 QR코드로 접속합니다.</li>
-  <li>로그인 후 하단 탭 메뉴에서 원하는 기능을 선택합니다.</li>
+  <li>로그인하면 매장 대시보드가 열립니다. 왼쪽 위 <strong>☰</strong> 버튼을 터치하면 <strong>메뉴가 왼쪽에서 슬라이드로</strong> 나옵니다. 서브 화면에서도 같은 <strong>☰</strong> 버튼으로 메뉴를 열 수 있습니다.</li>
 </ol>
 <div class="tip"><strong>홈 화면 추가</strong> — 브라우저 메뉴에서 <strong>[홈 화면에 추가]</strong>를 선택하면 앱처럼 바로가기 아이콘을 만들 수 있습니다.</div>
 <div class="tip"><strong>💡 홈 화면에 추가</strong> — 브라우저 메뉴 → [홈 화면에 추가]를 탭하면 앱 아이콘이 생성되어 매번 주소를 입력하지 않아도 됩니다. iOS는 홈 화면 추가(PWA) 상태에서만 푸시 알림이 지원됩니다.</div>
@@ -1941,7 +2460,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <tr><td>기간별 조회</td><td>날짜 범위 기간 매출·건수·객단가</td></tr>
     <tr><td>상품 조회</td><td>상품별 판매 수량·매출</td></tr>
     <tr><td>취소 조회</td><td>취소·반품 현황</td></tr>
-    <tr><td>배달 조회</td><td>배달 주문 현황</td></tr>
+    <tr><td>할인 조회</td><td>할인·서비스 제공 현황</td></tr>
     <tr><td>결제 조회</td><td>결제수단별 현황</td></tr>
   </tbody>
 </table>
@@ -2005,6 +2524,90 @@ document.addEventListener("DOMContentLoaded", () => {
 <p>화면 하단에 마지막 명령 상태(대기·실행중·완료·실패)와 키오스크의 마지막 접속 시각·매출 전송 시각이 실시간 표시됩니다.</p>
 <div class="danger"><strong>🚨 PC 재시작은 신중하게</strong> — 고객이 결제 중이면 거래가 즉시 중단됩니다. 반드시 주문이 없는 시간대를 확인한 후 실행하세요.</div>
 
+<h3 id="m-attend">12.9 출퇴근 (근태) <span class="badge staff">직원용</span></h3>
+<p>직원이 자기 폰으로 출퇴근을 찍는 <strong>근태 전용 화면</strong>입니다. 이 화면에서는 다른 메뉴로 이동할 수 없어 직원에게 그대로 쓰게 해도 안전합니다.</p>
+<ol class="step">
+  <li>화면을 열면 <strong>오늘 상태</strong>(출근 전 / 근무중 / 퇴근 완료)와 기록된 시각이 표시됩니다.</li>
+  <li><strong>[출근]</strong> 또는 <strong>[퇴근]</strong>을 터치합니다.</li>
+  <li>폰의 <strong>위치 정보</strong>를 읽어 매장과의 거리를 확인한 뒤 기록됩니다.</li>
+</ol>
+<div class="warn"><strong>⚠ 위치 권한을 허용해야 합니다.</strong> 브라우저가 위치 사용을 물어보면 [허용]을 선택하세요. 매장에서 너무 멀면 기록이 거부됩니다.</div>
+<div class="note"><strong>💡 기기번호</strong> — 화면을 처음 열 때 그 폰에 <strong>고유 번호</strong>가 하나 발급되어 저장되고, 이후 출퇴근마다 함께 기록됩니다. 본사는 9.1·9.10에서 이 번호로 <strong>다른 사람 폰으로 찍었는지</strong> 점검합니다. 폰 저장소를 지우거나 시크릿 모드로 접속하면 새 번호가 발급됩니다.</div>
+<div class="tip"><strong>💡 근무표에 시프트만 배정된 상태에서도 출근할 수 있습니다.</strong> 배정된 근무표 줄에 실제 출퇴근 시각이 채워지므로, 본사 조회 화면에서 시프트와 실제 기록이 한 줄로 보입니다.</div>
+
+<h3 id="m-wastelist">12.10 폐기 일괄등록 <span class="badge bakery">생산·베이커리</span></h3>
+<p>빵집처럼 <strong>품목이 많고 매일 폐기가 발생하는</strong> 매장에서 하루치 폐기를 한 화면에서 입력합니다. 12.5처럼 한 건씩 스캔하지 않고, <strong>재고관리 대상 상품 전체를 펼쳐 놓고</strong> 폐기 수량만 채웁니다.</p>
+<table>
+  <thead><tr><th>열</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td>생산량 · 판매량</td><td>그날 만든 수량과 팔린 수량 (자동)</td></tr>
+    <tr><td><strong>남은수량</strong></td><td>생산 − 판매 − 점간이동(내보낸 만큼) (자동)</td></tr>
+    <tr><td><strong>폐기량</strong></td><td><strong>직접 입력</strong>하는 값</td></tr>
+    <tr><td><strong>로스수량</strong></td><td>남은수량 − 폐기량 (자동). 폐기로 설명되지 않는 차이입니다.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>화면 하단에 <strong>총 폐기금액</strong>(폐기수량 × 원가)이 표시됩니다.</li>
+  <li>입력한 값은 <strong>4.13 폐기율 분석</strong>·<strong>4.14 재고 로스 감사</strong>의 기초 자료가 됩니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 생산 수량이 먼저 들어가 있어야 합니다.</strong> 12.12(또는 PC 14.1)로 생산량을 입력하지 않으면 남은수량이 음수로 보입니다.</div>
+
+<h3 id="m-move">12.11 점간이동 등록</h3>
+<p>다른 매장으로 상품을 넘길 때 현장에서 바로 등록합니다. 저장하면 <strong>양쪽 매장 재고가 동시에</strong> 반영됩니다. 자세한 개념은 <strong>10.10 점간이동 등록</strong>을 참고하세요.</p>
+<div class="warn"><strong>⚠ 보내는 매장과 받는 매장을 반드시 확인</strong>하고 저장하세요.</div>
+
+<h3 id="m-product">12.12 생산수량 등록 <span class="badge bakery">생산·베이커리</span></h3>
+<p>그날 만든 수량을 현장에서 바로 입력합니다. 일자를 고르면 <strong>만들 수 있는 품목이 전부 0으로 깔리고</strong>, 만든 것만 수량을 채워 저장합니다. (0인 품목은 저장되지 않습니다.)</p>
+<div class="note"><strong>💡 판매 상품으로 등록된 품목은 저장 시 재고에도 자동 반영</strong>됩니다. 반제품(직접 팔지 않는 중간 산출물)은 생산 기록으로만 남습니다.</div>
+
+<h3 id="m-tablet">12.13 태블릿 상품 관리</h3>
+<p>테이블 태블릿을 쓰는 매장에서 <strong>태블릿에 보이는 상품의 상태와 순서</strong>를 현장에서 바꿉니다.</p>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><strong>상태</strong></td><td><strong>정상</strong> / <strong>품절</strong> / <strong>준비중</strong> / <strong>공백</strong>(자리만 비워둠)</td></tr>
+    <tr><td>사용여부</td><td>끄면 태블릿에서 사라집니다.</td></tr>
+    <tr><td>순서</td><td>태블릿 화면에 표시되는 순서</td></tr>
+    <tr><td>태블릿명</td><td>태블릿에만 다르게 보여줄 이름. 비우면 원래 상품명이 표시됩니다.</td></tr>
+    <tr><td>배지</td><td>신메뉴·추천 등 강조 표시</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 태블릿 사용으로 지정된 상품만</strong> 이 화면에 나옵니다. 목록에 없으면 상품 등록(7.1/7.2)에서 태블릿 사용을 먼저 켜세요.</div>
+
+<h3 id="m-audit">12.14 매장 체크리스트 (점검 작성)</h3>
+<p>본사가 등록한 점검 항목(8.14)을 매장에서 폰으로 작성합니다. 결과는 <strong>5.5 매장운영 체크리스트 분석</strong>에서 본사가 확인합니다.</p>
+<ol class="step">
+  <li>상단에서 점검 유형을 고릅니다 — <strong>일일점검 / 주간점검 / 월간점검</strong>.</li>
+  <li><strong>대분류 → 소분류 → 항목</strong> 순서로 펼쳐 내려갑니다.</li>
+  <li>항목을 터치할 때마다 <strong>미체크 → ✓(합격) → ✕(불합격) → 미체크</strong> 로 순환합니다.</li>
+  <li>중간에 <strong>[임시저장]</strong>, 다 하면 <strong>[점검완료]</strong>를 누릅니다.</li>
+</ol>
+<div class="note"><strong>💡 이미 작성한 점검이 있으면 자동으로 불러와 수정 모드</strong>로 열립니다. 처음부터 다시 입력하지 않아도 됩니다.</div>
+
+<h3 id="m-qrcard">12.15 테이블 QR카드 등록 <span class="badge new">신규</span></h3>
+<p>미리 인쇄해 둔 <strong>실물 QR 카드</strong>(에폭시 스티커)를 매장 테이블에 연결하는 화면입니다. 카드는 어느 테이블에 쓸지 정하지 않은 상태로 제작되므로, <strong>설치하는 그 자리에서 스캔해 테이블에 붙입니다.</strong></p>
+
+<h4>사용 순서</h4>
+<ol class="step">
+  <li>화면을 열면 매장의 테이블 목록이 나옵니다. 요약바(<strong>전체 · 미연결 · 연결됨</strong>)를 눌러 걸러볼 수 있습니다.</li>
+  <li>연결할 테이블 줄의 <strong>[📷 카드 스캔]</strong>을 터치합니다.</li>
+  <li>카드의 QR을 비춥니다. 인식되면 그 테이블에 연결됩니다.</li>
+  <li>손님이 주문할 수 있게 하려면, 매장에서 <strong>QR 어드민의 [테이블 새로고침]</strong>을 한 번 눌러야 반영됩니다.</li>
+</ol>
+
+<h4>알아두면 좋은 것</h4>
+<ul>
+  <li>이미 <strong>다른 테이블에 연결된 카드</strong>를 스캔하면 이전 연결이 자동으로 풀리고 새 테이블로 <strong>옮겨집니다.</strong> ("카드를 옮겼습니다" 안내가 표시됩니다.)</li>
+  <li>연결을 끊으려면 그 줄의 <strong>[해제]</strong>를 누릅니다.</li>
+  <li>카메라가 잘 읽지 못하면 스캐너의 <strong>[사진으로 스캔]</strong> 모드를 사용하세요. 카드에 번호가 인쇄되어 있지 않으므로 <strong>[⌨ 직접입력]</strong>은 예외 상황용입니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 카메라는 보안 연결(HTTPS)에서만 동작합니다.</strong> 안내된 모바일 주소(12.1)로 접속하면 문제없습니다.</div>
+<div class="note"><strong>💡 카드가 필요하면</strong> — 인쇄용 카드 파일은 본사 최고 관리자가 <strong>11.5 QR 카드 발행</strong>에서 만들어 인쇄소에 발주합니다.</div>
+
+<h3 id="m-notify">12.16 알림 설정</h3>
+<p>모바일 좌측 메뉴 <strong>[홈]</strong> 바로 아래에 있습니다. 폰으로 받을 <strong>푸시 알림</strong> 종류를 켜고 끕니다. (안전재고 미달 알림 등)</p>
+<div class="warn"><strong>⚠ iOS(아이폰)는 [홈 화면에 추가]한 상태에서만 푸시 알림이 옵니다.</strong> 사파리에서 그냥 접속한 상태로는 알림이 오지 않습니다. (12.1 참조)</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="crm">13. 고객관리 (CRM)</h2>
@@ -2039,6 +2642,7 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>이관용 누적값 — <strong>총적립P·총사용P·가용P·총매출금액·총방문횟수·가입일자</strong> — 를 입력하면 그대로 승계됩니다(가입일자를 비우면 등록일이 가입일이 됩니다).</li>
   <li><strong>[저장]</strong>을 누르면 입력한 매장별로 신규 고객이 등록됩니다.</li>
 </ol>
+<div class="warn"><strong>⚠ [엑셀 불러오기] 버튼이 회색으로 눌리지 않으면 권한이 없는 것입니다.</strong> 고객 일괄등록은 <strong>고객관리 권한(또는 관리자·매장관리자)</strong>이 있어야 사용할 수 있습니다. 버튼 옆에 안내 문구가 함께 표시되며, 필요하면 관리자에게 권한을 요청하세요.</div>
 <div class="warn"><strong>⚠ 엑셀 머리글(헤더) 명칭을 바꾸지 마세요.</strong> [양식 다운로드]로 받은 엑셀의 헤더 명칭이 달라지면 항목을 인식하지 못해 등록되지 않습니다. 반드시 헤더 명칭을 그대로 유지하세요.</div>
 <div class="note">고객ID를 직접 입력할 때 같은 본사 안에 <strong>이미 있는 ID</strong>면 중복 오류로 해당 묶음 전체가 저장되지 않습니다. 중복 코드는 미리 정리하세요. 이관 누적값(포인트·매출·방문·가입일)은 <strong>신규 등록 시에만</strong> 반영되며, 기존 고객을 수정할 때는 덮어쓰지 않습니다.</div>
 
@@ -2239,7 +2843,63 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
-<h2 id="faq">14. FAQ</h2>
+<h2 id="product"><span class="badge pc">PC</span> 14. 생산관리</h2>
+<p class="lead">빵집·반찬가게처럼 <strong>매장에서 직접 만들어 파는</strong> 업종에서 사용합니다. 만든 수량을 기록해 두면 재고가 맞고, <strong>4.13 폐기율 분석 · 4.14 재고 로스 감사 · 4.15 생산 준비 가이드</strong>가 모두 이 자료를 기준으로 계산됩니다.</p>
+<div class="tip"><strong>💡 시작 순서</strong> — ① <strong>14.3 생산품 등록</strong>(직접 팔지 않는 반제품이 있을 때만) → ② <strong>14.1 생산수량 등록</strong>(매일) → ③ <strong>10.2 재고조정/폐기 등록</strong> 또는 모바일 <strong>12.10</strong>(폐기) → ④ <strong>4.13~4.15 리포트</strong>로 점검.</div>
+
+<h3 id="p-entry">14.1 생산수량 등록</h3>
+<p>그날 만든 수량을 입력합니다. <strong>일자를 고르면 만들 수 있는 품목이 전부 0으로 깔리므로</strong>, 만든 것만 수량을 채워 넣으면 됩니다.</p>
+<h4>표시 항목</h4>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><strong>구분</strong></td><td><strong>판매</strong>(그대로 파는 상품) / <strong>반제품</strong>(14.3에 등록한 중간 산출물)</td></tr>
+    <tr><td>품목명 · 단위 · 단가</td><td>등록된 정보가 그대로 표시됩니다.</td></tr>
+    <tr><td><strong>전일 생산</strong></td><td>바로 전날 만든 수량. 오늘 얼마를 만들지 정할 때 참고합니다.</td></tr>
+    <tr><td><strong>생산량</strong></td><td>직접 입력하는 값</td></tr>
+  </tbody>
+</table>
+<h4>사용 순서</h4>
+<ol class="step">
+  <li>생산 일자를 고릅니다. (기본: 오늘)</li>
+  <li>만든 품목의 <strong>생산량</strong>을 채웁니다.</li>
+  <li><strong>[저장]</strong> — 수량이 <strong>0인 행은 저장되지 않습니다.</strong></li>
+</ol>
+<div class="note"><strong>💡 판매 상품은 재고에도 자동 반영</strong>됩니다. 반제품은 생산 기록으로만 남고 판매 재고에는 잡히지 않습니다. 등록자는 로그인한 사용자로 기록됩니다.</div>
+
+<h3 id="p-rtv">14.2 생산 조회</h3>
+<p>생산 기록을 두 가지 방식으로 조회합니다.</p>
+<div class="tab-list">
+  <span class="tab-item">① 기간별 합산</span>
+  <span class="tab-item">② 일자별 내역</span>
+</div>
+<table>
+  <thead><tr><th>탭</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td>① 기간별 합산</td><td>품목별 <strong>총수량 · 총금액 · 생산일수</strong>. 무엇을 얼마나 자주 만들었는지 확인합니다.</td></tr>
+    <tr><td>② 일자별 내역</td><td>입력된 기록 하나가 한 줄 — 일자 · 매장 · 직원 · 품목 · 수량. 누가 언제 입력했는지 확인할 때 사용합니다.</td></tr>
+  </tbody>
+</table>
+<p>공통 필터: <strong>상품명 · 상품ID · 바코드 · 구분(전체 / 상품 / 제품)</strong></p>
+
+<h3 id="p-cret">14.3 생산품 등록</h3>
+<p><strong>직접 팔지는 않지만 만들어 두는 중간 산출물</strong>(반제품)을 등록하는 마스터 화면입니다. 예: 빵 반죽, 소스, 밑반찬 베이스. 판매 상품은 여기가 아니라 <strong>7.1 / 7.2 상품 등록</strong>에서 만듭니다.</p>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td>생산품 ID</td><td>저장 시 자동으로 번호가 부여됩니다.</td></tr>
+    <tr><td>생산품명</td><td>생산수량 등록 화면에 표시되는 이름</td></tr>
+    <tr><td><strong>기본 생산량</strong></td><td>한 번 만들 때의 기준 수량</td></tr>
+    <tr><td><strong>일 생산량</strong></td><td>하루에 만드는 통상 수량</td></tr>
+    <tr><td>추가 단가</td><td>원가 계산에 더할 금액</td></tr>
+    <tr><td>순서</td><td>생산수량 등록 화면에 표시되는 순서</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 여기 등록한 품목은 14.1의 구분 열에 [반제품]으로 표시</strong>됩니다.</div>
+
+<hr>
+<!-- ══════════════════════════════════════════ -->
+<h2 id="faq">15. FAQ</h2>
 
 <h4>Q1. 조회 버튼을 눌렀는데 데이터가 나오지 않아요.</h4>
 <ul>
@@ -2321,8 +2981,56 @@ document.addEventListener("DOMContentLoaded", () => {
 </ul>
 
 <hr>
+<!-- ══════════════════════════════════════════ -->
+<h2 id="history">16. 변경 이력</h2>
+<p class="lead">매뉴얼에 반영된 화면 추가·보완 내역입니다. 사용하던 화면이 달라졌거나 새 메뉴가 보일 때 여기서 먼저 확인하세요.</p>
+
+<div class="note">
+  <strong>📌 v1.6에서 새로 추가·변경된 내용</strong> (2026-09-08)
+  <ul style="margin:6px 0 0;">
+    <li><strong>새 화면</strong> —
+      <a href="#s-rtmix">3.14 실시간 판매 분석</a> ·
+      <a href="#a-waste">4.13 폐기율 분석</a> ·
+      <a href="#a-loss">4.14 재고 로스 감사</a> ·
+      <a href="#a-prep">4.15 생산 준비 가이드</a> ·
+      <a href="#g-optmap">7.12 세트상품 옵션 매핑설정</a> ·
+      <a href="#sh-giftcoupon">8.15 할인쿠폰 등록</a> ·
+      <a href="#sh-onlinecrg">8.16 온라인결제 등록</a> ·
+      <a href="#hr-sum">9.10 직원별 출퇴근 조회</a> ·
+      <a href="#st-move">10.10 점간이동 등록</a> ·
+      <a href="#product">14. 생산관리</a>
+    </li>
+    <li><strong>모바일 추가</strong> —
+      <a href="#m-attend">12.9 출퇴근</a> ·
+      <a href="#m-wastelist">12.10 폐기 일괄등록</a> ·
+      <a href="#m-move">12.11 점간이동</a> ·
+      <a href="#m-product">12.12 생산수량 등록</a> ·
+      <a href="#m-tablet">12.13 태블릿 상품 관리</a> ·
+      <a href="#m-audit">12.14 매장 체크리스트</a> ·
+      <a href="#m-qrcard">12.15 테이블 QR카드 등록</a> ·
+      <a href="#m-notify">12.16 알림 설정</a>
+    </li>
+    <li><strong>기능 보완</strong> —
+      <a href="#dashboard">1.5 대시보드 개점 현황</a> ·
+      <a href="#s-mst">3.4 마감 매출 엑셀 등록·삭제</a> ·
+      <a href="#s-term">3.8 매장 다중 선택·소계</a> ·
+      <a href="#b-hq">5.1 상품 합산 조회 + 키오스크 옵션조합 매핑</a> ·
+      <a href="#g-food">7.1·7.2 저울단가/다국어</a> ·
+      <a href="#g-excel">7.3 작성한 항목만 수정</a> ·
+      <a href="#g-set">7.8 드래그 정렬</a> ·
+      <a href="#g-image">7.9 분류구분 선택</a> ·
+      <a href="#g-label">7.10 저울 바코드 설정 탭</a> ·
+      <a href="#sh-shop">8.1 매장비서 연동</a> ·
+      <a href="#hr-rtv">9.1 시프트 배지·퇴근X·기기번호</a> ·
+      <a href="#env-ddl">11.4~11.5 관리자 도구</a>
+    </li>
+    <li><strong>화면명 정정</strong> — 3.3 일 매출 통합현황 · 3.4 마감 매출 조회 · 3.7 달력 조회 · <strong>3.11 할인 조회</strong>(이전 판에 '배달 조회'로 잘못 적혀 있었습니다)</li>
+  </ul>
+</div>
+
+<hr>
 <p style="text-align:center;color:#94a3b8;margin-top:60px;font-size:12px;">
-  © webCC 사용자 매뉴얼 · 최종 업데이트: 2026-07-20
+  © webCC 사용자 매뉴얼 · 최종 업데이트: 2026-09-08
 </p>
 </main>
 </div>

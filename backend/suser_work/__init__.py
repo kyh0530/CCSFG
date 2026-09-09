@@ -7,6 +7,7 @@ from suser_work.suser_common_router import router as suser_common_router  # 직�
 from suser_work.suser_env_cret_router import router as suser_env_cret_router  # 매장급여체계설정
 from suser_work.suser_schedule_cret_router import router as suser_schedule_cret_router  # 근무스케줄설정
 from suser_work.suser_work_rtv_router import router as suser_work_rtv_router  # 근무일지
+from suser_work.suser_work_sum_router import router as suser_work_sum_router  # 직원별 출퇴근(합산)
 from suser_work.suser_salary_cret_router import router as suser_salary_cret_router  # 급여정산
 from suser_work.suser_salary_rtv_router import router as suser_salary_rtv_router  # 급여조회
 from suser_work.suser_work_skd_cret_router import router as suser_work_skd_cret_router  # 근태기초정보
@@ -19,6 +20,7 @@ routers = [
     suser_env_cret_router,
     suser_schedule_cret_router,
     suser_work_rtv_router,
+    suser_work_sum_router,
     suser_salary_cret_router,
     suser_salary_rtv_router,
     suser_work_skd_cret_router,

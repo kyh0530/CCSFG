@@ -18,6 +18,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import CustomerSelectDialog from './CustomerSelectDialog';
 import { apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import * as XLSX from 'xlsx';
@@ -149,6 +150,26 @@ const BULK_FIELDS = [
   { key: 'live_yn',        label: '사용',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
 ];
 
+/* ── 수동포인트관리 탭: 조정 대상 그리드 컬럼 ── */
+const ADJUST_TYPE_OPTIONS = [{ value: 'ADD', label: '적립' }, { value: 'USE', label: '차감' }];
+const POINTS_COLUMNS = [
+  { key: 'cs_id',       label: '고객ID',     width: 80 },
+  { key: 'cs_nm',       label: '고객명',     width: 90 },
+  { key: 'csmr_id',     label: '등급',       width: 80 },
+  { key: 'cs_avb_pnt',  label: '현재가용P',   width: 90,  type: 'num', noSum: true },
+  { key: 'adjust_type', label: '구분',       width: 70,  editable: true, type: 'select', options: ADJUST_TYPE_OPTIONS },
+  { key: 'amount',      label: '조정포인트',  width: 100, editable: true, type: 'num' },
+  { key: 'memo',        label: '사유',       width: 200, editable: true },
+];
+/* 포인트조정 엑셀 헤더(고정 4열: 고객ID/조정구분/포인트/사유) */
+const POINTS_EXCEL_HEADERS = ['고객ID', '조정구분', '포인트', '사유'];
+const toAdjustType = (v) => {
+  const s = String(v ?? '').trim();
+  if (s === 'ADD' || s.startsWith('적립')) return 'ADD';
+  if (s === 'USE' || s.startsWith('차감') || s.startsWith('사용')) return 'USE';
+  return '';
+};
+
 /* 엑셀 헤더 → 등록 필드 매핑 (별칭 포함) */
 const CUSTOMER_HEADER_MAP = {
   '가입매장': 'shop_id', '가입매장id': 'shop_id', '매장id': 'shop_id', '매장코드': 'shop_id', '매장': 'shop_id', 'shop_id': 'shop_id',
@@ -256,6 +277,16 @@ const CustomerCret = ({ user, onClose }) => {
   bulkDataRef.current = bulkData;
   const shopCtrlRef = useRef(null);
 
+  /* ── 탭: 수동포인트관리(points) ── */
+  const [pointsData, setPointsData] = useState([]);
+  const [pointsSelectedIdx, setPointsSelectedIdx] = useState(-1);
+  const [pointsPickerOpen, setPointsPickerOpen] = useState(false);
+  const pointsUidRef = useRef(0);
+  const pointsDataRef = useRef([]);
+  pointsDataRef.current = pointsData;
+  const pointsFileRef = useRef(null);
+  const pointsSaveCtrlRef = useRef(null);
+
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
@@ -266,6 +297,7 @@ const CustomerCret = ({ user, onClose }) => {
     optCtrlRef.current?.abort();
     saveCtrlRef.current?.abort();
     shopCtrlRef.current?.abort();
+    pointsSaveCtrlRef.current?.abort();
   }, []);
 
   dataRef.current = data;
@@ -610,10 +642,150 @@ const CustomerCret = ({ user, onClose }) => {
     });
   };
 
+  /* ──────────────── 수동포인트관리 ──────────────── */
+
+  /* CustomerSelectDialog에서 선택 추가 — 중복 cs_id 제외, 잔여 참고값(cs_avb_pnt) 스냅샷 보관 */
+  const onAddPointsCustomers = (rows) => {
+    const existing = new Set(pointsDataRef.current.map(r => r.cs_id));
+    const fresh = (rows || []).filter(r => !existing.has(r.cs_id));
+    setPointsData(prev => [...prev, ...fresh.map(r => ({
+      _uid: ++pointsUidRef.current,
+      cs_id: r.cs_id, cs_nm: r.cs_nm, csmr_id: r.csmr_id || '',
+      cs_avb_pnt: r.cs_avb_pnt ?? 0, adjust_type: 'ADD', amount: 0, memo: '',
+    }))]);
+    return { added: fresh.length, dup: (rows?.length || 0) - fresh.length };
+  };
+
+  const handlePointsCellChange = useCallback((rowIdx, key, value) => {
+    const target = pointsDataRef.current?.[rowIdx];
+    if (!target || target[key] === value) return;
+    setPointsData(prev => prev.map(r => r._uid === target._uid ? { ...r, [key]: value } : r));
+  }, []);
+
+  /* 저장 전 로컬 조정 대상 제거 — 서버에는 아직 반영 안 된 워크리스트라 API 호출 불필요 */
+  const doDeletePointsRow = () => {
+    const list = pointsDataRef.current || [];
+    if (pointsSelectedIdx < 0 || pointsSelectedIdx >= list.length) {
+      showMsg('삭제할 행을 선택하세요.', 'warning'); return;
+    }
+    const target = list[pointsSelectedIdx];
+    setPointsData(prev => prev.filter(r => r._uid !== target._uid));
+    setPointsSelectedIdx(-1);
+  };
+
+  const downloadPointsSample = () => {
+    setConfirmDlg({
+      show: true, message: '포인트 조정 엑셀 양식을 다운로드하시겠습니까?\n\n⚠ 머리글(헤더) 명칭을 변경하면 인식되지 않습니다.',
+      onOk: () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        const sample = [
+          ['C00001', '적립', 1000, '이벤트 보상'],
+          ['C00002', '차감', 500, '오적립 정정'],
+        ];
+        const ws = XLSX.utils.aoa_to_sheet([POINTS_EXCEL_HEADERS, ...sample]);
+        ws['!cols'] = POINTS_EXCEL_HEADERS.map(() => ({ wch: 14 }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '포인트조정');
+        XLSX.writeFile(wb, '포인트조정_양식.xlsx');
+      },
+    });
+  };
+
+  const parsePointsExcel = (file) => {
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!aoa.length) { showMsg('엑셀에 데이터가 없습니다.', 'warning'); return; }
+        // 고정 4열(고객ID/조정구분/포인트/사유) — 헤더 순서 그대로 인덱스로 매핑
+        const existing = new Set(pointsDataRef.current.map(r => r.cs_id));
+        const rows = aoa.slice(1).map(arr => {
+          const cs_id = String(arr?.[0] ?? '').trim();
+          if (!cs_id || existing.has(cs_id)) return null;
+          const adjust_type = toAdjustType(arr?.[1]);
+          const amount = toNum(arr?.[2]);
+          const memo = String(arr?.[3] ?? '').trim();
+          existing.add(cs_id);
+          return {
+            _uid: ++pointsUidRef.current, cs_id, cs_nm: '', csmr_id: '',
+            cs_avb_pnt: 0, adjust_type: adjust_type || 'ADD', amount, memo,
+          };
+        }).filter(Boolean);
+        if (!rows.length) { showMsg('불러올 데이터가 없습니다(고객ID 필수, 중복 제외).', 'warning'); return; }
+        setPointsData(prev => [...prev, ...rows]);
+        showMsg(`엑셀 ${rows.length}건을 불러왔습니다. 조정구분·포인트를 확인 후 저장하세요.`, 'success');
+      } catch (err) {
+        showMsg('엑셀 파일을 읽을 수 없습니다: ' + err.message, 'error');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handlePointsFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) parsePointsExcel(file);
+    e.target.value = '';
+  };
+
+  const doSavePoints = () => {
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    if (!filters.shop_id || filters.shop_id === 'ALL') {
+      showMsg('포인트 조정은 매장을 선택하세요.', 'warning'); return;
+    }
+    if (pointsData.length === 0) { showMsg('조정할 고객이 없습니다.', 'warning'); return; }
+    const bad = pointsData.filter(r => !r.cs_id || !(Number(r.amount) > 0) || !r.adjust_type);
+    if (bad.length) { showMsg('고객ID·조정구분·조정포인트를 확인하세요.', 'warning'); return; }
+
+    setConfirmDlg({
+      show: true,
+      message: `${pointsData.length}건 포인트 조정을 저장하시겠습니까?\n적립/차감 처리 후 되돌릴 수 없습니다.`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        pointsSaveCtrlRef.current?.abort();
+        const ctrl = new AbortController();
+        pointsSaveCtrlRef.current = ctrl;
+        setLoadingMsg('저장 중...');
+        setLoading(true);
+        try {
+          const qs = `h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id)}`;
+          const res = await apiFetchRaw(`/api/customer-points/adjust?${qs}`, null, {
+            method: 'POST', body: JSON.stringify({
+              rows: pointsData.map(r => ({
+                cs_id: r.cs_id, adjust_type: r.adjust_type,
+                amount: Number(r.amount) || 0, memo: r.memo || '',
+              })),
+            }), signal: ctrl.signal,
+          });
+          if (!res) return;
+          const failedIds = new Set((res.failed || []).map(f => f.cs_id));
+          setPointsData(prev => prev.filter(r => failedIds.has(r.cs_id)));
+          const msg = `저장 완료: ${res.saved}건` + (res.failed?.length
+            ? `\n실패: ${res.failed.length}건\n` + res.failed.slice(0, 10).map(f => `· ${f.cs_id}: ${f.reason}`).join('\n')
+            : '');
+          showMsg(msg, res.failed?.length ? 'warning' : 'success');
+        } catch (e) {
+          if (e.name === 'AbortError') return;
+          showMsg('저장 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  };
+
   const onButton = (action) => {
     if (activeTab === 'bulk') {
       if (action === 'new') doNewBulk();
       if (action === 'save') doSaveBulk();
+      if (action === 'close') onClose?.();
+      return;
+    }
+    if (activeTab === 'points') {
+      if (action === 'delete') doDeletePointsRow();
+      if (action === 'save') doSavePoints();
       if (action === 'close') onClose?.();
       return;
     }
@@ -690,10 +862,42 @@ const CustomerCret = ({ user, onClose }) => {
           user={user} filters={filters} onFilterChange={setFilters}
           buttons={activeTab === 'bulk'
             ? { new: canUnmask, search: false, delete: false, save: canUnmask, close: true }
+            : activeTab === 'points'
+            ? { new: false, search: false, delete: canUnmask, save: canUnmask, close: true }
             : { new: canUnmask, search: true, delete: canUnmask, save: canUnmask, close: true }}
           onButton={onButton}
         >
-          {activeTab === 'bulk' ? (
+          {activeTab === 'points' ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => {
+                  if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+                  if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('포인트 조정은 매장을 선택하세요.', 'warning'); return; }
+                  setPointsPickerOpen(true);
+                }} disabled={!canUnmask}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #2563eb',
+                  borderRadius: 4, background: canUnmask ? '#eff6ff' : '#f1f5f9',
+                  color: canUnmask ? '#1d4ed8' : '#94a3b8', cursor: canUnmask ? 'pointer' : 'not-allowed' }}>
+                👤 고객선택
+              </button>
+              <button type="button" onClick={() => pointsFileRef.current?.click()} disabled={!canUnmask}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #2563eb',
+                  borderRadius: 4, background: canUnmask ? '#eff6ff' : '#f1f5f9',
+                  color: canUnmask ? '#1d4ed8' : '#94a3b8', cursor: canUnmask ? 'pointer' : 'not-allowed' }}>
+                📥 엑셀 불러오기
+              </button>
+              <button type="button" onClick={downloadPointsSample}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #22c55e',
+                  borderRadius: 4, background: '#f0fdf4', color: '#15803d', cursor: 'pointer' }}>
+                양식 다운로드
+              </button>
+              <input ref={pointsFileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: 'none' }} onChange={handlePointsFileChange} />
+              {canUnmask ? (
+                <span style={{ fontSize: 11, color: '#6b7280' }}>[고객선택] 또는 [엑셀 불러오기]로 대상 추가 → 구분/포인트/사유 입력 후 [저장].</span>
+              ) : (
+                <span style={{ fontSize: 11, color: '#dc2626' }}>포인트 조정은 관리자만 가능합니다. 고객관리자 권한이 있어야 합니다.</span>
+              )}
+            </div>
+          ) : activeTab === 'bulk' ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" onClick={() => bulkFileRef.current?.click()} disabled={!canUnmask}
                 style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #2563eb',
@@ -753,6 +957,7 @@ const CustomerCret = ({ user, onClose }) => {
       <div className="tab-header">
         <button type="button" className={`tab-btn ${activeTab === 'list' ? 'active' : ''}`} onClick={() => setActiveTab('list')}>고객 목록</button>
         <button type="button" className={`tab-btn ${activeTab === 'bulk' ? 'active' : ''}`} onClick={() => setActiveTab('bulk')}>일괄등록</button>
+        <button type="button" className={`tab-btn ${activeTab === 'points' ? 'active' : ''}`} onClick={() => setActiveTab('points')}>수동포인트관리</button>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
@@ -766,13 +971,22 @@ const CustomerCret = ({ user, onClose }) => {
             excelName="고객목록"
             emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
           />
-        ) : (
+        ) : activeTab === 'bulk' ? (
           <DataGrid
             menuId={MENU_ID} gridId="dw_bulk" columns={bulkColumns}
             data={bulkData}
             onCellChange={canUnmask ? handleBulkCellChange : undefined}
             excelName="고객일괄등록"
             emptyMessage="[신규] 또는 [엑셀 불러오기]로 행을 추가하세요."
+          />
+        ) : (
+          <DataGrid
+            menuId={MENU_ID} gridId="dw_points" columns={POINTS_COLUMNS}
+            data={pointsData}
+            onCellChange={canUnmask ? handlePointsCellChange : undefined}
+            onRowClick={(row, idx) => setPointsSelectedIdx(idx)}
+            excelName="포인트조정"
+            emptyMessage="[고객선택] 또는 [엑셀 불러오기]로 조정 대상을 추가하세요."
           />
         )}
       </div>
@@ -785,6 +999,11 @@ const CustomerCret = ({ user, onClose }) => {
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
+      <CustomerSelectDialog
+        show={pointsPickerOpen} h_id={filters.h_id} s_id={filters.s_id}
+        onAddMany={onAddPointsCustomers} onClose={() => setPointsPickerOpen(false)}
+        addedIds={pointsData.map(r => r.cs_id)}
+      />
     </div>
   );
 };

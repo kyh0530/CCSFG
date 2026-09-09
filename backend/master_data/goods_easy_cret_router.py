@@ -1,6 +1,7 @@
 """
 상품 PLU 관리 - FastAPI 라우터
 /api/goods-easy-cret 경로
+타매장 PLU 복사(shop-sel / copy-preview / copy-execute) 포함
 """
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -14,6 +15,7 @@ from master_data.goods_easy_cret_db import (
     fetch_transform_plu_list, save_transform_plu, delete_transform_plu,
     fetch_goods_master_list, add_transform_minor, delete_transform_minor,
     fetch_spacer_goods,
+    fetch_copy_shop_sel, preview_plu_copy, execute_plu_copy,
 )
 
 router = APIRouter(prefix="/api/goods-easy-cret", tags=["상품PLU관리"])
@@ -283,3 +285,91 @@ def del_transform_minor(
         return delete_transform_minor(conn, h_id, s_id, shop_id, gdtmr_id, username)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"변환소분류 삭제 오류: {e}") from e
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 타매장 PLU 복사 (원본매장 → 받을매장)
+# ══════════════════════════════════════════════════════════════════════
+
+def _require_copy_permission(request: Request) -> str:
+    """타매장 PLU 복사는 '다른 매장'의 상품·분류·PLU를 바꾸는 기능이라
+    자기 매장만 쓰는 계정(ccu_st 'S' 매장 / 'U' 업로드전용)은 사용할 수 없다.
+    화면에서도 버튼을 숨기지만, 서버에서도 한 번 더 막는다."""
+    from main import _get_current_session
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    if str(session.get("ccu_st") or "").strip().upper() in ("S", "U"):
+        raise HTTPException(
+            status_code=403,
+            detail="매장 전용 계정은 타매장 PLU 복사를 사용할 수 없습니다.")
+    return session.get("username", "")
+
+
+# ── 복사 대화상자용 매장 목록 ──
+@router.get("/shop-sel")
+def get_copy_shop_sel(
+    request: Request,
+    h_id: str = Query(..., description="본사 ID"),
+    s_id: str = Query(..., description="브랜드 ID"),
+    b_id: str = Query("", description="지사 ID (빈값=전체)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _require_copy_permission(request)
+    try:
+        return fetch_copy_shop_sel(conn, h_id, s_id, b_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"매장 목록 조회 오류: {e}") from e
+
+
+# ── 차이 비교 (미리보기 · DB 변경 없음) ──
+@router.get("/copy-preview")
+def get_copy_preview(
+    request: Request,
+    h_id:        str = Query(..., description="본사 ID"),
+    s_id:        str = Query(..., description="브랜드 ID"),
+    src_shop_id: str = Query(..., description="원본 매장 ID ('ALL'=본사 기준)"),
+    dst_shop_id: str = Query(..., description="받을 매장 ID ('ALL' 불가)"),
+    row_limit:   int = Query(2000, description="목록별 최대 표시 행수 (건수는 전체 집계)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _require_copy_permission(request)
+    try:
+        return preview_plu_copy(conn, h_id, s_id, src_shop_id, dst_shop_id, row_limit)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PLU 복사 비교 오류: {e}") from e
+
+
+# ── 복사 실행 ──
+class PluCopyBody(BaseModel):
+    h_id: str
+    s_id: str
+    src_shop_id: str
+    dst_shop_id: str
+    insert_goods: bool = True   # 받을매장에 없는 상품 새로 등록
+    update_nm:    bool = True   # 상품명 원본에 맞추기
+    update_uc:    bool = True   # 단가 원본에 맞추기
+    update_disp:  bool = True   # 화면표시 속성(색·글자·순서·분류) 맞추기
+    revive_live:  bool = True   # 받을매장에서 중지된 상품 다시 사용
+    sync_kind:    bool = True   # 분류 만들기 + 소분류 화면설정 맞추기
+
+@router.post("/copy-execute")
+def post_copy_execute(
+    request: Request,
+    body: PluCopyBody,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    username = _require_copy_permission(request)
+    try:
+        return execute_plu_copy(
+            conn, body.h_id, body.s_id, body.src_shop_id, body.dst_shop_id, username,
+            insert_goods=body.insert_goods, update_nm=body.update_nm,
+            update_uc=body.update_uc, update_disp=body.update_disp,
+            revive_live=body.revive_live, sync_kind=body.sync_kind,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PLU 복사 실행 오류: {e}") from e

@@ -810,3 +810,24 @@
   to   { opacity: 0; transform: translateX(-50%) translateY(-8px); }
 }
 
+/* 타매장 PLU 복사 버튼 (툴바 2열) */
+.plu-copy-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.plu-copy-btn:hover:not(:disabled) {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+.plu-copy-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}

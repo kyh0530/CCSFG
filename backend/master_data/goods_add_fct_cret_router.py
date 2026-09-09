@@ -12,7 +12,7 @@ from common_db import get_db
 from master_data.goods_add_fct_cret_db import (
     fetch_goods_all,
     fetch_spl_master, fetch_spl_detail, fetch_spl_minor_list,
-    fetch_spl_minor_cret, save_spl_detail, delete_spl_detail,
+    fetch_spl_minor_cret, sync_spl_gds_nm, save_spl_detail, delete_spl_detail,
     save_spl_minor, delete_spl_minor,
     fetch_spl_bookmark, fetch_spl_bookmark_titles,
     save_spl_bookmark, apply_bookmark_to_detail,
@@ -136,6 +136,31 @@ def post_spl_detail_delete(
                                  body.gd_id, body.gds_ids, username)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"세트 구성 삭제 오류: {e}") from e
+
+
+# ── 세트 구성 상품명 일괄 갱신 ──
+class SplSyncGdsNmRequest(BaseModel):
+    h_id: str
+    s_id: str
+    shop_id: str
+
+@router.post("/spl/detail/sync-gds-nm")
+def post_spl_sync_gds_nm(
+    request: Request,
+    body: SplSyncGdsNmRequest,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """세트 구성 상품명(gds_nm)을 상품 마스터(goods.gd_nm)로 일괄 맞춤 — 매장 전체 대상.
+
+    상품등록에서 상품명을 바꿔도 세트 구성품 표시명은 등록 시점 값이 남아 있어,
+    태블릿·CDPos 세트 화면과 PB 세트 주문서에 옛 이름이 계속 나오는 것을 정리한다.
+    영수증 출력명(gds_prt_nm)은 보존한다.
+    """
+    username = _get_username(request)
+    try:
+        return sync_spl_gds_nm(conn, body.h_id, body.s_id, body.shop_id, username)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"구성 상품명 일괄 갱신 오류: {e}") from e
 
 
 # ═══════════════════════════════════════════

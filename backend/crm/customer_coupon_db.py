@@ -492,7 +492,11 @@ def cancel_coupon_used(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
 def fetch_issued(conn: pyodbc.Connection, h_id: str, s_id: str, dst_id: str,
                  use_filter: str = 'ALL', fm_dt: str = '', to_dt: str = '') -> dict:
     """발행/사용 현황 + KPI. use_filter: ALL/Y(사용)/N(미사용). fm_dt~to_dt: 발행일(cret_dt) 구간."""
-    where = ["dc.h_id=?", "dc.s_id=?", "ISNULL(dc.live_yn,'Y')='Y'"]
+    # cs_id='_GIFT' 는 무기명 상품교환권(master_data/gift_coupon_cret_db.py).
+    # dst_id 가 비면 아래에서 쿠폰 조건이 통째로 빠지므로, 제외하지 않으면
+    # 고객쿠폰 사용현황에 교환권 전량이 섞여 KPI 가 오염된다.
+    where = ["dc.h_id=?", "dc.s_id=?", "ISNULL(dc.live_yn,'Y')='Y'",
+             "dc.cs_id <> '_GIFT'"]
     params = [h_id, s_id]
     if dst_id:
         where.append("dc.dst_id=?"); params.append(dst_id)

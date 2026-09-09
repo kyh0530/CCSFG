@@ -15,6 +15,7 @@ import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 import DataGrid from './DataGrid';
+import PluShopCopyDialog from './PluShopCopyDialog';
 import './GoodsEasyCret.css';
 
 /* ── 좌측 상품마스터 컬럼 (GoodsAddFctCret 동일 패턴) ── */
@@ -89,6 +90,12 @@ const GoodsEasyCret = ({ user, onClose }) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2000);
   }, []);
+
+  /* ── 타매장 PLU 복사 ── */
+  const [copyDlg, setCopyDlg] = useState(false);
+  /** 자기 매장만 쓰는 계정(ccu_st 'S' 매장 / 'U' 업로드전용)에게는 감춘다.
+   *  다른 매장 데이터를 바꾸는 기능이라 백엔드에서도 한 번 더 막는다. */
+  const canCopyPlu = !['S', 'U'].includes(user?.ccu_st || '');
 
   /* ── 소분류 ── */
   const [minors, setMinors] = useState([]);
@@ -864,6 +871,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
   /* ═════════════════ 렌더링 ═════════════════ */
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+      {/* 조건이 많아 2줄 레이아웃(1열 브랜드·매장+버튼 / 2열 화면별 조건) */}
+      <div className="toolbar-dates-below">
       <PageToolbar
         user={user}
         filters={filters}
@@ -896,7 +905,15 @@ const GoodsEasyCret = ({ user, onClose }) => {
             onChange={e => { setOnlyDpYn(e.target.checked); setMinorOffset(0); }} />
           화면보임
         </label>
+        {canCopyPlu && (
+          <button type="button" className="plu-copy-btn" disabled={!filters.s_id}
+            title="다른 매장(또는 본사 기준)의 PLU 구성을 가져와 원하는 매장에 넣습니다"
+            onClick={() => setCopyDlg(true)}>
+            📋 타매장 PLU 복사
+          </button>
+        )}
       </PageToolbar>
+      </div>
 
       {/* ── 메인 영역 ── */}
       <div className="plu-main">
@@ -1389,6 +1406,13 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
       </div>
 
+      <PluShopCopyDialog
+        show={copyDlg}
+        h_id={filters.h_id} s_id={filters.s_id} b_id={filters.b_id}
+        curShopId={filters.shop_id}
+        onClose={() => setCopyDlg(false)}
+        onDone={(dstShopId) => { if (dstShopId === filters.shop_id) doSearch(); }}
+      />
       <LoadingOverlay show={loading} />
       <ConfirmDialog
         show={confirmDlg.show}

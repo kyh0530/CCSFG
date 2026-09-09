@@ -21,35 +21,10 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { apiFetchRaw } from './fetchUtils';
+import { getShiftColors } from './shiftUtils';   // 시프트 색상 공용 (PB BGR → CSS hex)
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_mon';
-
-/* ── PB BGR → CSS hex (월간 화면과 동일) ── */
-const bgrToHex = (bgr, skipWhite = true) => {
-  const v = parseInt(bgr, 10);
-  if (v == null || isNaN(v)) return null;
-  if (skipWhite && v === 16777215) return null;
-  const r = v & 0xFF;
-  const g = (v >> 8) & 0xFF;
-  const b = (v >> 16) & 0xFF;
-  return `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
-};
-
-const DEFAULT_COLORS = {
-  T: { bg: '#dbeafe', color: '#1e40af' },
-  A: { bg: '#f3e8ff', color: '#6b21a8' },
-  I: { bg: '#d1fae5', color: '#065f46' },
-  O: { bg: '#fee2e2', color: '#991b1b' },
-  D: { bg: '#fef3c7', color: '#92400e' },
-};
-
-const getShiftColors = (shift) => {
-  const dc = DEFAULT_COLORS[shift.SUWS_ST] || DEFAULT_COLORS.A;
-  const bg = bgrToHex(shift.SUWS_DP_COLOR, true) || dc.bg;
-  const fg = bgrToHex(shift.SUWS_DP_COLOR_TEXT, false) || dc.color;
-  return { bg, fg };
-};
 
 const DOW_NAMES = ['일','월','화','수','목','금','토'];
 const WEEK_DOW = [1, 2, 3, 4, 5, 6, 0];  // 월~일 순서

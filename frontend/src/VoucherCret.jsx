@@ -54,8 +54,14 @@ const COLS_SERIAL_MASTER = [
   { key: 'vcr_avb_day', label: '유효기간', width: 70, type: 'num', noSum: true },
 ];
 
+/* ── 탭2: 미사용 반출 시리얼만 선택 취소 가능 ── */
+/* row가 undefined로 호출되는 경우(그리드 헤더 렌더링) 대비 옵셔널 체이닝 필수 */
+const isSerialCancelable = (row) => !!row?.vcrs_fm_dt && row?.bsn_use_yn !== 'Y';
+
 /* ── 탭2: 시리얼(우측) 컬럼 ── */
 const COLS_SERIAL = [
+  { key: '_chk', label: '선택', width: 40, align: 'center', type: 'checkbox',
+    cellClassName: (row) => (isSerialCancelable(row) ? '' : 'chk-cell-disabled') },
   { key: 'vcrs_no',       label: '상품권 번호', width: 120 },
   { key: 'vcrs_fm_dt',    label: '반출일',      width: 90 },
   { key: 'vcrs_to_dt',    label: '사용종료일',   width: 90 },
@@ -122,6 +128,7 @@ export default function VoucherCret({ user, onClose }) {
   const [searched2, setSearched2] = useState(false);
   const [genCount, setGenCount] = useState('');
   const [serialShopId, setSerialShopId] = useState('');
+  const uidRef2 = useRef(0);
 
   /* ── 탭3 상태 ── */
   const [data3, setData3] = useState([]);
@@ -232,7 +239,7 @@ export default function VoucherCret({ user, onClose }) {
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
         vcr_id: row.vcr_id,
       });
-      if (res) setSerialData(res);
+      if (res) setSerialData(res.map(r => ({ ...r, _uid: ++uidRef2.current })));
     } catch (e) {
       showMsg('시리얼 조회 오류: ' + e.message, 'error');
     } finally {
@@ -445,11 +452,58 @@ export default function VoucherCret({ user, onClose }) {
     });
   };
 
-  /* ── 탭2: 시리얼 반출 취소 ── */
+  /* ── 탭2: 시리얼 선택(체크박스) ── */
+  const handleSerialCellChange = useCallback((rowIdx, key, value) => {
+    if (key !== '_chk') return;
+    const row = serialData[rowIdx];
+    if (!row) return;
+    if (!isSerialCancelable(row)) {
+      if (!row.vcrs_fm_dt) showMsg('반출되지 않은 시리얼입니다.', 'warning');
+      else showMsg('이미 사용된 시리얼은 선택할 수 없습니다.', 'warning');
+      return;
+    }
+    setSerialData(prev => prev.map((r, i) => (i === rowIdx ? { ...r, _chk: value === 'Y' } : r)));
+  }, [serialData]);
+
+  const toggleSelectAllSerial = () => {
+    const eligible = serialData.filter(isSerialCancelable);
+    if (!eligible.length) { showMsg('선택 가능한(미사용 반출) 시리얼이 없습니다.', 'warning'); return; }
+    const allChecked = eligible.every(r => r._chk);
+    setSerialData(prev => prev.map(r => (isSerialCancelable(r) ? { ...r, _chk: !allChecked } : r)));
+  };
+
+  /* ── 탭2: 시리얼 반출 취소 (선택 다건) ── */
   const doCancelSerial = () => {
     if (selMasterIdx < 0) { showMsg('좌측에서 상품권을 선택하세요.', 'warning'); return; }
-    // 현재 선택된(클릭된) 시리얼 행이 필요 - 가장 간단하게 selSerialRow 상태 사용
-    showMsg('반출 취소할 시리얼 행을 더블클릭하세요.', 'info');
+    const master = serialMasters[selMasterIdx];
+    const targets = serialData.filter(r => r._chk && isSerialCancelable(r));
+    if (!targets.length) { showMsg('반출 취소할 시리얼을 선택하세요. (체크박스)', 'warning'); return; }
+
+    setConfirmDlg({
+      show: true,
+      message: `상품권 ${master?.vcr_nm}\n선택한 ${targets.length}건의 반출을 취소하시겠습니까?`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading2(true);
+        try {
+          const res = await apiFetch('/api/voucher-cret/serial-cancel', null, {
+            method: 'POST',
+            body: JSON.stringify({
+              h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+              vcr_id: master.vcr_id, vcrs_nos: targets.map(r => r.vcrs_no),
+            }),
+          });
+          if (res) {
+            showMsg(`반출 취소 완료: ${res.cancelled}건`, 'success');
+            handleMasterRowClick(master, selMasterIdx);
+          }
+        } catch (e) {
+          showMsg('반출 취소 오류: ' + e.message, 'error');
+        } finally {
+          setLoading2(false);
+        }
+      },
+    });
   };
 
   const handleSerialRowDblClick = (row) => {
@@ -468,7 +522,7 @@ export default function VoucherCret({ user, onClose }) {
             method: 'POST',
             body: JSON.stringify({
               h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-              vcr_id: master.vcr_id, vcrs_no: row.vcrs_no,
+              vcr_id: master.vcr_id, vcrs_nos: [row.vcrs_no],
             }),
           });
           if (res) {
@@ -586,15 +640,21 @@ export default function VoucherCret({ user, onClose }) {
                   style={{ padding: '3px 10px', fontSize: 12, background: '#059669', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer' }}>
                   반출
                 </button>
+                <div style={{ borderLeft: '1px solid #d1d5db', height: 20, margin: '0 4px' }} />
+                <button type="button" onClick={toggleSelectAllSerial}
+                  style={{ padding: '3px 10px', fontSize: 12, background: '#6b7280', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer' }}>
+                  전체선택/해제
+                </button>
                 <button type="button" onClick={doCancelSerial}
                   style={{ padding: '3px 10px', fontSize: 12, background: '#dc2626', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer' }}>
-                  반출취소
+                  선택 반출취소
                 </button>
               </div>
               <DataGrid
                 menuId={MENU_ID} gridId="dw_2"
                 columns={COLS_SERIAL}
                 data={serialData}
+                onCellChange={handleSerialCellChange}
                 onRowDblClick={handleSerialRowDblClick}
                 emptyMessage={selMasterIdx < 0 ? '좌측에서 상품권을 선택하세요.' : '시리얼 데이터가 없습니다.'}
                 excelName="상품권시리얼"

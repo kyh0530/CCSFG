@@ -22,7 +22,11 @@ import { useAbort, apiFetchRaw } from './fetchUtils';
 import { saveGoodsChunked } from './goodsSaveUtils';
 import { numFmt } from './formatUtils';
 import CategorySelectDialog from './CategorySelectDialog';
+import GoodsRetailCretDialog from './GoodsRetailCretDialog';
 import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
+import {
+  marginRate, GD_TAX_ST_OPTIONS, STK_ST_OPTIONS, STK_ST_TIP, STK_ST_TIP_WIDTH,
+} from './goodsRetailDefaults';
 
 const MENU_ID = 'm_good_retail_cret';
 
@@ -47,10 +51,8 @@ const GOODS_COLUMNS = [
   { key: 'gd_prs_uc',       label: '매입단가',        width: 90,  type: 'num', editable: true, noSum: true },
   { key: '_margin_rate',    label: '마진율',          width: 70,  align: 'right', noSum: true, editable: false,
     format: (_v, row) => {
-      const uc = Number(row?.gd_uc) || 0;
-      const cost = Number(row?.gd_prs_uc) || 0;
-      if (!uc || !cost) return '';
-      const rate = (uc - cost) / uc * 100;
+      const rate = marginRate(row?.gd_uc, row?.gd_prs_uc);
+      if (rate === null) return '';
       const color = rate >= 0 ? '#16a34a' : '#dc2626';
       return <span style={{ color, fontWeight: 700 }}>{rate.toFixed(1)}%</span>;
     } },
@@ -68,28 +70,16 @@ const GOODS_COLUMNS = [
     { value: 'W', label: '저울단가' }, { value: 'H', label: '중량금액단가' },
   ] },
   { key: 'gd_origin_nm',    label: '원산지',          width: 100, editable: true },
-  { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  type: 'select', editable: true, options: [
-    { value: 'V', label: '포함' }, { value: 'Y', label: '별도' }, { value: 'F', label: '면세' }, { value: 'N', label: '미사용' },
-  ] },
+  { key: 'gd_tax_st',       label: 'VAT 방식',       width: 80,  type: 'select', editable: true,
+    options: GD_TAX_ST_OPTIONS },
   { key: 'gd_bsn_yn',       label: '판매',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gd_prs_yn',       label: '매입',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'stk_st',          label: '재고관리',        width: 96,  type: 'select', editable: true,
-    headerTip:
-      '[재고관리 유형] 상품별 재고를 어떻게 추적할지 선택합니다.\n' +
-      '**관리 안함** — 재고를 세지 않음.\n' +
-      '**자동 관리** — 판매·입고 시 재고가 {#4ade80}자동으로 증감{/} (POS 판매 연동).\n' +
-      '**수동 관리** — 자동 증감 없이 생산·폐기·실사를 {#60a5fa}날짜별로 직접 입력·마감{/} (빵집형 일자관리).\n' +
-      '**대표 관리** — 여러 상품의 재고를 하나의 {#fbbf24}대표상품으로 묶어{/} 합산 관리.\n' +
-      '**BOM 관리** — 완제품 판매 시 레시피(원재료) 단위로 차감.\n' +
-      '※ 생산·폐기·이동의 재고 반영은 매장 [재고관리방식]이 켜져 있어야 동작합니다.',
-    headerTipWidth: 320, options: [
-    { value: 'N', label: '관리 안함' }, { value: 'Y', label: '자동 관리' }, { value: 'M', label: '수동 관리' },
-    { value: 'P', label: '대표 관리' }, { value: 'B', label: 'BOM 관리' },
-  ] },
+    headerTip: STK_ST_TIP, headerTipWidth: STK_ST_TIP_WIDTH, options: STK_ST_OPTIONS },
   { key: 'unit_id',         label: '단위',           width: 60, editable: true },
   { key: 'gd_dp_yn',        label: '화면보임',        width: 55,  align: 'center', type: 'checkbox' },
   { key: 'gd_uc_input_yn',  label: '싯가',            width: 55,  align: 'center', type: 'checkbox' },
-  { key: 'gd_pnt_yn',       label: '포인트 적립',     width: 55,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pnt_yn',       label: '포인트 적립안함',     width: 55,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt_crg_yn',   label: '포인트 결제',     width: 55,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt',          label: '포인트 점수',     width: 70,  type: 'num', editable: true, noSum: true },
   { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 55,  align: 'center', type: 'checkbox' },
@@ -179,7 +169,21 @@ const GoodsRetailCret = ({ user, onClose }) => {
   const [selGdmr, setSelGdmr]   = useState('');   // 선택된 소분류 ID
   const [catDlgOpen, setCatDlgOpen] = useState(false);
 
-  useEffect(() => { return () => { searchCtrlRef.current?.abort(); saveCtrlRef.current?.abort(); }; }, []);
+  /* ── 특정 매장 선택 여부 ──
+     (간편등록 창·컬럼 구성·저장 대상 판정에서 두루 쓰므로 상태 바로 아래에 둔다) */
+  const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
+
+  // ── 간편등록 창 ([신규] 버튼) ──
+  const [newDlgOpen, setNewDlgOpen] = useState(false);
+  const modalSaveCtrlRef = useRef(null);   // 간편등록 저장 전용 (조회·대량저장과 분리)
+
+  useEffect(() => {
+    return () => {
+      searchCtrlRef.current?.abort();
+      saveCtrlRef.current?.abort();
+      modalSaveCtrlRef.current?.abort();
+    };
+  }, []);
 
   // 상단 필터(브랜드/매장) 변경 시 자동 재조회 (PB dw_shop itemchanged 동작)
   const prevFiltersRef = useRef(filters);
@@ -475,40 +479,113 @@ const GoodsRetailCret = ({ user, onClose }) => {
     });
   };
 
-  /* ── 신규 행 추가 ── */
-  const doNew = async () => {
+  /* ── 신규: 간편등록 창을 연다 ──
+     예전에는 그리드 맨 위에 빈 행을 만들었는데, 47칸 중 어디를 채워야 할지
+     알기 어렵다는 피드백이 있어 바코드부터 시작하는 입력 창으로 바꿨다.
+     목록에서 직접 고치는 방식은 그대로 쓸 수 있다. */
+  const doNew = () => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
-    const autoBc = autoBarcode ? await _generateBarcode() : '';
-    /* SRD initial= 기본값 기반 */
-    const newRow = {
-      flag: 'Y', h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-      gd_id: '', gd_nm: '', gd_barcode: autoBc, gdmr_id: selGdmr || '', live_yn: 'Y', sort_no: 0,
-      // 단가
-      gd_uc: 0, gd_pkg_uc: 0, gd_dlr_uc: 0, gd_cs_uc: 0, gd_prs_uc: 0, gd_pcost: 0,
-      gd_uc_st: 'N', gd_tax_st: 'V', gd_tax_per: 10, unit_id: 'EA', stk_st: 'N',
-      // 화면·커팅·팝업
-      gd_dp_yn: 'N', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',  // 유통형은 화면보임 기본 N
-      gd_nm_mod_yn: 'N', gd_qty_mod_yn: 'N', gd_uc_mod_yn: 'Y', gd_uc_input_yn: 'N',
-      // 할인·사용방식
-      gd_dst_yn: 'Y', gd_st: 'N', gd_spl_st: 'N', gd_upp_st: 'N',
-      gd_cook_yn: 'N', gd_opt_st: 'N', gd_pgr_yn: 'N',
-      // 포인트
-      gd_pnt_yn: 'N', gd_pnt: 0, gd_pnt_crg_yn: 'Y', gd_cms_yn: 'N',
-      // 요일·시간
-      gd_mon_yn: 'Y', gd_tue_yn: 'Y', gd_wed_yn: 'Y', gd_thu_yn: 'Y',
-      gd_fri_yn: 'Y', gd_sat_yn: 'Y', gd_sun_yn: 'Y', gd_hday_yn: 'Y',
-      gd_bsn_fm_tm: '0000', gd_bsn_to_tm: '2359',
-      // 표시·기타
-      gd_text_bold_yn: 'Y', gd_kds_yn: 'Y', gd_bsn_yn: 'Y',
-      gd_svc_crg_dval: 0, gd_env_crg_dval: 0, gd_env_crg_st: 'N',
-      stk_qty: 0, gd_scale_yn: 'N',
-      gd_eng_nm: '', gd_chn_nm: '', gd_jpn_nm: '',
-      _uid: ++uidRef.current,
-      _isNew: true,   // 백엔드 INSERT 분기 진입용
-      _dirty: true,   // 편집 없이도 저장 대상 포함
-    };
-    setGoodsData(prev => [newRow, ...prev]);
+    setNewDlgOpen(true);
   };
+
+  /* 간편등록 창이 목록을 들여다볼 때 쓰는 조회 함수.
+     goodsData 배열 자체를 넘기면 창이 매번 다시 그려지므로 함수로만 넘긴다. */
+  const findGridRow = useCallback(({ gd_id, gd_barcode } = {}) => {
+    if (gd_id) {
+      const key = String(gd_id).trim().toUpperCase();
+      return goodsData.find(r => String(r.gd_id || '').trim().toUpperCase() === key);
+    }
+    if (gd_barcode) {
+      const bc = String(gd_barcode).trim();
+      return goodsData.find(r => String(r.gd_barcode || '').trim() === bc);
+    }
+    return undefined;
+  }, [goodsData]);
+
+  /* 상단 매장 표시용 라벨 (간편등록 창 머리말의 "저장 대상") */
+  const shopSaveLabel = useMemo(() => {
+    if (!isShopSelected) return '전체 매장(ALL)';
+    const s = shopData.find(x => x.shop_id === filters.shop_id);
+    return s?.shop_nm ? `${s.shop_nm}(${filters.shop_id})` : filters.shop_id;
+  }, [isShopSelected, shopData, filters.shop_id]);
+
+  /* ── 간편등록 창의 저장 ──
+     실제 API 호출은 여기(부모)가 맡는다. 상품번호 사전 채번과 목록 반영이 부모 몫이라서다.
+     대량저장과 같은 saveGoodsChunked 를 쓰는 이유: 상품번호를 저장 전에 확정해두므로
+     응답을 못 받고 다시 눌러도 같은 번호로 들어가 같은 상품이 두 번 등록되지 않는다. */
+  const handleModalSave = useCallback(async (payload) => {
+    const { mode, row, chg, patch, meta } = payload;
+
+    if (!filters.h_id || !filters.s_id) {
+      return { ok: false, message: '본사·브랜드 정보가 없습니다. 창을 닫고 다시 시도해 주세요.' };
+    }
+    // 안전장치: 수정인데 바뀐 항목이 없으면 보내지 않는다.
+    // 그냥 보내면 백엔드가 100개 넘는 컬럼을 통째로 다시 써서 나머지 값이 지워진다.
+    if (mode === 'edit' && (!chg || chg.length === 0)) {
+      return { ok: false, message: '변경된 항목이 없습니다.' };
+    }
+
+    // 저장 대상 매장. 행의 매장이 이 값과 같아야 백엔드가 "바뀐 항목만 저장"을 적용한다
+    // (다르면 다른 매장으로 복사하는 분배로 보고 전체 컬럼을 덮어쓴다).
+    const shopIds = isShopSelected ? [filters.shop_id] : ['ALL'];
+    row.shop_id = shopIds[0];
+    row.h_id = filters.h_id;
+    row.s_id = filters.s_id;
+
+    modalSaveCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    modalSaveCtrlRef.current = ctrl;
+
+    try {
+      const result = await saveGoodsChunked({
+        h_id: filters.h_id, s_id: filters.s_id,
+        targetShopIds: shopIds, rows: [row],
+        options: { signal: ctrl.signal },
+      });
+      if (!result) return { ok: false, message: '저장이 취소되었습니다.' };
+
+      const savedId = (row.gd_id || result.new_ids?.[0]?.gd_id || '').trim();
+
+      // 저장 직후 스냅샷이 걸려 있으면 목록이 스냅샷을 보여줘 새 상품이 안 보인다.
+      setSavedSnapshot(null);
+
+      if (mode === 'new') {
+        // 대·중분류 ID도 함께 넣는다. 목록의 분류 필터가 이 값으로 걸러내기 때문에
+        // 없으면 방금 등록한 상품이 화면에서 사라진 것처럼 보인다.
+        const savedRow = {
+          ...row, gd_id: savedId,
+          gdh_id: meta.gdh_id || '', gdmj_id: meta.gdmj_id || '',
+          _uid: ++uidRef.current, _isNew: false, _dirty: false, _chg: undefined,
+          flag: isShopSelected ? 'N' : 'Y',
+        };
+        setGoodsData(prev => [savedRow, ...prev]);
+      } else if (meta.uid != null) {
+        // 목록에 있는 상품 수정 → 그 행만 갱신.
+        // 목록에서 따로 고쳐둔(아직 저장 안 한) 항목은 지우지 않고 남긴다.
+        setGoodsData(prev => prev.map(r => {
+          if (r._uid !== meta.uid) return r;
+          const restChg = (r._chg || []).filter(k => !(k in patch));
+          return {
+            ...r, ...patch, gd_id: savedId,
+            _chg: restChg.length ? restChg : undefined,
+            _dirty: restChg.length > 0,
+            _isNew: false,
+          };
+        }));
+      } else {
+        // 목록에 없는 상품을 수정한 경우.
+        // 조회 결과는 항목이 20개뿐이라 그대로 목록에 넣으면 빈 칸투성이 행이 되고,
+        // 그 행이 [분배]되면 다른 매장에 빈 값으로 등록되는 2차 사고가 난다. 넣지 않는다.
+        showMsg('저장했습니다. 목록에 반영하려면 [조회]를 다시 실행하세요.');
+      }
+
+      return { ok: true, gd_id: savedId };
+    } catch (e) {
+      if (e.name === 'AbortError') return { ok: false, message: '저장이 취소되었습니다.' };
+      // 사전 채번된 상품번호를 창에 돌려준다 → 다시 시도해도 같은 번호로 저장된다
+      return { ok: false, gd_id: (row.gd_id || '').trim(), message: e.message };
+    }
+  }, [filters.h_id, filters.s_id, filters.shop_id, isShopSelected]);
 
   /* ── 선택 행 삭제: 그리드에서 선택한 행 기준.
      bsn_gd 최근 1년 판매 이력 있으면 사용 해제, 없으면 실제 DELETE ── */
@@ -582,9 +659,6 @@ const GoodsRetailCret = ({ user, onClose }) => {
     if (action === 'save') doSave();
     if (action === 'close') onClose?.();
   };
-
-  /* ── 특정 매장 선택 여부 ── */
-  const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
 
   /* ── 컬럼에 소분류 DDDW 옵션 주입 + 분배 컬럼 노출 제어 ──
      상단에서 특정 매장을 고른 상태면 분배 대상이 자기 매장뿐이라 '분배' 컬럼을 숨긴다. */
@@ -981,6 +1055,18 @@ const GoodsRetailCret = ({ user, onClose }) => {
           loadGdmj(''); loadGdmr('');
         }}
         onClose={() => setCatDlgOpen(false)}
+      />
+
+      {/* 간편등록 창 ([신규] 버튼) */}
+      <GoodsRetailCretDialog
+        show={newDlgOpen}
+        h_id={filters.h_id} s_id={filters.s_id} shop_id={filters.shop_id}
+        shopLabel={shopSaveLabel}
+        initialCategory={{ gdh_id: selGdh, gdmj_id: selGdmj, gdmr_id: selGdmr }}
+        autoBarcode={autoBarcode}
+        findGridRow={findGridRow}
+        onSave={handleModalSave}
+        onClose={() => setNewDlgOpen(false)}
       />
     </div>
   );

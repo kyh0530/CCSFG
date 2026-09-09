@@ -43,7 +43,7 @@ const OPTIONAL_COLS = [
   { key: 'GD_OPT_YN',     header: '옵션하위',     width: 70,  desc: 'Y / N', align: 'center' },
   { key: 'GD_PGR_YN',     header: '진동벨사용',   width: 80,  desc: 'Y / N', align: 'center' },
   { key: 'GDSPT_ID',      header: '상품유형',     width: 100 },
-  { key: 'MEMO',          header: '메모',         width: 150 },
+  { key: 'MEMO',          header: '상품설명',      width: 150 },
   { key: 'GD_ENG_NM',     header: '영어명',       width: 130 },
   { key: 'GD_CHN_NM',     header: '중국어명',     width: 130 },
   { key: 'GD_JPN_NM',     header: '일본어명',     width: 130 },
@@ -71,7 +71,7 @@ Object.assign(HEADER_MAP, {
   '사용': 'LIVE_YN',
   /* 상품등록(GoodsCret·GoodsRetailCret) 그리드 헤더 그대로 붙여넣는 경우 대응 */
   '상품 인쇄 명칭': 'GD_PRT_NM', '인쇄 명칭': 'GD_PRT_NM',
-  'Memo(상품설명)': 'MEMO', 'Memo': 'MEMO', '상품설명': 'MEMO',
+  'Memo(상품설명)': 'MEMO', 'Memo': 'MEMO', '상품설명': 'MEMO', '메모': 'MEMO',
   '상품명(영어)': 'GD_ENG_NM', '상품명(중국어)': 'GD_CHN_NM', '상품명(일본어)': 'GD_JPN_NM',
   '상품설명(영어)': 'GD_DESC_ENG', '상품설명(중국어)': 'GD_DESC_CHN', '상품설명(일본어)': 'GD_DESC_JPN',
 });

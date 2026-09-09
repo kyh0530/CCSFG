@@ -72,7 +72,7 @@ def fetch_cc_user_list(
                cc_user.cret_dt,
                cc_user.mod_usrid,
                cc_user.mod_dt,
-               isnull(cc_user.ccu_rtv_st, 'F') AS ccu_rtv_st,
+               isnull(cc_user.ccu_rtv_st, '') AS ccu_rtv_st,
                isnull(ccu_so_odr_yn, 'N') AS ccu_so_odr_yn,
                isnull(ccu_so_rcv_yn, 'N') AS ccu_so_rcv_yn,
                isnull(ccu_bbs_write_yn, 'N') AS ccu_bbs_write_yn,
@@ -202,6 +202,7 @@ def save_cc_user(
                         stock_admin_yn, shop_asset_yn,
                         ccu_bbs_write_yn, ccu_mobile_rtv_yn,
                         ccu_storeaudit_yn, ccu_goods_cret_yn, ccu_stable_rtv_yn,
+                        ccu_rtv_st,
                         cret_usrid, cret_dt
                     ) VALUES (
                         ?, ?, ?, ?, ?, ?, ?, ?,
@@ -213,6 +214,7 @@ def save_cc_user(
                         ?, ?,
                         ?, ?,
                         ?, ?, ?,
+                        ?,
                         ?, GETDATE()
                     )
                 """, (
@@ -232,6 +234,7 @@ def save_cc_user(
                     row.get("ccu_bbs_write_yn", "N"), row.get("ccu_mobile_rtv_yn", "Y"),
                     row.get("ccu_storeaudit_yn", "N"), row.get("ccu_goods_cret_yn", "N"),
                     row.get("ccu_stable_rtv_yn", "N"),
+                    row.get("ccu_rtv_st", ""),
                     login_user,
                 ))
 
@@ -250,6 +253,7 @@ def save_cc_user(
                         ccu_bbs_write_yn = ?, ccu_mobile_rtv_yn = ?,
                         ccu_storeaudit_yn = ?, ccu_goods_cret_yn = ?,
                         ccu_stable_rtv_yn = ?,
+                        ccu_rtv_st = ?,
                         mod_usrid = ?, mod_dt = GETDATE()
                     WHERE ccu_id = ?
                 """, (
@@ -270,6 +274,7 @@ def save_cc_user(
                     row.get("ccu_bbs_write_yn", "N"), row.get("ccu_mobile_rtv_yn", "Y"),
                     row.get("ccu_storeaudit_yn", "N"), row.get("ccu_goods_cret_yn", "N"),
                     row.get("ccu_stable_rtv_yn", "N"),
+                    row.get("ccu_rtv_st", ""),
                     login_user, ccu_id,
                 ))
 

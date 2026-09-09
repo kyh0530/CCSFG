@@ -11,6 +11,7 @@ from business.bsn_dst_term_router  import router as bsn_dst_term_router #할인�
 from business.stt_bsn_crg_card_router  import router as stt_bsn_crg_card_router #카드사별 분석
 from business.stt_bsn_crg_router  import router as stt_bsn_crg_router #결제 분석
 from business.stt_bsn_gd_router  import router as stt_bsn_gd_router #카드사별 분석
+from business.rt_sales_mix_router  import router as rt_sales_mix_router #실시간 판매 분석
 
 
 routers = [bsn_day_router,
@@ -25,5 +26,6 @@ routers = [bsn_day_router,
            bsn_dst_term_router,
            stt_bsn_crg_card_router,
            stt_bsn_crg_router,
-           stt_bsn_gd_router
+           stt_bsn_gd_router,
+           rt_sales_mix_router
           ]

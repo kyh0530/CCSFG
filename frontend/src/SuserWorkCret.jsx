@@ -16,6 +16,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import { shiftBadgeColumn } from './shiftUtils';
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_cret';
@@ -49,7 +50,8 @@ const COLUMNS = [
   { key: 'SUSER_NM', label: '직원명', width: 80 },
   { key: 'SUSERMR_NM', label: '근태분류', width: 100 },
 
-  { key: 'SUWS_PRT_NM', label: '시프트', width: 70, align: 'center' },
+  /* 시프트는 근무표에 등록된 색상 그대로 배지로 표시 (캘린더 화면과 동일) */
+  shiftBadgeColumn(),
   { key: '_SCH_FM', label: '근무표시작', width: 70, align: 'center' },
   { key: '_SCH_TO', label: '근무표종료', width: 70, align: 'center' },
 

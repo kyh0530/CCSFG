@@ -171,7 +171,9 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
                 AND cc_user.b_id = branch.b_id) AS b_nm,
             (SELECT ISNULL(p_id, '') FROM headquarters WITH(NOLOCK)
               WHERE cc_user.h_id = headquarters.h_id) AS p_id,
-            ISNULL(cc_user.ccu_rtv_st, 'F') AS sct_rtv_st,
+            -- 업종 지정: 'F'외식형 / 'R'유통형 / 'A'전체사용 / ''미지정(=브랜드 업종 기준)
+            -- NULL을 'F'로 채우면 유통 브랜드 사용자가 외식형으로 굳어지므로 빈값 유지
+            ISNULL(cc_user.ccu_rtv_st, '') AS sct_rtv_st,
             ISNULL(cc_user.shop_admin_yn, 'N') AS shop_admin_yn,
             ISNULL(cc_user.dpte_admin_yn, 'N') AS dpte_admin_yn,
             ISNULL(cc_user.sct_id, '') AS sct_id

@@ -345,29 +345,33 @@ def issue_serials(
     return issued
 
 
-# ── 탭2: 시리얼 반출 취소 ───────────────────────────────────
+# ── 탭2: 시리얼 반출 취소 (다건) ─────────────────────────────
 
 def cancel_serial_issue(
     conn: pyodbc.Connection,
     h_id: str, s_id: str, shop_id: str,
-    vcr_id: str, vcrs_no: str, username: str,
+    vcr_id: str, vcrs_nos: list, username: str,
 ) -> int:
     from datetime import datetime
     now = datetime.now()
     cur = conn.cursor()
-    cur.execute("""
-    UPDATE voucher_serial SET
-        vcrs_fm_dt = NULL, vcrs_to_dt = NULL,
-        vcr_fm_shop_id = NULL, vcr_fm_shop_nm = NULL,
-        mod_usrid = ?, mod_dt = ?
-    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND vcr_id = ? AND vcrs_no = ?
-      AND ISNULL(bsn_use_yn, 'C') <> 'Y'
-    """,
-        username, now,
-        h_id, s_id, shop_id, vcr_id, vcrs_no,
-    )
+    cancelled = 0
+    for vcrs_no in vcrs_nos:
+        cur.execute("""
+        UPDATE voucher_serial SET
+            vcrs_fm_dt = NULL, vcrs_to_dt = NULL,
+            vcr_fm_shop_id = NULL, vcr_fm_shop_nm = NULL,
+            mod_usrid = ?, mod_dt = ?
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND vcr_id = ? AND vcrs_no = ?
+          AND ISNULL(bsn_use_yn, 'C') <> 'Y'
+        """,
+            username, now,
+            h_id, s_id, shop_id, vcr_id, vcrs_no,
+        )
+        cancelled += cur.rowcount
+
     conn.commit()
-    return cur.rowcount
+    return cancelled
 
 
 # ── 탭3: 상품권 분류 목록 조회 ───────────────────────────────

@@ -183,11 +183,11 @@ def post_issue_serials(
 # ── 탭2: 시리얼 반출 취소 ────────────────────────────────────
 
 class SerialCancelRequest(BaseModel):
-    h_id:     str
-    s_id:     str
-    shop_id:  str
-    vcr_id:   str
-    vcrs_no:  str
+    h_id:      str
+    s_id:      str
+    shop_id:   str
+    vcr_id:    str
+    vcrs_nos:  List[str]
 
 
 @router.post("/serial-cancel")
@@ -200,7 +200,7 @@ def post_cancel_serial(
     try:
         cancelled = cancel_serial_issue(
             conn, body.h_id, body.s_id, body.shop_id,
-            body.vcr_id, body.vcrs_no, username,
+            body.vcr_id, body.vcrs_nos, username,
         )
         return {"cancelled": cancelled}
     except Exception as e:

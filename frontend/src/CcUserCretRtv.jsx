@@ -26,6 +26,18 @@ const CCU_ST_MAP = {
 };
 const CCU_ST_OPTIONS = Object.entries(CCU_ST_MAP).map(([v, l]) => ({ value: v, label: l }));
 
+/* ── 상품등록 유형(ccu_rtv_st) ──
+ *   좌측 메뉴의 "상품 등록"(외식형) / "유통형 상품 등록" 중 무엇을 보여줄지 결정.
+ *   빈값이면 종전대로 브랜드 업종을 따른다.
+ */
+const CCU_RTV_ST_MAP = { F: '외식형', R: '유통형', A: '전체' };
+const CCU_RTV_ST_OPTIONS = [
+  { value: '',  label: '브랜드 업종 따름' },
+  { value: 'F', label: '외식형 (상품 등록)' },
+  { value: 'R', label: '유통형 (유통형 상품 등록)' },
+  { value: 'A', label: '전체 (둘 다 사용)' },
+];
+
 /* ── 권한별 라디오필터 ── */
 const CCU_ST_FILTERS = [
   { value: 'ALL', label: '전체' },
@@ -45,6 +57,7 @@ const fmtDt = (v) => {
 };
 const fmtYN = (v) => v === 'Y' ? '✓' : '';
 const fmtSt = (v) => CCU_ST_MAP[v] || v || '';
+const fmtRtvSt = (v) => CCU_RTV_ST_MAP[v] || '';
 
 /* ── DataGrid 컬럼 정의 ──
  *   DataGrid는 읽기전용 표시 → format 함수로 값 변환
@@ -57,6 +70,7 @@ const LIST_COLS = [
   { key: 'ccu_nm',       label: '사용자 명',   width: 100 },
   { key: 'live_yn',      label: '사용',        width: 45,  align: 'center', format: fmtYN },
   { key: 'ccu_st',       label: '권한',        width: 80,  format: fmtSt },
+  { key: 'ccu_rtv_st',   label: '상품등록유형', width: 75,  align: 'center', format: fmtRtvSt },
   { key: 'sct_id',       label: '화면보안',    width: 60 },
   { key: 'dpt_id',       label: '부서',        width: 75 },
   { key: 'ccu_bbs_write_yn', label: '글쓰기',  width: 45,  align: 'center', format: fmtYN },
@@ -260,6 +274,7 @@ const CcUserCretRtv = ({ user, onClose }) => {
       h_id: h, s_id: filters.s_id || '', b_id: filters.b_id || '',
       shop_id: filters.shop_id || '', p_id: user?.p_id || '',
       live_yn: 'Y', ccu_cf_yn: 'N', shop_st: 'Y',
+      ccu_rtv_st: '',
       sct_id: '', dpt_id: '', trd_id: '',
       memo: '', info: '', sort_no: 0,
       dpte_admin_yn: 'N', suw_admin_yn: 'N', epse_admin_yn: 'N',
@@ -702,6 +717,14 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, brandOpts, branchOpt
             {ccuStOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
+        <Field label="상품등록 유형">
+          <select style={sel} value={row.ccu_rtv_st || ''} onChange={e => onChange('ccu_rtv_st', e.target.value)}>
+            {CCU_RTV_ST_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        <div style={{ fontSize: 10, color: '#9a3412', marginLeft: 2, marginTop: -2, marginBottom: 4, lineHeight: 1.3 }}>
+          ※ 이 사용자에게 보일 상품등록 화면을 지정합니다. 비워두면 소속 브랜드의 업종(외식/유통)을 따릅니다.
+        </div>
         <Field label="사용">
           <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <input type="checkbox" checked={(row.live_yn || 'Y') === 'Y'} onChange={e => onChange('live_yn', e.target.checked ? 'Y' : 'N')} />

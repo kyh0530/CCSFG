@@ -465,6 +465,12 @@ td.dg-muted, th.dg-muted { color: #b0b0b0 !important; }
   box-sizing: border-box;
 }
 
+/* ── 선택 불가 체크박스 셀 (예: 미반출/이미 사용된 상품권 시리얼) ── */
+.data-grid tbody td.chk-cell-disabled input[type="checkbox"] {
+  pointer-events: none;
+  opacity: 0.3;
+}
+
 /* ── 편집 가능 셀만 크림톤 강조 ── */
 .data-grid tbody td.editable-cell {
   background: #fefdfa;

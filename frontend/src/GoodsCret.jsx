@@ -81,7 +81,7 @@ const GOODS_COLUMNS = [
   ] },
   { key: 'gd_uc_mod_yn',    label: '단가 수정',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_dst_yn',       label: '할인 수정',       width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_pnt_yn',       label: '포인트 적립',     width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pnt_yn',       label: '포인트 적립안함',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt_crg_yn',   label: '포인트 결제',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt',          label: '포인트 점수',     width: 70,  type: 'num', editable: true, noSum: true },
   { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 80,  align: 'center', type: 'checkbox' },

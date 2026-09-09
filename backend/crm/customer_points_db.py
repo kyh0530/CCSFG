@@ -16,9 +16,12 @@ PB 원본: d_customer_pnt_term_rtv(기간별), d_customer_mng_rtv(소멸 1년 �
 """
 
 import pyodbc
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime
 from collections import defaultdict
 from crm._crm_common import rows_to_dicts
+
+# 수동 조정 대량 처리 시 배치 커밋 단위 (customer_cret_db.SAVE_BATCH 동일 취지)
+SAVE_BATCH = 500
 
 
 def _grade_name_map(cur, h_id, s_id):
@@ -181,3 +184,107 @@ def fetch_points_summary(conn: pyodbc.Connection, h_id: str, s_id: str,
         'by_grade': by_grade,
         'expiring': expiring,
     }
+
+
+# ────────────────── 수동 포인트 조정 (관리자 적립/차감) ──────────────────
+
+def save_point_adjustments(conn: pyodbc.Connection, h_id: str, s_id: str,
+                           shop_id: str, rows: list, username: str) -> dict:
+    """
+    관리자 수동 포인트 적립/차감. WebCC 최초 쓰기 경로(customer_entry는 지금까지 POS 전용).
+    rows: [{cs_id, adjust_type('ADD'|'USE'), amount, memo}]
+
+    행별 독립 처리 — 고객 없음/가용포인트 부족 등은 skip하고 failed에 기록,
+    나머지는 계속 진행(엑셀·일괄 특성상 한 건 오류로 전체를 막지 않음).
+    CSE_INPUT_ST='M'(수동) — customer_profile_db.fetch_360_detail 이 이미 인식하는 값.
+    CSE_BSN_DT는 NULL(영수증 없음, 기존 수동조정분과 동일 취급). BSN_DT=오늘.
+    원장 INSERT + 마스터 UPDATE를 같은 트랜잭션에서 처리(DB 트리거 없음 확인됨).
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    bsn_dt = now.date().isoformat()
+
+    cur.execute("""
+        SELECT ISNULL(MAX(cse_no), 0) FROM customer_entry WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ?
+    """, (h_id, s_id, shop_id, bsn_dt))
+    next_no = cur.fetchone()[0] + 1
+
+    saved = 0
+    failed = []
+    in_batch = 0
+
+    for r in rows:
+        cs_id = str(r.get('cs_id', '')).strip()
+        adjust_type = str(r.get('adjust_type', '')).strip().upper()
+        try:
+            amount = round(float(r.get('amount', 0) or 0), 2)
+        except (ValueError, TypeError):
+            amount = 0
+
+        if not cs_id:
+            continue
+        if adjust_type not in ('ADD', 'USE'):
+            failed.append({'cs_id': cs_id, 'reason': '조정구분 오류'})
+            continue
+        if amount <= 0:
+            failed.append({'cs_id': cs_id, 'reason': '조정포인트를 입력하세요'})
+            continue
+
+        cur.execute("""
+            SELECT ISNULL(cs_add_pnt,0), ISNULL(cs_use_pnt,0), ISNULL(cs_avb_pnt,0)
+            FROM customer WITH(NOLOCK) WHERE h_id = ? AND cs_id = ?
+        """, (h_id, cs_id))
+        row = cur.fetchone()
+        if not row:
+            failed.append({'cs_id': cs_id, 'reason': '고객 없음'})
+            continue
+        add_pnt, use_pnt, avb_pnt = float(row[0]), float(row[1]), float(row[2])
+
+        if adjust_type == 'USE' and amount > avb_pnt:
+            failed.append({'cs_id': cs_id, 'reason': f'가용포인트 부족(현재 {avb_pnt:.0f})'})
+            continue
+
+        add_delta = amount if adjust_type == 'ADD' else 0
+        use_delta = amount if adjust_type == 'USE' else 0
+        new_avb = avb_pnt + add_delta - use_delta
+        memo = str(r.get('memo', '') or '')[:200]
+
+        cur.execute("""
+            INSERT INTO customer_entry (
+                h_id, s_id, b_id, shop_id, bsn_dt, cse_no, cs_id,
+                cse_input_st, cse_dt, cse_amt,
+                cse_add_pnt, cse_use_pnt, cse_avb_pnt,
+                cse_cash_amt, cse_cash_rct_amt, cse_card_amt, cse_etc_amt,
+                cse_day_stt_amt, cse_day_stt_ivt_amt, cse_ivt_amt,
+                cse_shop_id, live_yn, memo, cret_usrid, cret_dt
+            ) VALUES (
+                ?, ?, NULL, ?, ?, ?, ?,
+                'M', ?, 0,
+                ?, ?, ?,
+                0, 0, 0, 0,
+                0, 0, 0,
+                ?, 'Y', ?, ?, ?
+            )
+        """, (h_id, s_id, shop_id, bsn_dt, next_no, cs_id,
+              now, add_delta, use_delta, new_avb,
+              shop_id, memo, username, now))
+
+        cur.execute("""
+            UPDATE customer SET
+                cs_add_pnt = ISNULL(cs_add_pnt,0) + ?,
+                cs_use_pnt = ISNULL(cs_use_pnt,0) + ?,
+                cs_avb_pnt = ISNULL(cs_avb_pnt,0) + ?,
+                mod_usrid = ?, mod_dt = GETDATE()
+            WHERE h_id = ? AND cs_id = ?
+        """, (add_delta, use_delta, add_delta - use_delta, username, h_id, cs_id))
+
+        next_no += 1
+        saved += 1
+        in_batch += 1
+        if in_batch >= SAVE_BATCH:
+            conn.commit()
+            in_batch = 0
+
+    conn.commit()
+    return {"saved": saved, "failed": failed}

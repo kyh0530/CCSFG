@@ -6,6 +6,568 @@
 
 ---
 
+## 2026-09-09
+
+### [2026-09-09.01] 세트상품 등록 — 구성 순서 도움말·순서 직접입력·삭제 경고
+- **파일**: `frontend/src/GoodsAddFctCret.jsx`
+- **배경**: 세트 구성의 노출 순서가 **세트 분류 순 → 구성 순서**라는 규칙을 매장·운영에서 모르는
+  경우가 많아, 다른 분류 사이로 행을 끌어 옮겼다가 저장 후 제자리로 돌아가는 것을 버그로 인식.
+  근거: `goods_add_fct_cret_db.py.fetch_spl_detail` 의 `ORDER BY gsm.sort_no, gsm.gdsmr_nm, gs.sort_no, gs.gds_nm`.
+- **도움말 버튼**: 세트 구성 헤더에 `❓ 도움말` 추가(`SortHelpPopover`). 순서 규칙, 순서 바꾸는
+  두 가지 방법, 저장 후 삭제 시 주의사항을 안내. 구성 패널이 `overflow:hidden` 이라 body 포털 +
+  `position:fixed` 로 띄운다.
+- **순서 직접 입력**: 구성 그리드의 `sort_no` 를 `editable` 로 변경(드래그 외에 숫자 입력 가능).
+  빈 값·문자는 0으로 보정. 저장 전에도 실제 순서를 보이게 하려고 `filteredSplDetail` 을
+  백엔드 ORDER BY와 동일한 기준(세트 분류 순 → 구성 순서 → 상품명)으로 클라이언트 정렬.
+  분류가 아직 없는 신규 행은 맨 아래 유지(끌어다 놓은 자리에 그대로 보이도록).
+- **드래그 순서 변경**: 같은 세트 분류 안에서만 허용하고, 다른 분류로 놓으면 토스트로 이유 안내.
+  기존에는 분류를 무시하고 그룹 전체를 10 단위로 재부여해 저장 후 순서가 어긋났다.
+- **삭제 규칙**(요청): 저장 전 행은 그대로 제거, **이미 저장된 행은 경고 확인 후 삭제**.
+  경고 문구 — 매장 포스에는 삭제가 반영되지 않으니 매장에서도 빼려면 `[사용]` 체크 해제 후 저장.
+  행 삭제는 재조회 대신 해당 행만 화면에서 제거(편집 중이던 다른 행 유실 방지). 툴바 [삭제]
+  (구성 전체)에도 같은 경고 적용, 저장 전 행만 있으면 경고 없이 제거.
+- **행 선택 추적 방식 변경**: 배열 인덱스 → `_uid`. 순서 편집·정렬로 인덱스가 밀리면 엉뚱한 행이
+  지워지던 문제 방지(§14 `_uid` 규칙).
+
+---
+
+## 2026-09-08
+
+### [2026-09-08.14] 직원 근무표 관리 — 엑셀 일괄등록(업로드) + 근무표 일괄 저장 API
+- **파일**: `frontend/src/SuserWorkMonImport.jsx`(신규), `frontend/src/SuserWorkMon.jsx`,
+  `backend/suser_work/suser_work_mon_db.py`, `backend/suser_work/suser_work_mon_router.py`,
+  `docs/manual/index.html`
+- **배경**: 고객사(인케이코리아 인사총무팀) 요청. 직원 수가 많아 캘린더에서 한 명씩 클릭·드래그로
+  배정하기 어려우니, 외부에서 작성한 스케줄을 업로드하거나 붙여넣어 일괄 적용하고 싶다는 요구.
+- **일괄등록 창**: 화면의 [엑셀 전환]으로 내려받은 파일을 그대로 다시 올리는 흐름.
+  - 입력: 엑셀 파일(드래그 또는 선택). ※ 붙여넣기 입력은 요청에 따라 제거(2026-09-09), 파일 업로드만 지원
+  - 머리글 행은 날짜(1,2,3...)가 7개 이상 연속되는 행을 자동 탐색 → 제목 행이 있어도 인식
+  - 직원 매칭: 내보내기에 **직원ID 열을 맨 오른쪽에 추가**해 정확히 매칭. 열이 없으면 직원명
+    (`홍길동 (정)` → `홍길동`)으로 찾고, 동명이인이면 그 행은 건너뛰고 경고
+  - 시프트 매칭: 약어(SUWS_PRT_NM)/명칭(SUWS_NM)/코드 중 아무거나, 공백·대소문자 무시
+  - '근무자', '시간합' 등 합계 행과 요약 열은 자동 제외
+  - 미리보기: 배정/해제/직원 수 + 직원별 요약표 + 무시된 값 경고. **빈칸=해제** 옵션(기본 ON)
+  - [화면에 적용] → 캘린더에 먼저 반영(드래그 배정과 같은 미저장 상태) → [저장]으로 확정.
+    적용 시 현재 근무표와 **실제로 달라지는 칸만** 변경 목록에 넣어 불필요한 UPDATE/DELETE를 막는다
+- **일괄 저장 API**: `POST /api/suser-work-mon/bulk-assign` + `save_month_assignments()` 신설.
+  기존 저장은 셀 1건당 API 1회라 한 달치(직원 30명 × 31일 ≈ 930건)를 올리면 요청이 900번 넘게 나간다.
+  한 요청에 모아 처리하고 1,000건마다 중간 커밋(락 최소화), 프론트는 2,000건씩 분할 전송(서버 상한 5,000).
+  시프트 시작·종료 시각은 클라이언트 값을 믿지 않고 서버에서 마스터를 조회해 채운다(매장 우선, 없으면 본사 ALL).
+  기존 드래그 배정 저장도 이 API로 교체 — 단건 `/assign`, `/remove`는 호환용으로 유지.
+- **해제 안전장치**: 배정 해제는 기존 `remove_shift`와 동일하게 `SUW_FM_TM IS NULL` 조건 —
+  **이미 출근을 찍은 날은 지워지지 않는다**.
+- **매뉴얼**: 9.3 직원 근무표 관리에 '엑셀 일괄등록' 절 추가.
+
+### [2026-09-08.13] 유통형 상품등록 — [신규] 버튼을 바코드 기반 간편등록 창으로 교체
+- **파일**: `frontend/src/GoodsRetailCretDialog.jsx`(신규), `frontend/src/goodsRetailDefaults.js`(신규),
+  `frontend/src/GoodsRetailCret.jsx`
+- **배경**: [신규]를 누르면 47컬럼 그리드 맨 위에 빈 행이 생겨 "어디를 채워야 하는지 모르겠다"는
+  사용자 피드백. 참고 원본은 `H:/CubeKiosk/frontend/src/components/GoodsRegPopup.jsx`
+  (무인매장 입고 화면의 상품등록 팝업).
+- **내용**: [신규] → 간편등록 창. 바코드를 스캔·입력하고 Enter 치면 `/api/goods-cret/by-barcode`로
+  조회해 **있으면 불러와 수정, 없으면 신규 등록**. 입력 항목은 바코드·분류·상품명·판매단가·매입단가·
+  부가세·재고관리 유형·안전재고·사용여부 8가지로 압축하고 나머지 50여 컬럼은 코드 기본값 처리.
+  하단은 `[저장 및 계속]`(폼 비우고 바코드 포커스) / `[저장 및 닫기]` 2개. **그리드 인라인 편집은 그대로 유지.**
+- **⚠ 기존 값 보호 (이 작업의 핵심)**: 백엔드는 `_chg`(바뀐 컬럼 목록)가 없으면
+  `_update_bind`로 100개 넘는 컬럼을 통째로 덮어쓴다(`goods_cret_db.py:679-691`).
+  그런데 `by-barcode`는 20개 필드만 반환(`:138-170`)하므로 그대로 저장하면 원산지·메모·판매기간·
+  포인트 설정이 NULL로 날아간다. → **수정 경로는 사용자가 실제로 바꾼 항목만 `_chg`에 담아 전송**,
+  바뀐 게 없으면 저장 자체를 거부. 부분 UPDATE는 `is_own_shop`일 때만 동작하므로
+  `row.shop_id = target_shop_ids[0]`을 강제(`:647-652`).
+- **저장**: 기존 `saveGoodsChunked` 재사용(1건). `reserve-ids` 사전 채번으로 응답 유실 후 재시도해도
+  같은 gd_id로 들어가 중복 등록이 안 된다. 실패 시 채번된 번호를 창에 돌려줘 재시도 멱등 유지.
+- **그리드 반영**: 신규는 맨 위에 추가(대·중분류 ID도 심어 분류 필터에 걸려 사라지지 않게 — 기존
+  `doNew`의 누락 버그). 수정은 해당 행만 patch하되 목록에서 따로 고쳐둔 미저장 변경(`_chg`)은 보존.
+  목록에 없는 상품 수정은 **행을 넣지 않고** 재조회 안내(20필드짜리 불완전 행이 [분배]되면 2차 사고).
+  저장 직후 스냅샷(`savedSnapshot`)을 해제해야 새 행이 보인다.
+- **바코드 입력**: USB 리더기(키보드+Enter) + 수기 입력. Enter는 화면 상태가 아니라 입력칸 DOM 값을
+  직접 읽는다(React 배칭 회피). blur/[조회] 버튼도 트리거하되 `lastLookedUpRef`로 중복 조회 차단.
+  버튼은 `onMouseDown` 차단으로 blur 조회가 먼저 튀지 않게 함. **F2**로 바코드 칸 복귀(다른 칸에
+  포커스가 있을 때 스캔하면 그 칸에 값이 박히는 사고 방지). 한글 IME 감지 경고. 카메라 스캔은 제외.
+- **재사용**: `CategorySelectDialog`(창 전용 인스턴스 — 화면 상단 분류 필터와 분리),
+  `saveGoodsChunked`, `/api/barcode-rule/generate`(CLAUDE.md §18), `Toast`/`AlertDialog`/`ConfirmDialog`,
+  `INPUT_STYLE`, `numFmt`. **백엔드 변경 없음.**
+
+### [2026-09-08.12] 유통형 상품 신규행 기본값 6종 보정 (NULL 등록 방지)
+- **파일**: `frontend/src/goodsRetailDefaults.js`, `frontend/src/GoodsRetailCret.jsx`
+- **내용**: PC 유통형 `doNew`의 기본값 세트에만 빠져 있어 NULL/0으로 등록되던 값을 채웠다.
+  `gd_prs_yn='Y'`, `gd_sorder_yn='Y'`, `gd_sorder_uc=0`, `gd_safety_stk_qty=0`,
+  `gd_barcode2=null`, `tablet_use_yn='N'`,
+  판매기간 `gd_bsn_fm_dt='2000-01-01 00:00:00'` / `gd_bsn_to_dt='2099-12-31 00:00:00'`.
+- **근거**: 해당 컬럼은 모두 `goods_cret_db.py`의 `insert_cols`에 포함돼 있고, `_val`(`:508-519`)이
+  없는 키를 숫자면 0·문자면 NULL로 바인딩한다. 모바일 `GoodsRetailCretMobile.buildNewItem`(`:211-242`)과
+  외식형 `GoodsCret`(`:439`)에는 있는데 PC 유통형에만 없어 화면마다 등록 결과가 달랐다.
+- **함께**: 기본값 세트·재고관리/VAT 선택지·마진율 계산식을 `goodsRetailDefaults.js`로 추출.
+  그리드와 간편등록 창이 같은 상수를 참조해 선택지가 어긋나지 않게 했다.
+
+
+### [2026-09-08.11] 상품 PLU 관리 — 타매장 PLU 복사 기능 추가
+- **파일**: `backend/master_data/goods_easy_cret_db.py`, `backend/master_data/goods_easy_cret_router.py`,
+  `frontend/src/PluShopCopyDialog.jsx`(신규), `frontend/src/GoodsEasyCret.jsx`, `frontend/src/GoodsEasyCret.css`
+- **배경**: 같은 브랜드에서 매장이 신규 오픈하면 PLU(POS 상품버튼) 구성을 처음부터 다시 만들어야 했다.
+  기존 매장이나 본사 기준(`shop_id='ALL'`) 구성을 통째로 가져올 방법이 없어 소분류·상품·색상·순서를
+  손으로 재입력하고 있었다.
+- **내용**: 툴바에 [📋 타매장 PLU 복사] 추가. 2단계 대화상자 —
+  ① 원본매장(ALL 가능)/받을매장(1곳) 선택 → ② 무엇이 바뀌는지 미리보기 후 [전송].
+  - 신규 엔드포인트 3개: `GET /shop-sel`, `GET /copy-preview`(쓰기 없음), `POST /copy-execute`
+  - 복사 범위는 **원본 매장 `goods_transform.gd_id` 집합**(= PLU분류 버튼에 올라간 상품)으로 한정.
+    매장 상품 전체 복사는 상품등록 화면의 분배 기능이 담당하므로 중복 제공하지 않음.
+  - `goods`: 없으면 INSERT, 있으면 상품명·단가·화면표시 속성(색/글자/순서/소분류)만 UPDATE.
+    재고·부가옵션·프린터·세금·바코드·영업요일 등 매장 고유 설정은 SET 절에서 제외.
+  - 분류(대/중/소): 복사 대상 상품이 참조하는 것만 역추적해 없으면 생성(`goods_kind_cret_db._upsert_*` 재사용),
+    이미 있는 소분류는 화면설정(색·칸수·줄수·글자크기·순서)만 원본에 맞춤.
+  - `goods_transform` / `goods_transform_minor`: 받을매장 것을 전부 DELETE 후 원본 그대로 INSERT(전체 교체).
+    `gdtmr_id`·`gdmr_id`·`gdt_no`는 **재채번하지 않고 원본 값 유지** — 전체 교체라 PK 충돌이 없고,
+    재채번하면 실행마다 번호가 달라져 멱등성이 깨진다.
+- **설계 근거**:
+  - 컬럼 목록을 하드코딩하지 않고 `sys.columns`에서 읽어 `INSERT..SELECT` 생성 → 컬럼 추가 시 NOT NULL 누락 방지.
+    상품명·다국어명이 파이썬을 거치지 않아 인코딩 문제도 없음(그래서 `setencoding('utf-16-le')` 전환을 하지 않는다.
+    전환하면 문자 파라미터가 ntext로 바인딩돼 varchar 비교가 깨지고(8180) `_upsert_*`까지 영향).
+  - 락 승격 방지: goods INSERT는 IN 1000개 청크마다 커밋, UPDATE는 500건마다 커밋,
+    `goods_transform` 삭제는 `DELETE TOP(500)` 루프. 가상PLU 삭제+등록만 원자성이 중요해 한 트랜잭션.
+  - 전 단계 멱등(NOT EXISTS / 변경분만 UPDATE / 전체 교체) → 중간 실패 후 재실행해도 중복이 안 생김.
+  - 원본 `shop_id='ALL'`은 **등호 바인딩**. `CASE ISNULL(?,'ALL')` 패턴은 'ALL'을 전매장 합산으로 해석하므로
+    여기선 금지(풀스캔 유발). 이 기능의 'ALL'은 실제 저장된 본사 기준 row의 shop_id 값이다.
+  - 받을매장 상품은 `live_yn` 무관 전체를 읽는다. 중지된 같은 `gd_id`를 '없는 상품'으로 보면 INSERT에서 PK 위반.
+  - `ccu_st in ('S','U')`(매장/업로드전용 계정)는 버튼 숨김 + 서버 403 차단.
+- **주의**: 원본에 PLU분류가 0건이면 받을매장 것을 지우지 않고 건너뛴다(서버에서 재확인).
+  받을매장의 POS 수신 설정이 '본사'/'수신안함'이면 미리보기에 경고 배너 표시(차단은 안 함).
+
+### [2026-09-08.10] 모바일 유통형 상품등록 — 키오스크 옵션 제약(KIOSK_YN='Y') 해제
+- **파일**: `외부적용/db스키마/menu_cc.sql` (214행)
+- **내용**: 모바일(`PLATFORM_ST='M'`) `m_good_retail_cret` 만 `KIOSK_YN='Y'` 로 등록돼 있었다.
+  §17 OR 패턴상 이 값은 `유통 브랜드 AND 키오스크 옵션 ON` 을 뜻해서, 키오스크를 안 쓰는 유통
+  브랜드는 모바일에서 유통형 상품등록 메뉴 자체가 안 보였다. PC(139행)는 원래 `'N'` 이라
+  모바일만 조건이 달랐던 것. `'N'` 으로 통일.
+- **근거**: 운영 조회 결과 유통 브랜드 18곳 중 `KIOSK_YN='N'` 이 1곳 → 해당 브랜드가 실제 피해.
+  상품등록은 키오스크와 무관한 기능이라 제약을 둘 이유가 없음.
+- **반영**: `SYS_MENU` 전체 리프레시 스크립트이므로 아래 UPDATE 1건만 실행해도 동일.
+  ```sql
+  UPDATE SYS_MENU SET KIOSK_YN = 'N'
+   WHERE H_ID='ALL' AND S_ID='ALL' AND PLATFORM_ST='M' AND MENU_ID='m_good_retail_cret';
+  ```
+
+
+### [2026-09-08.09] 상품등록 화면(외식형/유통형) 노출을 접속 ID 기준으로 전환
+- **파일**: `backend/menu_db.py`, `backend/menu_router.py`, `backend/common_shop_db.py`,
+  `backend/shop_mng_db.py`, `frontend/src/CcUserCretRtv.jsx`
+- **배경**: `m_good_cret`(상품 등록, `BSN_TYPES='FOOD'`) / `m_good_retail_cret`(유통형 상품 등록,
+  `BSN_TYPES='RETAIL'`) 의 노출이 **소속 브랜드의 `SUBSIDIARY.BSN_TYPE`** 하나로만 결정되고 있었다.
+  Mdi 의 메뉴 로딩 `useEffect` 의존성이 `[user]` 뿐이라 툴바에서 브랜드를 바꿔도 메뉴가 재조회되지
+  않아, 외식·유통 브랜드를 함께 관리하는 계정은 둘 중 하나를 볼 수 없었다.
+- **내용**: 이미 존재하던 `cc_user.ccu_rtv_st`(세션 키 `sct_rtv_st`, `'F'`외식형 / `'R'`유통형 /
+  `'A'`전체사용)를 메뉴 업종 필터에 연결. `menu_db._resolve_user_bsn_type()` 이 F/R/A 를
+  `FOOD`/`RETAIL`/`ALL` 로 변환하고, SQL 업종 조건을 **접속 ID 지정 > 브랜드 업종** 순으로 바꿨다.
+  `'A'` 는 업종 조건 자체를 통과시켜 두 화면 모두 노출. 세션에 브랜드가 없는 관리자·마스터 경로
+  (필터 우회 분기)에도 F/R 지정 시에만 동일 조건을 적용.
+- **하위호환**: `common_shop_db.fetch_cc_user_info` / `shop_mng_db` 의
+  `ISNULL(ccu_rtv_st, 'F')` → `ISNULL(ccu_rtv_st, '')` 로 변경. 기존값 `'F'` 디폴트를 두면
+  `ccu_rtv_st` 가 NULL 인 **유통 브랜드 사용자 전원이 외식형으로 굳어져 유통형 상품등록이 사라진다.**
+  빈값 = 미지정 = 종전대로 브랜드 업종 기준이라 기존 사용자 동작 변화 없음.
+  (`sct_rtv_st === 'R'` 만 보는 `BmBgBcBdDay.jsx` 는 `'F'`/`''` 둘 다 false 라 영향 없음)
+- **CC사용자 등록**: `CcUserCretRtv.jsx` **기본 정보** 섹션에 `상품등록 유형` 드롭다운 추가
+  (브랜드 업종 따름 / 외식형 / 유통형 / 전체) + 그리드 컬럼 `상품등록유형` 추가 + 신규행 기본값 `''`.
+  `shop_mng_db` 의 cc_user INSERT/UPDATE 에 `ccu_rtv_st` 컬럼이 빠져 있어 함께 추가(기존엔 조회만 됐음).
+- **적용 시점**: 메뉴는 로그인 시 세션값으로 필터되므로, 값을 바꾼 사용자는 **재로그인해야 반영**된다.
+
+
+### [2026-09-08.08] QR 카드 글자를 아웃라인(패스)으로 변환 — 인쇄소 글꼴 경고 해결
+- **파일**: `frontend/tools/outline_card_svg.py`(신규),
+  `frontend/src/assets/table-qr-card-78x109mm-bleed-outlined.svg`(신규),
+  `frontend/src/assets/table-qr-card-78x109mm-bleed.svg`(삭제), `frontend/src/QrCardIssue.jsx`
+- **증상**: 인쇄소에서 판 SVG 를 Illustrator 로 열면 *"이 문서는 사용할 수 없는 글꼴이나 문자를
+  사용하고 있거나 원래 지정한 포맷과 다른 글꼴이나 문자를 사용하고 있습니다 / sans-serif"* 경고가
+  뜨고 글자가 다른 글꼴로 대체됐다. 카드 SVG 가 Pretendard 를 **이름으로만** 참조하는데
+  인쇄소 PC 에 그 글꼴이 없어서다.
+- **해결**: 글자를 미리 **벡터 패스로 변환(아웃라인)**. 인쇄소 요청은 "이미지화"였지만
+  래스터 이미지로 만들면 인쇄 품질이 떨어지므로 벡터 패스로 처리했다 — 글꼴 없이도 모양이
+  그대로 나오면서 해상도 손실이 없다.
+  - `frontend/tools/outline_card_svg.py`: fontTools 로 Pretendard 글리프를 뽑아 `<text>` →
+    `<path>` 변환. 디자이너에게 새 SVG 를 받을 때마다 한 번 돌리면 된다.
+    C2PA 메타데이터·시안 안내문구·글꼴 속성도 같이 제거. `--badge` 로 배지 패스만 뽑을 수 있다.
+  - QR 중앙 cubeQR 배지는 화면 코드가 런타임에 그리므로, 배지 패스를 상수(`BADGE.path`)로
+    넣고 배지 중심으로 `translate` 해서 쓴다.
+  - 결과 SVG 에 `<text>` 0개 · `font-family` 0개 · `<metadata>` 0개.
+- **위치 정확도 검증**: 변환 전/후 카드를 같은 조건(780px = 1mm당 10px)으로 렌더해 글자
+  경계상자를 비교 → **x0/x1/y0/y1 차이가 전부 0~1px(0.1mm)**. letter-spacing 과
+  text-anchor="middle" 계산이 브라우저와 일치함을 확인. 잉크 픽셀 수가 1~2% 준 것은
+  글꼴 힌팅 유무에 따른 안티에일리어싱 차이라 인쇄에는 영향 없다.
+- **판 재검증**: 150장 → 3판, 좌표 오류 0건 · 간격 6.000mm · 판에서 뽑은 QR 디코드 79/80.
+- **용량 영향**: 한글 글리프가 패스로 들어가면서 판 1장 **534KB → 2.16MB**(카드 1장 약 30KB).
+  100장 주문 = 2판 ≈ 4.4MB 라 실사용엔 문제없다. 화면 [발행 결과]에 **ZIP 크기(대략)** 를
+  표시하도록 추가.
+  - `<defs>`+`<use>` 로 카드 도안을 한 번만 정의하면 판이 460KB 로 줄지만, 지금 고치는 문제가
+    바로 Illustrator 호환이라 **평면 구조를 유지**했다.
+- **비고**: 새 디자인 SVG 에는 `id="qr-slot"` 이 원래 없다. 앞서 넣어 둔 41×41mm 크기 기반
+  슬롯 탐색 폴백이 이 경우를 받아 준다.
+
+### [2026-09-08.07] 모바일 테이블 QR카드 등록 — 미표시 테이블(STB_DP_SPC_YN='N') 제외
+- **파일**: `backend/master_data/stable_cret_db.py`, `backend/master_data/stable_cret_router.py`,
+  `mobile-frontend/src/StableQrCretMobile.jsx`
+- **내용**: `fetch_list` 에 `hide_dp_n` 파라미터 추가. `'Y'` 면
+  `AND (stb_dp_spc_yn IS NULL OR stb_dp_spc_yn <> 'N')` 조건이 붙어 미표시로 지정한 테이블이 빠진다.
+  모바일 [테이블 QR카드 등록] 화면만 `'Y'` 로 호출하고, **PC 테이블등록 화면은 편집 대상이라
+  전부 보여야 하므로 기본값 `'N'`(안 뺌) 유지** — 기존 동작 변화 없음.
+- **NULL 처리**: `STB_DP_SPC_YN` 은 `varchar(1) NULL` 에 기본값이 NULL 이라 대부분의 행이 NULL 이다.
+  `stb_dp_spc_yn <> 'N'` 만 쓰면 3값 논리 때문에 **NULL 행이 통째로 사라진다.**
+  `IS NULL OR` 를 같이 둬서 NULL·빈값은 '미지정'으로 보고 남긴다.
+  (`live_yn` 은 NOT NULL 이라 NULL 체크가 불필요한 것과 다른 경우다.)
+- **비고**:
+  - 컬럼명 확인: `STABLE` 에 `DP_YN` 이라는 컬럼은 없다. 스키마
+    (`외부적용/db스키마/stable.sql`)의 표시·사용 관련 컬럼은 `LIVE_YN`(NOT NULL, 이미 'Y'만 조회),
+    `STB_USE_YN`, `STB_DP_SPC_YN` 뿐이고 이 중 **`STB_DP_SPC_YN`** 으로 확인받았다.
+  - `save_list` 는 고정 컬럼 목록으로만 INSERT/UPDATE 하므로, SELECT 에 `stb_dp_spc_yn` 을
+    추가해도 PC 화면 저장이 이 값을 덮어쓰지 않는다.
+  - SQL 은 f-string 으로 조립하지만 삽입되는 건 하드코딩된 조건문 2가지뿐이고,
+    바인딩 파라미터(6개)는 그대로다.
+- **검증**: `py_compile` 통과. `fetch_list` 를 가짜 커서로 실행해 `hide_dp_n` `N`/`Y` 두 경우의
+  생성 SQL·파라미터를 확인(조건절만 붙고 파라미터 동일). 모바일 `eslint` 통과.
+
+### [2026-09-08.06] cubeQR URL 을 전용 서브도메인(qr.cube-tech.co.kr)으로 변경
+- **파일**: `frontend/src/QrCardIssue.jsx`, `frontend/src/ShopCret.jsx`,
+  `db_scripts/stable_qr_code_alter.sql`(주석), `backend/master_data/stable_cret_db.py`(주석)
+- **배경**: cubeQR 이 `www.cube-tech.co.kr` 하위 경로에서 전용 서브도메인 `qr.cube-tech.co.kr`
+  (별도 인증서)로 이전. 서브도메인이라 `/qr-` 접두어가 중복이어서 함께 제거(cubeQR 팀 확정).
+- **내용(기능 영향 2곳)**:
+  - `QrCardIssue.jsx` `DEFAULT_BASE`: `https://www.cube-tech.co.kr/qr-app` →
+    **`https://qr.cube-tech.co.kr`**. 링크는 `${base}/q/{코드}` 로 조립되므로 접두어만 뺐다.
+  - `ShopCret.jsx` `ADMIN_QR_URLS.CUBEQR`: `.../qr-admin/login` →
+    **`https://qr.cube-tech.co.kr/admin/login`**.
+  - 나머지 2곳은 주석의 예시 URL 갱신(기능 무관).
+- **손대지 않은 것**:
+  - `QR_VERSION`·`EXPECT_MODULES`·`SLOT_SIZE_MM` — **41칸 유지가 인쇄 설계의 목적**이라 그대로.
+    URL 이 49자 → 41자로 짧아져 자동이면 버전 5(37칸)로 떨어지지만, 버전 6 고정이라 41칸 유지.
+    이 이유를 코드 주석에 명시했다(예전 주석은 "URL 49자라서 버전 6"이라 오해 소지가 있었다).
+  - **DB 마이그레이션 불필요** — `STABLE.STB_QR_CODE` 는 코드 12자만 저장하고 URL 을 담지 않는다.
+  - **CORS 무관** — cubeQR 은 서버 간 호출(`shop_direct/qr_router.py`, `X-Shop-App` 토큰 인증)이라
+    브라우저 Origin 이 아니다. `main.py` 의 `allow_origins` 는 손댈 필요 없다.
+  - `www.cube-tech.co.kr` 이 남은 다른 곳(webcc/·webcc-mobile/·nginx.conf·CORS·FTP)은 webCC 자체
+    호스팅이라 이번 변경과 무관.
+- **검증**: 새 URL(41자)로 150장 발행 → **버전 6 고정으로 41칸 유지, 1칸 = 1.0000mm**(자동이면
+  37칸/1.1081mm 였음). 판 3장 좌표 오류 0건·간격 6.000mm·판에서 뽑은 QR 디코드 80/80.
+  백엔드 `normalize_qr_code` 에 **6가지 표기**(새 URL·소문자·**구 URL**·쿼리 포함·코드만·하이픈
+  표기)를 넣어 150코드 × 6 = **900건 전량 통과** → **이미 인쇄된 구 URL 카드도 그대로 등록된다.**
+
+### [2026-09-08.05] QR 카드 납품물을 낱장에서 910×900mm 인쇄 판(조판)으로 변경
+- **파일**: `frontend/src/QrCardIssue.jsx`
+- **배경**: 인쇄소와 합의된 납품 형태가 낱장 SVG 가 아니라 **910×900mm 전체 판**이고,
+  카드 사이를 **가로·세로 6mm** 씩 띄워야 한다.
+- **간격 기준(사용자 확인)**: **도련 포함 78×109mm 사각형끼리 6mm**. 따라서 재단선(74×105)
+  끼리는 10mm 가 된다. → 격자 **10열 × 7행 = 판당 70장**, 판 여백 좌우 38mm·상하 50.5mm.
+  (재단선끼리 6mm 로 잡으면 11열×8행 88장이 되지만, 합의는 도련 기준.)
+- **내용**:
+  - 카드 SVG 를 통째로 만들던 것을 **알맹이(`<svg>` 안쪽)만 만들도록 분리**(`splitBg`,
+    `buildCardBody`). 판은 이 알맹이를 `<g transform="translate(x,y)">` 로 격자에 앉힌다
+    (`buildSheetSvg`). 카드마다 반복되면 지저분한 `<title>` 은 떼고 판에 하나만 붙인다.
+  - **ZIP 에는 판 SVG 만** 넣는다(사용자 확인) — `sheet-01.svg`, `sheet-02.svg` … + `index.csv`
+    + `batch.json` + `_proof.html`. 낱장 파일은 넣지 않는다.
+  - `index.csv` 에 **`sheet,row,col`** 컬럼 추가 → 어느 판 몇 행 몇 열의 카드인지 추적 가능.
+    화면 그리드에도 `판`·`판 위치` 컬럼 추가.
+  - 툴바 장수 옆에 **"→ 3판 (마지막 판 60장, 10칸 빔)"** 처럼 판 수를 미리 보여준다.
+    우측 패널에 판 규격(판 크기·격자·간격·여백) 요약 추가. `batch.json` 에도 판 정보 기록.
+  - **화면 미리보기는 기존대로 카드 1장 기준**(사용자 요청) — 디자인 확인용.
+- **검증**: 200장 발행 → 3판(70+70+60). 판 SVG 를 XML 파싱해 변환행렬을 합성한 결과
+  **카드 좌표 오류 0건**, 가로·세로 간격이 정확히 **6.000mm**, 전 카드가 판 안쪽(0~910, 0~900).
+  판에서 뽑아낸 QR 디코드 79/80(기존과 같은 디텍터 오차). ZIP CRC·`Expand-Archive` 통과.
+  판 1장 SVG 534KB, 200장 ZIP 1.51MB.
+
+### [2026-09-08.04] QR 카드 배경을 도련(재단여유) 포함 78×109mm 로 교체
+- **파일**: `frontend/src/assets/table-qr-card-78x109mm-bleed.svg`(신규),
+  `frontend/src/assets/table-qr-card-74x105mm.svg`(삭제), `frontend/src/QrCardIssue.jsx`
+- **배경**: 인쇄소가 재단 여유분(도련)을 요구해 디자인이 74×105mm → **78×109mm(사방 2mm 도련,
+  재단 후 74×105mm)** 로 커졌다. 원본은 `외부적용/table-qr-card-peach-soft-78x109mm-bleed.svg`.
+- **새 배경의 구조 차이 때문에 조립 코드를 손봐야 했다**:
+  - 카드 내용 전체가 `<g transform="translate(2 2)">` 로 감싸여 있다 → 배지를 문서 끝에 붙이면
+    2mm 어긋난다. **QR 과 배지를 슬롯 자리에 함께 끼워 넣도록** 변경(같은 그룹이라 도련 이동을
+    똑같이 따라가고, 바로 뒤에 오므로 QR 위에 그려진다).
+  - 슬롯 사각형에 `id="qr-slot"` 이 없다 → id 없으면 **41×41mm 사각형을 슬롯으로** 찾도록 보완
+    (cubeQR `gen_qr_cards.py`의 `load_background` 와 같은 규칙).
+  - **C2PA 서명 메타데이터 8KB** 와 "QR 코드 배치 영역 41×41mm" 시안 안내문구를 제거
+    (`sanitizeBg`). 안 지우면 카드 한 장이 16KB로 불어나고 인쇄용으로도 부적절하다.
+    → 배경 9,882B → 1,665B, 카드 1장 8KB.
+  - `toPreview`·미리보기 비율·`batch.json` 을 viewBox 에서 읽은 실제 치수 기준으로 일반화.
+- **재단선 점선은 기본 제외**: 새 배경 맨 뒤에 재단 위치 점선 가이드가 들어 있는데, 재단 오차로
+  카드에 남을 수 있어 납품물에서는 뺀다. 화면의 **[재단선 점선 표시]** 체크박스로 켤 수 있다
+  (검수·인쇄소 요청 시). 선택값은 `batch.json` 의 `trim_guide` 에 기록.
+- **검증**: 200장 생성 → 카드 SVG 를 XML 파싱해 변환행렬을 합성한 결과 QR 절대위치 **(18.5, 49.6)
+  41mm·1모듈 1.0000mm**, 재단 영역(2,2)-(76,107) 안쪽. **QR 중심과 배지 중심이 200장 전부 일치**
+  (도련 이동이 배지에도 제대로 적용됨). 디코드 199/200 으로 교체 전과 동일. 재단선 켠 경우도 정상.
+
+### [2026-09-08.03] 사용자 매뉴얼(docs/manual/index.html) 보완 - v1.5 → v1.6
+- **파일**: `docs/manual/index.html`
+- **배경**: 매뉴얼 최종 반영이 2026-08-12(커밋 f06bebd)이라 그 이후 개발분과, 그 전부터 누락돼 있던 화면이 함께 빠져 있었다. `외부적용/db스키마/menu_cc.sql`의 전체 메뉴 목록과 매뉴얼 목차를 대조해 누락 화면을 찾고, `update_list.md` 2026-08-13~09-08 항목으로 변경 내용을 채웠다.
+- **신규 절(10개 + 신규 장 1개)**:
+  - 3.14 실시간 판매 분석 / 4.13 폐기율 분석 / 4.14 재고 로스 감사 / 4.15 생산 준비 가이드
+  - 7.12 세트상품 옵션 매핑설정(포함매칭 설명 포함) / 8.15 할인쿠폰 등록 / 8.16 온라인결제 등록
+  - 9.10 직원별 출퇴근 조회 / 10.10 점간이동 등록 / 11.4 DB 변경관리 / 11.5 QR 카드 발행
+  - **14장 생산관리 신설**(14.1 생산수량 등록·14.2 생산 조회·14.3 생산품 등록) → 기존 FAQ 14 → 15로 이동
+  - 모바일 8절 추가: 12.9 출퇴근 · 12.10 폐기 일괄등록 · 12.11 점간이동 · 12.12 생산수량 · 12.13 태블릿 상품 관리 · 12.14 매장 체크리스트 · 12.15 테이블 QR카드 등록 · 12.16 알림 설정
+- **기존 절 보완**: 1.5 대시보드(개점 현황·CC 전용 버튼) 신설 / 3.1 결제 POS 컬럼·매장 다중선택 / 3.4 엑셀 등록·선택삭제(권한·중복 건너뜀) / 3.8 매장 다중선택·정렬 토글·소계 계산식 / 5.1 3탭 + 키오스크 옵션조합 매핑 적용 / 7.1·7.2 저울단가·중량금액단가·다국어 설명 / 7.3 신규·수정 판별 규칙(작성한 항목만 반영, 사용여부 유지, 청크 진행률) / 7.8 드래그 정렬·소분류·가상분류·[사용중만] 위치 / 7.9 분류구분 라디오 / 7.10 탭 3개 + 저울 바코드 설정 / 8.1 QR 오더 유형(찬다·큐브QR·매장비서) / 9.1 시프트 배지·퇴근X·기기번호 / 13.1 일괄등록 권한 안내
+- **정정(기존 매뉴얼 오류)**:
+  - 3.3 "일 분류별 매출현황" → **일 매출 통합현황**(영수증 단위 통합 + 우측 영수증 패널)
+  - 3.4 "기간별 매출 조회" → **마감 매출 조회**, 탭 목록도 실제(조회/엑셀 등록) 로 교체
+  - 3.7 "월별 조회" → **달력 조회(월별)**
+  - 3.11 "배달 조회" → **할인 조회**(5탭). 모바일 12.2 표의 '배달 조회' 도 동일 수정
+  - 12.1 "하단 탭 메뉴" → ☰ **좌측 슬라이드 메뉴**(2026-09-08.02 에서 `BottomNav.jsx` 미사용 확인)
+- **표기 원칙(사용자 요청)**: 매뉴얼에는 **테이블명·컬럼명을 쓰지 않는다.** 기존에 남아 있던 내부 명칭 표기도 전부 화면 용어로 교체(브랜드(S_ID)/시프트 코드/구분/사번/GPS 원본 보존 문구/논리삭제 설명 등). 검증: 대문자_스네이크 토큰 0건, `<code>` 안 소문자_스네이크 0건.
+- **부가**: 배지 스타일 3종 추가(`.badge.new`/`.badge.bakery`/`.badge.staff`), 목차·버전(v1.6)·최종 업데이트일(2026-09-08) 갱신. **16장 「변경 이력」 신설** — v1.6 변경 요약(각 절 링크)을 처음엔 최상단에 뒀다가 진입 화면이 무거워진다는 지적에 따라 FAQ 다음 맨 뒤로 옮기고 목차에도 등록.
+- **검증**: HTML 태그 균형 검사(HTMLParser) 오류 0, 목차 앵커 ↔ 본문 id 불일치 0, 중복 id 0. 최종 3,014행.
+
+### [2026-09-08.02] 사용하지 않는 소스 파일 8개 삭제
+- **삭제 파일**:
+  - 백업/구버전 잔재 — `frontend/index.html.260211`, `frontend/src/Mdi.jsx.260214`,
+    `frontend/public/favicon_old.ico`
+  - 모바일 고아 파일 — `mobile-frontend/src/DayBsnRtv.jsx`(`DayBsnRtvMobile.jsx`로 대체됨),
+    `mobile-frontend/src/BsnAllGraphMobile.jsx`(초기 커밋 이후 한 번도 연결된 적 없음),
+    `mobile-frontend/src/BottomNav.jsx`, `mobile-frontend/src/App.css`,
+    `mobile-frontend/src/react.svg`(Vite 템플릿 잔재)
+- **판정 방법**: 엔트리(`frontend/src/Main.jsx`, `mobile-frontend/src/main.jsx`)에서 import 그래프를
+  따라가 도달하지 못하는 파일 + 저장소 전체에서 참조 0인 파일. 윈도우 대소문자 무시와
+  부수효과 import(`import './x.css'`)까지 처리해야 오탐이 없다.
+  - `frontend/src` 160개, 백엔드 271개는 **전부 사용 중** — 삭제 대상 없음.
+  - 백엔드 라우터 126개 중 114개가 `main.py`에 직접 등록돼 있지 않지만 전부 각 패키지
+    `__init__.py`를 통해 등록된다. 고아 아님.
+- **확인**: 삭제 후 양쪽 프론트 모두 고아 0, 모바일 `eslint` 신규 오류 없음(기존 지적만 남음).
+  8개 모두 git 추적 중이라 필요하면 `git checkout -- <경로>`로 되돌릴 수 있다.
+
+### [2026-09-08.01] QR 카드 발행 화면 신설 (CC 슈퍼 관리자 전용)
+- **파일**: `frontend/src/QrCardIssue.jsx`(신규), `frontend/src/zipUtils.js`(신규),
+  `frontend/src/assets/table-qr-card-74x105mm.svg`(신규), `frontend/src/Mdi.jsx`
+- **배경**: 사전제작 QR 카드(역방향 QR) 발행은 cubeQR 저장소의 개발자 CLI
+  `scripts/gen_qr_cards.py`로만 가능했다. 실제로 발행하는 사람은 CC 슈퍼 관리자 한 명뿐이라
+  webCC 안에서 바로 만들 수 있게 옮겼다. 등록(테이블 바인딩)은 기존대로 모바일 앱 담당.
+- **위치**: 사이드바 메뉴 없이 대시보드 우상단 **[🛠️ DDL 관리] 옆 [🔳 QR 발행]** 버튼으로 연다.
+  DDL 관리와 동일하게 `isCcMaster`(auth_type master/date_pw/admin/bixdev)일 때만 노출.
+  버튼 스타일은 `CC_MASTER_BTN_STYLE` 상수로 뽑아 두 버튼이 공유.
+- **내용**:
+  - 발행일·장수(최대 2,000)·QR 주소를 입력해 카드 코드 생성 → 74×105mm 카드 SVG를 만들고
+    `{NNNN}_{code}.svg` + `index.csv` + `batch.json` + `_proof.html`(검수 대지)를 ZIP 한 개로 저장.
+    인쇄소 납품물은 ZIP 안의 SVG. 코드 목록만 필요하면 [코드 CSV] 버튼.
+  - **서버를 타지 않는다** — 코드 생성·QR 렌더·ZIP 묶기가 전부 브라우저에서 끝나므로 신규 API도,
+    발행 이력 테이블도 없다. 코드 앞 3자에 발행일이 박혀 충돌 범위가 하루로 좁혀지는 기존 설계라
+    발행대장(레지스트리)이 원래 불필요하다(사용자 확인).
+  - QR 렌더는 이미 설치돼 있던 `qrcode` 패키지를 동적 import(`ShopCret.jsx`와 같은 방식).
+    오류정정 H + 버전 6 고정 → 41모듈이 41mm 슬롯에 들어가 **1모듈 = 정확히 1.0000mm**.
+    QR 주소를 길게 바꿔 버전 6에 안 들어가면 자동 버전으로 내려가고 슬롯에 맞춰 축소한다.
+  - `zipUtils.js`: JSZip 등 외부 의존성을 늘리지 않으려고 store(무압축) 방식 ZIP 생성기를 직접 작성.
+    `createZip(files)` / `downloadBlob(blob, name)`.
+  - 카드 배경 SVG는 cubeQR `assets/cards/table-qr-card-74x105mm.svg` 사본. `id="qr-slot"` 사각형을
+    찾아 그 자리에 QR을 넣고 중앙에 cubeQR 배지를 얹는다(가림 면적 QR의 3.6%).
+- **코드 규약(변경 없음, 3곳이 반드시 동일)**: 발행일 3자 + 난수 8자 + 검증문자 1자 = 12자
+  Crockford Base32. webCC `master_data/stable_cret_db.py`의 `normalize_qr_code`,
+  cubeQR `scripts/gen_qr_cards.py`, 이 화면 — 한쪽만 바꾸면 이미 인쇄된 카드가 전부 등록 불가가 된다.
+- **검증**: 200장 발행 시뮬레이션 → 코드 200개 전부 유일·자체검증 통과, QR 41모듈 일정,
+  SVG path가 QR 매트릭스로 정확히 되읽힘. 생성한 ZIP은 파이썬 `zipfile` CRC 검사와 윈도우
+  `Expand-Archive` 모두 통과(203개 파일). 코드 200개 × 4형태(URL·코드·하이픈표기·소문자 URL)를
+  백엔드 `normalize_qr_code`에 넣어 **800건 전량 일치**, 1글자 오타 검출률 96.9%.
+  카드에 배지를 얹은 상태로 실제 디코딩(OpenCV) 시 **199/200** — 같은 조건에서 기존 CLI(segno)가
+  193/200이라, 새 생성기가 인쇄 검증을 마친 기존 방식보다 못하지 않음을 확인.
+
+### [2026-09-07.11] 좌측 사이드바 메뉴가 많으면 맨 아래 메뉴가 잘리던 문제 수정
+- **파일**: `frontend/src/mdi.css`, `frontend/src/Mdi.jsx`
+- **원인**:
+  ① `.mdi-menu`가 `flex:1; overflow-y:auto`였지만 flex 아이템 기본값 `min-height:auto` 때문에
+     내용 높이 아래로 줄어들지 않아 스크롤이 아예 생기지 않았고, 부모 `.webcc-sidebar`의
+     `overflow:hidden`에 잘려서 맨 아래 메뉴가 안 보였다.
+  ② `.menu-children.open`의 `max-height:600px`이라 매장관리처럼 하위 메뉴가 20개 가까운
+     그룹은 펼쳐도 아랫부분이 잘렸다.
+- **내용**:
+  - `.mdi-menu`에 `min-height:0` + `flex:1 1 0` 추가 → 사이드바 높이에 맞춰 정상 스크롤.
+  - 로고/날씨/프로필/'메뉴' 라벨 영역에 `flex-shrink:0` → 메뉴가 길어져도 상단이 눌리지 않음.
+  - `.menu-children.open` max-height `600px → 1600px`.
+  - 스크롤바 4px→6px, 불투명도 상향 + hover 강조, Firefox `scrollbar-width:thin` 대응.
+    `scrollbar-gutter:stable`로 스크롤바 등장 시 글자 밀림 방지.
+  - `Mdi.jsx`: 대분류를 펼쳤을 때 하위 메뉴가 화면 아래로 넘치면 펼침 애니메이션(0.25s) 후
+    `scrollBy`로 자동 스크롤(대분류 제목은 위로 안 넘어가는 선까지만).
+
+### [2026-09-07.10] 모바일 출퇴근 기기 식별 — 지문해시에서 기기 고유번호(UUID)로 전환
+- **파일**: `db_scripts/attend_device_uuid_alter.sql`(신규), `mobile-frontend/src/AttendMobile.jsx`,
+  `backend/suser_work/attend_router.py`, `backend/suser_work/attend_db.py`,
+  `backend/suser_work/suser_work_sum_db.py`, `backend/suser_work/suser_work_rtv_db.py`,
+  `frontend/src/SuserWorkRtv.jsx`
+- **배경**: 기존 `SUW_FM_DEV`는 UA + 언어 + 화면크기 + 타임존을 FNV-1a로 해시한 값이라
+  ① 같은 폰도 브라우저·OS 업데이트하면 값이 바뀌고 ② 다른 폰도 기종·버전이 같으면 값이 겹친다.
+  즉 기기 식별자가 아니라 '기기 환경 지문'이라 대리출석 판별에 쓸 수 없었다.
+- **적용**: 근태 화면 최초 접속 때 `crypto.randomUUID()`로 UUID를 발급해 폰 저장소
+  (`localStorage['webcc_attend_devid']`)에 보관하고, 출퇴근마다 `dev_id`로 전송 → `SUW_FM_DEVID`/`SUW_TO_DEVID`에 저장.
+  보안 컨텍스트가 아니면 `crypto.getRandomValues`로 v4 UUID를 직접 조립, 저장소가 막히면 빈 값으로 진행(기존 지문만 기록).
+- **지문해시 방식 폐기**: 신뢰할 수 없는 값이 리포트에 섞이면 오히려 오판을 부르므로 완전히 걷어냈다.
+  - 모바일: `buildDeviceFingerprint()` 삭제, `device` 전송 중단
+  - 백엔드: `AttendPunch.device` 제거(구버전 앱이 보내도 pydantic이 무시), `SUW_FM_DEV`/`SUW_TO_DEV` 기록 중단
+  - 출퇴근 조회: `출근기기`/`퇴근기기` 컬럼 제거, `출근기기번호`/`퇴근기기번호`(UUID)만 표시
+  - 직원별 출퇴근 조회: '등록 핸드폰수'는 **기기번호만** COUNT(DISTINCT)
+  - 기존 `SUW_FM_DEV`/`SUW_TO_DEV` 컬럼과 과거 데이터는 그대로 둔다(감사기록 보존, DROP 안 함).
+    기기번호 도입 전 기간을 조회하면 등록 핸드폰수가 0으로 나온다 — 기존 사용 매장에는 별도 안내 필요.
+- **한계**: 폰 저장소를 지우거나 시크릿 모드로 들어오면 새 번호가 발급된다. 기존 데이터는 소급 불가.
+- **적용 순서 주의**: ① DB 스크립트 실행 → ② 백엔드 재시작 → ③ 프론트/모바일 배포.
+  컬럼 없이 백엔드만 올리면 출퇴근 INSERT가 'Invalid column name'으로 실패한다.
+
+### [2026-09-07.09] 직원별 출퇴근 조회 — 신규 화면 (기간 합산 리포트)
+- **파일**: `backend/suser_work/suser_work_sum_db.py`(신규), `backend/suser_work/suser_work_sum_router.py`(신규),
+  `frontend/src/SuserWorkSum.jsx`(신규), `db_scripts/menu_suser_work_sum.sql`(신규),
+  `backend/suser_work/__init__.py`, `frontend/src/Mdi.jsx`, `외부적용/db스키마/menu_cc.sql`
+- **배경**: 기존 출퇴근 조회(`m_suser_work_rtv`)는 하루 한 줄짜리 일별 명세라, 조회기간 동안
+  직원이 며칠·몇 시간 일했는지 한눈에 보려면 엑셀로 받아 직접 집계해야 했다.
+- **메뉴**: `m_suser_work_sum` '직원별 출퇴근 조회' — 근태관리 > 출퇴근 조회(801) 바로 아래 802.
+  `menu_cc.sql`(전체 리프레시)과 `db_scripts/menu_suser_work_sum.sql`(한 줄만 추가, 재실행 안전) 양쪽에 등록.
+- **집계 항목**: 매장명·직원명·직원분류·총근무일수·총근무시간(H:MM + 분)·퇴근 누락수·등록 핸드폰수·
+  최초 출근일·마지막 출근일. 조회조건은 기간/직원분류/직원으로 기존 출퇴근 조회와 동일.
+  - **총근무일수** = 실제 출근한 날(`SUW_FM_TM` 있음)의 `COUNT(DISTINCT SUW_DT)` — 하루 2회 출퇴근도 1일
+  - **총근무시간** = 출근 기록 있는 행의 `SUW_TOT_TM` 합(분). 화면엔 `205시간45분` 형식으로 표시
+    (시간은 천단위 콤마. 집계·엑셀 계산용으로 분 단위 컬럼도 함께 제공)
+  - **퇴근 누락수** = 출근은 있는데 퇴근이 비었고 근무일이 **지난 날짜**인 건수
+    (오늘 근무 중인 건은 제외 — [2026-09-07.08]의 '퇴근X'와 같은 기준). 1건 이상이면 빨강
+  - **등록 핸드폰수** = 출퇴근에 사용된 서로 다른 단말기 수. `SUW_FM_DEV`/`SUW_TO_DEV`가
+    `"<지문해시>|<User-Agent>"` 형식이라 `'|'` 앞 해시만 `COUNT(DISTINCT)`. 2대 이상이면 주황(대리출석 확인용).
+    출근/퇴근 구분 없이 기간 전체 기록 대상(출근 여부 조건 없음). 지문해시에 User-Agent가 섞여 있어
+    브라우저·OS 업데이트만으로도 다른 기기로 잡힐 수 있다는 점을 **화면 상단 안내문**으로 고정 표시
+- **SQL**: 임시테이블 없이 CTE 3단(`base` 필터 → `agg` 집계 → `dev` 기기수) + 최종 조인.
+  기기수는 한 행에 출근/퇴근 기기 2개가 있어 `CROSS APPLY (VALUES ...)`로 펼친 뒤 별도 CTE에서 집계
+  (같은 CTE에서 하면 다른 합계가 2배가 된다). 전 구간 `WITH(NOLOCK)`.
+- **참고**: 근무표에 배정만 되고 한 번도 출근하지 않은 직원도 총근무일수 0으로 표시된다(누락 파악용).
+
+### [2026-09-07.08] 출퇴근 조회 — 지난 날짜 퇴근 미기록은 '근무중' 대신 '퇴근X'
+- **파일**: `frontend/src/SuserWorkRtv.jsx`
+- **내용**: 퇴근을 안 찍은 기록이 며칠·몇 달 지난 뒤에도 `근무중`으로 보여 실제 근무 중인 직원과 구분이 안 됐다.
+  근무일 기준으로 **오늘(또는 미래)이면 `근무중`**, **지난 날짜면 `퇴근X`(빨강 볼드)** 로 분리(`noCheckoutText`).
+  출근시간이 없는 행(근무표 배정만 된 상태)은 그대로 빈칸. 엑셀 저장에도 같은 문구가 들어간다.
+- **함께 수정**: 신규 행의 기본 근무일이 `toISOString()`(UTC) 기준이라 **오전 9시 이전에는 전날 날짜**로
+  들어가던 것을 로컬 날짜(`todayStr`)로 교정.
+
+### [2026-09-07.07] 출퇴근 화면 시프트 배지 표시 + "출근 안 했는데 근무중" 버그 수정
+- **파일**: `frontend/src/shiftUtils.jsx`(신규), `frontend/src/SuserWorkRtv.jsx`, `frontend/src/SuserWorkCret.jsx`,
+  `frontend/src/SuserWorkMon.jsx`, `frontend/src/SuserWorkWeek.jsx`, `frontend/src/DataGrid.jsx`,
+  `backend/suser_work/suser_work_rtv_db.py`, `backend/suser_work/attend_db.py`
+- **① 시프트 배지**: 근무표에 등록한 색상(`SUWS_DP_COLOR`/`SUWS_DP_COLOR_TEXT`, PB BGR 정수)을 그대로 쓰는
+  공용 모듈 `shiftUtils.jsx` 신설(`bgrToHex`, `getShiftColors`, `ShiftBadge`, `shiftBadgeColumn`).
+  월간/주간 캘린더에 3중 복사되어 있던 색상 변환 로직을 여기로 합치고(CLAUDE.md §4),
+  **출퇴근 조회**(`SuserWorkRtv`)에 시프트 컬럼을 신설, **출퇴근 기록 관리**(`SuserWorkCret`)의
+  기존 텍스트 시프트 컬럼을 배지로 교체. 배지 툴팁에 시프트명·근무표 시간(08:00~17:00) 표시.
+- **② 조회 SQL**: `fetch_work_list`에 `SUSER_WORK_SKD` OUTER APPLY 추가(매장 것 우선, 없으면 본사 'ALL' 폴백 —
+  기록관리 화면과 동일 규칙). `SUWS_ID/SUWS_FM_TM/SUWS_TO_TM` + 시프트명·색상 반환.
+- **③ "근무중" 오표시 수정 (핵심)**: 근무표에서 시프트만 배정하면 `SUSER_WORK`에 출근시간이 빈 행이 먼저 생기는데
+  (`assign_shift`), 화면·API가 이 행을 "출근했으나 미퇴근"으로 오인했다.
+  - 조회 화면: 퇴근 컬럼의 `근무중`은 **출근시간이 있을 때만** 표시(없으면 빈칸 = 아직 출근 전).
+  - `attend_db.check_in`: 중복 출근 체크에 `SUW_FM_TM IS NOT NULL` 추가.
+    이 조건이 없어 **근무표가 배정된 직원은 모바일에서 "이미 출근 상태입니다"로 출근 자체가 막혔다.**
+    또한 배정행이 있으면 새 회차를 만들지 않고 **그 행을 채우도록** 변경 → 시프트와 실제 출퇴근이 한 행으로 유지되어
+    조회 화면에서 근무 행에도 배지가 보인다.
+  - `attend_db.check_out`: 퇴근 대상 행 조회에도 `SUW_FM_TM IS NOT NULL` 추가(배정행에 퇴근만 찍히는 것 방지).
+  - `attend_db.fetch_today_status`: `started_only=True` 로 실제 출근한 행만 보고 NONE/IN/OUT 판정
+    (배정만 된 직원이 모바일에서 '근무중'으로 보이던 문제).
+- **④ DataGrid 공통**: 엑셀 저장·Ctrl+C 시 `format` 결과가 JSX면 원본 값으로 되돌리는 `plainFmt` 도입 +
+  엑셀 저장에도 `row` 를 넘기도록 수정. 배지·토글 스위치처럼 JSX를 반환하던 컬럼이
+  엑셀에 `[object Object]`로 나가거나(`PrepaidCardRtv` 탭5 토글) `row.gd_id` 접근으로
+  터지던 것(`GoodsKioskOptMapCret`)까지 같이 해결.
+
+### [2026-09-07.06] 할인쿠폰(무기명 금액쿠폰) 등록 — 신규 화면 + 엑셀 일괄등록
+- **파일**: `backend/master_data/gift_coupon_cret_db.py`(신규), `backend/master_data/gift_coupon_cret_router.py`(신규),
+  `frontend/src/GiftCouponCret.jsx`(신규), `db_scripts/discount_coupon_gift_index.sql`(신규),
+  `backend/master_data/__init__.py`, `backend/master_data/discount_cret_db.py`, `backend/master_data/discount_cret_router.py`,
+  `backend/crm/customer_coupon_db.py`, `frontend/src/Mdi.jsx`, `외부적용/db스키마/menu_cc.sql`
+- **배경**: 영업팀(그린하우스) 요청. 만원권·오천원권 등 **인쇄된 실물 할인쿠폰**의 일련번호를
+  큐브센터에 등록하고 발행·사용 현황을 조회해야 한다. 기존 고객쿠폰(`m_customer_coupon`)은
+  고객 1명당 1장을 시스템이 채번하는 구조라 맞지 않는다(무기명 + 번호를 외부에서 받아옴).
+- **데이터 모델**: 새 테이블 없이 기존 스키마 재사용(POS 가 이미 이 스키마로 쿠폰을 상환).
+  - 권종 = `DISCOUNT` (`dstmr_id='_GIFT'`, `shop_id='ALL'`, `dst_st='C'`(금액할인), `dst_otd_st='U'`(무기명),
+    `dst_bs_st='Y'`(주문 단위 적용), `dst_dp_yn='N'`(POS 할인메뉴 미표시),
+    `if_id='GIFT_{금액}'`, `dst_id='G'+숫자4자리`). 고객쿠폰 `'R'+4`·할인등록 `'S'+5` 와 충돌 없음.
+    채번은 `dst_id LIKE 'G[0-9][0-9][0-9][0-9]'` 로 좁혀 MAX+1 한다. `LEFT/LEN` 으로만 거르면
+    레거시 `GA001` 같은 값이 문자열 MAX 로 잡혀 `int()` 파싱이 깨지고 G0001 부터 다시 매겨 충돌한다.
+  - 발행 = `DISCOUNT_COUPON` (`cs_id='_GIFT'` 무기명 고정, `dstc_no`=인쇄번호, `info`=발행묶음키)
+  - 권종 조회 키는 `(dstmr_id, shop_id, dst_amt)`. `if_id` 는 할인 등록 화면에서 자유 편집되는
+    필드라 보조 라벨로만 쓴다.
+  - `DST_AMT/DST_TRD_AMT/DST_MIN_AMT/DST_MAX_AMT/DST_SYS_YN` 은 NOT NULL·DEFAULT 없음 →
+    전부 명시(같은 누락으로 Msg 515 가 2회 있었음: [2026-06-22.05], 할인등록 건).
+- **화면(3탭)**: ① 권종 등록(금액 입력 시 권종코드·이름 자동) ② 쿠폰 등록(엑셀 드래그앤드롭 +
+  직접 입력, 상태/확인필요 검증 그리드, 1,000건 청크 전송) ③ 발행·사용 현황(KPI + 권종별
+  수량·금액 요약 + 발행묶음별 조회·일괄 등록취소).
+- **엑셀 양식 4열**: `쿠폰번호`·`쿠폰금액`(필수) + `사용시작일`·`사용종료일`(**선택, 미입력 가능**).
+  없는 금액의 권종은 저장 시 자동 생성. 사용기간 우선순위는
+  **행 값 > 화면 상단 [기본 사용기간] > 권종에 등록된 기간 > 기본상수(2000-01-01~2099-12-31)**.
+  헤더명 인식 실패 시 열 위치(A=번호, B=금액, C=시작일, D=종료일)로 매핑. 날짜는 엑셀 날짜셀·
+  `YYYY-MM-DD`·`YYYYMMDD` 를 모두 받는다(PrepaidCardRtv 의 `normalizeDate` 규칙 재사용).
+  `cellDates:true` 는 날짜 서식 셀만 Date 로 바꾸므로 번호 열에는 영향이 없음을 실측 확인.
+- **엑셀 14자리 번호 보존**: `XLSX.read`/`sheet_to_json` 에 **`raw` 옵션을 주지 않는다**.
+  `xlsx@0.18.5` 는 `raw` 미지정 시 `raw=true` 로 동작해 숫자 셀을 JS number 그대로 주지만,
+  `raw:false` 를 주면 12자리 이상이 `toPrecision(6)` 을 타서 `5.24026E+13` 으로 파괴된다(실측 확인).
+  더해서 `Number.isSafeInteger`·`/E\+/` ·자릿수 검증으로 이미 깨진 값을 걸러내고,
+  양식 시트에 "번호 열은 텍스트 서식으로 저장" 안내를 넣었다.
+- **성능**: 번호 중복검사는 `dst_id` 무관하게 `(h_id,s_id)` 전역 + `IN` 1,000개 배치(전량 로드 금지).
+  `DISCOUNT_COUPON` PK 가 `(H_ID,S_ID,SHOP_ID,DST_ID,CS_ID,DSTC_NO)` 라 번호만으로는 seek 가
+  끊기므로 보조 인덱스 스크립트를 별도 제공(`db_scripts/discount_coupon_gift_index.sql`).
+  → **2026-09-08 DB 변경관리(DDL)에 등록 완료.** 센터별 적용(승인·실행)은 그 화면에서 진행.
+  레거시 `{SQL Server}` 드라이버 때문에 **필터드 인덱스는 쓰지 않는다**. 저장은 행별 execute +
+  1,000건 배치 커밋(executemany 금지).
+- **기존 화면 회귀 방지(같이 수정)**:
+  - `customer_coupon_db.fetch_issued` 에 `dc.cs_id <> '_GIFT'` 추가. 이 함수는 `dst_id` 가 비면
+    쿠폰 조건이 통째로 빠지는데 라우터·화면 기본값이 모두 빈값이라, 안 막으면 **고객 쿠폰
+    사용현황 탭에 쿠폰 전량이 섞이고 KPI 가 오염**된다.
+  - `discount_cret_db.fetch_discount_list` 에 `d.dstmr_id <> '_GIFT'` 추가. 할인 등록 화면에서
+    권종을 저장하면 `dstmr_id`/`if_id` 가 지워지고 `dst_sys_yn='Y'` 로 덮여 쿠폰 매칭이 깨진다.
+  - `discount_cret_db.delete_discount` 에 자식 `discount_coupon` 존재 시 삭제 차단 가드 추가
+    (FK 가 없어 지금까지는 발행분이 그대로 고아가 됐다). 라우터는 400 으로 사유를 그대로 노출.
+- **UI**: 탭3 상단 [등록일] 기간선택은 체크 여부와 무관하게 항상 렌더링하고 미체크 시 흐리게
+  비활성화(`opacity`+`pointerEvents:none`). 조건부 렌더링하면 체크할 때마다 툴바 폭이 흔들린다.
+- **권한**: 금액 유가증권이므로 등록·등록취소는 브랜드 이상 권한만(지사 R·매장 S·업로드 U 제외).
+  선불카드 등록(PrepaidCardRtv)과 동일 기준. 조회는 전 계정 허용.
+- **`discount_minor` 시드**: 권종이 `dstmr_id='_GIFT'` 로 저장되므로 상위 분류 1건을 멱등 시드하되
+  **`live_yn='N'`** 으로 만든다. 할인쿠폰 전용 내부 마커라 할인 등록 화면의 분류 드롭다운
+  (`discount_cret_db.fetch_minor_list` 는 `live_yn='Y'` 만 조회)에 노출될 이유가 없다.
+  존재 확인은 `live_yn` 과 무관해서 멱등성은 그대로다.
+- **쿠폰번호 정리(trim)**: 엑셀·손입력 모두 앞뒤 공백 + 중간 공백·하이픈을 제거한 뒤 저장·중복확인한다
+  (`5240-2610-000001` → `52402610000001`). 프론트 `cleanCouponNo`, 백엔드 `clean_dstc_no` 가 같은 규칙.
+  중복확인·무효화도 같은 규칙을 써야 키가 어긋나지 않는다. 정리 후 같아지는 행은 파일 내 중복으로 잡힌다.
+- **`DST_BS_ST` 코드**: PB `d_discount_cret.srd` 기준 `N`=공용사용 / `M`=단품사용 / `Y`=주문사용.
+  금액 쿠폰은 단품이 아니라 주문 전체에 적용되므로 `Y` 를 쓴다(고객쿠폰 `_DCPN` 은 `N` 유지).
+- **`DST_OTD_ST` 코드**: 기존 값은 `N`=사용안함 / `SUSER`=직원할인 / `Y`=연동할인 / `C`=고객쿠폰(고객 특정)
+  인데, 할인쿠폰은 무기명이라 **`U` 를 신설**해 쓴다. `_DCPN`(고객쿠폰)은 종전대로 `C` 유지.
+  `naver/bills_db.py` 의 `is_coupon` 은 `dst_otd_st=='C' and dstmr_id=='_DCPN'` 이라 영향 없음.
+- **이번 범위 밖(POS 협의 안건)**: **`DST_OTD_ST='U'`(무기명 쿠폰) 인식** / 영수증 잔액 미표시 / 정산 출력 금액별 수량 / 총매출 제외 /
+  포인트 적립 제외 / **번호만으로 권종을 찾는 조회 API**(현재 `shop-direct/coupon/use` 는
+  `dst_id`+`dstc_no` 를 둘 다 요구) / **`mark_coupon_used` 가 `live_yn`·유효기간을 보지 않아
+  등록취소·만료 쿠폰도 POS 에서 그대로 사용 처리됨**(화면 확인창에 그 경고를 표시해 둠).
+
+### [2026-09-07.05] 테이블 QR카드 등록 — 모바일 신규 화면 + STABLE.STB_QR_CODE 신설
+- **파일**: `db_scripts/stable_qr_code_alter.sql`(신규), `backend/master_data/stable_cret_db.py`,
+  `backend/master_data/stable_cret_router.py`, `mobile-frontend/src/StableQrCretMobile.jsx`(신규),
+  `mobile-frontend/src/BarcodeScanner.jsx`, `mobile-frontend/src/App.jsx`, `외부적용/db스키마/menu_cc.sql`
+- **배경**: cubeQR 역방향 QR(사전제작 카드) 운영을 위해 webCC 쪽 절반이 비어 있었음. `STB_QR_CODE` 컬럼도,
+  카드를 테이블에 연결하는 UI 도 없었다(저장소 전체 grep 0건). QR 주문기(에폭시 스티커 74×105mm)는 매장·테이블을
+  모르는 채 인쇄소에 100장 단위로 선발주하므로, 매장 설치 시점에 카드를 테이블에 붙이는 화면이 필요하다.
+- **DB(사용자 직접 실행)**: `STABLE.STB_QR_CODE VARCHAR(32) NULL` + 필터드 인덱스 `IX_STABLE_QR_CODE`.
+  인덱스는 필수 — 바인딩 시 "같은 코드를 쓰던 다른 테이블 해제" UPDATE 가 이 컬럼으로 조회하므로 없으면 STABLE 풀스캔.
+  적용 대상: CC1, CC2, CC-AK, CCG, CCHM 각 1회.
+- **백엔드**: 모바일 규칙(새 라우터 파일 금지)에 따라 기존 `stable-cret` 라우터에 엔드포인트 2개 추가.
+  - `fetch_list` SELECT 에 `stb_qr_code` 추가 → **이것만으로 cubeQR 동기화가 동작**(cubeQR `admin_sync_tables` 가 이미 이 키를 읽음)
+  - `normalize_qr_code()` — 스캔값(URL 또는 코드) → 12자 정규화 + 검증문자 확인. `/q/` 뒤만 추출, 대문자화,
+    하이픈·공백 제거, I·L→1 / O→0 치환. 실패 시 `ValueError` → 400
+  - `bind_qr_code()` — 같은 h_id 안에서 같은 코드를 쓰던 다른 테이블을 먼저 NULL 로 만든 뒤(카드 이동, "최신 바인딩 우선")
+    대상 테이블에 저장. 응답 `released > 0` 이면 화면이 "카드를 옮겼습니다" 안내
+  - `unbind_qr_code()` — 연결 해제
+  - `POST /qr-bind` (body `{stb_id, qr_code}`) / `POST /qr-unbind` (body `{stb_id}`), 스코프는 쿼리스트링
+  - ⚠ **`save_list` 는 의도적으로 건드리지 않음.** PC StableCret 이 보내는 dirty 행에는 `stb_qr_code` 가 없어서,
+    save 에 컬럼을 넣으면 테이블명만 고쳐 저장해도 카드 연결이 지워진다
+- **카드 코드 규약(cubeQR `scripts/gen_qr_cards.py` 와 동일 — 한쪽만 바꾸면 발행된 카드 전부 등록 불가)**:
+  Crockford Base32 12자 = 발행일 3자 + 난수 8자 + 검증문자 1자. 예 `07SA7K3M9P2X` (표기 `07S-A7K3M9P2-X`)
+- **모바일 화면**: `m_stable_qr_cret` 「테이블 QR카드 등록」. MobileToolbar + 카드 리스트, 요약바(전체·미연결·연결됨) 탭 필터,
+  행별 [📷 카드 스캔]·[⌨ 직접입력]·[해제]. 조회는 `live_yn:'N'`(활성만 — CASE 로직상 이름과 의미가 반대라 주석 표기).
+  카드 실물에 코드가 인쇄되지 않으므로 직접입력은 예외 경로이고, 실질 폴백은 스캐너의 [사진으로 스캔] 모드.
+  하단에 "cubeQR 어드민에서 [↻ 테이블 새로고침]을 눌러야 반영" 안내.
+- **BarcodeScanner**: 선택적 `square` prop 추가. 기존 `qrbox` 가 1D 바코드용 가로형(폭75%×높이45%)이라 정사각 QR 에
+  맞지 않았음. `square` 면 `min(vw,vh)*0.7` 정사각. 안내 문구도 '바코드'/'QR' 로 분기. 기존 호출자 6곳 영향 없음
+  (기본 false). 카메라 시작 effect 의존성에 `square` 추가.
+- **메뉴(사용자 직접 실행)**: `menu_cc.sql:217` 에 한 줄 추가.
+  `('ALL','ALL','M','m_stable_qr_cret','테이블 QR카드 등록','N','m_shop_mng',1011,0,'Y','ALL','Y','N','N')`
+  — QR 전용이라 `QR_ORDER_YN='Y'`(§17 규칙). 파일 전체 실행 대신 이 줄만 INSERT 해도 된다.
+  매장별 `SHOP_QR_CARD_YN` 단위 게이팅은 SYS_MENU 로 불가하여 브랜드 단위까지만 제한.
+- **검증**: 백엔드 `py_compile` 통과. `normalize_qr_code` 단위테스트 11/11(정상 6형태 + 거부 5종).
+  cubeQR 생성기 ↔ webCC 검증기 교차검증 8,000건 전량 일치. 1글자 오타 검출률 96.7%(이론 31/32).
+  모바일 `eslint` 신규 2파일 0 error, `npm run build` 성공 + `StableQrCretMobile` 청크 생성 확인.
+- **비고**: 카메라는 HTTPS 필수(`BarcodeScanner.jsx:66`). 운영 `https://www.cube-tech.co.kr/webcc-mobile/` 은 충족.
+  프론트 변경이므로 **재빌드 후 `dist/` 를 `D:\webCC\mobile-frontend\dist\` 로 복사** 필요.
+  cubeQR 쪽 상세는 `H:\CubeQR\update_list.md` 2026-09-07 #01.
+
 ## 2026-08-20
 
 ### [2026-08-20.07] BSN_GD_GDS 부모/자식 GD_ID 데이터 정합 스크립트 작성(미실행)

@@ -37,6 +37,14 @@ const numFmt = (v) => {
 /** highlight 컬럼 공통 스타일 (매출금액 등 강조 표시) */
 const HIGHLIGHT_STYLE = { color: '#1976d2', fontWeight: 700 };
 
+/** 엑셀·클립보드용 format 호출 — 반환값이 JSX(객체)면 원본 값으로 되돌린다
+ *  (배지·아이콘처럼 화면에만 필요한 렌더링이 엑셀에 [object Object]로 들어가는 것 방지) */
+const plainFmt = (col, v, row, idx) => {
+  const out = col.format(v, row, idx);
+  if (out && typeof out === 'object') return v ?? '';   // JSX → 원본 값
+  return out ?? '';
+};
+
 /** datetime 자동 포맷 (_dt로 끝나는 컬럼) — YYYY-MM-DD HH:MM:SS */
 const autoDtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 const isDtCol = (col) => !col.format && !col.dateFmt && !col.type && /(_dt|_tm|_date|_time)$/i.test(col.key);
@@ -582,7 +590,7 @@ const DataGrid = ({
       const col = cols[selectedCell.col];
       if (row && col) {
         const v = row[col.key];
-        const text = col.format ? col.format(v, row, selectedCell.row)
+        const text = col.format ? plainFmt(col, v, row, selectedCell.row)
           : col.dateFmt ? applyDateFmt(v, col.dateFmt)
           : col.type === 'num' ? (v === null || v === undefined || v === '' ? '' : isNaN(Number(v)) ? String(v) : Math.round(Number(v)).toLocaleString())
           : isDtCol(col) ? autoDtFmt(v)
@@ -649,7 +657,7 @@ const DataGrid = ({
     const rows   = sortedData.map(row =>
       cols.map(c => {
         const v = row[c.key];
-        if (c.format) return c.format(v);
+        if (c.format) return plainFmt(c, v, row);
         if (c.dateFmt) return applyDateFmt(v, c.dateFmt);
         if (c.type === 'num') return Number(v) || 0;
         if (isDtCol(c)) return autoDtFmt(v);

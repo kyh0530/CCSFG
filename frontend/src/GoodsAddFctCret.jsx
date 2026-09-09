@@ -7,6 +7,7 @@
  * rb_2(기타): 특상 소분류 관리 (goods_special_minor CRUD)
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
@@ -50,7 +51,8 @@ const SPL_DETAIL_COLS = [
   { key: 'gds_bs_sub_qty', label: '자동주문수량',   width: 70, type: 'num', editable: true, noSum: true },
   { key: 'gds_kd_qty',   label: '수량',         width: 50, type: 'num', editable: true, noSum: true },
   { key: 'live_yn',      label: '사용',         width: 50, align: 'center', type: 'checkbox' },
-  { key: 'sort_no',      label: '순서',         width: 50, type: 'num', align: 'center', noSum: true },
+  { key: 'sort_no',      label: '순서',         width: 50, type: 'num', align: 'center', noSum: true, editable: true,
+    headerTitle: '숫자가 작을수록 위로 옵니다.\n같은 세트 분류 안에서만 적용됩니다.\n행을 끌어 옮기거나 숫자를 직접 입력할 수 있습니다.' },
   { key: 'gds_prt_nm',   label: '영수증 출력명', width: 120, editable: true },
   { key: 'cret_usrid',   label: '등록ID',       width: 70, align: 'center', cellStyle: grayStyle },
   { key: 'cret_dt',      label: '등록일',       width: 130, align: 'center', format: dtFmt, cellStyle: grayStyle },
@@ -93,6 +95,55 @@ const SPL_MINOR_COLS = [
   { key: 'mod_usrid',  label: '수정ID', width: 70, align: 'center' },
   { key: 'mod_dt',     label: '수정일', width: 130, align: 'center', format: dtFmt },
 ];
+
+/* ── 구성 순서 도움말 팝오버 ──
+   세트 구성의 노출 순서가 "세트 분류 순 → 구성 순서"라는 점을 모르는 매장이 많아
+   구성 헤더에 상시 노출되는 도움말 버튼을 둔다.
+   부모(세트 구성 패널)가 overflow:hidden 이라 팝오버는 body 포털 + position:fixed 로 띄운다. */
+const SortHelpPopover = ({ anchorRef, onClose }) => {
+  const W = 430;
+  const r = anchorRef.current?.getBoundingClientRect();
+  const left = r
+    ? Math.min(Math.max(8, r.right - W), window.innerWidth - W - 8)
+    : 8;
+  const top = r ? r.bottom + 6 : 60;
+  const H = { fontWeight: 700, color: '#111827', margin: '10px 0 4px' };
+  const UL = { margin: 0, paddingLeft: 17 };
+  return createPortal(
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9998 }} />
+      <div style={{
+        position: 'fixed', top, left, width: W, zIndex: 9999,
+        background: '#fff', border: '1px solid #d1d5db', borderRadius: 8,
+        boxShadow: '0 8px 24px rgba(0,0,0,0.18)', padding: '12px 14px',
+        fontSize: 12, color: '#374151', lineHeight: 1.7, textAlign: 'left',
+      }}>
+        <div style={{ fontWeight: 700, fontSize: 13, color: '#111827', marginBottom: 6 }}>
+          구성 순서 · 삭제 도움말
+        </div>
+        <div style={{ ...H, marginTop: 0 }}>손님 화면에 보이는 순서</div>
+        <ul style={UL}>
+          <li>포스·태블릿에는 <b>① 세트 분류 순서 → ② 구성 순서</b>로 나옵니다.</li>
+          <li>세트 분류끼리의 순서는 위쪽 <b>분류등록</b>에서 정합니다. 이 화면에서는 바꿀 수 없습니다.</li>
+          <li>구성 순서는 <b>같은 세트 분류 안에서만</b> 적용됩니다. 그래서 다른 분류 사이로는 끌어 옮길 수 없습니다.</li>
+        </ul>
+        <div style={H}>순서 바꾸는 방법 (두 가지)</div>
+        <ul style={UL}>
+          <li>행을 <b>위아래로 끌어서</b> 옮깁니다.</li>
+          <li><b>순서</b> 칸을 눌러 숫자를 <b>직접 입력</b>합니다. 숫자가 작을수록 위로 옵니다.</li>
+          <li>어느 쪽이든 바꾼 뒤 <b>저장</b>해야 매장에 내려갑니다.</li>
+        </ul>
+        <div style={H}>삭제할 때 주의</div>
+        <ul style={UL}>
+          <li>아직 저장하지 않은 구성은 바로 지워집니다.</li>
+          <li>이미 저장한 구성은 지워도 <b style={{ color: '#c2410c' }}>매장 포스에는 반영되지 않습니다</b>.
+            매장에서도 빼려면 삭제 대신 <b>사용</b> 체크를 해제하고 저장하세요.</li>
+        </ul>
+      </div>
+    </>,
+    document.body
+  );
+};
 
 const GoodsAddFctCret = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
@@ -267,7 +318,10 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const [splDetail, setSplDetail] = useState([]);
   const [splMinorList, setSplMinorList] = useState([]); // 세트분류 드롭다운
   const [selectedSplMaster, setSelectedSplMaster] = useState(null);
-  const [selectedDetailIdx, setSelectedDetailIdx] = useState(-1);
+  // 행 선택은 배열 인덱스가 아니라 _uid 로 추적 — 순서 편집/정렬로 인덱스가 밀리면 엉뚱한 행이 지워진다
+  const [selectedDetailUid, setSelectedDetailUid] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpBtnRef = useRef(null);
 
   /* ── 즐겨찾기 ── */
   const [showBookmark, setShowBookmark] = useState(false);
@@ -342,11 +396,35 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     return BOOKMARK_COLS.map(c => c.key === 'gdsmr_id' ? { ...c, options: opts } : c);
   }, [splMinorList]);
 
-  /* ── 선택된 마스터 기준 상세 필터 ── */
+  /* ── 세트 분류 표시 순서 (splMinorList 는 sort_no, 분류명 순으로 내려온다) ── */
+  const splMinorOrder = useMemo(() => {
+    const m = new Map();
+    splMinorList.forEach((x, i) => m.set(x.gdsmr_id, i));
+    return m;
+  }, [splMinorList]);
+
+  /* ── 선택된 마스터 기준 상세 필터 + 표시 정렬 ──
+     정렬 기준은 백엔드 ORDER BY(gsm.sort_no, gs.sort_no, gs.gds_nm)와 동일하게 맞춘다.
+     순서를 직접 입력하거나 끌어 옮겼을 때 저장 전에도 실제 순서를 그대로 보여주기 위함.
+     분류가 아직 없는 행(새로 끌어다 놓은 행)은 맨 아래에 둔다. */
   const filteredSplDetail = useMemo(() => {
     if (!selectedSplMaster) return [];
-    return splDetail.filter(r => r.gd_id === selectedSplMaster.gd_id);
-  }, [splDetail, selectedSplMaster]);
+    const grp = (r) => (splMinorOrder.has(r.gdsmr_id) ? splMinorOrder.get(r.gdsmr_id) : 9999);
+    return splDetail
+      .filter(r => r.gd_id === selectedSplMaster.gd_id)
+      .sort((a, b) => (
+        grp(a) - grp(b)
+        || (Number(a.sort_no) || 0) - (Number(b.sort_no) || 0)
+        || String(a.gds_nm || '').localeCompare(String(b.gds_nm || ''))
+      ));
+  }, [splDetail, selectedSplMaster, splMinorOrder]);
+
+  /* 선택 행 인덱스 (하이라이트 동기화) — 정렬이 바뀌어도 같은 행을 따라간다 */
+  const selectedDetailIdx = useMemo(() => {
+    if (selectedDetailUid === null) return null;
+    const idx = filteredSplDetail.findIndex(r => r._uid === selectedDetailUid);
+    return idx >= 0 ? idx : null;
+  }, [selectedDetailUid, filteredSplDetail]);
 
   /* ── 드롭으로 마스터/상세에 행 추가 시 해당 그리드 맨 아래로 스크롤 ── */
   useEffect(() => {
@@ -456,7 +534,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       const groupRows = prev.filter(r => r.gd_id === selectedSplMaster.gd_id);
       const maxSort = groupRows.reduce((m, r) => Math.max(m, Number(r.sort_no) || 0), 0);
       return [...prev, {
-        _uid: ++uidRef.current, _dirty: true,
+        _uid: ++uidRef.current, _dirty: true, _isNew: true,
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
         gd_id: selectedSplMaster.gd_id, gds_id: gd.gd_id, gds_nm: gd.gd_nm,
         gdsmr_id: '', gds_st: selectedSplMaster.gd_spl_st || 'S',
@@ -560,25 +638,40 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════ */
   const detailDragUidRef = useRef(null);
   const [dragOverDetailUid, setDragOverDetailUid] = useState(null);
+  const filteredSplDetailRef = useRef(filteredSplDetail);
+  filteredSplDetailRef.current = filteredSplDetail;
 
+  /* 표시 순서는 "세트 분류 순 → 구성 순서"라서 구성 순서는 같은 분류 안에서만 의미가 있다.
+     다른 분류로 끌어 옮기면 저장 후 제자리로 돌아가므로 아예 막고 이유를 알려준다. */
   const handleDetailReorder = useCallback((targetRow) => {
     const dragUid = detailDragUidRef.current;
     detailDragUidRef.current = null;
     if (!dragUid || dragUid === targetRow._uid) return;
+
+    const dragRow = filteredSplDetailRef.current?.find(r => r._uid === dragUid);
+    if (!dragRow) return;
+    if ((dragRow.gdsmr_id || '') !== (targetRow.gdsmr_id || '')) {
+      showToast('순서는 같은 세트 분류 안에서만 바꿀 수 있습니다. 분류끼리의 순서는 [분류등록]에서 정합니다.', 'warning');
+      return;
+    }
+
     setSplDetail(prev => {
-      const groupId = targetRow.gd_id;
-      const groupRows = prev.filter(r => r.gd_id === groupId);
-      const others = prev.filter(r => r.gd_id !== groupId);
-      const fromIdx = groupRows.findIndex(r => r._uid === dragUid);
-      const toIdx = groupRows.findIndex(r => r._uid === targetRow._uid);
-      if (fromIdx < 0 || toIdx < 0) return prev;
-      const reordered = [...groupRows];
-      const [moved] = reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, moved);
-      const renumbered = reordered.map((r, i) => ({ ...r, sort_no: (i + 1) * 10, _dirty: true }));
+      const sameGroup = (r) => r.gd_id === targetRow.gd_id && (r.gdsmr_id || '') === (targetRow.gdsmr_id || '');
+      const others = prev.filter(r => !sameGroup(r));
+      // 화면에 보이는 순서대로 재배치해야 하므로 표시 정렬 기준을 그대로 적용한 뒤 옮긴다
+      const groupRows = prev.filter(sameGroup).sort((a, b) => (
+        (Number(a.sort_no) || 0) - (Number(b.sort_no) || 0)
+        || String(a.gds_nm || '').localeCompare(String(b.gds_nm || ''))
+      ));
+      const f = groupRows.findIndex(r => r._uid === dragUid);
+      const t = groupRows.findIndex(r => r._uid === targetRow._uid);
+      if (f < 0 || t < 0) return prev;
+      const [moved] = groupRows.splice(f, 1);
+      groupRows.splice(t, 0, moved);
+      const renumbered = groupRows.map((r, i) => ({ ...r, sort_no: (i + 1) * 10, _dirty: true }));
       return [...others, ...renumbered];
     });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const detailRowProps = useCallback((row) => ({
     draggable: true,
@@ -602,12 +695,13 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════ */
   /* 셀 변경 핸들러 (filteredRef 패턴)            */
   /* ═══════════════════════════════════════════ */
-  const filteredSplDetailRef = useRef(filteredSplDetail);
-  filteredSplDetailRef.current = filteredSplDetail;
-  const handleSplDetailChange = useCallback((rowIdx, key, value) => {
-    setSelectedDetailIdx(rowIdx);
+  const handleSplDetailChange = useCallback((rowIdx, key, rawValue) => {
     const target = filteredSplDetailRef.current?.[rowIdx];
-    if (!target || target[key] === value) return;
+    if (!target) return;
+    setSelectedDetailUid(target._uid);
+    // 순서를 직접 입력하는 칸 — 빈 값·문자는 0으로 맞춰야 정렬이 흔들리지 않는다
+    const value = (key === 'sort_no') ? (Number(rawValue) || 0) : rawValue;
+    if (target[key] === value) return;
     const extra = {};
     // 자동주문 체크 시 자동주문수량 1 설정, 해제 시 0
     if (key === 'gds_bs_sub_yn') {
@@ -649,6 +743,41 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════ */
   /* 저장                                        */
   /* ═══════════════════════════════════════════ */
+  /* ── 세트하위상품명 일괄변경 ──
+     구성품 표시명(gds_nm)은 등록 시점 상품명이 박히는 값이라 상품등록에서 상품명을 바꿔도
+     따라오지 않는다. 태블릿·CDPos 세트 화면과 PB 세트 주문서가 이 값을 쓰므로 어긋나면
+     옛 이름이 계속 노출된다 → 상품 마스터(gd_nm)로 매장 전체를 한 번에 맞춘다.
+     영수증 출력명(gds_prt_nm)은 매장이 따로 지정한 값이라 보존한다. */
+  const doSyncGdsNm = () => {
+    if (!filters.shop_id) { showMsg('매장을 선택하세요.', 'warning'); return; }
+    setConfirmDlg({
+      show: true, type: 'confirm',
+      message: '세트 하위 상품명을 상품등록의 상품명으로 일괄 변경합니다.\n\n'
+        + '· 대상: 사용중인 세트 구성품 전체(선택 매장)\n'
+        + '· 영수증 출력명은 변경하지 않습니다.\n\n계속하시겠습니까?',
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        try {
+          setLoading('구성 상품명을 변경하는 중입니다...');
+          const res = await apiFetch(`${API}/spl/detail/sync-gds-nm`, null, {
+            method: 'POST', body: JSON.stringify({
+              h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+            }),
+          });
+          if (res) {
+            showMsg(res.updated > 0 ? `${res.updated}건 변경 완료` : '변경할 항목이 없습니다.',
+              res.updated > 0 ? 'success' : 'info');
+            doSearch();
+          }
+        } catch (e) {
+          showMsg('구성 상품명 변경 오류: ' + e.message, 'error');
+        } finally {
+          setLoading('');
+        }
+      },
+    });
+  };
+
   const doSave = async () => {
     const p = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
     try {
@@ -723,7 +852,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     const newRows = bookmarkData.map((r) => {
       maxSort += 10;
       return {
-        _uid: ++uidRef.current, _dirty: true,
+        _uid: ++uidRef.current, _dirty: true, _isNew: true,
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
         gd_id: selectedSplMaster.gd_id, gds_id: r.gds_id, gds_nm: r.gds_nm,
         gdsmr_id: r.gdsmr_id || '', gds_st: selectedSplMaster.gd_spl_st || 'S',
@@ -741,14 +870,71 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════ */
   /* 삭제                                        */
   /* ═══════════════════════════════════════════ */
+  /* 이미 저장된 구성은 지워도 매장 포스에 삭제가 내려가지 않는다(매장은 변경분만 받아간다).
+     그래서 저장 전 행은 그냥 지우고, 저장된 행은 이 경고를 먼저 띄운다. */
+  const SAVED_DELETE_WARN =
+    '이미 저장되어 매장으로 내려간 구성입니다.\n\n'
+    + '삭제해도 매장 포스에는 반영되지 않아 그대로 남습니다.\n'
+    + '매장에서도 빼려면 삭제 대신 [사용] 체크를 해제하고 저장하세요.\n\n'
+    + '그래도 삭제하시겠습니까?';
+
+  /* ── 구성 1행 삭제 (구성 헤더의 삭제 버튼) ── */
+  const doDeleteDetailRow = () => {
+    const target = filteredSplDetail.find(r => r._uid === selectedDetailUid);
+    if (!target) { showMsg('삭제할 행을 선택하세요.', 'warning'); return; }
+
+    // 저장 전에 추가한 행 — 화면에서만 빼면 된다
+    if (target._isNew) {
+      setSplDetail(prev => prev.filter(r => r._uid !== target._uid));
+      setSelectedDetailUid(null);
+      showToast(`[${target.gds_nm || target.gds_id}] 삭제`, 'info');
+      return;
+    }
+
+    setConfirmDlg({
+      show: true, type: 'warning',
+      message: `[${target.gds_nm || target.gds_id}]\n\n${SAVED_DELETE_WARN}`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        try {
+          setLoading('삭제 중입니다. 잠시만 기다려주세요...');
+          const res = await apiFetch(`${API}/spl/detail/delete`, null, {
+            method: 'POST', body: JSON.stringify({
+              h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+              gd_id: target.gd_id, gds_ids: [target.gds_id],
+            }),
+          });
+          // 재조회하면 편집 중이던 다른 행이 날아가므로 해당 행만 화면에서 제거
+          if (res) {
+            setSplDetail(prev => prev.filter(r => r._uid !== target._uid));
+            setSelectedDetailUid(null);
+            showToast(`[${target.gds_nm || target.gds_id}] 삭제 완료`, 'success');
+          }
+        } catch (e) { showMsg('삭제 오류: ' + e.message, 'error'); }
+        finally { setLoading(false); }
+      },
+    });
+  };
+
   const doDelete = () => {
     if (mode === 'set') {
       if (!selectedSplMaster) { showMsg('세트상품을 선택하세요.', 'warning'); return; }
       const rows = filteredSplDetail;
       if (!rows.length) { showMsg('삭제할 구성이 없습니다.', 'warning'); return; }
+      const savedRows = rows.filter(r => !r._isNew);
+
+      // 저장 전 행만 있으면 경고 없이 화면에서만 제거
+      if (!savedRows.length) {
+        setSplDetail(prev => prev.filter(r => r.gd_id !== selectedSplMaster.gd_id));
+        setSelectedDetailUid(null);
+        showToast(`${rows.length}건 삭제`, 'info');
+        return;
+      }
+
       setConfirmDlg({
-        show: true, type: 'error',
-        message: `[${selectedSplMaster.gd_nm}]의 세트 구성 ${rows.length}건을 삭제하시겠습니까?`,
+        show: true, type: 'warning',
+        message: `[${selectedSplMaster.gd_nm}]의 세트 구성 ${rows.length}건 중 ${savedRows.length}건은 `
+          + `${SAVED_DELETE_WARN}`,
         onOk: async () => {
           setConfirmDlg(prev => ({ ...prev, show: false }));
           try {
@@ -756,10 +942,14 @@ const GoodsAddFctCret = ({ user, onClose }) => {
             const res = await apiFetch(`${API}/spl/detail/delete`, null, {
               method: 'POST', body: JSON.stringify({
                 h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-                gd_id: selectedSplMaster.gd_id, gds_ids: rows.map(r => r.gds_id),
+                gd_id: selectedSplMaster.gd_id, gds_ids: savedRows.map(r => r.gds_id),
               }),
             });
-            if (res) { showMsg(`${res.deleted}건 삭제 완료`, 'success'); doSearch(); }
+            if (res) {
+              setSelectedDetailUid(null);
+              showMsg(`${res.deleted}건 삭제 완료`, 'success');
+              doSearch();
+            }
           } catch (e) { showMsg('삭제 오류: ' + e.message, 'error'); }
           finally { setLoading(false); }
         },
@@ -883,6 +1073,14 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               </div>
             </div>
           )}
+          {mode === 'set' && (
+            <button type="button" onClick={doSyncGdsNm}
+              title="세트 하위 상품명(gds_nm)을 상품등록의 상품명으로 일괄 변경 — 선택 매장 전체, 영수증 출력명은 유지"
+              style={{ height: 24, padding: '0 10px', fontSize: 12, fontWeight: 600, borderRadius: 3,
+                border: '1px solid #f57c00', background: '#fff3e0', color: '#e65100', cursor: 'pointer' }}>
+              세트하위상품명 일괄변경
+            </button>
+          )}
         </PageToolbar>
       </div>
 
@@ -972,10 +1170,17 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                 onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDetailDrop}>
                 <div style={{ padding: '4px 10px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0',
                   borderRadius: '10px 10px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     {selectedSplMaster
                       ? `[${selectedSplMaster.gd_nm}] 세트 구성 — ${selectedSplMaster.gd_spl_st === 'S' ? '세트' : '코스'}`
                       : '상위 세트상품을 클릭하세요'}
+                    <button type="button" ref={helpBtnRef} onClick={() => setHelpOpen(o => !o)}
+                      title="구성 순서와 삭제 규칙 보기"
+                      style={{ padding: '1px 8px', fontSize: 11, fontWeight: 600, borderRadius: 3,
+                        border: `1px solid ${helpOpen ? '#2563eb' : '#cbd5e1'}`,
+                        background: helpOpen ? '#eff6ff' : '#fff', color: '#2563eb', cursor: 'pointer' }}>
+                      ❓ 도움말
+                    </button>
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
@@ -994,14 +1199,8 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                     <button type="button" onClick={doBookmarkApply}
                       style={{ padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
                         border: '1px solid #1976d2', background: '#e3f2fd', color: '#1565c0', cursor: 'pointer' }}>적용</button>
-                    <button type="button" onClick={() => {
-                      if (selectedDetailIdx < 0 || selectedDetailIdx >= filteredSplDetail.length) {
-                        showMsg('삭제할 행을 선택하세요.', 'warning'); return;
-                      }
-                      const target = filteredSplDetail[selectedDetailIdx];
-                      setSplDetail(prev => prev.filter(r => r._uid !== target._uid));
-                      setSelectedDetailIdx(-1);
-                    }}
+                    <button type="button" onClick={doDeleteDetailRow}
+                      title="선택한 구성 1건 삭제 — 이미 저장된 구성은 확인 후 삭제됩니다."
                       style={{ padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
                         border: '1px solid #d32f2f', background: '#ffebee', color: '#c62828', cursor: 'pointer' }}>삭제</button>
                   </div>
@@ -1010,13 +1209,14 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                   <DataGrid menuId={MENU_ID} gridId="dw_1_1" columns={splDetailCols}
                     data={filteredSplDetail}
                     onCellChange={handleSplDetailChange}
-                    onRowClick={(row, idx) => setSelectedDetailIdx(idx)}
+                    onRowClick={(row) => setSelectedDetailUid(row._uid)}
+                    selectedRowIndex={selectedDetailIdx}
                     rowProps={detailRowProps}
                     rowClassName={detailRowClassName}
                     emptyMessage={selectedSplMaster ? (
                       <span style={{ textAlign: 'center' }}>
                         구성 없음 (좌측 상품 드래그 또는 더블클릭으로 추가)<br />
-                        <span style={{ fontSize: 11 }}>추가된 행은 위아래로 드래그하여 순서를 정렬할 수 있습니다.</span>
+                        <span style={{ fontSize: 11 }}>순서는 행을 위아래로 끌거나 [순서] 칸에 숫자를 직접 입력해 바꿉니다.</span>
                       </span>
                     ) : ''}
                     excelName="세트구성" />
@@ -1105,6 +1305,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
       />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
       <Toast toast={toast} onClose={() => setToast(null)} />
+      {mode === 'set' && helpOpen && <SortHelpPopover anchorRef={helpBtnRef} onClose={() => setHelpOpen(false)} />}
     </div>
   );
 };

@@ -40,6 +40,7 @@
      gap: 9px;
      letter-spacing: -0.3px;
      border-bottom: 1px solid rgba(255,255,255,0.06);
+     flex-shrink: 0;   /* 메뉴가 길어져도 로고 영역은 줄어들지 않음 */
    }
    .logo-text-wrap {
      display: flex;
@@ -71,6 +72,7 @@
      justify-content: space-between;
      align-items: center;
      border-bottom: 1px solid rgba(255,255,255,0.06);
+     flex-shrink: 0;   /* 메뉴가 길어져도 프로필 영역은 줄어들지 않음 */
    }
    .user-info {
      display: flex;
@@ -135,26 +137,42 @@
      text-transform: uppercase;
      color: #4a5060;
      letter-spacing: 0.8px;
+     flex-shrink: 0;   /* 메뉴가 길어져도 '메뉴' 라벨은 줄어들지 않음 */
    }
-   
+
    /* ── 메뉴 네비게이션 ── */
    .mdi-menu {
-     flex: 1;
+     flex: 1 1 0;
+     /* ★ min-height:0 필수 — flex 아이템 기본값(min-height:auto)이면 내용 높이 아래로
+        줄어들지 않아 overflow-y:auto 가 동작하지 않고, 사이드바(overflow:hidden)에
+        잘려서 맨 아래 메뉴가 안 보인다. */
+     min-height: 0;
      overflow-y: auto;
      overflow-x: hidden;
      padding: 2px 8px 16px;
+     /* 스크롤바가 항상 자리를 차지해 메뉴 글자가 밀리지 않게 */
+     scrollbar-gutter: stable;
+     overscroll-behavior: contain;
    }
    
    /* 스크롤바 커스텀 */
    .mdi-menu::-webkit-scrollbar {
-     width: 4px;
+     width: 6px;
    }
    .mdi-menu::-webkit-scrollbar-track {
      background: transparent;
    }
    .mdi-menu::-webkit-scrollbar-thumb {
-     background: rgba(255,255,255,0.1);
+     background: rgba(255,255,255,0.18);
      border-radius: 4px;
+   }
+   .mdi-menu::-webkit-scrollbar-thumb:hover {
+     background: rgba(255,255,255,0.35);
+   }
+   /* Firefox */
+   .mdi-menu {
+     scrollbar-width: thin;
+     scrollbar-color: rgba(255,255,255,0.18) transparent;
    }
    
    /* ── 대분류 (메뉴 그룹) ── */
@@ -233,7 +251,8 @@
      transition: max-height 0.25s ease;
    }
    .menu-children.open {
-     max-height: 600px;
+     /* 하위 메뉴가 20개 이상인 그룹(매장관리 등)도 잘리지 않도록 충분히 크게 */
+     max-height: 1600px;
    }
    
    .menu-item {

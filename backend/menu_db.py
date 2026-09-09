@@ -6,8 +6,28 @@ menu_db.py  –  SYS_MENU 테이블 DB 접근 계층
 """
 
 
+def _resolve_user_bsn_type(rtv_st: str) -> str:
+    """
+    접속 ID 단위 업종 지정(cc_user.ccu_rtv_st)을 SYS_MENU.BSN_TYPES 비교값으로 변환.
+
+    - 'A'(전체사용) → 'ALL'   : 업종 필터 자체를 무력화(외식·유통 메뉴 모두 노출)
+    - 'F'(외식형)   → 'FOOD'
+    - 'R'(유통형)   → 'RETAIL'
+    - 그 외/빈값     → ''      : 미지정 → 기존대로 브랜드(SUBSIDIARY.BSN_TYPE) 기준
+    """
+    _v = (rtv_st or "").strip().upper()
+    if _v == "A":
+        return "ALL"
+    if _v == "F":
+        return "FOOD"
+    if _v == "R":
+        return "RETAIL"
+    return ""
+
+
 def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "P", ccu_st: str = "",
-                current_h_id: str = "", current_s_id: str = "", sct_id: str = "") -> list:
+                current_h_id: str = "", current_s_id: str = "", sct_id: str = "",
+                rtv_st: str = "") -> list:
     """
     SYS_MENU 에서 대분류 + 소분류를 조회하여 트리 구조로 반환.
     - db_conn: FastAPI Depends(get_db)를 통해 주입된 연결 객체
@@ -20,6 +40,10 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
     - sct_id: 로그인 사용자의 화면보안 그룹
         · 비어 있으면 보안 필터 우회 (제한 없음)
         · 값이 있으면 SECURITY_DISPLAY(live_yn='N')에 등록된 메뉴는 트리에서 제외
+    - rtv_st: 접속 ID 단위 업종 지정 (cc_user.ccu_rtv_st) — 'F'외식형 / 'R'유통형 / 'A'전체사용
+        · 값이 있으면 브랜드 업종(SUBSIDIARY.BSN_TYPE)보다 **우선** 적용
+        · 비어 있으면(미지정) 기존대로 브랜드 업종 기준 → 기존 사용자 동작 그대로
+        · 대상 메뉴는 BSN_TYPES가 'FOOD'/'RETAIL'인 것들(상품 등록 / 유통형 상품 등록 등)
 
     Returns:
         [
@@ -43,6 +67,9 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
     cur = db_conn.cursor()
     has_brand = bool((current_h_id or "").strip() and (current_s_id or "").strip())
 
+    # 접속 ID 업종 지정 → BSN_TYPES 비교값 ('ALL'=전체통과 / 'FOOD' / 'RETAIL' / ''=브랜드 기준)
+    user_bsn = _resolve_user_bsn_type(rtv_st)
+
     if has_brand:
         # 브랜드 옵션 기반 필터링 (BSN_TYPES + QR/Tablet/Kiosk)
         cur.execute(
@@ -64,9 +91,13 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
                AND m.S_ID = ?
                AND m.PLATFORM_ST = ?
                AND ISNULL(m.LIVE_YN, 'Y') = 'Y'
-               -- 업종 매칭: ALL 메뉴는 모두 노출, 그 외는 브랜드 업종과 일치해야 함
-               AND (ISNULL(m.BSN_TYPES, 'ALL') = 'ALL'
-                    OR m.BSN_TYPES = ISNULL(b.BSN_TYPE, 'FOOD'))
+               -- 업종 매칭 (접속 ID 지정 > 브랜드 업종 순으로 우선 적용)
+               --   ① 접속 ID가 '전체사용'(A)이면 업종 필터 없음
+               --   ② BSN_TYPES='ALL' 공통 메뉴는 항상 노출
+               --   ③ 접속 ID 업종이 지정돼 있으면 그 값과, 미지정이면 브랜드 업종과 일치해야 노출
+               AND (ISNULL(?, '') = 'ALL'
+                    OR ISNULL(m.BSN_TYPES, 'ALL') = 'ALL'
+                    OR m.BSN_TYPES = CASE ISNULL(?, '') WHEN '' THEN ISNULL(b.BSN_TYPE, 'FOOD') ELSE ? END)
                -- 옵션 매칭 (OR 패턴):
                --   ① 메뉴가 옵션을 하나도 마킹하지 않으면 → 옵션 필터 없음 (모든 브랜드 노출)
                --   ② 메뉴가 어느 옵션이라도 'Y' 마킹했으면 → 그 중 하나라도 브랜드 'Y'와 일치하면 노출
@@ -82,9 +113,12 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
             """,
             current_h_id, current_s_id,
             h_id, s_id, platform,
+            user_bsn, user_bsn, user_bsn,
         )
     else:
         # 필터 우회: 세션에 브랜드 정보 없는 사용자(관리자·마스터 등) → 모든 메뉴 노출
+        # 단, 접속 ID에 업종(F/R)이 지정돼 있으면 그것만은 적용한다.
+        #   (미지정·전체사용 → 비교값 'ALL' 로 넘겨 조건 무력화)
         cur.execute(
             """
             SELECT MENU_ID, MENU_NM, PARENT_YN, PARENT_ID, PGM_ID, SORT_NO,
@@ -95,11 +129,15 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
                AND S_ID = ?
                AND PLATFORM_ST = ?
                AND ISNULL(LIVE_YN, 'Y') = 'Y'
+               AND (ISNULL(?, '') = 'ALL'
+                    OR ISNULL(BSN_TYPES, 'ALL') = 'ALL'
+                    OR BSN_TYPES = ?)
              ORDER BY SORT_NO, MENU_ID
             """,
             h_id,
             s_id,
             platform,
+            (user_bsn or 'ALL'), (user_bsn or 'ALL'),
         )
     rows = cur.fetchall()
 

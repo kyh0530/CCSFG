@@ -35,7 +35,8 @@ class AttendPunch(BaseModel):
     lat: float
     lng: float
     accuracy: Optional[int] = 0   # GPS 정확도(m). 0이면 모름
-    device: Optional[str] = ""    # User-Agent + fingerprint hash (프론트에서 조합)
+    dev_id: Optional[str] = ""    # 기기 고유번호(UUID). 폰 저장소에 보관된 값 — 기기 식별용
+    # 구버전 앱이 보내는 device(지문해시)는 pydantic이 무시한다. 기기 식별은 dev_id만 사용.
 
 
 def _client_ip(request: Request) -> str:
@@ -75,7 +76,7 @@ def attend_in(payload: AttendPunch, request: Request,
             shop_id=session["shop_id"], suser_id=session["suser_id"],
             lat=float(payload.lat), lng=float(payload.lng),
             accuracy=int(payload.accuracy or 0),
-            device=(payload.device or "")[:500],
+            dev_id=(payload.dev_id or "")[:40],
             ip=_client_ip(request),
         )
     except ValueError as e:
@@ -99,7 +100,7 @@ def attend_out(payload: AttendPunch, request: Request,
             shop_id=session["shop_id"], suser_id=session["suser_id"],
             lat=float(payload.lat), lng=float(payload.lng),
             accuracy=int(payload.accuracy or 0),
-            device=(payload.device or "")[:500],
+            dev_id=(payload.dev_id or "")[:40],
             ip=_client_ip(request),
         )
     except ValueError as e:

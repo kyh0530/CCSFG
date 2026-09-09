@@ -9,6 +9,7 @@
  *   onScan   - 바코드 인식 성공 콜백 (barcode: string)
  *   onClose  - 닫기 콜백
  *   title    - 헤더 타이틀 (기본: '바코드 스캔')
+ *   square   - true 면 스캔 영역을 정사각형으로 (QR 카드 등). 기본 false(1D 바코드용 가로형)
  *
  * 라이브러리: html5-qrcode
  * HTTPS 필수 (iOS Safari는 HTTPS가 아니면 카메라 권한 자체가 거부됨)
@@ -28,7 +29,7 @@ const savePref = (patch) => {
   try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...loadPref(), ...patch })); } catch { /* ignore */ }
 };
 
-const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔' }) => {
+const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔', square = false }) => {
   const scannerRef = useRef(null);      // Html5Qrcode 인스턴스
   const scannedRef = useRef(false);     // 중복 콜백 방지
   const [error, setError] = useState('');
@@ -79,6 +80,11 @@ const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔' }) =
           {
             fps: 10,
             qrbox: (vw, vh) => {
+              // square: QR 코드(정사각) 전용. 기본은 1D 바코드용 가로 직사각형.
+              if (square) {
+                const s = Math.floor(Math.min(vw, vh) * 0.7);
+                return { width: s, height: s };
+              }
               const w = Math.floor(vw * 0.75);
               return { width: w, height: Math.floor(w * 0.45) };
             },
@@ -178,7 +184,7 @@ const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔' }) =
         scannerRef.current = null;
       }
     };
-  }, [show, mode, onScan]);
+  }, [show, mode, onScan, square]);
 
   /* ── 모드 전환 (선택을 폰별로 저장) ── */
   const switchMode = (m) => {
@@ -413,7 +419,7 @@ const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔' }) =
           {/* 안내 문구 */}
           <div style={st.hint}>
             {focusCtrlSupported
-              ? <>바코드를 사각형 안에 가득 차게 가까이 비춘 뒤, <b>화면을 한 번 탭</b>해 초점을 맞춰주세요.</>
+              ? <>{square ? 'QR' : '바코드'}를 사각형 안에 가득 차게 가까이 비춘 뒤, <b>화면을 한 번 탭</b>해 초점을 맞춰주세요.</>
               : <>초점이 안 맞으면 위 <b>[사진으로 스캔]</b> 탭으로 직접 촬영하세요. (10~15cm 또렷하게)</>}
           </div>
         </>
@@ -422,10 +428,10 @@ const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔' }) =
           {/* 사진 모드 — 네이티브 카메라로 촬영 */}
           <div style={st.photoWrap}>
             <div style={{ fontSize: 56 }}>📷</div>
-            <div style={{ fontSize: 15, fontWeight: 700, marginTop: 8 }}>사진으로 바코드를 촬영하세요</div>
+            <div style={{ fontSize: 15, fontWeight: 700, marginTop: 8 }}>사진으로 {square ? 'QR' : '바코드'}를 촬영하세요</div>
             <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 6, lineHeight: 1.6, textAlign: 'center', padding: '0 28px' }}>
               아래 버튼을 누르면 카메라가 열립니다.<br />
-              바코드가 <b style={{ color: '#fff' }}>화면에 크고 또렷하게</b> 나오도록 찍어주세요.
+              {square ? 'QR' : '바코드'}가 <b style={{ color: '#fff' }}>화면에 크고 또렷하게</b> 나오도록 찍어주세요.
             </div>
             <button type="button" style={st.photoCaptureBtn} onClick={pickPhoto}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -451,7 +457,7 @@ const BarcodeScanner = ({ show, onScan, onClose, title = '바코드 스캔' }) =
       {decoding && (
         <div style={st.decodingOverlay}>
           <div style={st.spinner} />
-          <div style={{ marginTop: 10, fontSize: 13, color: '#fff' }}>사진에서 바코드를 찾는 중...</div>
+          <div style={{ marginTop: 10, fontSize: 13, color: '#fff' }}>사진에서 {square ? 'QR' : '바코드'}를 찾는 중...</div>
           <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
         </div>
       )}

@@ -14,19 +14,41 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import { shiftBadgeColumn } from './shiftUtils';
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_rtv';
+
+/* ── 오늘 'YYYY-MM-DD' (로컬 기준. toISOString은 UTC라 오전에 전날로 밀린다) ── */
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/* ── 퇴근 미기록 상태 판정 ──
+   '' : 아직 출근 전 (근무표에 시프트만 배정된 행)
+   '근무중' : 오늘(또는 미래) 근무건이라 퇴근을 아직 찍을 수 있는 상태
+   '퇴근X'  : 지난 날짜인데 퇴근이 안 찍힌 기록 (보정 대상) */
+const noCheckoutText = (row) => {
+  if (row?.SUW_TO_TM || !row?.SUW_FM_TM) return '';
+  return String(row.SUW_DT || '').substring(0, 10) >= todayStr() ? '근무중' : '퇴근X';
+};
 
 const COLUMNS = [
   { key: 'SHOP_NM', label: '매장명', width: 110 },
   { key: 'SUSER_NM', label: '직원명', width: 80 },
   { key: 'SUSERMR_NM', label: '직원분류', width: 100 },
   { key: 'SUW_DT', label: '근무일', width: 90, dateFmt: 'YYYY-MM-DD' },
+  /* 근무표에서 배정된 시프트 — 등록된 색상 그대로 배지 표시 */
+  shiftBadgeColumn(),
   { key: 'SUW_FM_TM', label: '출근', width: 70,
     format: v => v ? v.substring(11, 16) : '' },
+  /* 퇴근 미기록: 오늘 건이면 '근무중', 지난 날짜면 '퇴근X'(빨강).
+     근무표에 시프트만 배정된 행(출근시간 없음)은 아직 출근 전이므로 빈칸. */
   { key: 'SUW_TO_TM', label: '퇴근', width: 70,
-    format: v => v ? v.substring(11, 16) : '근무중' },
+    format: (v, row) => (v ? v.substring(11, 16) : noCheckoutText(row)),
+    cellStyle: (row) => (noCheckoutText(row) === '퇴근X'
+      ? { color: '#dc2626', fontWeight: 700 } : undefined) },
   { key: 'SUW_TOT_TM', label: '총시간(분)', width: 80, type: 'num' },
   /* ── 잔업·야간·지각·조퇴: 현재 운영에서 쓰지 않아 숨김 ──
      니즈 생기면 아래 블록 주석만 해제하면 복구된다.
@@ -44,14 +66,16 @@ const COLUMNS = [
     options: [{ value: 'Y', label: 'Y' }, { value: 'N', label: 'N' }, { value: '', label: '' }] },
   { key: 'MEMO', label: '메모', width: 150, editable: true },
   /* ── 모바일 출퇴근 위치·기기 정보 (읽기전용, 시스템 기록) ──
-     기기 컬럼은 "<지문해시>|<User-Agent>" 형식. 그리드는 말줄임되어 지문해시가
-     우선 보이고, 엑셀에는 User-Agent까지 전체가 담겨 대리출석 색출에 활용. */
+     기기번호는 폰마다 한 번 발급해 저장해두는 고유번호(UUID).
+     같은 번호가 서로 다른 직원 행에 보이면 한 폰으로 찍은 것 → 대리출석 색출.
+     예전 '출근기기/퇴근기기'(지문해시)는 같은 폰도 값이 바뀌고 같은 기종이면 값이 겹쳐
+     신뢰할 수 없어 화면에서 제거했다 (2026-09-07). 과거 데이터는 테이블에 그대로 남아 있다. */
   { key: 'SUW_FM_DIST', label: '출근거리(m)', width: 80, type: 'num', noSum: true },
   { key: 'SUW_FM_ACC', label: '출근GPS오차(m)', width: 95, type: 'num', noSum: true },
-  { key: 'SUW_FM_DEV', label: '출근기기', width: 120 },
+  { key: 'SUW_FM_DEVID', label: '출근기기번호', width: 130 },
   { key: 'SUW_TO_DIST', label: '퇴근거리(m)', width: 80, type: 'num', noSum: true },
   { key: 'SUW_TO_ACC', label: '퇴근GPS오차(m)', width: 95, type: 'num', noSum: true },
-  { key: 'SUW_TO_DEV', label: '퇴근기기', width: 120 },
+  { key: 'SUW_TO_DEVID', label: '퇴근기기번호', width: 130 },
 ];
 
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', minWidth: 100 };
@@ -200,7 +224,7 @@ const SuserWorkRtv = ({ user, onClose }) => {
       showMsg('신규 등록은 매장을 선택한 후 가능합니다.', 'warning'); return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayStr();   // toISOString은 UTC라 오전 9시 이전에 전날로 들어간다
     const matched = staffList.find(s => pick(s, 'shop_id') === filters.shop_id);
     const shopNm = pick(matched, 'shop_nm') || filters.shop_id;
     const newRow = {

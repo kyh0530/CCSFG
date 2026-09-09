@@ -32,28 +32,36 @@ const fmtMin = (min) => {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
-/** 디바이스 핑거프린트(간단) — UA + 화면 해상도 + 타임존 + 언어 */
-const buildDeviceFingerprint = () => {
+/** 기기 고유번호(UUID)
+ *  최초 1회만 발급해 폰 저장소에 보관하고, 이후 출퇴근마다 그대로 보낸다.
+ *  이전에는 UA + 화면크기 + 타임존을 해시한 핑거프린트를 보냈는데, 브라우저나 OS를
+ *  업데이트하면 값이 바뀌고 기종이 같으면 다른 폰과 값이 겹쳐서 기기 식별에 쓸 수 없었다.
+ *  (2026-09-07 폐기 — 서버도 더 이상 받지 않는다)
+ *  한계: 폰의 브라우저 저장소를 지우거나 시크릿 모드로 들어오면 새 번호가 발급된다.
+ */
+const DEVICE_UUID_KEY = 'webcc_attend_devid';
+
+const getDeviceUuid = () => {
   try {
-    const parts = [
-      navigator.userAgent || '',
-      navigator.language || '',
-      navigator.platform || '',
-      `${screen.width}x${screen.height}x${screen.colorDepth}`,
-      Intl.DateTimeFormat().resolvedOptions().timeZone || '',
-    ];
-    const raw = parts.join('|');
-    // 간단한 hash (FNV-1a 32-bit)
-    let h = 0x811c9dc5;
-    for (let i = 0; i < raw.length; i++) {
-      h ^= raw.charCodeAt(i);
-      h = (h * 0x01000193) >>> 0;
+    const saved = localStorage.getItem(DEVICE_UUID_KEY);
+    if (saved) return saved;
+    // crypto.randomUUID는 HTTPS(보안 컨텍스트)에서만 동작 → 없으면 난수로 직접 조립
+    let uuid = '';
+    if (crypto?.randomUUID) {
+      uuid = crypto.randomUUID();
+    } else if (crypto?.getRandomValues) {
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40;   // version 4
+      b[8] = (b[8] & 0x3f) | 0x80;   // variant
+      const hex = [...b].map(v => v.toString(16).padStart(2, '0')).join('');
+      uuid = `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+    } else {
+      uuid = `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 14)}`;
     }
-    const hash = h.toString(16).padStart(8, '0');
-    // 서버에 보낼 형태: hash + UA 앞부분
-    return `${hash}|${(navigator.userAgent || '').slice(0, 200)}`;
+    localStorage.setItem(DEVICE_UUID_KEY, uuid);
+    return uuid;
   } catch {
-    return navigator.userAgent || '';
+    return '';   // 저장소 차단 환경 — 기기번호 없이 진행 (핑거프린트만 남는다)
   }
 };
 
@@ -207,13 +215,12 @@ const AttendMobile = ({ user, onLogout }) => {
       // watchPosition으로 이미 잡힌 좌표를 우선 사용 (TWA에서 즉시 측위가 timeout 나는 이슈 회피).
       // 없을 때만 getCurrentPosition 호출.
       const loc = coord ?? await getLocation();
-      const device = buildDeviceFingerprint();
       const d = await apiFetchRaw(`${API_BASE}/attend/${kind}`, null, {
         method: 'POST',
         body: JSON.stringify({
           lat: loc.lat, lng: loc.lng,
           accuracy: loc.accuracy,
-          device,
+          dev_id: getDeviceUuid(),
         }),
         signal: ctrl.signal,
       });

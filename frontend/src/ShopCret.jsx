@@ -94,7 +94,7 @@ const OPT_GOODS_REPORT = [
  */
 const ADMIN_QR_URLS = {
   CHANDA: 'https://cd.cube-tech.co.kr/admin/login',
-  CUBEQR: 'https://www.cube-tech.co.kr/qr-admin/login',
+  CUBEQR: 'https://qr.cube-tech.co.kr/admin/login',   // cubeQR 전용 서브도메인 (2026-09-08)
   // STORESEC(매장비서)은 admin 페이지가 넥스트뱅크 앱 쪽에 있어 여기서 QR을 만들지 않는다.
 };
 const QR_TYPE_LABELS = { CHANDA: '찬다', CUBEQR: '큐브QR', STORESEC: '매장비서' };
@@ -124,7 +124,7 @@ export default function ShopCret({ user, onClose }) {
   const searchCtrlRef = useRef(null);
 
   /* 기타 다운로드 항목 키 (신규 시 'N', 일괄 설정에서 제외) */
-  const DN_ETC_KEYS = ['dn_print_form','dn_component','dn_pos','dn_file','dn_trader','dn_shop'];
+  const DN_ETC_KEYS = ['dn_online_crg','dn_print_form','dn_component','dn_pos','dn_file','dn_trader','dn_shop'];
 
   /* ── AlertDialog / ConfirmDialog ── */
   const [alertMsg, setAlertMsg] = useState('');
@@ -1124,6 +1124,7 @@ export default function ShopCret({ user, onClose }) {
                   <fieldset className="dn-group">
                     <legend>기타 <span style={{ fontSize: 10, fontWeight: 400, color: '#94a3b8' }}>— 수동으로만 설정 가능합니다</span></legend>
                     <div className="dn-radio-grid">
+                      {renderDnRadio('온라인결제 구분', 'dn_online_crg')}
                       {renderDnRadio('영수증 이벤트', 'dn_print_form')}
                       {renderDnRadio('POS화면 버튼 배치', 'dn_component')}
                       {renderDnRadio('POS', 'dn_pos', [{ value: 'N', label: '안함' }, { value: 'Y', label: '매장' }])}

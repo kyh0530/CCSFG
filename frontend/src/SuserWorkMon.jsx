@@ -12,39 +12,14 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import { apiFetchRaw } from './fetchUtils';
+import { getShiftColors } from './shiftUtils';   // 시프트 색상 공용 (PB BGR → CSS hex)
+import SuserWorkMonImport from './SuserWorkMonImport';   // 엑셀 일괄등록
 import * as XLSX from 'xlsx';   // vite alias → xlsx-js-style (셀 색상 지원)
 import './page-common.css';
 
 const MENU_ID = 'm_suser_work_mon';
 
-/* ── PB BGR → CSS hex ── */
-const bgrToHex = (bgr, skipWhite = true) => {
-  const v = parseInt(bgr, 10);
-  if (v == null || isNaN(v)) return null;
-  if (skipWhite && v === 16777215) return null;  // 흰색 배경은 기본색 사용
-  const r = v & 0xFF;
-  const g = (v >> 8) & 0xFF;
-  const b = (v >> 16) & 0xFF;
-  return `#${r.toString(16).padStart(2,'0')}${g.toString(16).padStart(2,'0')}${b.toString(16).padStart(2,'0')}`;
-};
-
 const DOW_NAMES = ['일','월','화','수','목','금','토'];
-
-const DEFAULT_COLORS = {
-  T: { bg: '#dbeafe', color: '#1e40af' },
-  A: { bg: '#f3e8ff', color: '#6b21a8' },
-  I: { bg: '#d1fae5', color: '#065f46' },
-  O: { bg: '#fee2e2', color: '#991b1b' },
-  D: { bg: '#fef3c7', color: '#92400e' },
-};
-
-/* ── 시프트의 배경/글자색 결정 ── */
-const getShiftColors = (shift) => {
-  const dc = DEFAULT_COLORS[shift.SUWS_ST] || DEFAULT_COLORS.A;
-  const bg = bgrToHex(shift.SUWS_DP_COLOR, true) || dc.bg;       // 흰색 배경 → 기본색 폴백
-  const fg = bgrToHex(shift.SUWS_DP_COLOR_TEXT, false) || dc.color; // 검정(0) 유효, null만 폴백
-  return { bg, fg };
-};
 
 /* ── 스타일 ── */
 const S = {
@@ -112,6 +87,7 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
 
   /* ── 우클릭 엑셀 메뉴 위치 ── */
   const [contextMenu, setContextMenu] = useState(null);  // { x, y } | null
+  const [importOpen, setImportOpen] = useState(false);   // 엑셀 일괄등록 창
 
   /* ── 선택된 시프트 (상단 팔레트) ── */
   const [selectedShift, setSelectedShift] = useState(null);  // shift object or '__REMOVE__'
@@ -282,6 +258,67 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
     return () => window.removeEventListener('mouseup', onUp);
   }, [dragging, handleMouseUp]);
 
+  /* ── 엑셀 일괄등록 결과를 화면에 반영 (실제 저장은 [저장] 버튼에서) ── */
+  const applyImport = useCallback((list) => {
+    if (!list || list.length === 0) return;
+
+    // 실제로 달라지는 칸만 추린다 (같은 시프트 그대로거나, 원래 비어 있는데 해제인 칸은 제외)
+    const changes = [];
+    for (const r of list) {
+      const cur = assignMap[`${r.suserId}-${r.day}`];
+      if (r.shift) {
+        if (cur && cur.SUWS_ID === r.shift.SUWS_ID) continue;
+      } else if (!cur) {
+        continue;
+      }
+      changes.push(r);
+    }
+    if (changes.length === 0) {
+      showMsg('올린 내용이 지금 근무표와 같습니다. 바뀌는 내용이 없습니다.', 'info');
+      return;
+    }
+
+    const keys = new Set(changes.map(r => `${r.suserId}-${r.day}`));
+    setAssignments(prev => {
+      const updated = prev.filter(a => {
+        const d = parseInt((a.SUW_DT || '').substring(8, 10), 10);
+        return !keys.has(`${a.SUSER_ID}-${d}`);
+      });
+      for (const r of changes) {
+        if (!r.shift) continue;
+        const suwDt = `${year}-${String(month).padStart(2,'0')}-${String(r.day).padStart(2,'0')}`;
+        updated.push({
+          SUSER_ID: r.suserId,
+          SUW_DT: `${suwDt}T00:00:00`,
+          SUW_NO: 1,
+          SUWS_ID: r.shift.SUWS_ID,
+          SUWS_FM_TM: r.shift.SUWS_FM_TM || '',
+          SUWS_TO_TM: r.shift.SUWS_TO_TM || '',
+          SUW_FM_TM: '', SUW_TO_TM: '',
+          _dirty: true,
+        });
+      }
+      return updated;
+    });
+
+    setPendingChanges(prev => {
+      const next = new Map(prev);
+      for (const r of changes) {
+        const key = `${r.suserId}-${r.day}`;
+        next.set(key, r.shift
+          ? { type: 'assign', suserId: r.suserId, day: r.day, shift: r.shift }
+          : { type: 'remove', suserId: r.suserId, day: r.day });
+      }
+      return next;
+    });
+
+    const addCnt = changes.filter(r => r.shift).length;
+    showMsg(
+      `근무표에 반영했습니다. 배정 ${addCnt}건, 해제 ${changes.length - addCnt}건.
+` +
+      '내용을 확인한 뒤 위쪽 [저장] 단추를 눌러 저장하세요.', 'info');
+  }, [assignMap, year, month, showMsg]);
+
   /* ── 저장: 미저장 변경 일괄 API 호출 ── */
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
 
@@ -295,31 +332,28 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
+          /* 셀이 수백 건이어도 요청 한두 번으로 끝나도록 일괄 저장 API 사용 */
+          const items = [];
           for (const [, change] of pendingChanges) {
             const suwDt = `${year}-${String(month).padStart(2,'0')}-${String(change.day).padStart(2,'0')}`;
-            if (change.type === 'remove') {
-              await apiFetchRaw('/api/suser-work-mon/remove', null, {
-                method: 'POST',
-                body: JSON.stringify({
-                  h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-                  suser_id: change.suserId, suw_dt: suwDt,
-                }),
-              });
-            } else {
-              await apiFetchRaw('/api/suser-work-mon/assign', null, {
-                method: 'POST',
-                body: JSON.stringify({
-                  h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-                  suser_id: change.suserId, suw_dt: suwDt,
-                  suws_id: change.shift.SUWS_ID,
-                  suws_fm_tm: change.shift.SUWS_FM_TM || null,
-                  suws_to_tm: change.shift.SUWS_TO_TM || null,
-                }),
-              });
-            }
+            items.push({
+              suser_id: change.suserId,
+              suw_dt: suwDt,
+              suws_id: change.type === 'remove' ? '' : change.shift.SUWS_ID,
+            });
+          }
+          const CHUNK = 2000;   // 서버 상한(5,000건)보다 넉넉히 아래로 잘라 보낸다
+          for (let i = 0; i < items.length; i += CHUNK) {
+            await apiFetchRaw('/api/suser-work-mon/bulk-assign', null, {
+              method: 'POST',
+              body: JSON.stringify({
+                h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+                items: items.slice(i, i + CHUNK),
+              }),
+            });
           }
           setPendingChanges(new Map());
-          showMsg(`저장 완료: ${pendingChanges.size}건`, 'success');
+          showMsg(`저장 완료: ${items.length}건`, 'success');
           // _dirty 플래그 제거
           setAssignments(prev => prev.map(a => ({ ...a, _dirty: false })));
         } catch (e) {
@@ -383,7 +417,7 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
       dows.push(dow);
       header.push(`${d}\n${DOW_NAMES[dow]}`);
     }
-    header.push('근무일', '총시간');
+    header.push('근무일', '총시간', '직원ID');
 
     const aoa = [header];
     const meta = [];  // 데이터 행별 스타일 메타
@@ -415,6 +449,7 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
       }
       row.push(workDays % 1 === 0 ? workDays : Number(workDays.toFixed(1)));
       row.push(Math.round(totalHours));
+      row.push(emp.SUSER_ID);   // 일괄등록으로 다시 올릴 때 직원을 정확히 찾는 열
       aoa.push(row);
       meta.push({ kind: 'emp', shiftPerCol });
     }
@@ -425,7 +460,7 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
       const c = dailySummary.counts[d] || 0;
       cntRow.push(c > 0 ? c : '');
     }
-    cntRow.push('', Object.values(dailySummary.counts).reduce((a, b) => a + b, 0));
+    cntRow.push('', Object.values(dailySummary.counts).reduce((a, b) => a + b, 0), '');
     aoa.push(cntRow);
     meta.push({ kind: 'count' });
 
@@ -435,14 +470,14 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
       const h = dailySummary.hours[d] || 0;
       hourRow.push(h > 0 ? Math.round(h) : '');
     }
-    hourRow.push('', Math.round(Object.values(dailySummary.hours).reduce((a, b) => a + b, 0)));
+    hourRow.push('', Math.round(Object.values(dailySummary.hours).reduce((a, b) => a + b, 0)), '');
     aoa.push(hourRow);
     meta.push({ kind: 'hours' });
 
     /* 시트 생성 + 열너비/헤더높이 */
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    const totalCols = daysInMonth + 3;
-    ws['!cols'] = [{ wpx: 96 }, ...Array.from({ length: daysInMonth }, () => ({ wpx: 42 })), { wpx: 52 }, { wpx: 52 }];
+    const totalCols = daysInMonth + 4;   // 날짜 + 직원 + 근무일/총시간/직원ID
+    ws['!cols'] = [{ wpx: 96 }, ...Array.from({ length: daysInMonth }, () => ({ wpx: 42 })), { wpx: 52 }, { wpx: 52 }, { wpx: 64 }];
     ws['!rows'] = [{ hpx: 30 }];
 
     /* 헤더 스타일 (주말 색상) */
@@ -569,6 +604,17 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
               boxShadow: selectedShift === '__REMOVE__' ? '0 2px 8px rgba(220,38,38,0.2)' : 'none',
             }}>
             🗑 해제
+          </button>
+
+          {/* 엑셀 일괄등록 — 직원이 많아 하나씩 배정하기 어려울 때 */}
+          <button type="button" onClick={() => setImportOpen(true)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto',
+              padding: '4px 12px', borderRadius: 6, cursor: 'pointer',
+              fontSize: 12, fontWeight: 600,
+              border: '1px solid #93c5fd', background: '#eff6ff', color: '#1d4ed8',
+            }}>
+            📥 엑셀 일괄등록
           </button>
         </div>
       )}
@@ -724,6 +770,18 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
       />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
 
+      {/* ── 엑셀 일괄등록 ── */}
+      <SuserWorkMonImport
+        show={importOpen}
+        shifts={shifts}
+        staff={staff}
+        year={year}
+        month={month}
+        daysInMonth={daysInMonth}
+        onApply={applyImport}
+        onClose={() => setImportOpen(false)}
+      />
+
       {/* ── 우클릭 → 엑셀 전환 메뉴 ── */}
       {contextMenu && (
         <>
@@ -734,6 +792,12 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
                 <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
               </svg>
               엑셀 전환
+            </div>
+            <div className="context-menu-item" onClick={() => { setContextMenu(null); setImportOpen(true); }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              엑셀 일괄등록
             </div>
           </div>
         </>

@@ -174,3 +174,104 @@ def remove_shift(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
     cnt = cur.rowcount
     conn.commit()
     return cnt
+
+
+def _fetch_shift_times(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """시프트 ID → (시작시각, 종료시각) 매핑.
+    매장에 등록된 시프트 우선, 없으면 본사(SHOP_ID='ALL') 공통 시프트.
+    ORDER BY로 ALL을 먼저 넣고 매장 것으로 덮어써서 우선순위를 맞춘다.
+    """
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT k.SUWS_ID, k.SUWS_FM_TM, k.SUWS_TO_TM
+          FROM SUSER_WORK_SKD k WITH(NOLOCK)
+         WHERE k.H_ID = ? AND k.S_ID = ? AND k.SHOP_ID IN (?, 'ALL')
+         ORDER BY CASE WHEN k.SHOP_ID = ? THEN 1 ELSE 0 END
+    """, (h_id, s_id, shop_id, shop_id))
+    out = {}
+    for row in cur.fetchall():
+        out[str(row[0])] = (row[1], row[2])
+    return out
+
+
+def save_month_assignments(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                           items: list, username: str):
+    """근무표 일괄 저장 (드래그 배정 저장 + 엑셀 일괄등록 공용).
+
+    items: [{suser_id, suw_dt, suws_id}, ...]
+      - suws_id 있으면 배정 (있으면 UPDATE, 없으면 INSERT)
+      - suws_id 비어 있으면 배정 해제 (실제 출근 기록이 있는 행은 지우지 않는다)
+
+    시프트 시작/종료 시각은 클라이언트 값을 믿지 않고 서버에서 마스터를 조회해 채운다.
+    마스터에 없는 시프트 ID는 건너뛴다(skipped).
+    1,000건마다 중간 커밋 — 대량 등록에서 트랜잭션이 길어져 락이 잡히는 것을 막는다.
+    """
+    shift_times = _fetch_shift_times(conn, h_id, s_id, shop_id)
+    cur = conn.cursor()
+    suw_no = 1                      # 1일 1배정 기본 (assign_shift와 동일)
+    assigned = removed = skipped = 0
+
+    for i, it in enumerate(items, 1):
+        suser_id = str(it.get('suser_id') or '').strip()
+        suw_dt = str(it.get('suw_dt') or '')[:10]
+        suws_id = str(it.get('suws_id') or '').strip()
+
+        if not suser_id or len(suw_dt) != 10:
+            skipped += 1
+            continue
+
+        if suws_id:
+            if suws_id not in shift_times:
+                skipped += 1          # 매장에 없는 시프트
+                continue
+            fm_tm, to_tm = shift_times[suws_id]
+
+            cur.execute("""
+                SELECT COUNT(*)
+                  FROM SUSER_WORK WITH(NOLOCK)
+                 WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+                   AND SUSER_ID = ? AND SUW_DT = ? AND SUW_NO = ?
+            """, (h_id, s_id, shop_id, suser_id, suw_dt, suw_no))
+            exists = cur.fetchone()[0] > 0
+
+            if exists:
+                cur.execute("""
+                    UPDATE SUSER_WORK
+                       SET SUWS_ID    = ?,
+                           SUWS_FM_TM = ?,
+                           SUWS_TO_TM = ?,
+                           MOD_USRID  = ?,
+                           MOD_DT     = GETDATE()
+                     WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+                       AND SUSER_ID = ? AND SUW_DT = ? AND SUW_NO = ?
+                """, (suws_id, fm_tm, to_tm, username,
+                      h_id, s_id, shop_id, suser_id, suw_dt, suw_no))
+            else:
+                cur.execute("""
+                    INSERT INTO SUSER_WORK
+                        (H_ID, S_ID, SHOP_ID, SUSER_ID, SUW_DT, SUW_NO,
+                         SUWS_ID, SUWS_FM_TM, SUWS_TO_TM,
+                         LIVE_YN, CRET_USRID, CRET_DT)
+                    VALUES (?, ?, ?, ?, ?, ?,
+                            ?, ?, ?,
+                            'Y', ?, GETDATE())
+                """, (h_id, s_id, shop_id, suser_id, suw_dt, suw_no,
+                      suws_id, fm_tm, to_tm, username))
+            assigned += 1
+        else:
+            # 배정 해제 — 이미 출근을 찍은 날은 기록 보존을 위해 지우지 않는다
+            cur.execute("""
+                DELETE FROM SUSER_WORK
+                 WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
+                   AND SUSER_ID = ? AND SUW_DT = ?
+                   AND SUW_FM_TM IS NULL
+            """, (h_id, s_id, shop_id, suser_id, suw_dt))
+            cnt = cur.rowcount
+            if cnt and cnt > 0:
+                removed += cnt
+
+        if i % 1000 == 0:
+            conn.commit()
+
+    conn.commit()
+    return {"assigned": assigned, "removed": removed, "skipped": skipped}

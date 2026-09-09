@@ -69,8 +69,13 @@ def _date_to_str(d) -> str:
 
 
 def fetch_today_work(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
-                     suser_id: str, work_date) -> Optional[Dict[str, Any]]:
-    """당일 SUSER_WORK 마지막 레코드 (SUW_NO 최대) 조회."""
+                     suser_id: str, work_date, started_only: bool = False) -> Optional[Dict[str, Any]]:
+    """당일 SUSER_WORK 마지막 레코드 (SUW_NO 최대) 조회.
+
+    started_only=True 면 '실제로 출근한' 행(SUW_FM_TM IS NOT NULL)만 본다.
+    근무표에서 시프트만 배정된 행은 SUW_FM_TM이 비어 있는데, 이를 걸러내지 않으면
+    출근하지도 않은 직원이 '근무중'으로 보인다.
+    """
     cur = conn.cursor()
     cur.execute(
         """
@@ -81,9 +86,12 @@ def fetch_today_work(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
           FROM SUSER_WORK WITH(NOLOCK)
          WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ?
            AND SUW_DT = ?
+           AND ISNULL(LIVE_YN, 'Y') = 'Y'
+           AND (? = 0 OR SUW_FM_TM IS NOT NULL)
          ORDER BY SUW_NO DESC
         """,
-        (h_id, s_id, shop_id, suser_id, _date_to_str(work_date)),
+        (h_id, s_id, shop_id, suser_id, _date_to_str(work_date),
+         1 if started_only else 0),
     )
     row = cur.fetchone()
     if not row:
@@ -110,11 +118,13 @@ def _append_his(prev: Optional[str], line: str) -> str:
 def check_in(conn: pyodbc.Connection, *,
              h_id: str, s_id: str, shop_id: str, suser_id: str,
              lat: float, lng: float, accuracy: int,
-             device: str, ip: str) -> Dict[str, Any]:
+             ip: str, dev_id: str = "") -> Dict[str, Any]:
     """출근 처리.
     1) 매장 좌표 조회 + 거리 검증
-    2) 당일 미퇴근 기록 있으면 에러 (이미 출근 상태)
-    3) SUSER_WORK INSERT (SUW_NO = MAX+1)
+    2) 당일 '출근했는데 아직 퇴근 안 한' 기록 있으면 에러 (이미 출근 상태)
+    3) 근무표에서 시프트만 배정된 행(출근시간 비어 있음)이 있으면 그 행을 채운다.
+       없으면 SUSER_WORK INSERT (SUW_NO = MAX+1)
+       → 시프트 배정과 실제 출퇴근이 한 행으로 유지되어 조회 화면에서 시프트가 같이 보인다.
     """
     geo = fetch_shop_geo(conn, h_id, s_id, shop_id)
     if not geo:
@@ -133,49 +143,88 @@ def check_in(conn: pyodbc.Connection, *,
     now_s = now.strftime('%Y-%m-%d %H:%M:%S')  # datetime도 문자열로 안전 변환
 
     cur = conn.cursor()
-    # 당일 미퇴근 기록 확인
+    # 당일 '출근 후 미퇴근' 기록 확인 (근무표 배정만 된 행은 출근이 아니므로 제외)
     cur.execute(
         "SELECT TOP 1 SUW_NO FROM SUSER_WORK WITH(NOLOCK) "
         "WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ? "
-        "  AND SUW_DT = ? AND SUW_TO_TM IS NULL",
+        "  AND SUW_DT = ? AND SUW_FM_TM IS NOT NULL AND SUW_TO_TM IS NULL "
+        "  AND ISNULL(LIVE_YN, 'Y') = 'Y'",
         (h_id, s_id, shop_id, suser_id, today_s),
     )
     if cur.fetchone():
         raise ValueError("이미 출근 상태입니다. 퇴근 후 다시 출근하세요.")
-
-    # SUW_NO 채번 (당일 MAX + 1)
-    cur.execute(
-        "SELECT ISNULL(MAX(SUW_NO), 0) + 1 FROM SUSER_WORK WITH(NOLOCK) "
-        "WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ? AND SUW_DT = ?",
-        (h_id, s_id, shop_id, suser_id, today_s),
-    )
-    suw_no = int(cur.fetchone()[0])
 
     his = _append_his(
         None,
         f"[{now:%Y-%m-%d %H:%M:%S}] 출근 (거리:{dist}m, GPS정확도:{accuracy}m)"
     )
 
+    # 근무표에서 배정만 된 행(출퇴근 모두 비어 있음) 찾기 → 있으면 그 행에 출근 기록
     cur.execute(
-        """
-        INSERT INTO SUSER_WORK
-            (H_ID, S_ID, SHOP_ID, SUSER_ID, SUW_DT, SUW_NO,
-             SUW_FM_TM, SUW_REAL_FM_TM,
-             SUW_FM_LAT, SUW_FM_LNG, SUW_FM_ACC, SUW_FM_DIST,
-             SUW_FM_DEV, SUW_FM_IP,
-             SUW_HIS, LIVE_YN, CRET_USRID, CRET_DT)
-        VALUES (?, ?, ?, ?, ?, ?,
-                ?, ?,
-                ?, ?, ?, ?,
-                ?, ?,
-                ?, 'Y', ?, GETDATE())
-        """,
-        (h_id, s_id, shop_id, suser_id, today_s, suw_no,
-         now_s, now_s,
-         lat, lng, accuracy, dist,
-         device[:500], ip[:45],
-         his, suser_id),
+        "SELECT TOP 1 SUW_NO FROM SUSER_WORK WITH(NOLOCK) "
+        "WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ? "
+        "  AND SUW_DT = ? AND SUW_FM_TM IS NULL AND SUW_TO_TM IS NULL "
+        "  AND ISNULL(LIVE_YN, 'Y') = 'Y' "     # 삭제(LIVE_YN='N')된 행은 재사용하지 않음
+        "ORDER BY SUW_NO",
+        (h_id, s_id, shop_id, suser_id, today_s),
     )
+    skd_row = cur.fetchone()
+
+    if skd_row:
+        suw_no = int(skd_row[0])
+        cur.execute(
+            """
+            UPDATE SUSER_WORK
+               SET SUW_FM_TM      = ?,
+                   SUW_REAL_FM_TM = ?,
+                   SUW_FM_LAT     = ?,
+                   SUW_FM_LNG     = ?,
+                   SUW_FM_ACC     = ?,
+                   SUW_FM_DIST    = ?,
+                   SUW_FM_DEVID   = ?,
+                   SUW_FM_IP      = ?,
+                   SUW_HIS        = ?,
+                   LIVE_YN        = 'Y',
+                   MOD_USRID      = ?,
+                   MOD_DT         = GETDATE()
+             WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ?
+               AND SUW_DT = ? AND SUW_NO = ?
+            """,
+            (now_s, now_s,
+             lat, lng, accuracy, dist,
+             (dev_id or None), ip[:45],
+             his, suser_id,
+             h_id, s_id, shop_id, suser_id, today_s, suw_no),
+        )
+    else:
+        # SUW_NO 채번 (당일 MAX + 1)
+        cur.execute(
+            "SELECT ISNULL(MAX(SUW_NO), 0) + 1 FROM SUSER_WORK WITH(NOLOCK) "
+            "WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ? AND SUW_DT = ?",
+            (h_id, s_id, shop_id, suser_id, today_s),
+        )
+        suw_no = int(cur.fetchone()[0])
+
+        cur.execute(
+            """
+            INSERT INTO SUSER_WORK
+                (H_ID, S_ID, SHOP_ID, SUSER_ID, SUW_DT, SUW_NO,
+                 SUW_FM_TM, SUW_REAL_FM_TM,
+                 SUW_FM_LAT, SUW_FM_LNG, SUW_FM_ACC, SUW_FM_DIST,
+                 SUW_FM_DEVID, SUW_FM_IP,
+                 SUW_HIS, LIVE_YN, CRET_USRID, CRET_DT)
+            VALUES (?, ?, ?, ?, ?, ?,
+                    ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?,
+                    ?, 'Y', ?, GETDATE())
+            """,
+            (h_id, s_id, shop_id, suser_id, today_s, suw_no,
+             now_s, now_s,
+             lat, lng, accuracy, dist,
+             (dev_id or None), ip[:45],
+             his, suser_id),
+        )
     conn.commit()
 
     return {
@@ -191,7 +240,7 @@ def check_in(conn: pyodbc.Connection, *,
 def check_out(conn: pyodbc.Connection, *,
               h_id: str, s_id: str, shop_id: str, suser_id: str,
               lat: float, lng: float, accuracy: int,
-              device: str, ip: str) -> Dict[str, Any]:
+              ip: str, dev_id: str = "") -> Dict[str, Any]:
     """퇴근 처리.
     1) 매장 좌표 + 거리 검증
     2) 당일 미퇴근 기록 조회 → 없으면 에러
@@ -215,10 +264,12 @@ def check_out(conn: pyodbc.Connection, *,
 
     cur = conn.cursor()
     cur.execute(
+        # 근무표 배정만 된 행(SUW_FM_TM 비어 있음)은 퇴근 대상이 아니므로 제외
         "SELECT TOP 1 SUW_NO, SUW_FM_TM, SUW_HIS "
         "FROM SUSER_WORK WITH(NOLOCK) "
         "WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? AND SUSER_ID = ? "
-        "  AND SUW_DT = ? AND SUW_TO_TM IS NULL "
+        "  AND SUW_DT = ? AND SUW_FM_TM IS NOT NULL AND SUW_TO_TM IS NULL "
+        "  AND ISNULL(LIVE_YN, 'Y') = 'Y' "
         "ORDER BY SUW_NO DESC",
         (h_id, s_id, shop_id, suser_id, today_s),
     )
@@ -249,7 +300,7 @@ def check_out(conn: pyodbc.Connection, *,
                SUW_TO_LNG = ?,
                SUW_TO_ACC = ?,
                SUW_TO_DIST = ?,
-               SUW_TO_DEV = ?,
+               SUW_TO_DEVID = ?,
                SUW_TO_IP = ?,
                SUW_HIS = ?,
                MOD_USRID = ?,
@@ -259,7 +310,7 @@ def check_out(conn: pyodbc.Connection, *,
         """,
         (now_s, now_s, tot_min,
          lat, lng, accuracy, dist,
-         device[:500], ip[:45],
+         (dev_id or None), ip[:45],
          his, suser_id,
          h_id, s_id, shop_id, suser_id, today_s, suw_no),
     )
@@ -280,9 +331,10 @@ def fetch_today_status(conn: pyodbc.Connection, *,
                        h_id: str, s_id: str, shop_id: str, suser_id: str) -> Dict[str, Any]:
     """오늘 출퇴근 상태 조회 (버튼 토글용).
     상태: 'NONE'(미출근) / 'IN'(출근, 미퇴근) / 'OUT'(퇴근 완료)
+    근무표에 시프트만 배정된 행은 출근으로 보지 않는다 (started_only=True).
     """
     today = date.today()
-    last = fetch_today_work(conn, h_id, s_id, shop_id, suser_id, today)
+    last = fetch_today_work(conn, h_id, s_id, shop_id, suser_id, today, started_only=True)
     if not last:
         return {"status": "NONE", "today": today.isoformat()}
     status = "OUT" if last.get("SUW_TO_TM") else "IN"

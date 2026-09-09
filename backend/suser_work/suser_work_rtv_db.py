@@ -19,6 +19,9 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
       단, LIVE_YN='N'(사용안함)인 분류는 제외 — 매장별로 중복 등록된 옛 분류를 'N'으로
       막아두면 본사(ALL) 공통 분류명이 표시된다.
     susermr_emp_id: 직원분류 조회 조건 (빈값=전체). SUSER.SUSERMR_EMP_ID와 직접 비교.
+    시프트(SUWS_*)는 근무표에서 배정된 값. 마스터(SUSER_WORK_SKD)는 매장 것 우선,
+      없으면 본사(SHOP_ID='ALL') 공통 스케줄로 폴백 — 화면에서 등록 색상 그대로 배지로 표시한다.
+      출근시간(SUW_FM_TM)이 비어 있는 행은 '시프트 배정만 된 상태'(아직 출근 전)다.
     """
     cur = conn.cursor()
     sql = """
@@ -28,6 +31,14 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                u.SUSER_NM                    AS SUSER_NM,
                ISNULL(mn.SUSERMR_NM, '')     AS SUSERMR_NM,
                w.SUW_DT,
+               w.SUWS_ID,                    -- 배정 시프트
+               w.SUWS_FM_TM,                 -- 근무표 시작
+               w.SUWS_TO_TM,                 -- 근무표 종료
+               sk.SUWS_NM,
+               sk.SUWS_PRT_NM,
+               sk.SUWS_ST,
+               sk.SUWS_DP_COLOR,
+               sk.SUWS_DP_COLOR_TEXT,
                w.SUW_FM_TM,
                w.SUW_TO_TM,
                w.SUW_TOT_TM,
@@ -41,10 +52,10 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                w.MEMO,
                w.SUW_FM_DIST,
                w.SUW_FM_ACC,
-               w.SUW_FM_DEV,
+               w.SUW_FM_DEVID,
                w.SUW_TO_DIST,
                w.SUW_TO_ACC,
-               w.SUW_TO_DEV,
+               w.SUW_TO_DEVID,
                w.SUW_NO
           FROM SUSER_WORK w WITH(NOLOCK)
           JOIN SUSER u WITH(NOLOCK)
@@ -52,6 +63,15 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
            AND u.SHOP_ID = w.SHOP_ID AND u.SUSER_ID = w.SUSER_ID
           LEFT JOIN SHOP sh WITH(NOLOCK)
             ON sh.H_ID = w.H_ID AND sh.S_ID = w.S_ID AND sh.SHOP_ID = w.SHOP_ID
+          OUTER APPLY (
+              SELECT TOP 1 k.SUWS_NM, k.SUWS_PRT_NM, k.SUWS_ST,
+                     k.SUWS_DP_COLOR, k.SUWS_DP_COLOR_TEXT
+                FROM SUSER_WORK_SKD k WITH(NOLOCK)
+               WHERE k.H_ID = w.H_ID AND k.S_ID = w.S_ID
+                 AND k.SHOP_ID IN (w.SHOP_ID, 'ALL')
+                 AND k.SUWS_ID = w.SUWS_ID
+               ORDER BY CASE WHEN k.SHOP_ID = w.SHOP_ID THEN 0 ELSE 1 END
+          ) sk
           OUTER APPLY (
               SELECT TOP 1 m.SUSERMR_NM
                 FROM SUSER_MINOR m WITH(NOLOCK)

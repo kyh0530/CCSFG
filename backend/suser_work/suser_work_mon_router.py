@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from common_db import get_db
 from suser_work.suser_work_mon_db import (
     fetch_shift_master, fetch_staff_for_calendar, fetch_month_assignments,
-    assign_shift, remove_shift,
+    assign_shift, remove_shift, save_month_assignments,
 )
 
 router = APIRouter(prefix="/api/suser-work-mon", tags=["직원근무표관리"])
@@ -122,3 +122,38 @@ def post_remove(
         return {"ok": True, "deleted": cnt}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"배정 해제 오류: {e}") from e
+
+
+@router.post("/bulk-assign")
+def post_bulk_assign(
+    request: Request,
+    payload: dict,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """근무표 일괄 저장 (드래그 배정 저장 + 엑셀 일괄등록 공용)
+
+    payload: {h_id, s_id, shop_id, items: [{suser_id, suw_dt, suws_id}, ...]}
+      - suws_id 있으면 배정, 비어 있으면 배정 해제
+    한 번에 처리하므로 셀 수백 건을 저장해도 요청은 1회다.
+    """
+    username = _get_username(request)
+    try:
+        h_id = payload.get("h_id", "")
+        s_id = payload.get("s_id", "")
+        shop_id = payload.get("shop_id", "")
+        items = payload.get("items") or []
+
+        if not all([h_id, s_id, shop_id]):
+            raise HTTPException(status_code=400, detail="필수 파라미터 누락")
+        if shop_id.upper() == "ALL":
+            raise HTTPException(status_code=400, detail="매장을 선택한 후 저장하세요.")
+        if not items:
+            raise HTTPException(status_code=400, detail="저장할 내용이 없습니다.")
+        if len(items) > 5000:
+            raise HTTPException(status_code=400, detail="한 번에 5,000건까지 저장할 수 있습니다.")
+
+        return save_month_assignments(conn, h_id, s_id, shop_id, items, username)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"근무표 일괄 저장 오류: {e}") from e

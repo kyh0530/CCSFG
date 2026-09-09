@@ -105,6 +105,9 @@ def post_delete_discount(
     try:
         deleted = delete_discount(conn, body.h_id, body.s_id, body.shop_id, body.dst_id)
         return {"deleted": deleted}
+    except ValueError as e:
+        # 발행된 쿠폰이 달려 삭제를 막은 경우 — 사용자에게 그대로 보여준다
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"할인 삭제 오류: {e}") from e
 

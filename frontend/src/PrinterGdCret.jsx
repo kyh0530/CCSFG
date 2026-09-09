@@ -162,7 +162,12 @@ const PrinterGdCret = ({ user, onClose }) => {
         ppg_no: 0,
         gd_id: gd.gd_id,
         goods_gd_nm: gd.gd_nm || '',
-        ppg_gd_nm: gd.gd_nm || '',
+        // 표시 상품명은 비워 둔다 — PB f_pos_prt_get_bsn_gd 는 PPG_GD_NM 이 있으면
+        // goods.GD_PRT_NM 보다 **우선** 쓴다. 등록 시점 상품명을 박아 두면 나중에
+        // GD_PRT_NM 을 바꿔도 주문서에는 옛 이름이 계속 찍힌다(2026-09-04 매장 확인).
+        // 빈 값이면 PB 가 GD_PRT_NM -> GD_NM 순으로 폴백한다.
+        // 프린터별로 다른 이름이 필요할 때만 그리드에서 직접 입력(editable).
+        ppg_gd_nm: '',
         live_yn: 'Y',
         stbmr_id: '', if_id: '', memo: '', info: '',
         sort_no: 0, cret_usrid: '', cret_dt: '', mod_usrid: '', mod_dt: '',

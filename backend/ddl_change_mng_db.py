@@ -64,18 +64,21 @@ def list_servers() -> list:
 # ═══════════════════════════════════════════════════════════
 
 def fetch_list(status: str = "") -> list:
+    # 컬럼은 SELECT에 쓴 대소문자 그대로 cur.description에 나온다 (테이블 정의는 대문자여도
+    # 소문자로 써야 프론트가 기대하는 소문자 키의 JSON이 나옴 — goods_cret_db.py 등 기존 관례와 동일).
     conn = _accdt_conn()
     try:
         cur = conn.cursor()
-        sql = """
-        SELECT SEQ, TITLE, TARGET_TABLE, STATUS,
-               REQ_USRID, REQ_DT, APPR_USRID, APPR_DT
+        base_sql = """
+        SELECT seq, title, target_table, status,
+               req_usrid, req_dt, appr_usrid, appr_dt
           FROM DDL_CHANGE_MST WITH(NOLOCK)
-         WHERE LIVE_YN = 'Y'
-           AND STATUS = CASE ISNULL(?, '') WHEN '' THEN STATUS ELSE ? END
-         ORDER BY SEQ DESC
+         WHERE live_yn = 'Y'
         """
-        cur.execute(sql, (status or None, status or None))
+        if status:
+            cur.execute(base_sql + " AND status = ? ORDER BY seq DESC", status)
+        else:
+            cur.execute(base_sql + " ORDER BY seq DESC")
         return _rows_to_dicts(cur)
     finally:
         conn.close()
@@ -87,10 +90,10 @@ def fetch_detail(seq: int) -> dict:
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT SEQ, TITLE, TARGET_TABLE, DDL_SQL, ROLLBACK_SQL, REASON, STATUS,
-                   REQ_USRID, REQ_DT, APPR_USRID, APPR_DT, MOD_USRID, MOD_DT
+            SELECT seq, title, target_table, ddl_sql, rollback_sql, reason, status,
+                   req_usrid, req_dt, appr_usrid, appr_dt, mod_usrid, mod_dt
               FROM DDL_CHANGE_MST WITH(NOLOCK)
-             WHERE SEQ = ? AND LIVE_YN = 'Y'
+             WHERE seq = ? AND live_yn = 'Y'
             """,
             seq,
         )
@@ -101,10 +104,10 @@ def fetch_detail(seq: int) -> dict:
 
         cur.execute(
             """
-            SELECT CC_ID, EXEC_STATUS, EXEC_USRID, EXEC_DT, EXEC_MSG
+            SELECT cc_id, exec_status, exec_usrid, exec_dt, exec_msg
               FROM DDL_CHANGE_DTL WITH(NOLOCK)
-             WHERE SEQ = ?
-             ORDER BY CC_ID
+             WHERE seq = ?
+             ORDER BY cc_id
             """,
             seq,
         )

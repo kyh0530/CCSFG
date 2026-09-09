@@ -93,6 +93,9 @@ def fetch_discount_list(
       AND d.shop_id = ?
       AND (? = 'N' OR d.live_yn = 'Y')
       AND (? = '' OR d.dstmr_id = ?)
+      -- 상품교환권 권종(_GIFT)은 전용 화면에서만 관리한다. 여기서 저장하면
+      -- dstmr_id/if_id 가 지워지고 dst_sys_yn 이 'Y' 로 덮여 교환권 매칭이 깨진다.
+      AND d.dstmr_id <> '_GIFT'
     ORDER BY d.sort_no, d.dst_nm
     """
     cur = conn.cursor()
@@ -274,6 +277,17 @@ def delete_discount(
     conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, dst_id: str,
 ) -> int:
     cur = conn.cursor()
+    # 발행된 쿠폰/교환권이 달린 할인은 지우지 않는다. FK 가 없어서 그냥 지우면
+    # discount_coupon 행이 통째로 고아가 된다(금액권이면 손실이 크다).
+    cur.execute("""
+        SELECT COUNT(*) FROM discount_coupon WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND dst_id = ?
+    """, h_id, s_id, shop_id, dst_id)
+    row = cur.fetchone()
+    if row and int(row[0] or 0) > 0:
+        raise ValueError(
+            f'발행된 쿠폰 {int(row[0]):,}건이 있어 삭제할 수 없습니다. '
+            '사용 체크를 해제하세요.')
     cur.execute(
         "DELETE FROM discount WHERE h_id=? AND s_id=? AND shop_id=? AND dst_id=?",
         h_id, s_id, shop_id, dst_id,
