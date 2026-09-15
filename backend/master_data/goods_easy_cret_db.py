@@ -47,6 +47,11 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     SELECT 'gdmr' AS flag,
            gm.h_id, gm.s_id, gm.shop_id,
            gm.gdmr_id, gm.gdmr_nm, gm.sort_no,
+           -- 상위 분류(대/중). 화면 상단 대/중/소 검색조건용
+           ISNULL(gm.gdmj_id, '') AS gdmj_id,
+           ISNULL(gj.gdmj_nm, '') AS gdmj_nm,
+           ISNULL(gj.gdh_id,  '') AS gdh_id,
+           ISNULL(gh.gdh_nm,  '') AS gdh_nm,
            ISNULL(gm.gdmr_dp_color, -1) AS gdmr_dp_color,
            ISNULL(gm.gdmr_dp_color_text, 0) AS gdmr_dp_color_text,
            ISNULL(gm.gdmr_dp_color_fcs, -1) AS gdmr_dp_color_fcs,
@@ -61,6 +66,12 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
              WHERE g.h_id = gm.h_id AND g.s_id = gm.s_id AND g.shop_id = gm.shop_id
                AND g.gdmr_id = gm.gdmr_id AND g.live_yn = 'Y') AS plu_cnt
     FROM goods_minor gm WITH(NOLOCK)
+    LEFT JOIN goods_major gj WITH(NOLOCK)
+           ON gj.h_id = gm.h_id AND gj.s_id = gm.s_id
+          AND gj.shop_id = gm.shop_id AND gj.gdmj_id = gm.gdmj_id
+    LEFT JOIN goods_higher gh WITH(NOLOCK)
+           ON gh.h_id = gj.h_id AND gh.s_id = gj.s_id
+          AND gh.shop_id = gj.shop_id AND gh.gdh_id = gj.gdh_id
     WHERE gm.h_id = ? AND gm.s_id = ? AND gm.shop_id = ?
       AND gm.live_yn = 'Y'
       AND ISNULL(gm.gdmr_bsn_yn, 'Y') = 'Y'
@@ -72,6 +83,8 @@ def fetch_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
            gtm.h_id, gtm.s_id, gtm.shop_id,
            gtm.gdtmr_id AS gdmr_id, gtm.gdtmr_nm AS gdmr_nm,
            ISNULL(gtm.sort_no, 9999) AS sort_no,
+           -- 가상분류는 대/중분류에 속하지 않는다 (빈 값 → 상단 분류검색에서 제외됨)
+           '' AS gdmj_id, '' AS gdmj_nm, '' AS gdh_id, '' AS gdh_nm,
            gtm.gdtmr_dp_color AS gdmr_dp_color,
            gtm.gdtmr_dp_color_text AS gdmr_dp_color_text,
            gtm.gdtmr_dp_color_fcs AS gdmr_dp_color_fcs,
@@ -1103,8 +1116,8 @@ def preview_plu_copy(conn: pyodbc.Connection, h_id: str, s_id: str,
     dn_tf = (dst_info.get('dn_goods_transform') or '').strip().upper()
     if dn_tf in _DN_NM:
         warnings.append(
-            f"받을 매장 [{dst_info.get('shop_nm')}]의 PLU상품 수신이 '{_DN_NM[dn_tf]}'으로 "
-            "되어 있습니다. POS 반영 여부를 확인하세요.")
+            f"받을 매장 [{dst_info.get('shop_nm')}]의 [PLU상품, POS별분류] 수신이 "
+            f"'{_DN_NM[dn_tf]}'으로 되어 있습니다. POS 반영 여부를 확인하세요.")
 
     return {
         'src_shop_id': src_shop, 'src_shop_nm': src_info.get('shop_nm'),
@@ -1433,4 +1446,153 @@ def _execute_plu_copy_impl(conn, h_id, s_id, src_shop_id, dst_shop_id, username,
             cur, conn, h_id, s_id, src_shop, dst_shop, dst_b_id, avail, username))
 
     result['saved'] = result['inserted'] + result['updated']
+    return result
+
+
+# ══════════════════════════════════════════════════════════════════════
+# POS별 상품분류 노출 (POS_GOODS_MINOR)
+#   매장 기기(키오스크·직원태블릿)는 매장 DB pos_goods_minor 를 화이트리스트로 써서
+#   POS 마다 화면에 보일 분류를 제한한다. 행이 없거나 전부 미사용이면 전체 노출(기기 기본동작).
+#   GDMR_ID 에는 일반 소분류(goods_minor.gdmr_id)와 가상분류(goods_transform_minor.gdtmr_id)가
+#   섞여 들어간다(매장 테이블과 동일, FK 없음).
+#   ⚠ 매장 수신(CubeStation master_sync)은 CRET_DT/MOD_DT 증분 upsert 만 하므로
+#     행을 DELETE 하지 않고 LIVE_YN='N' 으로 내리며, 바뀐 행은 반드시 MOD_DT 를 갱신한다.
+#     변화 없는 행은 건드리지 않는다(불필요한 재수신 방지).
+# ══════════════════════════════════════════════════════════════════════
+
+def fetch_pos_goods_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                          pos_id: str = ''):
+    """POS별 노출 분류 조회 (live_yn='Y' 만). pos_id 빈값이면 매장 전체 POS."""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT pos_id, gdmr_id, live_yn, sort_no
+          FROM POS_GOODS_MINOR WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ?
+           AND pos_id = CASE ISNULL(?, '') WHEN '' THEN pos_id ELSE ? END
+           AND live_yn = 'Y'
+         ORDER BY pos_id, sort_no, gdmr_id
+    """, h_id, s_id, shop_id, pos_id or '', pos_id or '')
+    return _rows_to_dicts(cur)
+
+
+def _ph(n: int) -> str:
+    """IN 절 placeholder n 개"""
+    return ", ".join(["?"] * n)
+
+
+def save_pos_goods_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
+                         b_id: str, pos_ids: list, items: list, username: str):
+    """POS별 노출 분류 저장.
+
+    pos_ids : 이번 저장 범위 POS 전체 (체크가 하나도 없는 POS 도 포함 — 그 POS 의 기존 행은 미사용 처리)
+    items   : 체크된 셀만 [{pos_id, gdmr_id, sort_no}]
+    처리    : 없음→INSERT / 미사용→사용 UPDATE / sort_no 변경 UPDATE /
+              범위 POS 의 기존 사용행 중 체크 해제된 것→LIVE_YN='N'. 변화 없는 행은 건드리지 않는다.
+    """
+    cur = conn.cursor()
+    now = datetime.now()
+    b_id = b_id if b_id and b_id != 'ALL' else None
+
+    # ── 입력 정리 ──
+    scope = []
+    for p in pos_ids or []:
+        p = str(p or '').strip()
+        if p and p not in scope:
+            scope.append(p)
+    if not scope:
+        raise ValueError("저장할 POS 가 없습니다.")
+
+    checked = {}   # (pos_id, gdmr_id) → sort_no
+    for it in items or []:
+        p = str(it.get('pos_id') or '').strip()
+        g = str(it.get('gdmr_id') or '').strip()
+        if not p or not g or p not in scope:
+            continue
+        try:
+            sort_no = int(it.get('sort_no') or 0)
+        except (TypeError, ValueError):
+            sort_no = 0
+        checked[(p, g)] = sort_no
+
+    # ── 검증: 사용중 POS / 실제 있는 분류만 ──
+    cur.execute(f"""
+        SELECT pos_id FROM pos WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND live_yn = 'Y'
+           AND pos_id IN ({_ph(len(scope))})
+    """, h_id, s_id, shop_id, *scope)
+    valid_pos = {str(r[0]).strip() for r in cur.fetchall()}
+    bad = [p for p in scope if p not in valid_pos]
+    if bad:
+        raise ValueError(f"사용중이 아닌 POS 가 있습니다: {', '.join(bad)}")
+
+    gd_ids = sorted({g for _, g in checked})
+    valid_gd = set()
+    for i in range(0, len(gd_ids), 500):
+        chunk = gd_ids[i:i + 500]
+        ph = _ph(len(chunk))
+        cur.execute(f"""
+            SELECT gdmr_id FROM goods_minor WITH(NOLOCK)
+             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND live_yn = 'Y'
+               AND gdmr_id IN ({ph})
+            UNION ALL
+            SELECT gdtmr_id FROM goods_transform_minor WITH(NOLOCK)
+             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND live_yn = 'Y'
+               AND gdtmr_id IN ({ph})
+        """, h_id, s_id, shop_id, *chunk, h_id, s_id, shop_id, *chunk)
+        valid_gd.update(str(r[0]).strip() for r in cur.fetchall())
+    bad = [g for g in gd_ids if g not in valid_gd]
+    if bad:
+        raise ValueError(f"없는 분류가 있습니다: {', '.join(bad[:10])}")
+
+    # ── 기존 행 (범위 POS 전체, live_yn 무관) ──
+    cur.execute(f"""
+        SELECT pos_id, gdmr_id, live_yn, sort_no
+          FROM POS_GOODS_MINOR WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ?
+           AND pos_id IN ({_ph(len(scope))})
+    """, h_id, s_id, shop_id, *scope)
+    existing = {(str(r[0]).strip(), str(r[1]).strip()): (r[2], int(r[3] or 0))
+                for r in cur.fetchall()}
+
+    result = {"inserted": 0, "revived": 0, "sort_updated": 0, "deactivated": 0, "unchanged": 0}
+
+    for (p, g), sort_no in checked.items():
+        ex = existing.get((p, g))
+        if ex is None:
+            cur.execute("""
+                INSERT INTO POS_GOODS_MINOR
+                    (h_id, s_id, b_id, shop_id, pos_id, gdmr_id, live_yn, sort_no,
+                     cret_usrid, cret_dt, mod_usrid, mod_dt)
+                VALUES (?, ?, ?, ?, ?, ?, 'Y', ?, ?, ?, ?, ?)
+            """, h_id, s_id, b_id, shop_id, p, g, sort_no, username, now, username, now)
+            result["inserted"] += 1
+        elif ex[0] != 'Y':
+            cur.execute("""
+                UPDATE POS_GOODS_MINOR
+                   SET live_yn = 'Y', sort_no = ?, mod_usrid = ?, mod_dt = ?
+                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND pos_id = ? AND gdmr_id = ?
+            """, sort_no, username, now, h_id, s_id, shop_id, p, g)
+            result["revived"] += 1
+        elif ex[1] != sort_no:
+            cur.execute("""
+                UPDATE POS_GOODS_MINOR
+                   SET sort_no = ?, mod_usrid = ?, mod_dt = ?
+                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND pos_id = ? AND gdmr_id = ?
+            """, sort_no, username, now, h_id, s_id, shop_id, p, g)
+            result["sort_updated"] += 1
+        else:
+            result["unchanged"] += 1
+
+    # ── 체크 해제 → 미사용 (DELETE 금지 — 매장 수신에 전파되지 않음) ──
+    for (p, g), (live, _) in existing.items():
+        if live == 'Y' and (p, g) not in checked:
+            cur.execute("""
+                UPDATE POS_GOODS_MINOR
+                   SET live_yn = 'N', mod_usrid = ?, mod_dt = ?
+                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND pos_id = ? AND gdmr_id = ?
+            """, username, now, h_id, s_id, shop_id, p, g)
+            result["deactivated"] += 1
+
+    conn.commit()
+    result["result"] = "ok"
     return result

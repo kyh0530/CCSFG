@@ -825,6 +825,10 @@ export default function ShopCret({ user, onClose }) {
                     {renderCheck('하이오더', 'highorder_use_yn')}
                     {renderCheck('직원 출퇴근', 'shop_attend_use_yn',
                       '[직원 출퇴근 사용]\n모바일 로그인 화면에 {#4ade80}직원 출퇴근 진입 링크{/}를 노출합니다.\n\n사용 전 필수:\n· 매장 {#fbbf24}위경도(lat/lng){/} 등록 → 출퇴근 GPS 검증 기준\n· SUSER 직원 마스터 등록\n\n{#94a3b8}끄면 일반 사용자에게는 진입 링크 자체가 보이지 않습니다.{/}')}
+                    {/* 켜면 매장 POS가 테이블 사용 현황을 주기적으로 본사로 올리고,
+                        매출조회 > 실시간 판매 분석에 [테이블] 탭이 생긴다. */}
+                    {renderCheck('실시간 테이블 현황', 'shop_stb_trn_yn',
+                      '[실시간 테이블 현황]\n켜면 매장 계산대가 **테이블 사용 현황**을 몇 분 간격으로 본사에 보냅니다.\n{#4ade80}매출조회 > 실시간 판매 분석{/} 에 [테이블] 탭이 생겨, 어느 자리가 차 있고 얼마나 앉아 있는지 지금 이 순간 기준으로 볼 수 있습니다.\n\n{#94a3b8}끄면 탭 자체가 보이지 않고, 매장도 현황을 보내지 않습니다.{/}')}
                   </div>
 
                   {/* ── QR 오더 + QR API 토큰 그룹 ── */}
@@ -1099,7 +1103,10 @@ export default function ShopCret({ user, onClose }) {
                       {renderDnRadio('상품', 'dn_goods')}
                       {renderDnRadio('프린터상품', 'dn_pos_printer_gd')}
                       {renderDnRadio('세트상품', 'dn_goods_special')}
-                      {renderDnRadio('PLU상품', 'dn_goods_transform')}
+                      {/* POS별 상품분류 노출(POS_GOODS_MINOR)도 이 플래그를 함께 쓴다.
+                          가상분류와 같은 시점에 내려가야 분류 코드가 맞물리므로
+                          별도 컬럼을 두지 않았다 (2026-09-11 확정). */}
+                      {renderDnRadio('PLU상품, POS별분류', 'dn_goods_transform')}
                       {renderDnRadio('PLU분류', 'dn_goods_special_minor')}
                     </div>
                   </fieldset>

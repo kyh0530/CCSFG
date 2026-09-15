@@ -7,7 +7,8 @@ import pyodbc
 
 def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     from_dt: str, to_dt: str, suser_id: str = "",
-                    suser_shop_id: str = "", susermr_emp_id: str = ""):
+                    suser_shop_id: str = "", susermr_emp_id: str = "",
+                    suws_id: str = ""):
     """
     근무일지 목록 조회.
     shop_id='ALL'이면 브랜드 전체 매장(본사 조회).
@@ -19,6 +20,7 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
       단, LIVE_YN='N'(사용안함)인 분류는 제외 — 매장별로 중복 등록된 옛 분류를 'N'으로
       막아두면 본사(ALL) 공통 분류명이 표시된다.
     susermr_emp_id: 직원분류 조회 조건 (빈값=전체). SUSER.SUSERMR_EMP_ID와 직접 비교.
+    suws_id: 시프트 조회 조건 (빈값=전체). 근무표에서 배정된 SUSER_WORK.SUWS_ID와 비교.
     시프트(SUWS_*)는 근무표에서 배정된 값. 마스터(SUSER_WORK_SKD)는 매장 것 우선,
       없으면 본사(SHOP_ID='ALL') 공통 스케줄로 폴백 — 화면에서 등록 색상 그대로 배지로 표시한다.
       출근시간(SUW_FM_TM)이 비어 있는 행은 '시프트 배정만 된 상태'(아직 출근 전)다.
@@ -88,11 +90,13 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
            AND (? = '' OR w.SUSER_ID = ?)
            AND (? = '' OR w.SHOP_ID  = ?)
            AND (? = '' OR u.SUSERMR_EMP_ID = ?)
+           AND (? = '' OR w.SUWS_ID = ?)
          ORDER BY w.SHOP_ID, w.SUW_DT, u.SUSER_NM, w.SUW_NO
     """
     cur.execute(sql, (h_id, s_id, shop_id, shop_id, from_dt, to_dt,
                       suser_id, suser_id, suser_shop_id, suser_shop_id,
-                      susermr_emp_id, susermr_emp_id))
+                      susermr_emp_id, susermr_emp_id,
+                      suws_id, suws_id))
     columns = [desc[0] for desc in cur.description]
     rows = []
     for row in cur.fetchall():

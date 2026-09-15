@@ -1,12 +1,15 @@
 """
 naver/bills_db.py — 네이버 스마트플레이스 매출 조회 DB 함수 (조회 전용)
 
-근거 문서: H:\\WORK\\naver\\작업\\webCC_매출조회_개발문서.md v2.5
+근거 문서: H:\\WORK\\naver\\작업\\webCC_매출조회_개발문서.md v2.7
+            + webCC_변경요청_20260914.md (결제수단 한 줄 · 포인트 처리)
   - 조회는 2단 조건: bsn_dt 범위(클러스터드 PK 탐색) + B_TRN_DT 범위(잔여 필터)
   - bsn_mst 클러스터드 PK = (H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO), 비클러스터드 인덱스 없음
   - 응답 필드명은 네이버 규격 그대로 (billId, orderMenus, payments, billDiscounts ...)
   - 개인정보(BC_CARD_NB / BC_APV_NB / CS_CARD_NB)는 SELECT 자체를 금지 (§7)
   - 카드 실승인 판별은 승인번호가 아니라 BA_NO (>0 = POS 정식승인) — §8.1 회신
+  - 카드 계열 미승인 건은 OTHER (2026-09-14 변경. 현금 매출과 섞이지 않게)
+  - 포인트/적립금은 billDiscounts + menuDiscounts 양쪽에 적고 discountAmount 는 한 번만 셈
 
 흐름 (총 DB 왕복 4회, 임시테이블 없음):
   ① bsn_mst 페이지 (TOP limit+1, 커서 페이징)
@@ -299,17 +302,22 @@ _POINT_LIKE = ("M", "T")
 
 
 def _payment_method(bc_st: str, ba_no: int, bc_kd_st: str, acq_id: str, bc_otd_id: str) -> Optional[str]:
-    """paymentMethodType 판정 (문서 §6③ — 실제 승인 통신 여부 기준).
+    """paymentMethodType 판정 (문서 v2.7 §6③ — 실제 승인 통신 여부 기준).
 
     핵심: BA_NO > 0 = POS 정식승인 / NULL·0 = 단말기 임의결제·가승인.
-    의심스러우면 CARD 가 아니라 CASH (네이버 어뷰징 차단 규칙).
+    승인 통신이 없었으면 CARD 로 보내지 않는다 (네이버 어뷰징 차단 규칙).
     미지의 코드는 None — 네이버가 미상으로 처리(§5 nullable).
+
+    2026-09-14 변경 — 카드 계열 미승인 건은 `CASH` 가 아니라 **`OTHER`**.
+      단말기 임의결제가 사업주 매출 통계에서 실제 현금 매출과 섞이지 않게 하려는 것.
+      현금·수표(C/B)와 POS 자체 상품권은 **그대로 CASH** — 바뀐 것은 카드 한 줄뿐이다.
     """
     apv = ba_no > 0
-    if bc_kd_st == "X":                       # 제외 표시 카드행
-        return "CASH"
     if bc_st == "D":                          # 신용카드
-        return "CARD" if apv else "CASH"
+        # BC_KD_ST='X' 는 카드 집계 제외 행이라 실승인으로 보지 않는다
+        return "CARD" if (apv and bc_kd_st != "X") else "OTHER"
+    if bc_kd_st == "X":                       # 카드 외 계열의 집계 제외 행
+        return "CASH"
     if bc_st == "P":                          # 간편결제
         if not apv:
             return "CASH"                     # 임의등록
@@ -348,6 +356,46 @@ def _discount_entry(r: Dict[str, Any]) -> Dict[str, Any]:
         "couponId": _s(r["dst_id"]) if is_coupon else None,
         "couponName": dst_nm if is_coupon else None,
     }
+
+
+def _price_discount(amount: int, base: int = 0) -> Dict[str, Any]:
+    """금액 할인(PRICE) 한 건. 포인트·적립금 전환분에 쓴다.
+
+    base(상품 총액)를 주면 할인율도 채운다 — §6②(a) 의 `discountPercentage` 20.0
+    (10,000원 상품에 포인트 2,000원). 메뉴쪽 분배분에는 문서 표대로 넣지 않는다.
+    """
+    return {
+        "discountType": "PRICE",
+        "discountAmount": amount,
+        "discountPercentage": round(amount * 100 / base, 1) if base > 0 else None,
+        "couponId": None,
+        "couponName": None,
+    }
+
+
+def _distribute(total: int, basis: List[int]) -> List[int]:
+    """전체 할인을 메뉴에 나눈다 (문서 §6② 배분 규칙).
+
+    - 비율: 메뉴 **결제대상 금액** 비율
+    - 소수점: **원단위 절삭(버림)**
+    - 잔액: **최고가 메뉴에 흡수**. 같은 값이면 배열 **마지막 항목**
+
+    예) A 4,000 · B 6,000 · C 11,000 (합 21,000) / 포인트 2,100 → 400 / 600 / 1,100
+    """
+    n = len(basis)
+    if n == 0 or total <= 0:
+        return [0] * n
+    safe = [b if b > 0 else 0 for b in basis]
+    s = sum(safe)
+    if s <= 0:
+        # 기준 금액이 모두 0(전액 할인된 매출 등) — 나눌 근거가 없으니 마지막 항목이 전액 흡수
+        return [0] * (n - 1) + [total]
+    out = [total * b // s for b in safe]                      # 절삭
+    rest = total - sum(out)
+    if rest:
+        # 최고가 메뉴. 동률이면 인덱스가 큰 쪽(배열 마지막)이 이긴다
+        out[max(range(n), key=lambda i: (safe[i], i))] += rest
+    return out
 
 
 # ══════════════════════════════ 조립 ══════════════════════════════
@@ -409,6 +457,9 @@ def _build_bill(
     if odr_st not in _ORDER_TYPE:
         logger.warning("[naver] 미지의 주문형태 b_odr_st=%s billId=%s → DINE_IN 처리", odr_st, bill_id)
 
+    # bsn_gd 라인 합(옵션 포함) — 아래 정합 검증용. 전표 금액과 맞아야 한다
+    line_total = sum(_i(r["bg_real_amt"]) - _i(r["bg_dst_amt"]) for r in gd_rows)
+
     # ── 메뉴/옵션 중첩 (bg_upp_bg_no: long, 0 = 상위 메뉴) ──
     menus: Dict[int, Dict[str, Any]] = {}      # bg_no → 메뉴 dict
     owner: Dict[int, int] = {}                 # bg_no → 소속 상위 메뉴의 bg_no (할인 배치용)
@@ -447,23 +498,21 @@ def _build_bill(
         else:
             bill_discounts.append(entry)
 
-    # ── 결제: 유효행만. 포인트/적립금은 payments 대신 billDiscounts (§6②) ──
+    # ── 결제: 유효행만. 포인트/적립금은 payments 가 아니라 할인으로 (§6②) ──
     payments: List[Dict[str, Any]] = []
-    point_amt = 0
+    point_parts: List[int] = []   # 포인트 건별 금액 — 상품총액을 안 뒤 아래에서 billDiscounts 에 적는다
+    point_bc_no = 0               # 전액 포인트 사용 시 0원 payments 의 paymentId 용
+    point_dt: Optional[str] = None
     for r in crg_rows:
         if (_s(r["live_yn"]) + _s(r["bc_crg_pt"])) not in _VALID_CRG:
             continue
         bc_st, bc_amt = _s(r["bc_st"]), _i(r["bc_amt"])
         if bc_st in _POINT_LIKE:
+            if point_bc_no == 0:
+                point_bc_no = int(r["bc_no"])
+                point_dt = _iso(r["bc_dt"]) or _iso(r["bc_apv_dt"])
             if bc_amt != 0:
-                point_amt += abs(bc_amt)
-                bill_discounts.append({
-                    "discountType": "PRICE",
-                    "discountAmount": abs(bc_amt),
-                    "discountPercentage": None,
-                    "couponId": None,
-                    "couponName": None,
-                })
+                point_parts.append(abs(bc_amt))
             continue
         payments.append({
             "paymentId": f"{bill_id}-{int(r['bc_no'])}",   # 접두 없음(§5)
@@ -477,16 +526,60 @@ def _build_bill(
             ),
         })
 
-    paid_amount = _i(bm["b_real_amt"]) - _i(bm["b_dst_amt"])  # B_REAL_AMT 에 주문할인 미차감
+    ordered_menus = [menus[k] for k in sorted(menus.keys())]
+    point_amt = sum(point_parts)
 
-    # 금액 정합 검증 로그 — paidAmount 산식을 실데이터로 검증 (응답은 그대로 낸다)
-    if not is_refund and payments:
-        crg_sum = sum(p["paidAmount"] for p in payments) + point_amt
+    # 상품 총액 — 검산식 좌변이자 포인트 할인율의 분모
+    product_total = (sum(m["price"] * m["count"] for m in ordered_menus)
+                     + sum(o["totalPrice"] for m in ordered_menus for o in m["menuOptions"]))
+
+    # B_REAL_AMT 에는 주문할인이 차감돼 있지 않고, 포인트는 POS 가 결제로 잡아 둔 금액이라 함께 뺀다.
+    #   paidAmount     = Σ(price × count) − discountAmount
+    #   discountAmount = 서로 다른 할인의 합 (양쪽에 적은 포인트는 한 번만)
+    paid_amount = _i(bm["b_real_amt"]) - _i(bm["b_dst_amt"]) - point_amt
+    discount_amount = _i(bm["b_gd_dst_amt"]) + _i(bm["b_dst_amt"]) + point_amt
+
+    # ── 포인트를 billDiscounts 와 menuDiscounts 양쪽에 적는다 (§6② — 셈은 한 번) ──
+    if point_amt > 0:
+        for part in point_parts:
+            bill_discounts.append(_price_discount(part, product_total))
+        if ordered_menus:
+            # 메뉴 결제대상 금액 비율로 분배. 절삭 잔액은 최고가(동률이면 마지막)가 흡수
+            basis = [m["paidAmount"] for m in ordered_menus]
+            for menu, share in zip(ordered_menus, _distribute(point_amt, basis)):
+                if share <= 0:
+                    continue
+                menu["menuDiscounts"].append(_price_discount(share))
+                menu["paidAmount"] -= share
+        else:
+            logger.warning("[naver] 포인트 사용분을 나눌 메뉴가 없음 billId=%s 포인트=%s",
+                           bill_id, point_amt)
+
+    # ── 결제액이 0원이어도 payments 를 비우지 않는다 (§6① / §6②(b) 전액 포인트 사용) ──
+    if not payments:
+        payments.append({
+            "paymentId": f"{bill_id}-{point_bc_no}",
+            "originalPaymentId": None,
+            "status": "REFUNDED" if is_refund else "PAID",
+            "paymentDateTime": point_dt or bill_dt,
+            "paidAmount": 0,
+            "refundAmount": 0 if is_refund else None,
+            "paymentMethodType": "OTHER",
+        })
+
+    # 금액 정합 검증 로그 — 응답은 그대로 내고 어긋난 건만 남긴다 (§6② 「맞아야 하는 식」)
+    if not is_refund:
+        crg_sum = sum(p["paidAmount"] for p in payments)
         if crg_sum != paid_amount:
+            logger.warning("[naver] 결제 합 불일치 billId=%s paidAmount=%s Σpayments=%s",
+                           bill_id, paid_amount, crg_sum)
+        if ordered_menus and product_total - discount_amount != paid_amount:
             logger.warning(
-                "[naver] 금액 불일치 billId=%s paidAmount=%s Σpayments+포인트=%s",
-                bill_id, paid_amount, crg_sum,
-            )
+                "[naver] 검산식 불일치 billId=%s 상품총액=%s − 할인=%s ≠ paidAmount=%s",
+                bill_id, product_total, discount_amount, paid_amount)
+        if gd_rows and line_total != paid_amount + point_amt:
+            logger.warning("[naver] 라인 합 불일치 billId=%s 전표=%s Σbsn_gd=%s",
+                           bill_id, paid_amount + point_amt, line_total)
 
     return {
         "shopId": _s(bm["shop_id"]),
@@ -497,11 +590,11 @@ def _build_bill(
         "billDateTime": bill_dt,
         "initOrderDateTime": _iso(bm["b_odr_dt"]),
         "businessDate": _s(bm["bsn_dt"]),                  # bsn_dt 그대로 — billDateTime 에서 자르지 않음
-        "discountAmount": _i(bm["b_gd_dst_amt"]) + _i(bm["b_dst_amt"]),
+        "discountAmount": discount_amount,
         "paidAmount": paid_amount,
         "refundAmount": _i(bm["b_rtn_amt"]) if is_refund else None,
         "billDiscounts": bill_discounts,
-        "orderMenus": [menus[k] for k in sorted(menus.keys())],
+        "orderMenus": ordered_menus,
         "payments": payments,
     }
 

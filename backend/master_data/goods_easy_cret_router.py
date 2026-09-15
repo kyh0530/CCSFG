@@ -16,6 +16,7 @@ from master_data.goods_easy_cret_db import (
     fetch_goods_master_list, add_transform_minor, delete_transform_minor,
     fetch_spacer_goods,
     fetch_copy_shop_sel, preview_plu_copy, execute_plu_copy,
+    fetch_pos_goods_minor, save_pos_goods_minor,
 )
 
 router = APIRouter(prefix="/api/goods-easy-cret", tags=["상품PLU관리"])
@@ -285,6 +286,52 @@ def del_transform_minor(
         return delete_transform_minor(conn, h_id, s_id, shop_id, gdtmr_id, username)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"변환소분류 삭제 오류: {e}") from e
+
+
+# ══════════════════════════════════════════════════════════════════════
+# POS별 상품분류 노출 (POS_GOODS_MINOR) — 포스·태블릿·키오스크마다 보일 분류
+# ══════════════════════════════════════════════════════════════════════
+
+@router.get("/pos-goods-minor")
+def get_pos_goods_minor(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    pos_id:  str = Query("",  description="POS ID (빈값=매장 전체 POS)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    try:
+        return fetch_pos_goods_minor(conn, h_id, s_id, shop_id, pos_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"POS별 분류 조회 오류: {e}") from e
+
+
+class PosGoodsMinorSaveBody(BaseModel):
+    h_id: str
+    s_id: str
+    shop_id: str
+    b_id: str = ""
+    pos_ids: List[str]      # 저장 범위 POS 전체 (체크 없는 POS 도 포함 → 기존 행 미사용 처리)
+    items: List[dict]       # 체크된 셀만 [{pos_id, gdmr_id, sort_no}]
+
+@router.post("/pos-goods-minor")
+def post_pos_goods_minor(
+    request: Request,
+    body: PosGoodsMinorSaveBody,
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    username = _get_username(request)
+    try:
+        return save_pos_goods_minor(
+            conn, body.h_id, body.s_id, body.shop_id, body.b_id,
+            body.pos_ids, body.items, username,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"POS별 분류 저장 오류: {e}") from e
 
 
 # ══════════════════════════════════════════════════════════════════════

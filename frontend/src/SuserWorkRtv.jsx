@@ -96,6 +96,8 @@ const SuserWorkRtv = ({ user, onClose }) => {
   const [staffList, setStaffList] = useState([]);
   const [minorList, setMinorList] = useState([]);   // 직원분류(근태분류) 목록
   const [selMinor, setSelMinor] = useState('');     // 선택 직원분류 (SUSERMR_EMP_ID)
+  const [shiftList, setShiftList] = useState([]);   // 시프트 목록
+  const [selShift, setSelShift] = useState('');     // 선택 시프트 (SUWS_ID)
   const [selSuser, setSelSuser] = useState('');
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -112,23 +114,25 @@ const SuserWorkRtv = ({ user, onClose }) => {
 
   useEffect(() => { return () => { staffCtrlRef.current?.abort(); }; }, []);
 
-  /* ── 조건 드롭다운 목록 로드 (직원 + 직원분류) — 병렬이므로 apiFetchRaw ── */
+  /* ── 조건 드롭다운 목록 로드 (직원 + 직원분류 + 시프트) — 병렬이므로 apiFetchRaw ── */
   const loadOptions = useCallback(async (h_id, s_id, shop_id) => {
-    if (!s_id) { setStaffList([]); setMinorList([]); return; }
+    if (!s_id) { setStaffList([]); setMinorList([]); setShiftList([]); return; }
     staffCtrlRef.current?.abort();
     const ctrl = new AbortController();
     staffCtrlRef.current = ctrl;
     const params = { h_id, s_id, shop_id: shop_id || 'ALL' };
     const opts = { signal: ctrl.signal };
     try {
-      const [staff, minors] = await Promise.all([
+      const [staff, minors, shiftsRes] = await Promise.all([
         apiFetchRaw('/api/suser/staff-list', params, opts),
         apiFetchRaw('/api/suser/minor-list', { ...params, st: 'E' }, opts),
+        apiFetchRaw('/api/suser/shift-list', params, opts),
       ]);
       setStaffList(staff || []);
       setMinorList(minors || []);
+      setShiftList(shiftsRes || []);
     } catch (e) {
-      if (e.name !== 'AbortError') { setStaffList([]); setMinorList([]); }
+      if (e.name !== 'AbortError') { setStaffList([]); setMinorList([]); setShiftList([]); }
     }
   }, []);
 
@@ -138,6 +142,7 @@ const SuserWorkRtv = ({ user, onClose }) => {
       loadOptions(filters.h_id, filters.s_id, filters.shop_id);
       setSelMinor('');
       setSelSuser('');
+      setSelShift('');
     }
   }, [filters.h_id, filters.s_id, filters.shop_id, loadOptions]);
 
@@ -168,6 +173,7 @@ const SuserWorkRtv = ({ user, onClose }) => {
         suser_id: selUser || '',
         suser_shop_id: selShop || '',
         susermr_emp_id: selMinor || '',
+        suws_id: selShift || '',
       });
       if (!result) return;
       const rows = Array.isArray(result) ? result : (result.data ?? []);
@@ -178,7 +184,7 @@ const SuserWorkRtv = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [filters, dates, selSuser, selMinor, apiFetch]);
+  }, [filters, dates, selSuser, selMinor, selShift, apiFetch]);
 
   /* ── filteredRef + 셀 변경 (CRUD _uid 패턴) ── */
   const filteredRef = useRef(data);
@@ -387,6 +393,24 @@ const SuserWorkRtv = ({ user, onClose }) => {
                 /* 매장별로 SUSER_ID가 중복될 수 있어 value는 "매장|직원" 복합키 */
                 <option key={`${shop}|${sid}`} value={`${shop}|${sid}`}>
                   {isAllShops ? `${pick(s, 'suser_nm')} (${shopNm})` : pick(s, 'suser_nm')}
+                </option>
+              );
+            })}
+          </select>
+          <span className="filter-label">시프트</span>
+          <select
+            value={selShift}
+            onChange={e => setSelShift(e.target.value)}
+            style={selectStyle}
+          >
+            <option value="">전체</option>
+            {shiftList.map(k => {
+              const id = pick(k, 'suws_id');
+              const nm = pick(k, 'suws_nm');
+              const prt = pick(k, 'suws_prt_nm');
+              return (
+                <option key={id} value={id}>
+                  {prt && prt !== nm ? `${nm} (${prt})` : nm}
                 </option>
               );
             })}

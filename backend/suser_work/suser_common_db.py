@@ -75,3 +75,31 @@ def fetch_staff_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     """
     cur.execute(sql, (h_id, s_id, shop_id, shop_id))
     return _rows_to_dicts(cur)
+
+
+def fetch_shift_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+    """
+    시프트(근무 구분) 드롭다운용 목록 조회 — 출퇴근 조회/기록관리의 조회 조건용.
+
+    시프트 마스터는 매장별 또는 본사(SHOP_ID='ALL') 공통으로 등록되므로
+      shop_id='ALL' → 브랜드 전체 매장 시프트, 특정 매장 → 자기 매장 + 본사(ALL).
+    같은 SUWS_ID가 매장별로 중복 등록될 수 있어 GROUP BY로 1건씩만 반환한다.
+    배정 팔레트(fetch_shift_master)와 달리 SUWS_DP_YN 조건을 걸지 않는다 —
+      캘린더에 더 이상 표시하지 않는 시프트라도 과거 기록 조회에는 필요하기 때문.
+    """
+    cur = conn.cursor()
+    sql = """
+        SELECT k.SUWS_ID                  AS SUWS_ID,
+               MIN(k.SUWS_NM)             AS SUWS_NM,
+               MIN(ISNULL(k.SUWS_PRT_NM, '')) AS SUWS_PRT_NM
+          FROM SUSER_WORK_SKD k WITH(NOLOCK)
+         WHERE k.H_ID = ?
+           AND k.S_ID = ?
+           AND (? = 'ALL' OR k.SHOP_ID = ? OR k.SHOP_ID = 'ALL')
+           AND k.LIVE_YN = 'Y'
+           AND k.SUWS_NM IS NOT NULL AND k.SUWS_NM <> ''
+         GROUP BY k.SUWS_ID
+         ORDER BY MIN(k.SORT_NO), k.SUWS_ID
+    """
+    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    return _rows_to_dicts(cur)

@@ -2,17 +2,19 @@
  * 선불카드 현황 (기타관리)
  * PB 원본: w_prepaid_card_rtv
  *
- * 5개 탭:
+ * 7개 탭:
  *   1) 사용 세부 내역   (dw_1 → d_bsn_mst_etc_rtv)
  *   2) 충전 세부 내역   (dw_2 → d_prepaid_card_entry_save_rtv)
  *   3) 매장별 합계      (dw_3 → d_prepaid_card_entry_save_sum_rtv)
  *   4) 카드 발행 현황   (dw_4 → d_prepaid_card_rtv) — 저장 가능
  *   5) 매장별 환경 설정 (dw_5 → d_prepaid_shop_cret) — 저장 가능, ppcard_admin_yn 권한
+ *   6) 선불카드 등록    (dw_6, webCC 신규) — 타 POS 이관·신규 INSERT
+ *   7) 잔액 조정        (dw_7, webCC 신규) — 기존 카드 증액/감액 (CubeStation 충전/사용 수불과 동일 처리)
  */
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import PageToolbar from './PageToolbar';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DateRangePicker, { getDefaultDates, SingleDatePicker } from './DateRangePicker';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
@@ -54,7 +56,7 @@ const COLS_TAB2 = [
   { key: 'pce_ppce_no',           label: '순번',       width: 60,  type: 'num' },
   { key: 'pce_ppce_amt',          label: '충전금액',   width: 100, type: 'num' },
   { key: 'pce_bc_st',             label: '결제구분',   width: 70,  align: 'center',
-    format: (v) => ({ C: '현금', D: '카드', O: '온라인' }[v] || v || '') },
+    format: (v) => ({ C: '현금', D: '카드', O: '온라인', J: '조정' }[v] || v || '') },
   { key: 'pce_ppce_crg_cash_amt', label: '현금',       width: 90,  type: 'num' },
   { key: 'pce_ppce_crg_card_amt', label: '카드',       width: 90,  type: 'num' },
   { key: 'pce_ppce_crg_oln_amt',  label: '온라인',     width: 90,  type: 'num' },
@@ -126,7 +128,7 @@ const COLS_POP = [
   { key: 'ppc_save_amt',    label: '충전금액',     width: 100, type: 'num' },
   { key: 'ppc_use_amt',     label: '사용금액',     width: 100, type: 'num' },
   { key: 'pce_bc_st',       label: '결제',         width: 60,  align: 'center',
-    format: (v) => ({ C: '현금', D: '카드', O: '온라인' }[v] || v || '') },
+    format: (v) => ({ C: '현금', D: '카드', O: '온라인', J: '조정' }[v] || v || '') },
   { key: 'live_yn',         label: '취소',         width: 50,  align: 'center',
     format: (v) => <input type="checkbox" checked={v === 'N'} readOnly style={{ cursor: 'default' }} /> },
   { key: 'ppce_m_add_pnt',  label: '적립 마일리지', width: 100, type: 'num' },
@@ -159,6 +161,62 @@ const CRET_HEADER_MAP = {
   '카드등록일': 'ppc_cret_dt', '개설일': 'ppc_cret_dt', 'ppc_cret_dt': 'ppc_cret_dt',
   '사용여부': 'live_yn', '사용': 'live_yn', 'live_yn': 'live_yn',
 };
+
+/* ── 탭7: 잔액 조정 컬럼 (처리매장 옵션은 컴포넌트에서 주입) ── */
+const ADJ_FIELDS = [
+  { key: 'shop_id',      label: '처리매장',       width: 200, editable: true, type: 'select', options: [] },
+  { key: 'ppc_no',       label: '카드번호',       width: 180, editable: true },
+  { key: 'card_shop_nm', label: '발급매장',       width: 120 },
+  { key: 'cur_avb',      label: '현재 가용금액',  width: 110, type: 'num', noSum: true },
+  { key: 'adj_amt',      label: '조정금액 (+증액 / −감액)', width: 160, editable: true, type: 'num' },
+  { key: 'after_avb',    label: '조정 후 잔액',   width: 110, type: 'num', noSum: true },
+  { key: 'memo',         label: '조정사유 (필수)', width: 240, editable: true },
+  { key: '_status',      label: '카드상태',       width: 90,  align: 'center',
+    cellStyle: (r) => ({ fontWeight: 600,
+      color: r._found === false ? '#dc2626' : r._live === 'N' ? '#d97706' : r._found ? '#15803d' : '#9ca3af' }) },
+];
+
+/* 잔액 조정 엑셀 헤더 → 필드 매핑 (열 순서: A=처리매장 B=카드번호 C=조정금액 D=조정사유) */
+const ADJ_FIELD_ORDER = ['shop_id', 'ppc_no', 'adj_amt', 'memo'];
+const ADJ_HEADER_MAP = {
+  '처리매장': 'shop_id', '매장ID': 'shop_id', '매장코드': 'shop_id', '매장': 'shop_id',
+  '발급매장': 'shop_id', 'shop_id': 'shop_id', 'SHOP_ID': 'shop_id',
+  '카드번호': 'ppc_no', '선불카드번호': 'ppc_no', 'PP카드번호': 'ppc_no', 'ppc_no': 'ppc_no', 'PPC_NO': 'ppc_no',
+  '조정금액': 'adj_amt', '조정액': 'adj_amt', '증감액': 'adj_amt', '가감액': 'adj_amt',
+  '금액': 'adj_amt', '이관금액': 'adj_amt', 'adj_amt': 'adj_amt',
+  '조정사유': 'memo', '사유': 'memo', '메모': 'memo', '비고': 'memo', 'memo': 'memo',
+};
+
+const resolveAdjField = (header) => {
+  const raw = String(header).trim();
+  const key = ADJ_HEADER_MAP[raw] || ADJ_HEADER_MAP[raw.replace(/\s+/g, '')];
+  if (key) return key;
+  const h = raw.replace(/\s+/g, '');
+  if (/(조정|증감|가감|이관).*(금액|액)/.test(h)) return 'adj_amt';
+  if (/(사유|메모|비고|내용)/.test(h)) return 'memo';
+  if (/(카드).*(번호|no)/i.test(h)) return 'ppc_no';
+  if (/(매장)/.test(h)) return 'shop_id';
+  return null;
+};
+
+/* 조정금액 파서 — 부호 있는 숫자. 엑셀 음수 표기 (10,000) · 유니코드 −(U+2212) 도 감액으로 인식 */
+const parseAdjAmt = (v) => {
+  if (v === '' || v === null || v === undefined) return 0;
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = String(v).trim();
+  if (!s) return 0;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }        // (10,000) → 감액
+  s = s.replace(/[\u2212\u2013\u2014]/g, '-').replace(/[,\s원]/g, '');
+  if (s.startsWith('-')) { neg = !neg; s = s.slice(1); }
+  else if (s.startsWith('+')) s = s.slice(1);
+  const n = Number(s);
+  if (!isFinite(n)) return 0;
+  return neg ? -n : n;
+};
+
+/* 한 번에 저장 가능한 조정 건수 (백엔드 ADJ_MAX_ROWS 와 동일 — 단일 트랜잭션 잠금 수 제한) */
+const ADJ_MAX_ROWS = 1000;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -210,6 +268,7 @@ const TAB_LIST = [
   { key: 'card',     label: '카드 발행 현황' },
   { key: 'config',   label: '매장별 환경 설정' },
   { key: 'cret',     label: '선불카드 등록' },
+  { key: 'adjust',   label: '잔액 조정' },
 ];
 
 const API_BASE = '/api/etcRtv/prepaidCard';
@@ -263,9 +322,29 @@ const PrepaidCardRtv = ({ user, onClose }) => {
   const dataCretRef = useRef(dataCret);
   dataCretRef.current = dataCret;
 
-  /* 브랜드 이상 권한 (지사 R / 매장 S / 업로드 U 는 등록 불가) */
+  /* ── 탭7: 잔액 조정 ── */
+  const [dataAdj, setDataAdj] = useState([]);
+  const [adjDate, setAdjDate] = useState(todayStr());      // 조정 영업일 (prepaid_card_entry.bsn_dt)
+  const [adjHelpOpen, setAdjHelpOpen] = useState(false);
+  const adjUidRef = useRef(0);
+  const adjLookupCtrls = useRef(new Map());                // 행별 잔액조회 AbortController (_uid → ctrl)
+  const adjBulkCtrlRef = useRef(null);                     // 잔액 일괄조회 AbortController
+  const adjFileRef = useRef(null);
+  const [adjFileName, setAdjFileName] = useState('');
+  const [adjSelUid, setAdjSelUid] = useState(null);        // 선택된 행 _uid (삭제 대상)
+  const dataAdjRef = useRef(dataAdj);
+  dataAdjRef.current = dataAdj;
+
+  /* ── 권한 ──
+   *   isCcUser      : CC 마스터 계정 (cc_user 에 없어 권한 컬럼이 없으므로 모든 검사 통과)
+   *   canPpcard     : 선불카드 관리자 — 매장별 환경설정 · 선불카드 등록 · 잔액 조정 · 카드 사용중지 저장에 필요
+   *   isBrandLevel  : 브랜드 이상 (지사 R / 매장 S / 업로드전용 U 제외)
+   *   canRegister   : 등록·조정 가능 여부 = 브랜드 이상 + 선불카드 관리자
+   */
   const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
-  const canRegister = isCcUser || !['R', 'S', 'U'].includes(user?.ccu_st || '');
+  const canPpcard = isCcUser || user?.ppcard_admin_yn === 'Y';
+  const isBrandLevel = isCcUser || !['R', 'S', 'U'].includes(user?.ccu_st || '');
+  const canRegister = isBrandLevel && canPpcard;
 
   /* 원본 데이터 (프론트 필터용) */
   const [rawTab2, setRawTab2] = useState([]);
@@ -297,6 +376,9 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       searchCtrlRef.current?.abort();
       popupCtrlRef.current?.abort();
       cretShopCtrlRef.current?.abort();
+      adjLookupCtrls.current.forEach(c => c.abort());
+      adjLookupCtrls.current.clear();
+      adjBulkCtrlRef.current?.abort();
     };
   }, []);
 
@@ -453,8 +535,8 @@ const PrepaidCardRtv = ({ user, onClose }) => {
   /* ── 저장 ── */
   const doSave = useCallback(async () => {
     if (activeTab === 'card') {
-      if (user?.ppcard_admin_yn !== 'Y') {
-        showMsg('사용/중지 권한이 없습니다. 관리자에게 문의하시기 바랍니다.', 'warning');
+      if (!canPpcard) {
+        showMsg('선불카드 관리자 권한이 없어 사용/중지를 저장할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning');
         return;
       }
       if (modifiedTab4.size === 0) { showMsg('변경된 데이터가 없습니다.', 'warning'); return; }
@@ -487,8 +569,8 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       });
 
     } else if (activeTab === 'config') {
-      if (user?.ppcard_admin_yn !== 'Y') {
-        showMsg('사용/중지 권한이 없습니다. 관리자에게 문의하시기 바랍니다.', 'warning');
+      if (!canPpcard) {
+        showMsg('선불카드 관리자 권한이 없어 매장별 환경설정을 저장할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning');
         return;
       }
       if (modifiedTab5.size === 0) { showMsg('변경된 데이터가 없습니다.', 'warning'); return; }
@@ -524,7 +606,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
     } else {
       showMsg('이 탭에서는 저장할 수 없습니다.', 'warning');
     }
-  }, [activeTab, user, modifiedTab4, modifiedTab5, rawTab4, dataTab5, apiFetch, doSearch]);
+  }, [activeTab, canPpcard, modifiedTab4, modifiedTab5, rawTab4, dataTab5, apiFetch, doSearch]);
 
   /* ──────────────────────────────────────────────
    * 탭6: 선불카드 등록 (신규행 + 엑셀 업로드 → INSERT)
@@ -537,7 +619,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
 
   /* 신규 행 추가 */
   const doNewCard = useCallback(() => {
-    if (!canRegister) { showMsg('브랜드 이상 권한만 등록할 수 있습니다.', 'warning'); return; }
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 등록할 수 있습니다.' : '선불카드 관리자 권한이 없어 등록할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
     const defShop = (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : '';
     setDataCret(prev => [...prev, {
@@ -545,7 +627,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       shop_id: defShop, ppc_no: '', ppc_add_amt: 0, ppc_use_amt: 0, ppc_avb_amt: 0,
       ppc_cret_dt: todayStr(), live_yn: 'Y',
     }]);
-  }, [canRegister, filters.s_id, filters.shop_id]);
+  }, [canRegister, canPpcard, filters.s_id, filters.shop_id]);
 
   /* 셀 편집 (_uid로 원본 매칭) */
   const handleCretCellChange = useCallback((rowIdx, key, value) => {
@@ -558,7 +640,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
 
   /* 엑셀 파싱 → 신규행으로 추가 */
   const parseCretExcel = useCallback((file) => {
-    if (!canRegister) { showMsg('브랜드 이상 권한만 등록할 수 있습니다.', 'warning'); return; }
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 등록할 수 있습니다.' : '선불카드 관리자 권한이 없어 등록할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -647,7 +729,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       }
     };
     reader.readAsArrayBuffer(file);
-  }, [canRegister, filters.s_id]);
+  }, [canRegister, canPpcard, filters.s_id]);
 
   const handleCretFileChange = useCallback((e) => {
     const file = e.target.files?.[0];
@@ -685,7 +767,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
 
   /* 등록 저장 (INSERT) */
   const doSaveCret = useCallback(() => {
-    if (!canRegister) { showMsg('브랜드 이상 권한만 등록할 수 있습니다.', 'warning'); return; }
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 등록할 수 있습니다.' : '선불카드 관리자 권한이 없어 등록할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
     const rows = dataCret;
     if (!rows.length) { showMsg('등록할 데이터가 없습니다. 신규 또는 엑셀로 추가하세요.', 'warning'); return; }
@@ -762,15 +844,373 @@ const PrepaidCardRtv = ({ user, onClose }) => {
         }
       },
     });
-  }, [canRegister, filters, dataCret, apiFetch]);
+  }, [canRegister, canPpcard, filters, dataCret, apiFetch]);
+
+  /* ──────────────────────────────────────────────
+   * 탭7: 잔액 조정 (기존 카드 증액/감액)
+   *   카드번호 입력 → 현재 잔액 자동 조회 → 조정금액(+/−)·사유 입력 → 저장.
+   *   저장은 전체 행 단일 트랜잭션(하나라도 실패 시 전부 롤백) — 카드 간 이관(−행 + +행) 부분 반영 방지.
+   *   백엔드는 CubeStation 충전(S)/사용(U) 수불과 동일하게 prepaid_card_entry + prepaid_card 갱신.
+   * ────────────────────────────────────────────── */
+  const COLS_ADJ = useMemo(() => ADJ_FIELDS.map(c =>
+    c.key === 'shop_id' ? { ...c, options: shopOptions } : c
+  ), [shopOptions]);
+
+  /* 카드 1건 현재 잔액 조회 (행별 AbortController — 같은 행 재입력 시 이전 요청 취소) */
+  const lookupAdjCard = useCallback(async (uid, ppcNo) => {
+    const no = String(ppcNo || '').trim();
+    adjLookupCtrls.current.get(uid)?.abort();
+    if (!no) {
+      setDataAdj(prev => prev.map(r => r._uid === uid
+        ? { ...r, cur_avb: null, after_avb: null, card_shop_nm: '', _found: null, _live: '', _status: '' } : r));
+      return;
+    }
+    const ctrl = new AbortController();
+    adjLookupCtrls.current.set(uid, ctrl);
+    setDataAdj(prev => prev.map(r => r._uid === uid ? { ...r, _status: '조회 중…' } : r));
+    try {
+      const d = await apiFetchRaw(`${API_BASE}/cardInfo`,
+        { h_id: filters.h_id, ppc_no: no }, { signal: ctrl.signal });
+      setDataAdj(prev => prev.map(r => {
+        if (r._uid !== uid) return r;
+        if (!d?.found) {
+          return { ...r, cur_avb: null, after_avb: null, card_shop_nm: '', _found: false, _live: '', _status: '미등록 카드' };
+        }
+        const avb = Number(d.ppc_avb_amt) || 0;
+        return {
+          ...r,
+          cur_avb: avb,
+          after_avb: avb + (Number(r.adj_amt) || 0),
+          card_shop_nm: d.shop_nm || d.shop_id || '',
+          shop_id: r.shop_id || d.shop_id || '',        // 처리매장 미지정 시 발급매장으로
+          _found: true, _live: d.live_yn || 'Y',
+          _status: d.live_yn === 'N' ? '사용중지' : '정상',
+        };
+      }));
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      setDataAdj(prev => prev.map(r => r._uid === uid ? { ...r, _found: null, _status: '조회 실패' } : r));
+    } finally {
+      if (adjLookupCtrls.current.get(uid) === ctrl) adjLookupCtrls.current.delete(uid);
+    }
+  }, [filters.h_id]);
+
+  /* 신규 행 */
+  const doNewAdj = useCallback(() => {
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 잔액을 조정할 수 있습니다.' : '선불카드 관리자 권한이 없어 잔액을 조정할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    const defShop = (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : '';
+    setDataAdj(prev => [...prev, {
+      _uid: ++adjUidRef.current, _dirty: true,
+      shop_id: defShop, ppc_no: '', card_shop_nm: '', cur_avb: null, adj_amt: 0, after_avb: null, memo: '',
+      _found: null, _live: '', _status: '',
+    }]);
+  }, [canRegister, canPpcard, filters.s_id, filters.shop_id]);
+
+  /* 셀 편집 — 카드번호 변경 시 잔액 자동 조회, 조정금액 변경 시 조정 후 잔액 재계산 (_uid로 원본 매칭) */
+  const handleAdjCellChange = useCallback((rowIdx, key, value) => {
+    const target = dataAdjRef.current?.[rowIdx];
+    if (!target || target[key] === value) return;
+    setDataAdj(prev => prev.map(r => {
+      if (r._uid !== target._uid) return r;
+      const next = { ...r, [key]: value, _dirty: true };
+      if (key === 'adj_amt') {
+        next.after_avb = (r.cur_avb === null || r.cur_avb === undefined)
+          ? null : (Number(r.cur_avb) || 0) + (Number(value) || 0);
+      }
+      return next;
+    }));
+    if (key === 'ppc_no') lookupAdjCard(target._uid, value);
+  }, [lookupAdjCard]);
+
+  /* 여러 행 잔액 일괄 조회 — 카드번호를 모아 한 번에 요청 (행별 단건 호출 금지) */
+  const lookupAdjCardsBulk = useCallback(async (rows) => {
+    const targets = (rows || []).filter(r => String(r.ppc_no || '').trim());
+    if (!targets.length) return;
+    // 진행 중인 행별 조회·이전 일괄 조회 취소 (중복 요청 방지)
+    adjLookupCtrls.current.forEach(c => c.abort());
+    adjLookupCtrls.current.clear();
+    adjBulkCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    adjBulkCtrlRef.current = ctrl;
+
+    const uidSet = new Set(targets.map(r => r._uid));
+    const nos = [...new Set(targets.map(r => String(r.ppc_no).trim()))];
+    setDataAdj(prev => prev.map(r => uidSet.has(r._uid) ? { ...r, _status: '조회 중…' } : r));
+    try {
+      const found = new Map();
+      const CHUNK = 500;   // 백엔드 IN 절 묶음 단위
+      for (let i = 0; i < nos.length; i += CHUNK) {
+        const d = await apiFetchRaw(`${API_BASE}/cardInfoBulk`, null, {
+          method: 'POST', signal: ctrl.signal,
+          body: JSON.stringify({ h_id: filters.h_id, ppc_nos: nos.slice(i, i + CHUNK) }),
+        });
+        (d?.cards || []).forEach(c => found.set(String(c.ppc_no).trim(), c));
+      }
+      setDataAdj(prev => prev.map(r => {
+        if (!uidSet.has(r._uid)) return r;
+        const d = found.get(String(r.ppc_no).trim());
+        if (!d) {
+          return { ...r, cur_avb: null, after_avb: null, card_shop_nm: '', _found: false, _live: '', _status: '미등록 카드' };
+        }
+        const avb = Number(d.ppc_avb_amt) || 0;
+        return {
+          ...r,
+          cur_avb: avb,
+          after_avb: avb + (Number(r.adj_amt) || 0),
+          card_shop_nm: d.shop_nm || d.shop_id || '',
+          shop_id: r.shop_id || d.shop_id || '',
+          _found: true, _live: d.live_yn || 'Y',
+          _status: d.live_yn === 'N' ? '사용중지' : '정상',
+        };
+      }));
+      return found;
+    } catch (e) {
+      if (e.name === 'AbortError') return null;
+      setDataAdj(prev => prev.map(r => uidSet.has(r._uid) ? { ...r, _found: null, _status: '조회 실패' } : r));
+      showMsg('잔액 조회 오류: ' + e.message, 'error');
+      return null;
+    } finally {
+      if (adjBulkCtrlRef.current === ctrl) adjBulkCtrlRef.current = null;
+    }
+  }, [filters.h_id]);
+
+  /* 전체 행 잔액 재조회 */
+  const doLookupAllAdj = useCallback(async () => {
+    const rows = dataAdjRef.current || [];
+    if (!rows.length) { showMsg('조회할 행이 없습니다.', 'warning'); return; }
+    setLoading('잔액 조회 중입니다...');
+    try { await lookupAdjCardsBulk(rows); } finally { setLoading(false); }
+  }, [lookupAdjCardsBulk]);
+
+  /* 엑셀 파싱 → 조정 행으로 추가 후 잔액 일괄 조회 */
+  const parseAdjExcel = useCallback((file) => {
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 잔액을 조정할 수 있습니다.' : '선불카드 관리자 권한이 없어 잔액을 조정할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!aoa.length) { showMsg('엑셀에 데이터가 없습니다.', 'warning'); return; }
+
+        const row0 = aoa[0] || [];
+        const recognized = row0.map(c => resolveAdjField(c));
+        const recognizedCount = recognized.filter(Boolean).length;
+
+        let colMap, dataRows, mode;
+        if (recognizedCount >= 2) {
+          // ① 헤더명 인식 → 이름 기준 매핑 (열 순서 무관)
+          colMap = recognized; dataRows = aoa.slice(1); mode = 'header';
+        } else {
+          // ② 헤더명 미인식 → 열 위치(A,B,C,D) 순서대로 매핑
+          colMap = ADJ_FIELD_ORDER;
+          const amtIsText = (() => {
+            const v = row0[2];
+            return v !== '' && v != null && isNaN(Number(String(v).replace(/[,\s]/g, '')));
+          })();
+          dataRows = (amtIsText || recognizedCount > 0) ? aoa.slice(1) : aoa;
+          mode = 'position';
+        }
+
+        const mapped = dataRows.map(arr => {
+          const out = {};
+          (arr || []).forEach((val, i) => {
+            const key = colMap[i];
+            if (key && (out[key] === undefined || out[key] === '')) out[key] = val;
+          });
+          return out;
+        }).filter(r => String(r.ppc_no || '').trim());
+
+        if (!mapped.length) {
+          showMsg('등록할 데이터가 없습니다.\n양식 열 순서(A=처리매장, B=카드번호, C=조정금액, D=조정사유)로 맞춰주세요.', 'warning');
+          return;
+        }
+
+        const defShop = (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : '';
+        const rows = mapped.map(r => ({
+          _uid: ++adjUidRef.current, _dirty: true,
+          shop_id: String(r.shop_id || '').trim() || defShop,
+          ppc_no: String(r.ppc_no || '').trim(),
+          card_shop_nm: '', cur_avb: null,
+          adj_amt: parseAdjAmt(r.adj_amt),
+          after_avb: null,
+          memo: String(r.memo || '').trim(),
+          _found: null, _live: '', _status: '',
+        }));
+
+        setDataAdj(prev => [...prev, ...rows]);
+        setAdjFileName(file.name);
+
+        // 불러온 행의 현재 잔액을 한 번에 조회 (행별 호출 금지)
+        setLoading(`잔액 조회 중... ${numFmt(rows.length)}건`);
+        let found = null;
+        try { found = await lookupAdjCardsBulk(rows); } finally { setLoading(false); }
+
+        const modeTxt = mode === 'position' ? '열 위치(A,B,C,D) 순서 기준' : '헤더명 기준';
+        const noAmt = rows.filter(r => !r.adj_amt).length;
+        const noMemo = rows.filter(r => !r.memo).length;
+        const notFound = found ? rows.filter(r => !found.has(r.ppc_no)).length : 0;
+        const warn = [];
+        if (notFound) warn.push(`미등록 카드 ${numFmt(notFound)}건`);
+        if (noAmt) warn.push(`조정금액 누락(0) ${numFmt(noAmt)}건`);
+        if (noMemo) warn.push(`조정사유 누락 ${numFmt(noMemo)}건`);
+        if (warn.length) {
+          showMsg(`엑셀 ${numFmt(rows.length)}건을 ${modeTxt}으로 불러왔습니다.\n\n확인이 필요합니다: ${warn.join(' · ')}\n해당 행을 수정하거나 삭제한 뒤 저장하세요.`, 'warning');
+        } else {
+          showMsg(`엑셀 ${numFmt(rows.length)}건을 ${modeTxt}으로 불러왔습니다. 내용 확인 후 저장하세요.`, 'success');
+        }
+      } catch (err) {
+        showMsg('엑셀 파일을 읽을 수 없습니다: ' + err.message, 'error');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }, [canRegister, canPpcard, filters.s_id, filters.shop_id, lookupAdjCardsBulk]);
+
+  const handleAdjFileChange = useCallback((e) => {
+    const file = e.target.files?.[0];
+    if (file) parseAdjExcel(file);
+    e.target.value = '';
+  }, [parseAdjExcel]);
+
+  /* 조정 양식 엑셀 — 이관 예시(−행 + +행 한 쌍) 포함 */
+  const downloadAdjSample = useCallback(() => {
+    setConfirmDlg({
+      show: true,
+      message: '잔액 조정 양식(엑셀)을 다운로드하시겠습니까?',
+      onOk: () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        const headers = ['처리매장', '카드번호', '조정금액', '조정사유'];
+        const shop = (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : '001';
+        const sample = [
+          [shop, '9410000000001', -50000, '카드 잔액 이관 (9410000000002 으로)'],
+          [shop, '9410000000002', 50000, '카드 잔액 이관 (9410000000001 에서)'],
+          [shop, '9410000000003', 10000, '고객 보상 증액'],
+        ];
+        const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+        ws['!cols'] = [{ wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 36 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '잔액조정');
+        XLSX.writeFile(wb, '선불카드_잔액조정_양식.xlsx');
+      },
+    });
+  }, [filters.shop_id]);
+
+  /* 선택 행 삭제 — 조정은 전체 성공/전체 롤백이라 문제 행을 걷어낼 수단이 필요 */
+  const doDeleteAdjRow = useCallback(() => {
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 잔액을 조정할 수 있습니다.' : '선불카드 관리자 권한이 없어 잔액을 조정할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
+    const rows = dataAdjRef.current || [];
+    if (!rows.length) { showMsg('삭제할 데이터가 없습니다.', 'warning'); return; }
+    const target = rows.find(r => r._uid === adjSelUid);
+    if (!target) { showMsg('삭제할 행을 먼저 선택하세요.', 'warning'); return; }
+    setDataAdj(prev => prev.filter(r => r._uid !== adjSelUid));
+    setAdjSelUid(null);
+  }, [canRegister, canPpcard, adjSelUid]);
+
+  /* 저장할 수 없는 행(미등록·사용중지·잔액부족·필수값 누락) 일괄 제거 */
+  const adjBadRows = useMemo(() => dataAdj.filter(r =>
+    r._found === false || r._live === 'N'
+    || !String(r.ppc_no || '').trim() || !String(r.shop_id || '').trim()
+    || !(Number(r.adj_amt) || 0) || !String(r.memo || '').trim()
+    || (r.after_avb !== null && r.after_avb !== undefined && Number(r.after_avb) < 0)
+  ), [dataAdj]);
+
+  const doRemoveBadAdjRows = useCallback(() => {
+    const bad = new Set(adjBadRows.map(r => r._uid));
+    if (!bad.size) { showMsg('제거할 오류 행이 없습니다.', 'info'); return; }
+    setConfirmDlg({
+      show: true,
+      type: 'warning',
+      message: `저장할 수 없는 ${numFmt(bad.size)}건을 목록에서 제거하시겠습니까?\n(화면에서만 빠지며 카드 잔액은 변경되지 않습니다.)`,
+      onOk: () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setDataAdj(prev => prev.filter(r => !bad.has(r._uid)));
+        setAdjSelUid(null);
+      },
+    });
+  }, [adjBadRows]);
+
+  /* 저장 (증액/감액 수불) */
+  const doSaveAdjust = useCallback(() => {
+    if (!canRegister) { showMsg(canPpcard ? '브랜드 이상 권한만 잔액을 조정할 수 있습니다.' : '선불카드 관리자 권한이 없어 잔액을 조정할 수 없습니다.\n관리자에게 권한을 요청하세요.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    const rows = dataAdj;
+    if (!rows.length) { showMsg('조정할 데이터가 없습니다. 신규 버튼으로 행을 추가하거나 엑셀을 업로드하세요.', 'warning'); return; }
+    if (rows.length > ADJ_MAX_ROWS) {
+      showMsg(`한 번에 조정할 수 있는 건수는 최대 ${numFmt(ADJ_MAX_ROWS)}건입니다. (현재 ${numFmt(rows.length)}건)\n파일을 나눠서 저장하세요.`, 'warning');
+      return;
+    }
+
+    const bad = [];
+    rows.forEach((r, i) => {
+      const n = i + 1;
+      const no = String(r.ppc_no || '').trim();
+      if (!no) bad.push(`${n}행: 카드번호를 입력하세요.`);
+      else if (!String(r.shop_id || '').trim()) bad.push(`${n}행: 처리매장을 선택하세요. (${no})`);
+      else if (!(Number(r.adj_amt) || 0)) bad.push(`${n}행: 조정금액은 0이 될 수 없습니다. (${no})`);
+      else if (!String(r.memo || '').trim()) bad.push(`${n}행: 조정사유를 입력하세요. (${no})`);
+      else if (r._found !== true) bad.push(`${n}행: 카드 잔액이 확인되지 않았습니다. [잔액 조회] 후 저장하세요. (${no})`);
+      else if (r._live === 'N') bad.push(`${n}행: 사용중지된 카드는 조정할 수 없습니다. (${no})`);
+      else if (Number(r.after_avb) < 0) bad.push(`${n}행: 감액 후 잔액이 음수가 됩니다. (${no})`);
+    });
+    if (bad.length) {
+      const more = bad.length > 10 ? `\n… 외 ${numFmt(bad.length - 10)}건` : '';
+      showMsg(`저장할 수 없는 행이 ${numFmt(bad.length)}건 있습니다. 조정은 전체가 함께 처리되므로 모두 해결해야 저장됩니다.\n\n${bad.slice(0, 10).join('\n')}${more}\n\n해당 행을 고치거나 [오류 행 제거] 버튼으로 목록에서 빼고 저장하세요.`, 'warning');
+      return;
+    }
+
+    const plus  = rows.reduce((s, r) => s + Math.max(Number(r.adj_amt) || 0, 0), 0);
+    const minus = rows.reduce((s, r) => s + Math.max(-(Number(r.adj_amt) || 0), 0), 0);
+    setConfirmDlg({
+      show: true,
+      message: `${rows.length}건을 조정하시겠습니까?\n증액 ${numFmt(plus)}원 / 감액 ${numFmt(minus)}원\n조정일자: ${adjDate}`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading('잔액 조정 중입니다. 잠시만 기다려주세요...');
+        try {
+          const payload = rows.map(r => ({
+            shop_id: String(r.shop_id).trim(),
+            ppc_no: String(r.ppc_no).trim(),
+            adj_amt: Number(r.adj_amt) || 0,
+            memo: String(r.memo || '').trim(),
+          }));
+          const res = await apiFetch(`${API_BASE}/cardAdjust`, null, {
+            method: 'POST',
+            body: JSON.stringify({ h_id: filters.h_id, s_id: filters.s_id, bsn_dt: adjDate, rows: payload }),
+          });
+          if (!res) return;
+          if (res.errors?.length) {
+            showMsg(`조정이 취소되었습니다. (전체 미반영)\n\n${res.errors.slice(0, 15).join('\n')}`, 'warning');
+            return;
+          }
+          const lines = (res.results || []).slice(0, 10)
+            .map(x => `${x.ppc_no}: ${numFmt(x.avb_before)}원 → ${numFmt(x.avb_after)}원`);
+          const more = (res.results || []).length > 10 ? `\n… 외 ${numFmt(res.results.length - 10)}건` : '';
+          showMsg(`${numFmt(res.adjusted)}건 조정 완료\n\n${lines.join('\n')}${more}`, 'success');
+          setDataAdj([]);
+          setAdjFileName('');
+        } catch (e) {
+          showMsg('잔액 조정 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [canRegister, canPpcard, filters, dataAdj, adjDate, apiFetch]);
 
   /* ── 버튼 핸들러 ── */
   const onButton = useCallback((action) => {
-    if (action === 'new') doNewCard();
+    if (action === 'new') { if (activeTab === 'adjust') doNewAdj(); else doNewCard(); }
     if (action === 'search') doSearch();
-    if (action === 'save') { if (activeTab === 'cret') doSaveCret(); else doSave(); }
+    if (action === 'delete') { if (activeTab === 'adjust') doDeleteAdjRow(); }
+    if (action === 'save') {
+      if (activeTab === 'cret') doSaveCret();
+      else if (activeTab === 'adjust') doSaveAdjust();
+      else doSave();
+    }
     if (action === 'close') onClose?.();
-  }, [doNewCard, doSearch, doSave, doSaveCret, activeTab, onClose]);
+  }, [doNewCard, doNewAdj, doSearch, doSave, doSaveCret, doSaveAdjust, doDeleteAdjRow, activeTab, onClose]);
 
   /* ── 탭4 셀 편집 (live_yn 토글) ── */
   const handleTab4CellEdit = useCallback((rowIdx, key, value) => {
@@ -787,11 +1227,12 @@ const PrepaidCardRtv = ({ user, onClose }) => {
 
   /* ── 탭5 셀 편집 ── */
   const handleTab5CellEdit = useCallback((rowIdx, key, value) => {
+    if (!canPpcard) { showMsg('선불카드 관리자 권한이 없어 변경할 수 없습니다.', 'warning'); return; }
     const updated = [...dataTab5];
     updated[rowIdx] = { ...updated[rowIdx], [key]: value };
     setDataTab5(updated);
     setModifiedTab5(prev => new Set(prev).add(rowIdx));
-  }, [dataTab5]);
+  }, [dataTab5, canPpcard]);
 
   /* ── 팝업 전용 조회 (popupCtrlRef 사용, 메인 화면 apiFetch와 분리) ── */
   const fetchPopupData = useCallback(async (hId, ppcNo, fmDt, toDt) => {
@@ -872,8 +1313,8 @@ const PrepaidCardRtv = ({ user, onClose }) => {
   ], [handleTab5CellEdit]);
 
   /* ── 현재 탭에 저장 가능 여부 ── */
-  const canSave = activeTab === 'card' || activeTab === 'config'
-    || (activeTab === 'cret' && canRegister);
+  const canSave = ((activeTab === 'card' || activeTab === 'config') && canPpcard)
+    || ((activeTab === 'cret' || activeTab === 'adjust') && canRegister);
   const isAdminTab = activeTab === 'config';
 
   /* ── 탭 변경 시 searched 초기화 ── */
@@ -902,6 +1343,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       case 'card':   return dataTab4;
       case 'config': return dataTab5;
       case 'cret':   return dataCret;
+      case 'adjust': return dataAdj;
       default: return [];
     }
   };
@@ -914,6 +1356,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       case 'card':   return COLS_TAB4;
       case 'config': return COLS_TAB5;
       case 'cret':   return COLS_CRET;
+      case 'adjust': return COLS_ADJ;
       default: return [];
     }
   };
@@ -926,6 +1369,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       case 'card':   return 'dw_4';
       case 'config': return 'dw_5';
       case 'cret':   return 'dw_6';
+      case 'adjust': return 'dw_7';
       default: return 'dw_1';
     }
   };
@@ -939,9 +1383,9 @@ const PrepaidCardRtv = ({ user, onClose }) => {
           filters={filters}
           onFilterChange={setFilters}
           buttons={{
-            new: activeTab === 'cret' && canRegister,
-            search: activeTab !== 'cret',
-            delete: false,
+            new: (activeTab === 'cret' || activeTab === 'adjust') && canRegister,
+            search: activeTab !== 'cret' && activeTab !== 'adjust',
+            delete: activeTab === 'adjust' && canRegister,
             save: canSave,
             close: true,
           }}
@@ -963,6 +1407,27 @@ const PrepaidCardRtv = ({ user, onClose }) => {
               </button>
               <input ref={cretFileRef} type="file" accept=".xlsx,.xls,.csv"
                 style={{ display: 'none' }} onChange={handleCretFileChange} />
+              <span style={{ fontSize: 11, color: '#6b7280' }}>
+                신규 버튼으로 행 추가 또는 엑셀 업로드 후 저장하세요.
+              </span>
+            </div>
+          ) : activeTab === 'adjust' ? (
+            /* 잔액 조정 탭: 조정 영업일 + 엑셀 일괄 등록 */
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <SingleDatePicker value={adjDate} onChange={setAdjDate} label="조정일자" />
+              <button type="button" onClick={() => adjFileRef.current?.click()} disabled={!canRegister}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #2563eb',
+                  borderRadius: 4, background: canRegister ? '#eff6ff' : '#f1f5f9',
+                  color: canRegister ? '#1d4ed8' : '#94a3b8', cursor: canRegister ? 'pointer' : 'not-allowed' }}>
+                📥 엑셀 불러오기
+              </button>
+              <button type="button" onClick={downloadAdjSample}
+                style={{ padding: '5px 14px', fontSize: 12, fontWeight: 600, border: '1px solid #22c55e',
+                  borderRadius: 4, background: '#f0fdf4', color: '#15803d', cursor: 'pointer' }}>
+                양식 다운로드
+              </button>
+              <input ref={adjFileRef} type="file" accept=".xlsx,.xls,.csv"
+                style={{ display: 'none' }} onChange={handleAdjFileChange} />
               <span style={{ fontSize: 11, color: '#6b7280' }}>
                 신규 버튼으로 행 추가 또는 엑셀 업로드 후 저장하세요.
               </span>
@@ -1089,7 +1554,11 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       {activeTab === 'cret' && (
         <div style={filterBoxStyle}>
           {!canRegister ? (
-            <span style={{ color: '#d32f2f', fontWeight: 600 }}>※ 선불카드 등록은 브랜드 이상 권한만 가능합니다.</span>
+            <span style={{ color: '#d32f2f', fontWeight: 600 }}>
+              ※ 선불카드 등록은 <b>브랜드 이상 권한</b>과 <b>선불카드 관리자</b> 권한이 모두 있어야 합니다.
+              {isBrandLevel && !canPpcard && ' (선불카드 관리자 권한이 없습니다)'}
+              {!isBrandLevel && ' (지사·매장·업로드전용 사용자는 등록할 수 없습니다)'}
+            </span>
           ) : (
             <>
               <span style={{ fontWeight: 600 }}>총 {dataCret.length}건</span>
@@ -1144,6 +1613,107 @@ const PrepaidCardRtv = ({ user, onClose }) => {
         </div>
       )}
 
+      {/* ── 탭5 매장별 환경설정: 권한 안내 ── */}
+      {activeTab === 'config' && !canPpcard && (
+        <div style={filterBoxStyle}>
+          <span style={{ color: '#d32f2f', fontWeight: 600 }}>
+            ※ 매장별 환경설정 변경은 <b>선불카드 관리자</b> 권한이 있어야 합니다. 조회만 가능합니다.
+          </span>
+        </div>
+      )}
+
+      {/* ── 탭7 잔액 조정: 정보 바 ── */}
+      {activeTab === 'adjust' && (
+        <div style={filterBoxStyle}>
+          {!canRegister ? (
+            <span style={{ color: '#d32f2f', fontWeight: 600 }}>
+              ※ 잔액 조정은 <b>브랜드 이상 권한</b>과 <b>선불카드 관리자</b> 권한이 모두 있어야 합니다.
+              {isBrandLevel && !canPpcard && ' (선불카드 관리자 권한이 없습니다)'}
+              {!isBrandLevel && ' (지사·매장·업로드전용 사용자는 조정할 수 없습니다)'}
+            </span>
+          ) : (
+            <>
+              <span style={{ fontWeight: 600 }}>총 {numFmt(dataAdj.length)}건</span>
+              {adjFileName && <span style={{ color: '#6b7280' }}>· {adjFileName}</span>}
+              <button type="button" onClick={() => { setDataAdj([]); setAdjFileName(''); }}
+                style={{ padding: '3px 12px', fontSize: 11, fontWeight: 600, border: '1px solid #fca5a5',
+                  borderRadius: 4, background: '#fff', color: '#dc2626', cursor: 'pointer' }}>
+                초기화
+              </button>
+              <button type="button" onClick={doLookupAllAdj}
+                style={{ padding: '3px 12px', fontSize: 11, fontWeight: 600, border: '1px solid #2563eb',
+                  borderRadius: 4, background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer' }}>
+                🔍 잔액 조회
+              </button>
+              {adjBadRows.length > 0 && (
+                <button type="button" onClick={doRemoveBadAdjRows}
+                  style={{ padding: '3px 12px', fontSize: 11, fontWeight: 600, border: '1px solid #f59e0b',
+                    borderRadius: 4, background: '#fffbeb', color: '#b45309', cursor: 'pointer' }}>
+                  ⚠ 오류 행 제거 ({numFmt(adjBadRows.length)})
+                </button>
+              )}
+
+              {/* 도움말 버튼 + 팝오버 */}
+              <span style={{ position: 'relative', display: 'inline-block' }}>
+                <button type="button" onClick={() => setAdjHelpOpen(o => !o)}
+                  style={{ padding: '3px 12px', fontSize: 11, fontWeight: 600,
+                    border: `1px solid ${adjHelpOpen ? '#2563eb' : '#cbd5e1'}`, borderRadius: 4,
+                    background: adjHelpOpen ? '#eff6ff' : '#fff', color: '#2563eb', cursor: 'pointer' }}>
+                  ❓ 도움말
+                </button>
+                {adjHelpOpen && (
+                  <>
+                    <div onClick={() => setAdjHelpOpen(false)}
+                      style={{ position: 'fixed', inset: 0, zIndex: 9998 }} />
+                    <div style={{
+                      position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 9999, width: 480,
+                      background: '#fff', border: '1px solid #d1d5db', borderRadius: 8,
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.18)', padding: '12px 14px',
+                      fontSize: 12, color: '#374151', lineHeight: 1.6, textAlign: 'left',
+                    }}>
+                      <div style={{ fontWeight: 700, color: '#111827', marginBottom: 6 }}>잔액 조정 도움말</div>
+                      <ul style={{ margin: '0 0 8px', paddingLeft: 16 }}>
+                        <li>카드번호를 입력하면 <b>현재 가용금액</b>이 자동 조회됩니다. 미등록·사용중지 카드는 조정할 수 없습니다.</li>
+                        <li>조정금액: <b>양수(+)는 증액, 음수(−)는 감액</b>. 감액은 현재 가용금액 이내에서만 가능합니다.</li>
+                        <li><b>조정사유는 필수</b>이며 카드 상세내역의 메모로 남습니다.</li>
+                        <li>처리매장은 수불 내역에 기록되는 매장입니다. 비워두면 카드 발급매장으로 채워집니다.</li>
+                        <li>행을 클릭하고 상단 <b>삭제</b> 버튼을 누르면 그 행만 목록에서 빠집니다.
+                            저장할 수 없는 행이 있으면 <b>오류 행 제거</b> 버튼이 나타납니다.</li>
+                      </ul>
+                      <div style={{ fontWeight: 700, color: '#111827', margin: '8px 0 4px' }}>카드 간 잔액 이관</div>
+                      <div style={{ marginBottom: 8 }}>
+                        보내는 카드에 <b>−금액</b>, 받는 카드에 <b>+금액</b> 두 행을 넣고 한 번에 저장하세요.
+                        저장은 전체 행이 하나로 처리되어 <b>한 건이라도 실패하면 모두 반영되지 않습니다.</b>
+                      </div>
+                      <div style={{ fontWeight: 700, color: '#111827', margin: '8px 0 4px' }}>엑셀 업로드 — 열 순서</div>
+                      <div style={{ color: '#6b7280', marginBottom: 6 }}>
+                        헤더명이 달라도 아래 열 위치(A~D)로 인식합니다. (헤더가 인식되면 순서와 무관하게 이름으로 매핑)
+                        불러오면 카드별 현재 잔액을 한 번에 조회합니다.
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', gap: '3px 18px', marginBottom: 8 }}>
+                        <span><b>A</b> · 처리매장</span><span><b>B</b> · 카드번호</span>
+                        <span><b>C</b> · 조정금액 (감액은 −)</span><span><b>D</b> · 조정사유</span>
+                      </div>
+                      <div style={{ color: '#6b7280', marginBottom: 8 }}>
+                        한 번에 최대 <b>{numFmt(ADJ_MAX_ROWS)}건</b>까지 저장할 수 있습니다. 그보다 많으면 파일을 나눠 저장하세요.
+                      </div>
+                      <div style={{ fontWeight: 700, color: '#111827', margin: '8px 0 4px' }}>처리 방식</div>
+                      <div style={{ color: '#6b7280' }}>
+                        POS 충전/사용과 같은 방식으로 수불 내역이 생성됩니다. 증액은 충전 내역, 감액은 사용 내역으로 남고
+                        결제구분은 <b>조정</b>으로 표시됩니다. 충전 세부 내역(증액)·매장별 합계·카드 발행 현황 더블클릭 상세에서 확인할 수 있습니다.
+                      </div>
+                    </div>
+                  </>
+                )}
+              </span>
+              <span style={{ color: '#d32f2f', fontSize: 11 }}>
+                ※ 저장 시 전체 행이 한 번에 처리됩니다. 한 건이라도 실패하면 모두 반영되지 않습니다.
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
       {/* ── 그리드 영역 ── */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <DataGrid
@@ -1157,10 +1727,14 @@ const PrepaidCardRtv = ({ user, onClose }) => {
           emptyMessage={
             activeTab === 'cret'
               ? '신규 버튼을 누르거나 엑셀을 업로드하세요.'
-              : (searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.')
+              : activeTab === 'adjust'
+                ? '신규 버튼을 눌러 조정할 카드를 추가하세요.'
+                : (searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.')
           }
           cancelField={activeTab === 'entry' ? 'live_yn' : undefined}
-          onCellChange={activeTab === 'cret' ? handleCretCellChange : undefined}
+          onCellChange={activeTab === 'cret' ? handleCretCellChange
+            : activeTab === 'adjust' ? handleAdjCellChange : undefined}
+          onRowClick={activeTab === 'adjust' ? (row) => setAdjSelUid(row?._uid ?? null) : undefined}
           onRowDblClick={activeTab === 'card' ? (row) => handleTab4DblClick(row) : undefined}
         />
       </div>

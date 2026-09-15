@@ -11,6 +11,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 
 const DayBsnRtvMobile = lazy(() => import('./DayBsnRtvMobile'));
+const RtSalesMixMobile = lazy(() => import('./RtSalesMixMobile'));
 const SttBsnMstMobile = lazy(() => import('./SttBsnMstMobile'));
 const AbcMenuMobile = lazy(() => import('./AbcMenuMobile'));
 const SttBsnCrgMobile = lazy(() => import('./SttBsnCrgMobile'));
@@ -58,6 +59,7 @@ const StableQrCretMobile = lazy(() => import('./StableQrCretMobile'));
    key: SYS_MENU.MENU_ID, value: import한 컴포넌트 */
 const PAGE_MAP = {
   m_day_bsn_rtv: DayBsnRtvMobile,
+  m_rt_sales_mix: RtSalesMixMobile,
   m_stt_bsn_mst: SttBsnMstMobile,
   m_abc_menu_rtv: AbcMenuMobile,
   m_stt_bsn_crg: SttBsnCrgMobile,

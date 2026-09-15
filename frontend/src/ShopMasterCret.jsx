@@ -33,7 +33,7 @@ const COLUMNS = [
   { key: 'dn_goods_major',         label: '상품중분류',   width: 80, type: 'select', options: OPT_DN },
   { key: 'dn_goods_minor',         label: '상품소분류',   width: 80, type: 'select', options: OPT_DN },
   { key: 'dn_goods',               label: '상품',         width: 80, type: 'select', options: OPT_DN },
-  { key: 'dn_goods_transform',     label: 'PLU상품',     width: 80, type: 'select', options: OPT_DN },
+  { key: 'dn_goods_transform',     label: 'PLU상품, POS별분류', width: 120, type: 'select', options: OPT_DN },
   { key: 'dn_shop',                label: '매장정보',     width: 80, type: 'select', options: OPT_DN },
   { key: 'dn_voucher',             label: '상품권',       width: 80, type: 'select', options: OPT_DN },
   { key: 'dn_discount_minor',      label: '할인소분류',   width: 80, type: 'select', options: OPT_DN },

@@ -66,7 +66,9 @@ export default function ShopPnlSim({ user, onClose }) {
   const [actualCosts, setActualCosts] = useState({ material: 0, royalty: 0 });
 
   /* 시뮬레이터 입력 */
+  const [inputMode, setInputMode] = useState('profit');   // 'profit' = 영업이익으로 입력 / 'revenue' = 매출로 입력
   const [targetProfit, setTargetProfit] = useState(2900000);
+  const [targetRevenue, setTargetRevenue] = useState(20000000);
   const [targetRate, setTargetRate] = useState(15);
   const [selectedBiz, setSelectedBiz] = useState('');
 
@@ -83,6 +85,7 @@ export default function ShopPnlSim({ user, onClose }) {
         setTargetRate(first.profit_rate || 15);
         if (first.avg_monthly_sales > 0 && first.profit_rate > 0) {
           setTargetProfit(Math.round(first.avg_monthly_sales * first.profit_rate / 100));
+          setTargetRevenue(Math.round(first.avg_monthly_sales));
         }
       }
     })();
@@ -138,12 +141,21 @@ export default function ShopPnlSim({ user, onClose }) {
       if (found.profit_rate) setTargetRate(found.profit_rate);
       if (found.avg_monthly_sales > 0 && found.profit_rate > 0) {
         setTargetProfit(Math.round(found.avg_monthly_sales * found.profit_rate / 100));
+        setTargetRevenue(Math.round(found.avg_monthly_sales));
       }
     }
   }, [bizList]);
 
-  /* ── 계산 ── */
-  const needRevenue = targetRate > 0 ? targetProfit / (targetRate / 100) : 0;
+  /* ── 계산 (영업이익 ↔ 매출 양방향) ──
+     · 영업이익 기준: 입력한 이익 ÷ 이익률 = 필요매출
+     · 매출 기준   : 입력한 매출 × 이익률 = 예상 영업이익 */
+  const needRevenue = inputMode === 'revenue'
+    ? targetRevenue
+    : (targetRate > 0 ? targetProfit / (targetRate / 100) : 0);
+  const goalProfit = inputMode === 'revenue'
+    ? targetRevenue * targetRate / 100
+    : targetProfit;
+
   const actualRev = revenue?.real_amt || 0;
   const prevRev = prevRevenue?.real_amt || 0;
   const gap = actualRev - needRevenue;
@@ -183,6 +195,17 @@ export default function ShopPnlSim({ user, onClose }) {
     const raw = e.target.value.replace(/[^0-9]/g, '');
     setTargetProfit(parseInt(raw) || 0);
   }, []);
+  const handleRevenueInput = useCallback((e) => {
+    const raw = e.target.value.replace(/[^0-9]/g, '');
+    setTargetRevenue(parseInt(raw) || 0);
+  }, []);
+  /* 기준 전환 시 현재 계산값을 그대로 넘겨받아 숫자가 튀지 않게 한다 */
+  const switchMode = useCallback((mode) => {
+    if (mode === inputMode) return;
+    if (mode === 'revenue') setTargetRevenue(Math.round(needRevenue));
+    else setTargetProfit(Math.round(goalProfit));
+    setInputMode(mode);
+  }, [inputMode, needRevenue, goalProfit]);
   const handleSlider = useCallback((e) => {
     setTargetRate(parseFloat(e.target.value));
   }, []);
@@ -212,7 +235,7 @@ export default function ShopPnlSim({ user, onClose }) {
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: 3, borderBottom: '1px solid #e5e7eb', marginBottom: 6 }}>
         <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5, color: '#111827', display: 'flex', alignItems: 'center', gap: 6 }}>
           매장 손익 시뮬레이터
-          <InfoTip width={400} text={"[매장 손익 시뮬레이터]\n목표 영업이익을 설정하면 **필요매출을 역산**하고,\n실제 POS 매출과 비교하여 달성률을 보여줍니다.\n\n[활용 방법]\n**1.** 목표 영업이익 금액 입력 (월 기준)\n**2.** 업종별 이익률 슬라이더 조정\n**3.** 조회 → 실제 매출과 비교 확인\n**4.** 비용 항목별 적정 금액 가이드 참고\n\n[데이터 출처]\n• **비용 비율**: 농림축산식품부 외식업체 경영실태조사 (한국농촌경제연구원)\n• **실제 매출**: POS 매출 자동 집계 (순매출 기준)\n• **원재료비**: 본사 공급 식자재 발주 데이터\n• **로열티**: 매출 × 계약 요율 자동 계산\n\n[비용 기준 우선순위]\n{#4ade80}① 본사 브랜드별 설정{/} → {#60a5fa}② 업종별 표준 마스터{/}\n본사가 직접 설정한 비율이 있으면 우선 적용됩니다.\n\n[참고]\n비용 가이드는 업종 평균 기반 **참고 수치**이며,\n매장별 실제 비용과 차이가 있을 수 있습니다."} />
+          <InfoTip width={400} text={"[매장 손익 시뮬레이터]\n목표 **영업이익** 또는 목표 **매출** 중 편한 쪽을 입력하면\n나머지를 자동 계산하고, 실제 POS 매출과 비교해\n달성률을 보여줍니다.\n\n[활용 방법]\n**1.** 입력 기준 선택 (영업이익 / 매출)\n**2.** 목표 금액 입력 (월 기준)\n**3.** 업종별 이익률 슬라이더 조정\n**4.** 조회 → 실제 매출과 비교 확인\n**5.** 비용 항목별 적정 금액 가이드 참고\n\n[계산식]\n{#60a5fa}필요매출 = 목표이익 ÷ 이익률{/}\n{#4ade80}예상이익 = 목표매출 × 이익률{/}\n\n[데이터 출처]\n• **비용 비율**: 농림축산식품부 외식업체 경영실태조사 (한국농촌경제연구원)\n• **실제 매출**: POS 매출 자동 집계 (순매출 기준)\n• **원재료비**: 본사 공급 식자재 발주 데이터\n• **로열티**: 매출 × 계약 요율 자동 계산\n\n[비용 기준 우선순위]\n{#4ade80}① 본사 브랜드별 설정{/} → {#60a5fa}② 업종별 표준 마스터{/}\n본사가 직접 설정한 비율이 있으면 우선 적용됩니다.\n\n[참고]\n비용 가이드는 업종 평균 기반 **참고 수치**이며,\n매장별 실제 비용과 차이가 있을 수 있습니다."} />
           <span style={{ fontSize:12, fontWeight:400, color:'#9ca3af', marginLeft:8, letterSpacing:0 }}>Store P&amp;L Simulator</span>
         </div>
         </div>
@@ -221,20 +244,51 @@ export default function ShopPnlSim({ user, onClose }) {
         <div className="pnl-card" style={{ marginBottom: 16 }}>
           <div className="pnl-card-title"><span className="pnl-icon">🎯</span> 목표 설정</div>
           <div className="pnl-target-grid">
-            {/* 목표 금액 */}
+            {/* 목표 금액 — 영업이익 / 매출 양방향 입력 */}
             <div className="pnl-target-box">
               <div className="pnl-target-label">
-                목표 영업이익 (월)
-                <InfoTip text={"[목표 영업이익]\n매월 남기고 싶은 **영업이익 금액**을 입력하세요.\n\n[계산 방식]\n필요매출 = 목표이익 ÷ 이익률\n\n예) {#4ade80}500만원{/} ÷ 15% = **3,333만원** 필요"} />
+                목표 입력 기준
+                <InfoTip text={"[목표 입력 기준]\n**영업이익**과 **매출** 중 편한 쪽으로 입력하면\n나머지 하나는 자동으로 계산됩니다.\n\n[영업이익으로 입력]\n매월 남기고 싶은 이익 금액 입력\n→ 필요매출 = 목표이익 ÷ 이익률\n예) {#4ade80}500만원{/} ÷ 15% = **3,333만원** 필요\n\n[매출로 입력]\n달성 가능한 월매출 금액 입력\n→ 예상 영업이익 = 목표매출 × 이익률\n예) {#60a5fa}3,000만원{/} × 15% = **450만원** 예상\n\n기준을 바꿔도 계산된 값이 그대로 넘어가므로\n숫자가 갑자기 바뀌지 않습니다."} />
               </div>
-              <div className="pnl-big-input-row">
-                <input type="text" className="pnl-big-input" value={numFmt(targetProfit)} onChange={handleProfitInput} />
-                <span className="pnl-big-unit">원</span>
+              <div className="pnl-mode-tabs">
+                <button type="button" className={inputMode === 'profit' ? 'on' : ''}
+                        onClick={() => switchMode('profit')}>영업이익으로 입력</button>
+                <button type="button" className={inputMode === 'revenue' ? 'on' : ''}
+                        onClick={() => switchMode('revenue')}>매출로 입력</button>
               </div>
+
+              {inputMode === 'profit' ? (
+                <>
+                  <div className="pnl-input-cap">목표 영업이익 (월)</div>
+                  <div className="pnl-big-input-row">
+                    <input type="text" className="pnl-big-input" value={numFmt(targetProfit)} onChange={handleProfitInput} />
+                    <span className="pnl-big-unit">원</span>
+                  </div>
+                  <div className="pnl-derive">
+                    <span className="pnl-derive-lb">↳ 필요 월매출</span>
+                    <span className="pnl-derive-val">{numFmt(Math.round(needRevenue))}원</span>
+                    <span className="pnl-derive-man">{fmtMan(needRevenue)}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="pnl-input-cap">목표 월매출</div>
+                  <div className="pnl-big-input-row">
+                    <input type="text" className="pnl-big-input" value={numFmt(targetRevenue)} onChange={handleRevenueInput} />
+                    <span className="pnl-big-unit">원</span>
+                  </div>
+                  <div className="pnl-derive green">
+                    <span className="pnl-derive-lb">↳ 예상 영업이익</span>
+                    <span className="pnl-derive-val green">{numFmt(Math.round(goalProfit))}원</span>
+                    <span className="pnl-derive-man">{fmtMan(goalProfit)}</span>
+                  </div>
+                </>
+              )}
+
               <div className="pnl-target-hint">
                 {currentProfile.avg_monthly_sales
                   ? `${currentProfile.biz_nm} 평균: 월매출 ${fmtMan(currentProfile.avg_monthly_sales)} × ${currentProfile.profit_rate}% = ${fmtMan(Math.round(currentProfile.avg_monthly_sales * currentProfile.profit_rate / 100))}`
-                  : '매월 남기고 싶은 영업이익'}
+                  : (inputMode === 'profit' ? '매월 남기고 싶은 영업이익' : '달성하려는 월매출')}
               </div>
             </div>
 
@@ -296,10 +350,14 @@ export default function ShopPnlSim({ user, onClose }) {
           <div className="pnl-compare-row" style={{ marginBottom: 16 }}>
             <div className="pnl-compare-card need">
               <div className="pnl-compare-label">
-                필요 순매출
-                <InfoTip text={"[필요 순매출]\n목표이익 ÷ 이익률로 역산한 금액\n이 매출이 나와야 목표 영업이익 달성"} />
+                {inputMode === 'profit' ? '필요 순매출' : '목표 순매출'}
+                <InfoTip text={"[필요 순매출]\n영업이익 기준: 목표이익 ÷ 이익률로 역산한 금액\n매출 기준: 직접 입력한 목표매출\n\n이 매출이 나와야 목표 영업이익 달성"} />
               </div>
-              <div className="pnl-compare-sub">목표이익 {numFmt(targetProfit)}원 ÷ 이익률 {targetRate}%</div>
+              <div className="pnl-compare-sub">
+                {inputMode === 'profit'
+                  ? `목표이익 ${numFmt(targetProfit)}원 ÷ 이익률 ${targetRate}%`
+                  : `목표매출 직접 입력 · 예상이익 ${numFmt(Math.round(goalProfit))}원`}
+              </div>
               <div className="pnl-compare-value need">{fmtMan(needRevenue)}원</div>
               <div className="pnl-compare-desc">이 매출이 나와야 목표 달성</div>
             </div>
@@ -340,6 +398,9 @@ export default function ShopPnlSim({ user, onClose }) {
               <InfoTip text={"[비용 가이드]\n업종별 평균 비율 × 매출로 **적정 금액**을 산출합니다.\n\n[필요매출 대비]\n목표이익 달성을 위한 필요매출 기준 금액\n\n[실매출 대비]\n실제 POS 매출 기준 금액\n\n이익률 슬라이더 조정 시 비율이 자동 연동됩니다."} />
             </div>
             <div className="pnl-cost-badges">
+              <span className="pnl-need-badge">
+                {inputMode === 'profit' ? '필요매출' : '목표매출'} {numFmt(Math.round(needRevenue))}원
+              </span>
               <span className={`pnl-src-badge ${isHqSet ? 'hq' : 'std'}`}>
                 {isHqSet ? '본사 설정 적용' : '표준 마스터 적용'}
               </span>
@@ -351,7 +412,7 @@ export default function ShopPnlSim({ user, onClose }) {
                 <th style={{ width: 180 }}>비용 항목</th>
                 <th className="r" style={{ width: 70 }}>기준 비율</th>
                 <th style={{ width: 110 }}>매출 대비</th>
-                <th className="r" style={{ width: 130 }}>필요매출 대비</th>
+                <th className="r" style={{ width: 130 }}>{inputMode === 'profit' ? '필요매출' : '목표매출'} 대비</th>
                 <th className="r" style={{ width: 130 }}>실매출 대비</th>
               </tr>
             </thead>
@@ -407,7 +468,7 @@ export default function ShopPnlSim({ user, onClose }) {
 
         {/* ══ ④ 비용 구조 바 ══ */}
         <div className="pnl-card" style={{ marginBottom: 16 }}>
-          <div className="pnl-struct-label">매출 100% 비용 구조 (필요매출 기준)</div>
+          <div className="pnl-struct-label">매출 100% 비용 구조 (목표 비율)</div>
           <div className="pnl-struct-row">
             {costItems.map(c => {
               const w = c.rate / (totalCostRate + targetRate) * 100;
@@ -431,12 +492,12 @@ export default function ShopPnlSim({ user, onClose }) {
           </div>
           <div className="pnl-struct-footer">
             <div className="pnl-sf-item">
-              <div className="pnl-sf-label">비용 합계</div>
+              <div className="pnl-sf-label">비용 합계 (실매출)</div>
               <div className="pnl-sf-value amber">{fmtMan(totalActualAmt)}</div>
             </div>
             <div className="pnl-sf-sep" />
             <div className="pnl-sf-item">
-              <div className="pnl-sf-label">영업이익</div>
+              <div className="pnl-sf-label">영업이익 (실매출)</div>
               <div className="pnl-sf-value green">{fmtMan(actualRev * targetRate / 100)}</div>
             </div>
           </div>

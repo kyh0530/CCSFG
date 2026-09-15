@@ -6,7 +6,678 @@
 
 ---
 
+## 2026-09-15
+
+### [2026-09-15.03] 라벨 인쇄 — 커스텀 라벨 디자이너 신설 (DB 변경 없음)
+- **파일**: `frontend/src/LabelDesigner.jsx`(신규), `frontend/src/labels/DynamicLayout.jsx`(신규), `frontend/src/labels/labelFields.js`(신규), `frontend/src/labels/index.js`, `frontend/src/LabelPrint.jsx`, `backend/label_print/templates_db.py`, `backend/label_print/templates_router.py`, `backend/label_print/label_print_db.py`
+- **내용**: 매장마다 라벨지 크기도, 상품명·바코드·금액·원산지의 자리도 달라서 요청이 올 때마다 템플릿 컴포넌트를 새로 만들어 주던 방식을 끝내고, **사용자가 직접 라벨 크기를 정하고 항목을 끌어다 배치**하는 디자이너를 `바코드 라벨출력 관리(m_barcode_label_mng)` **2번째 탭**으로 신설. 메뉴 등록·`main.py` 라우터 등록 불필요.
+  **① DB 변경 0건** — `db_scripts/label_print_create.sql:33-43` 주석에 이미 mm 좌표 객체 스키마(`{field,x,y,w,h,size,bold,align,render,format,prefix,suffix}`)와 `DynamicLayout` 도입 계획이 적혀 있었고 시드 2건도 객체 배열이라, 기존 `required_fields`/`optional_fields`(각 NVARCHAR 2000)를 그대로 쓴다. `text`(고정 문구)·`lines`(최대 줄 수)·`bcText`(바코드 숫자 표시) 세 키만 추가.
+  **② 소유·편집 권한도 무-DDL** — `LABEL_TEMPLATE` 에 소유자 컬럼이 없어, **`shared_yn='N'` + `LABEL_TEMPLATE_SHOP` 활성 row 가 정확히 1건이고 그게 내 `(h_id,s_id,shop_id)`** 일 때만 편집 가능으로 판정(`_owner_flags`/`_assert_owner`). 상단 매장이 특정 매장이면 그 매장 전용, `ALL` 이면 브랜드 전체 노출·본사만 편집. 기본 제공(`shared_yn='Y'`)과 여러 매장 배포본은 읽기 전용이고 **[복제]** 로만 가져다 쓴다. 노출 쿼리(`fetch_templates_for_user`)는 손대지 않아도 이 규칙대로 동작.
+  **③ 렌더러 `DynamicLayout`** — `printLabels()` 의 props 규약 `{data, extraData, width_mm, height_mm}` 을 지키려고 배치 배열을 **`extraData._layout`** 으로 넘긴다(`labelPrintUtils.js` 무수정). 요소는 `position:absolute` + mm 좌표, 바코드는 `PriceTagSimple` 과 동일한 JsBarcode 설정(CODE128/width 1.3). **값이 비면 요소를 아예 그리지 않아** "원산지: " 만 남는 일이 없고, 인쇄 탭의 기존 '선택 항목' 체크박스가 그대로 동작한다.
+  **④ 캔버스** — `DynamicLayout` 을 mm 단위로 실제 렌더한 뒤 `transform: scale(zoom)` 으로 확대하고 그 위에 투명 드래그 손잡이를 겹친다. 화면과 인쇄 결과가 픽셀 단위로 일치하고 미리보기 코드 중복이 없다. 드래그는 외부 라이브러리 없이 `LabelPrint.jsx:129` 의 패널 리사이즈 패턴을 X·Y 로 확장(0.5mm 눈금 맞춤, 방향키 미세이동, Delete 삭제, 언마운트 시 리스너 정리).
+  **⑤ 2000자 한도 관리** — 기본값과 같은 키는 직렬화에서 제외(`compactElement`)하고, 우측 하단에 **용량 게이지**를 두어 한도에 닿으면 저장을 막는다. 백엔드도 `json.dumps(separators=(',',':'))` 후 길이를 검사해 초과 시 400.
+  **⑥ API 3개 추가** — `GET /templates/designer-list`(editable 플래그 포함), `POST /templates/save`(신규는 `LABEL_TEMPLATE` + `LABEL_TEMPLATE_SHOP` 단일 트랜잭션, `SCOPE_IDENTITY()` 로 채번), `POST /templates/delete`(`live_yn='N'` soft delete, SHOP row 는 보존). 전부 `def` + `Depends(get_db)` + `WITH(NOLOCK)`, 권한 위반은 403.
+  **⑦ 인쇄 탭 연동 수정** — 디자인 저장 후 인쇄 탭으로 돌아오면 템플릿 목록을 다시 읽도록 `activeTab` 을 조회 조건에 추가(안 하면 새로 만든 디자인이 안 보였음). 좌측 '텍스트 크기' 패널과 인쇄 전 검증은 `PriceTagSimple` 일 때만 적용(디자인 템플릿은 항목마다 크기를 가짐). 썸네일·미리보기는 `ScaledLabel` 로 통일해 큰 라벨이 패널을 넘치면 자동 축소. 같은 항목을 두 번 배치했을 때 체크박스 React key 가 겹치던 것도 `Set` 으로 정리.
+  **⑧ 신규 저장 채번은 `OUTPUT INSERTED`** — 처음엔 `INSERT` 후 별도 execute 로 `SELECT SCOPE_IDENTITY()` 를 했는데 **NULL 이 나와 저장이 400 으로 실패**했다. 레거시 `SQL Server` ODBC 드라이버에서는 execute 가 나뉘면 배치(=스코프)가 끊겨 `SCOPE_IDENTITY()` 가 비는 것. 같은 문제를 이미 겪고 해결해 둔 `master_data/goods_image_cret_db.py:148-160` 의 주석·패턴대로 `OUTPUT INSERTED.template_id` 로 교체. (`autocommit=False` 라 실패분은 `conn.rollback()` 으로 되돌아가 찌꺼기 행은 남지 않음)
+  **⑨ Delete 키로 선택 항목 삭제** — 캔버스 div 에 `tabIndex`+`onKeyDown` 을 달았더니 키가 먹지 않았다. 드래그 시작에서 `e.preventDefault()` 를 부르는 바람에 mousedown 의 기본 포커스 이동까지 막혀 캔버스가 포커스를 못 받은 것. 문서 레벨 `keydown` 리스너로 옮기고, `INPUT/SELECT/TEXTAREA`·contentEditable 이거나 다이얼로그가 떠 있으면 비켜가도록 했다. 방향키 0.5mm 미세이동도 같은 리스너에서 처리. 디자인 탭을 벗어나면 컴포넌트가 언마운트되므로 리스너도 함께 정리된다.
+  **⑩ 읽기 전용인 이유를 화면이 설명** — 「기존에 저장된 걸 왜 못 고치나」 문의. 규칙상 막히는 경우가 세 가지(기본 제공 `shared_yn='Y'` / 여러 매장 배포 / **소유 매장과 지금 보고 있는 매장이 다름**)인데 화면이 🔒 만 보여줘 구분이 안 됐다. 특히 **상단 매장을 `전체`로 두고 만든 디자인을 특정 매장에서 열면** 읽기 전용이 되는데 이유를 알 길이 없었다. `fetch_designer_templates` 가 `shop_cnt`·`owner_shop_id` 를 함께 내려주고, 프론트 `lockReason()` 이 경우별 한 줄 안내를 만들어 캔버스 위 노란 띠 + [복제해서 고치기] 버튼으로 보여준다. 저장·삭제 시 경고 문구도 같은 이유를 쓴다. 좌측 그룹 이름도 `기본 제공 (읽기 전용)` → `읽기 전용 (복제해서 사용)` 로 정정(브랜드 배포본도 들어오므로).
+  **⑪ 공용 모듈 정리** — `FIELD_LABELS`/`USER_INPUT_FIELDS`/`fieldKeysOf`/`PX_PER_MM` 를 `labels/labelFields.js` 로 추출해 인쇄 탭·디자인 탭이 공유(화면 내 재정의 금지 규약). 팔레트에 쓸 `gd_prt_nm`(출력용 상품명)·`gd_unit_std_nm`(규격) 2개 컬럼을 `label_print_db.py` 상품 조회 SELECT 에 추가.
+
+### [2026-09-15.02] DataGrid — 키보드 상하 이동 시 선택 행 따라 스크롤
+- **파일**: `frontend/src/DataGrid.jsx`
+- **내용**: 세트상품 등록(`GoodsAddFctCret`)의 세트메인상품 그리드에서 방향키로 행을 옮기면 선택행·하단 세트구성은 바뀌는데 그리드 스크롤이 그대로라 선택행이 화면 밖으로 사라지던 문제. `handleGridKeyDown`에서 행이 바뀔 때 `scrollRowIntoView(nextRow)` 호출 추가. 가상 스크롤이라 `rowIdx * rowHeight`로 위치를 계산하고, `thead`가 `position:sticky`(`page-common.css`)라 아래로 벗어날 때는 헤더 높이(`thead.offsetHeight`)를 더해 보정한다. DataGrid 공통 수정이라 방향키 이동을 쓰는 모든 화면에 적용.
+
+### [2026-09-15.01] 네이버 매출연동 — 결제수단 분류 한 줄 변경 + 포인트 처리 보강
+- **파일**: `backend/naver/bills_db.py`
+- **내용**: cubenp 변경요청(`H:\WORK\naver\작업\webCC_변경요청_20260914.md`) + **규격서 v2.8 §6②·§6③** 반영. 요청 2건 모두 `bills_db.py` 한 파일 안에서 끝나고 라우터·SQL·인증은 변경 없음. **운영 DB 무변경(조회 전용 유지)**.
+  **① 카드 계열 미승인 건 `CASH` → `OTHER`** — `_payment_method()`. `BC_ST='D'`(신용카드)인데 `BA_NO` 가 없는 건(단말기 임의결제·가승인)을 `OTHER` 로 내린다. 단말기 임의결제가 사업주 매출 통계에서 **실제 현금 매출과 섞이지 않게** 하려는 것. 카드로 보내지 않는다는 원칙(§6③ 어뷰징 차단)은 그대로. 현금·수표(`C`/`B`)·POS 자체 상품권(`G/V/E` 미승인)·간편결제 임의등록(`P` 미승인)은 **그대로 `CASH`**. 판정 순서도 조정 — 기존엔 `BC_KD_ST='X'`(카드 집계 제외행) 검사가 먼저라 `D`+`X` 행이 `CASH` 로 빠졌는데, `D` 를 먼저 보고 `실승인 AND X 아님`일 때만 `CARD`, 아니면 `OTHER` 가 되도록 함.
+  **② 포인트/적립금을 `billDiscounts` + `menuDiscounts` 양쪽에 기재** — 네이버 매출 API 가이드 v0.9 의 "한 건을 양쪽에 나눠 적되 셈은 한 번" 방식. 기존엔 `billDiscounts` 에만 넣고 `discountAmount`/`paidAmount` 는 손대지 않아 **`paidAmount` 에 포인트가 포함된 채 나가고 있었다**(Σ`payments` 와 불일치). 수정 후: `discountAmount = B_GD_DST_AMT + B_DST_AMT + 포인트`, `paidAmount = B_REAL_AMT − B_DST_AMT − 포인트` → 규격서 검산식 `paidAmount = Σ(price×count) − discountAmount` 성립. 메뉴 배분은 `_distribute()` 신설 — **메뉴 결제대상 금액 비율 · 원단위 절삭 · 잔액은 최고가 메뉴(동률이면 배열 마지막)에 흡수**. 메뉴별 `paidAmount` 에서도 배분액을 빼 Σ메뉴 == bill.paidAmount 유지. v2.8 §6②(a) 대로 `billDiscounts` 쪽 포인트 항목에는 `discountPercentage` 도 채운다(상품총액 대비, 예: 10,000원에 포인트 2,000 → `20.0`). 메뉴쪽 분배분은 문서 표에 없어 넣지 않음. 상품총액은 `Σ(price×count) + Σ(옵션 totalPrice)` — 옵션이 붙은 매출에서도 검산식이 성립하도록 옵션 금액을 포함한다.
+  **③ 결제액 0원이어도 `payments` 를 비우지 않음** — 전액 포인트 사용(§6②(b))·서비스/외상 0원 매출(§6①) 모두 해당. `payments` 가 비면 `paymentMethodType='OTHER'`, `paidAmount=0` 한 건을 넣는다. `paymentId` 는 포인트 결제행의 `BC_NO` 사용(없으면 0), 환불 전표면 `status='REFUNDED'`.
+  **정합 검증 로그** 3종을 `_build_bill()` 에 둠(응답은 그대로 내고 어긋난 건만 WARNING): ① Σ`payments` vs `paidAmount` ② 검산식 `상품총액 − discountAmount` vs `paidAmount` ③ `bsn_gd` 라인 합(옵션 포함, `BG_REAL_AMT − BG_DST_AMT`) vs 전표 금액. ③은 `bsn_gd` 와 `bsn_mst` 가 어긋난 매출을 잡는 용도.
+  **검증**(DB 미접속): 규격서 v2.8 의 예시를 그대로 재현 — §6②(a) 부분사용(10,000/포인트2,000/카드8,000, `discountPercentage` 20.0 포함), (b) 전액사용 0원, 분배 `4,000·6,000·11,000 / 2,100 → 400·600·1,100`, **오차 예시 `333·333·334 / 100 → 33·33·34`**(절삭 99, 잔액 1 을 최고가 C 가 흡수), 포인트+메뉴할인 동시(`menuDiscounts` 2건 / `billDiscounts` 1건 / `discountAmount` 3,000), §6③ 카드 한 줄, 옵션 포함 매출, 0원 매출, 환불 건. 전 케이스에서 검산식·Σ`payments` 일치. 결제수단 매핑과 `BC_ST` 15종×`BA_NO` 2종 = 30조합이 허용 열거값(`CASH`/`CARD`/`DIGITAL_WALLET`/`GIFT_VOUCHER`/`OTHER`) 밖으로 나가지 않음 확인. 인증 경계(503/401/400 5케이스)·커서 왕복·앱 로드 회귀 통과.
+  **미확정**: 분배 규칙을 포인트에만 적용했고 POS 주문할인(`bsn_dst` `BG_NO=0`)은 종전대로 `billDiscounts` 에만 둠 — v2.8 §6② 가 포인트 기준으로만 서술돼 있어 literal 적용. 검산식은 양쪽 해석 모두 성립하므로 확장이 필요하면 `_build_bill()` 한 곳만 고치면 됨. cubenp 확인 필요.
+
+## 2026-09-14
+
+### [2026-09-14.10] SQL 주석의 em-dash 제거 (로컬 cp949 커넥션 전송 오류)
+- **파일**: `backend/master_data/goods_easy_cret_db.py`, `backend/stock/prs_sorder_cret_db.py`
+- **내용**:
+  - 상품PLU관리 소분류 조회가 `'cp949' codec can't encode character '—'` 로 실패. 직전 작업에서 추가한 SQL 주석의 em-dash(`—`)가 원인. `common_db.get_conn` 은 로컬(H:)에서 `setencoding('cp949')` 이라 SQL 텍스트에 cp949 에 없는 문자가 있으면 쿼리가 cp949 로 전송 불가. 운영(D:, utf-8)에서는 통과해 **로컬에서만 터진다**.
+  - 해당 주석을 ASCII 하이픈으로 교체. 더해 backend 전체의 실행 SQL 문자열(`execute()` 인자·`sql=` 변수) 1,244개를 AST 로 전수 검사해 같은 결함이 있던 `prs_sorder_cret_db.py` 입고단가 주석도 함께 수정. 재검사 결과 0건.
+
+### [2026-09-14.09] 상품PLU관리 — POS별 분류 노출 설정에 대/중/소분류 검색조건 추가
+- **파일**: `backend/master_data/goods_easy_cret_db.py`, `frontend/src/PosGoodsMinorDialog.jsx`
+- **내용**:
+  - 분류가 수십~수백 개인 매장에서 원하는 분류를 찾기 어려워 다이얼로그 상단에 **대분류 → 중분류 → 소분류** 캐스케이딩
+    드롭다운과 [조건 지우기] · 표시건수(`N / M개 표시`)를 추가. 기존 분류명·분류ID 검색어와 함께 적용된다.
+  - 드롭다운 목록은 **조회된 분류 행에서 직접 생성** — 분류 API를 추가로 부르지 않고, 실제 쓰이는 분류만 나온다.
+    상위를 바꾸면 하위 선택은 지운다.
+  - 이를 위해 `fetch_minor_list` 가 상위 분류를 함께 반환하도록 `goods_major`·`goods_higher` LEFT JOIN 추가
+    (`gdmj_id/gdmj_nm/gdh_id/gdh_nm`). 조인 키는 같은 파일 `fetch_goods_master_list` 와 동일한 `h_id/s_id/shop_id` 패턴.
+  - 가상분류(gdtmr)는 대·중분류에 속하지 않아 빈 값으로 내리며, 대/중분류를 고르면 목록에서 빠진다(표시건수로 확인 가능).
+
+### [2026-09-14.08] 할인쿠폰 등록 — 쿠폰 등록 탭을 [입력 방식]/[엑셀 방식] 둘로 분리
+- **파일**: `frontend/src/GiftCouponCret.jsx`
+- **배경**: 운영 피드백. 한 화면에 엑셀 드롭존·양식 다운로드·직접 입력·번호 범위 생성이 모두
+  펼쳐져 있어 무엇부터 해야 할지 헷갈린다는 지적.
+- **내용**: 탭2 상단에 등록 방식 선택 버튼 2개를 두고 아래 영역을 방식별로 갈랐다. **첫 화면은
+  [입력 방식]**(직접 입력)으로 연다.
+  - **입력 방식**: 번호 범위 생성 패널 + [한 건씩 입력(빈 줄 추가)].
+    범위 입력부는 **목록을 만들기 전에만** 보인다. 목록이 생긴 뒤에는 화면이 복잡해서
+    [한 건씩 입력]만 남긴다(운영 요청). 다른 범위를 만들려면 [목록 비우기] 후 다시 입력.
+  - **엑셀 방식**: 드래그앤드롭 존 + [양식 다운로드] + 텍스트 서식 경고
+  - 불러온 목록(검증 그리드)은 두 방식 **공용**. 목록이 비어 있으면 입력 영역이 화면을 채우고,
+    목록이 생기면 입력 영역이 위에 얇게 붙어 이어서 더 만들 수 있다.
+  - 상단 [신규] 버튼도 선택한 방식에 맞춰 동작(입력 방식→빈 줄 추가 / 엑셀 방식→파일 선택).
+  - 기존 [범위 추가] 토글·`showRange` 상태 제거(방식 선택이 대신함), [다시 불러오기]는 엑셀 방식
+    영역의 [엑셀 파일 선택]로 흡수, [초기화]는 [목록 비우기]로 이름 변경.
+  - 부수 수정: 빈 화면/목록 화면에 각각 있던 `<input type="file">` 두 개를 탭 최하단 **한 개**로
+    통합. 방식 전환·목록 유무와 무관하게 같은 자리에 있어 ref 가 갈리지 않는다.
+
+### [2026-09-14.08] 세트상품 등록 — 사용안함 상품은 세트 구성에서 숨김
+- **파일**: `backend/master_data/goods_add_fct_cret_db.py`
+- **배경**: 세트 구성품은 좌측 상품 목록에서 끌어다 등록한 상품이다. 그런데 나중에 상품등록에서
+  그 상품을 사용안함(`live_yn='N'`)으로 내려도 세트 구성에는 그대로 남아, 팔지도 않는 상품이
+  구성 목록에 계속 보였다. 좌측 상품 목록(`fetch_goods_all`)과 세트 마스터(`fetch_spl_master`)는
+  이미 `live_yn='Y'` 로 거르고 있어 상세만 기준이 달랐다.
+- **내용**: `fetch_spl_detail` 에 원본 상품(`goods`) LEFT JOIN(`gds_id = gd_id`) 추가 후
+  `g.gd_id IS NULL OR g.live_yn='Y'` 조건으로 필터. 상품이 아예 삭제돼 짝이 없는 행은
+  화면에서 정리할 수 있도록 계속 보여준다. JOIN 은 goods 클러스터형 PK
+  (H_ID, S_ID, SHOP_ID, GD_ID) 시크라 부하 없음.
+
+
+### [2026-09-14.07] 할인쿠폰 등록 — 번호 범위 일괄생성 방식 추가 (엑셀 외 두 번째 등록 방식)
+- **파일**: `frontend/src/GiftCouponCret.jsx`
+- **배경**: 운영 요청. 업체가 발행한 카드는 난수가 없고 일련번호가 1씩 순차 증가한다.
+  실제 예시는 `5240 26 05 000001` = 고정4 + 발행년도2 + 권종2 + 일련번호6 구조인데, 이 조합은
+  특정 매장 전용이라 그대로 굳히면 다른 업체에 못 쓴다. → **고정번호(자릿수 무관) + 일련번호(자릿수 무관)**
+  두 조각으로만 일반화해서, 시작~끝 번호로 n장을 한 번에 만든다.
+- **내용**: 탭2(쿠폰 등록)에 등록 방식을 하나 더 추가. 빈 화면에서는 엑셀 드롭존 아래 "또는" 구분선 +
+  범위 입력 박스로, 목록이 있을 때는 상단 [범위 추가] 버튼으로 같은 패널을 연다.
+  - 입력: 고정 번호 + 일련번호 시작~끝 + 권종 금액(수기) + **사용시작일·사용종료일(선택 입력)**.
+    금액은 행마다 들어가므로 기존 로직대로 해당 금액의 권종이 없으면 저장 시 자동 생성된다.
+    사용기간은 생성된 행에 **행 값**으로 들어가므로 우선순위상 상단 [기본 사용기간]보다 앞선다
+    (행 값 > 상단 기본값 > 권종 기간). 비우면 종전대로 상단 기본값·권종 기간이 적용된다.
+  - **일련번호 자릿수는 입력한 시작·끝 문자열 중 긴 쪽**을 따른다(`Math.max(from.length, to.length, String(toN).length)`).
+    `000001~000100` → 6자리(앞의 0 유지), `1~100` → 3자리. 자릿수를 별도로 묻지 않아도 의도대로 나온다.
+  - 실시간 미리보기: 번호 범위 아래에 **총 n장 발행 / 카드자릿수 n자리 / 권종금액 n원** 을
+    색 배지 + 큰 숫자로 띄운다. 발행 규모를 좌우하는 값이라 한 줄 텍스트로는 잘못 보기 쉬워서
+    부각했다(운영 요청). 금액 미입력이면 그 자리에 노란 배지로 입력 안내. 확인 다이얼로그도 같은 표기.
+  - 검증: 숫자만 / 끝번호 < 시작번호 차단 / **총 자릿수 20 초과 차단**(`DSTC_NO varchar(20)`) /
+    금액 필수 / 기존 목록 포함 20,000건 상한 / 생성 후 확인 다이얼로그
+  - 생성분은 기존 목록 **뒤에 붙인 뒤** `applyRows` 로 한 번에 중복확인·검증한다. 저장은 엑셀과
+    완전히 같은 경로(`/coupon-save`, 1,000건 청크)라 **백엔드 변경 없음**.
+- **검증**: 운영 예시(`52402605`+`000001~000100`) 100장 생성 시 첫/끝 번호·장수·중복없음 확인.
+  자릿수 생략(`1~100`→11자리), 자릿수 증가 경계(`99999~100000`→`099999`/`100000`), 역전, 20자리 초과 모두 차단 확인.
+
+### [2026-09-14.06] 매장 손익 시뮬레이터 — 영업이익 ↔ 매출 양방향 입력
+- **파일**: `frontend/src/ShopPnlSim.jsx`, `frontend/src/ShopPnlSim.css`
+- **내용**:
+  - **목표를 영업이익 / 매출 둘 중 편한 쪽으로 입력**할 수 있게 바꿨다. 기존에는 영업이익만
+    입력할 수 있어 "그래서 매출이 얼마 나와야 하나"가 화면에 안 보였다.
+    목표 설정 카드 첫 칸에 `영업이익으로 입력 / 매출로 입력` 전환 탭(`pnl-mode-tabs`)을 두고,
+    - **영업이익 기준**: 입력한 이익 ÷ 이익률 = **필요 월매출**
+    - **매출 기준**: 입력한 매출 × 이익률 = **예상 영업이익**
+    을 입력칸 바로 아래 계산 줄(`pnl-derive`)로 **조회 전에도 항상** 표시한다.
+    기준을 바꾸면 현재 계산값을 그대로 넘겨받아(`switchMode`) 숫자가 튀지 않는다.
+  - 상태는 `inputMode`(`profit`/`revenue`) + `targetProfit` + `targetRevenue`로 나누고,
+    `needRevenue`·`goalProfit` 파생값을 한 곳에서 계산해 비교카드·비용표·구조바가 모두
+    같은 기준을 쓰도록 했다. 이익률 슬라이더를 움직이면 기준에 따라 반대쪽 값이 재계산된다.
+  - 업종 선택·초기 로딩 시 `avg_monthly_sales`를 `targetRevenue` 기본값으로도 세팅.
+  - 비용표 헤더에 `필요매출/목표매출 N원` 배지 추가, 컬럼명도 기준에 따라 전환.
+  - 비용 구조 카드 라벨 정정: 라벨은 "필요매출 기준"이라면서 합계는 실매출로 계산하고 있었다.
+    → 제목 `(목표 비율)`, 합계 항목 `비용 합계 (실매출)` / `영업이익 (실매출)`로 표기.
+
+### [2026-09-14.05] 실시간 테이블 현황 — 모바일 1열 목록·상태 필터, 주문 상품 노출
+- **파일**: `mobile-frontend/src/RtSalesMixMobile.jsx`, `frontend/src/RtSalesMix.jsx`
+- **내용**:
+  - **모바일을 바둑판에서 1열 목록으로 바꿨다**. 폭이 좁아 한 줄에 3칸밖에 안 들어가고
+    글씨도 작아 알아보기 어려웠다. 한 줄에 테이블 하나씩 놓고 이름·상태·금액·인원·경과·
+    담당·고객·합석·주문상품·메모를 모두 펼친다(눌러서 펼치던 동작 제거).
+    배치가 없는 목록이라 공백 칸(`STB_DP_SPC_YN='Y'`)은 아예 뺀다.
+    왼쪽 색 막대로 상태를 구분하고, 2·3시간 초과는 막대 색으로 표시한다.
+  - **상단에 전체 / 사용중 / 공석 필터 추가. 기본은 사용중**(사용자 지시). 각 칸에 건수를 함께
+    보여준다. '사용중'은 결제완료(정리 대기)를 포함한다 — 자리는 아직 차 있기 때문.
+    분류 칩과 같은 알약 모양이라 두 줄이 섞여 보여서, 상태 필터만 **분절형(세그먼트) 컨트롤**로
+    다시 만들었다 — 회색 트랙 안 3등분 고정, 선택 칸만 흰 배경+그림자, 앞에 상태 색 점.
+    분류는 매장이 등록한 만큼(5개 등) 늘어나 줄바꿈되지만 상태는 항상 셋이라 폭이 고정된다.
+  - **주문 중인 상품(`STB_ODR_GD_NM`)을 PC·모바일 모두 바로 보이게 했다**(사용자 지시).
+    모바일은 목록 행에 그대로 펼치고, PC는 칸 안 네 번째 줄에 한 줄로 줄여 넣었다.
+    PC 칸이 너무 작으면(렌더 높이 64px 미만) 생략하고 마우스를 올리면 전체가 보인다.
+    네 줄이 들어가도록 격자 칸 높이를 90 → 112(논리 px)로 키웠다. 좌표 배치는 POS 값 그대로.
+
+### [2026-09-14.04] 실시간 테이블 현황 — 상세를 배치도 우측으로, 범례는 툴팁으로
+- **파일**: `frontend/src/RtSalesMix.jsx`
+- **내용**:
+  - **상세 패널을 배치도 아래에서 오른쪽으로 옮겼다**(2단 그리드).
+    매장 POS 가 보통 1024x768 이라 세로가 귀하다. 칸을 눌러도 아래로 스크롤할 필요가 없다.
+    폭은 위 KPI 카드 1칸과 같게 맞췄다 — KPI 줄이 `repeat(5, 1fr)` + gap 10 이므로
+    `calc((100% - 40px) / 5)`. 퍼센트 트랙은 gap 을 빼지 않으니 두 줄의 오른쪽 끝이 딱 맞는다.
+    좁은 폭에 맞춰 상세도 세로형으로 다시 짰다 — 테이블명 + 상태 배지, 금액을 크게,
+    항목은 `auto-fit minmax(70px, 1fr)` 로 폭 따라 열 수가 바뀌고,
+    주문 내역은 길면 패널 안에서만 스크롤(`maxHeight:150`).
+  - **자동 격자의 열 수를 실제 보드 폭에서 정한다**. 논리 캔버스가 폭에 맞춰 축소되는 구조라
+    열을 10칸으로 고정해 두면 상세 패널이 붙은 1024 화면에서 칸이 60px 아래로 줄어 글씨가
+    안 보였다. `layoutSeats(..., autoCols)` 로 열 수를 받아 칸을 100px 안팎으로 유지한다.
+    `STBMR_WDT_ROW` 가 지정된 분류는 그 열 수를 그대로 쓴다(POS 설정이 우선).
+  - **색 범례를 화면에서 빼고 제목 옆 툴팁으로 넣었다**(사용자 지시). 기존 툴팁 설명은 지웠다.
+    보드 위 한 줄을 통째로 회수해 배치도에 세로 공간을 더 줬다.
+  - **보드 카드 머리를 한 줄로 합쳤다**. 제목 / 부제(`매장 · 테이블 20개`) / 분류 선택이
+    세 줄로 쌓여 세로를 먹고 있었다. `ChartCard` 는 부제를 제목 아래로, children 을 그 아래로
+    내리는 구조라 이 카드만 `ChartCard` 를 쓰지 않고 한 줄 헤더를 직접 짰다
+    (제목+도움말 왼쪽, 부제 이어서, 분류 칩은 `marginLeft:auto` 로 오른쪽 끝).
+    카드 뼈대는 그대로 `st.card` 를 쓴다. 나머지 세 탭의 `ChartCard` 는 손대지 않았다.
+
+### [2026-09-14.03] 실시간 테이블 현황 — 바둑판 배치의 공백 칸을 빈자리로
+- **파일**: `frontend/src/RtSalesMix.jsx`, `mobile-frontend/src/RtSalesMixMobile.jsx`
+- **내용**:
+  - **바둑판(격자) 배치에서 공백 칸(`STB_DP_SPC_YN='Y'`)을 그리지 않는다**. 자리는 순서대로
+    잡아 두므로 그 칸만 비어 보인다. 벽·화장실이 회색 상자로 보이던 것을 없앴다.
+    **좌표 배치에서는 그대로 남긴다** — 거기서는 벽·입구가 도면의 일부다
+    (CubeStation `table_layout_db.py` 주석의 "자유형=장식 / 바둑판형=빈 칸"과 같은 기준).
+    `layoutSeats` 가 `mode`('free'/'grid')를 함께 돌려주도록 바꿔 화면이 분기한다.
+    모바일 카드 그리드는 항상 바둑판이라 공백 칸을 빈 슬롯으로 그린다(칸은 차지해 순서 유지).
+  - **공백 칸은 테이블 수에 넣지 않는다**. 배치 카드 부제가 `laid.length`(공백 포함)를 세고 있어
+    KPI [전체 테이블]과 어긋났다. 공백을 뺀 `테이블 N개`로 바꿔 백엔드 `summary` 기준과 맞췄다.
+    백엔드 집계(`fetch_table_status`)는 처음부터 공백 칸을 빼고 있었다 — 화면 라벨만 틀렸다.
+
+### [2026-09-14.02] 실시간 테이블 현황 — 자동 새로고침 제거 (수동 조회로)
+- **파일**: `frontend/src/RtSalesMix.jsx`, `mobile-frontend/src/RtSalesMixMobile.jsx`
+- **내용**: 테이블 탭의 1분 주기 자동 새로고침을 없앴다(사용자 지시). 최신 상태가 필요하면
+  [조회] 버튼을 누른다. `setInterval`·`document.hidden` 분기·화면 체크박스·`silent` 조회
+  경로를 모두 걷어냈고, 안내 문구도 "화면이 저절로 바뀌지는 않습니다"로 바꿨다.
+  결과적으로 webCC 전 화면이 다시 수동 조회로 통일된다 (`KioskCtrlMobile` 의 기존 관행).
+  마지막으로 읽은 시각을 보여주는 [갱신 hh:mm:ss] 표시는 남겨 뒀다.
+
+### [2026-09-14.01] 매장 등록 — 실시간 테이블 현황 토글을 직원 출퇴근 옆으로
+- **파일**: `frontend/src/ShopCret.jsx`
+- **내용**: 연동 설정에서 half 폭 별도 줄로 떨어져 있던 [실시간 테이블 현황] 토글을
+  체크 4열 그리드 안 [직원 출퇴근] 바로 다음 칸으로 옮겼다(사용자 요청). 손으로 짜둔
+  토글 마크업을 없애고 같은 파일의 `renderCheck` 헬퍼를 쓰도록 바꿔, 나머지 항목과
+  폭·간격·비활성 처리가 자동으로 같아진다.
+
+## 2026-09-11
+
+### [2026-09-11.04] 실시간 테이블 현황 — PC 배치도 탭 + 모바일 실시간 판매 분석 신설
+- **파일**: `db_scripts/stable_realtime_alter.sql`(신규), `db_scripts/menu_rt_sales_mix_mobile.sql`(신규),
+  `외부적용/db스키마/menu_cc.sql`,
+  `backend/business/rt_sales_mix_db.py`, `backend/business/rt_sales_mix_router.py`,
+  `backend/master_data/shop_cret_db.py`,
+  `frontend/src/RtSalesMix.jsx`, `frontend/src/ShopCret.jsx`, `frontend/src/formatUtils.js`,
+  `mobile-frontend/src/RtSalesMixMobile.jsx`(신규), `mobile-frontend/src/MobileInfoTip.jsx`(신규),
+  `mobile-frontend/src/App.jsx`, `mobile-frontend/src/formatUtils.js`,
+  `docs/실시간테이블현황_CubeStation_전달사항.md`(신규)
+- **내용**:
+  - **CubeStation 이 `stable` 을 5분마다 센터로 올려보내기 시작**하는 것에 맞춰 본사에서
+    좌석 점유를 보는 화면을 만들었다. 전송은 DB-to-DB 로 이미 해결되므로 **수신 API 는 만들지 않았다**.
+    이력도 쌓지 않는다 — `STABLE` 은 현재 상태만 덮어쓰는 표다(사용자 확정).
+  - **매장별 스위치 `SHOP.SHOP_STB_TRN_YN`** (사용자 제시). `'Y'` 인 매장에만 탭이 보이고,
+    매장 등록 > **연동 설정**의 [직원 출퇴근] 다음에 on/off 토글을 뒀다.
+    `shop_cret_db.py` 조회 SELECT + 저장 허용 컬럼 목록에 추가.
+  - **PC — 새 화면이 아니라 기존 `m_rt_sales_mix`(실시간 판매 분석)에 4번째 탭**으로 붙였다.
+    매장 선택이 바뀔 때 `/table-shops` 로 켠 매장을 판정해 탭 자체를 넣고 뺀다.
+    화면이 `multiShop` 이라 탭 안에 매장 칩을 두고 1곳씩 그린다(배치도는 매장 단위).
+  - **배치도 렌더링은 CubeStation `table_layout_db.py` 좌표 규약을 그대로 따랐다** —
+    논리 캔버스 1000×630, `STB_SHAPE` `'R'`/`'C'`, 분류의 `STBMR_WDT_ROW` 0=자유형·N=N열 격자,
+    색상은 좌석 우선 분류 상속. COLORREF(0x00BBGGRR) → CSS 변환 `pbColorToCss` 를
+    PC·모바일 `formatUtils.js` 에 공용으로 추가(CubeStation `colorUtils.js` 와 같은 규칙).
+    ★ **좌표가 비어 있으면 자동으로 바둑판으로 떨어진다** — 좌표 전송 전에도 화면이 동작한다.
+  - **점유 판정은 CubeStation `stable_board_db._fetch_seats` 와 같은 규칙**.
+    `STB_USE_YN='Y'`=사용중 / +`STB_CRG_YN='Y'`=정리 대기 / 그 외 공석,
+    `STB_DP_SPC_YN='Y'`(벽·입구 등 장식 칸)는 그림에만 남기고 집계에서 뺀다.
+    숨김 분류(`STBMR_DP_YN='N'`)의 좌석은 POS 보드와 마찬가지로 감춘다.
+    분류가 아직 안 내려온 좌석은 `LEFT JOIN` + 가상 '미분류'로 모아 잃어버리지 않게 했다.
+  - **모바일은 실시간 판매 분석 메뉴를 새로 만들었다**(상품·결제·시간대 3탭 이식 + 테이블 탭).
+    백엔드 API 는 PC 와 100% 공유. 테이블은 배치도 대신 **3열 카드 그리드**이고
+    카드를 누르면 주문 내역이 펼쳐진다. `SYS_MENU` 모바일 행(`PLATFORM_ST='M'`, SORT 135)은
+    `db_scripts/menu_rt_sales_mix_mobile.sql` + `menu_cc.sql`(CP949 유지)에 함께 넣었다.
+  - **webCC 최초의 주기 조회 화면**이다. 지금까지는 `KioskCtrlMobile` 처럼 수동 [조회]가 관행이었다.
+    테이블 탭에서만 1분 간격으로 돌고, 탭을 떠나거나 `document.hidden` 이면 멈춘다.
+    원본이 5분 주기로 바뀌므로 그보다 촘촘히 볼 이유가 없어 1분으로 잡았다.
+  - 모바일 `InfoTip` 이 화면마다 복사돼 있던 것을 **`MobileInfoTip.jsx` 공용 컴포넌트로 뽑았다**.
+    기존 8개 화면은 건드리지 않았고 신규 화면부터 이걸 쓴다.
+- **사용자 실행 필요(DDL)**: `db_scripts/stable_realtime_alter.sql` 을 센터 DB 5곳(CC1/CC2/CC-AK/CCG/CCHM)에.
+  `SHOP.SHOP_STB_TRN_YN` + `STABLE` 좌표 7컬럼(`STB_X/Y/W/H/SHAPE/ROOM_YN/CS_CNT`).
+  실행 전에는 매장 등록 조회와 테이블 탭이 "컬럼 없음" 오류를 낸다.
+- **CubeStation 인계**: `docs/실시간테이블현황_CubeStation_전달사항.md`.
+  런타임 컬럼 17개 + 좌표 7개 전송 추가, 대상은 `SHOP_STB_TRN_YN='Y'` 매장만.
+  ⚠ `STB_SUSER_NM` 이 로컬 `varchar(50)` vs 센터 `varchar(10)` 이라 긴 이름에서 잘림/오류 소지.
+  별건으로 `shop_cfg` 의 `KIND_ORDER` 에 `"STABLE"` 이 없어 CubeStation 의 STABLE 백업
+  업로드가 400 으로 거부되고 있는 것도 문서에 적어 뒀다(이번 범위 밖).
+
+### [2026-09-11.03] POS별 상품분류 수신 플래그를 DN_GOODS_TRANSFORM 공유로 확정 + 라벨 변경
+- **파일**: `frontend/src/ShopCret.jsx`, `frontend/src/ShopMasterCret.jsx`,
+  `backend/master_data/goods_easy_cret_db.py`,
+  `docs/POS별_상품분류_CubeStation_수신_전달사항.md`
+- **내용**:
+  - **새 컬럼(`DN_POS_GOODS_MINOR`)을 만들지 않고 기존 `SHOP.DN_GOODS_TRANSFORM` 을 공유**한다
+    (사용자 확정). `POS_GOODS_MINOR.GDMR_ID` 에는 일반 소분류와 가상분류
+    (`GOODS_TRANSFORM_MINOR.GDTMR_ID`)가 섞여 들어가므로, 둘이 다른 시점에 내려가면
+    매장에 없는 분류를 가리키는 행이 생긴다. 한 플래그로 묶으면 그 어긋남이 구조적으로 없다.
+  - **라벨 변경** `PLU상품` → `PLU상품, POS별분류`. 매장 등록의 다운로드 설정과
+    매장마스터 수신관리 그리드 두 곳. 한 스위치가 두 가지를 함께 켜고 끈다는 것을 이름에서
+    드러냈다. 상품PLU관리의 매장 복사 경고 문구도 같은 이름으로 맞췄다.
+  - ⚠ **인계 문서가 새 컬럼을 만들라고 안내하고 있던 것을 수정**. `master_sync.py` 추가안의
+    `dn_col` 을 `DN_GOODS_TRANSFORM` 으로 바꾸고 `DN_COLS_DEFAULT` 추가 지시를 뺐다.
+    센터 `SHOP` 에 컬럼을 더할 필요도 없어졌다. 수신 그룹은 그대로 독립으로 둔다
+    (플래그만 공유하고 실패는 서로 옮지 않게).
+  - 설정 배포(`shop_cfg`)와는 무관하다. `DN_*` 는 센터 DB 컬럼이고 로컬 `shop` 에는
+    `DN_DEL_PPS_MINOR` 하나뿐이라 설정 배포가 내려보내는 로컬 `shop` 행과 겹치지 않는다.
+
+### [2026-09-11.02] 출퇴근 조회 · 출퇴근 기록관리 — 상단 조건에 시프트 드롭다운 추가
+- **파일**: `backend/suser_work/suser_common_db.py`, `backend/suser_work/suser_common_router.py`,
+  `backend/suser_work/suser_work_rtv_db.py`, `backend/suser_work/suser_work_rtv_router.py`,
+  `backend/suser_work/suser_work_cret_db.py`, `backend/suser_work/suser_work_cret_router.py`,
+  `frontend/src/SuserWorkRtv.jsx`, `frontend/src/SuserWorkCret.jsx`
+- **내용**: 두 화면 모두 그리드에 시프트 배지는 보이는데 조건으로 거를 수가 없어,
+  특정 시프트(오픈/마감 등) 근무만 뽑아보려면 엑셀로 받아 필터해야 했다. 상단 조건에 시프트 드롭다운 추가.
+- **공용 목록 API**: `GET /api/suser/shift-list` + `fetch_shift_list()` 신설 (직원·직원분류 목록과 같은 위치).
+  - 매장 선택 시 자기 매장 + 본사(ALL), 매장 미선택(ALL)이면 브랜드 전체 매장 시프트
+  - 같은 `SUWS_ID`가 매장별로 중복 등록될 수 있어 `GROUP BY SUWS_ID`로 1건씩만 반환
+  - 배정 팔레트(`fetch_shift_master`)와 달리 `SUWS_DP_YN` 조건은 걸지 않는다 — 캘린더에 더 이상
+    표시하지 않는 시프트라도 과거 기록 조회에는 필요하기 때문 (`LIVE_YN='Y'`만 적용)
+- **조회 필터**: `fetch_work_list`, `fetch_work_day_list`에 `suws_id` 파라미터 추가
+  (`AND (? = '' OR w.SUWS_ID = ?)` — 빈값이면 전체). 라우터도 Query 파라미터 추가.
+- **화면**: 직원 드롭다운 오른쪽에 [시프트] 배치. 표시는 `명칭 (약어)` 형식이고 값은 SUWS_ID.
+  브랜드·매장을 바꾸면 목록을 다시 읽고 선택값은 초기화한다. 기록관리 화면은 조건 변경 시 자동 재조회.
+  출퇴근 조회의 목록 로드는 직원·직원분류와 함께 `Promise.all` + `apiFetchRaw`(공유 AbortController) 유지.
+
+### [2026-09-11.01] 매장 POS 설정 — POS별 설정 추가 (pos 126컬럼 전부 배치 완료)
+- **파일**: `backend/shop_cfg/cfg_schema_pos.py`(신규), `cfg_schema.py`, `cfg_store.py`,
+  `shop_cfg_cret_db.py`, `shop_cfg_cret_router.py`, `frontend/src/ShopCfgCret.jsx`,
+  `docs/shop_cfg_api.md`
+- **내용**:
+  - **POS별 설정 그룹 추가**(80항목). 화면 유형·연결 장비(카드리더/스캐너/전화수신기/진동벨/
+    저울/인출기/지폐계수기/보안장비)·창 좌표·인수번호 등 단말에만 해당하는 값.
+  - **단말 하나를 골라 그 행만 고친다**(`row_select`). 매장 옵션은 같은 `pos` 표의 매장 공통
+    항목을 모든 행에 똑같이 쓰지만, POS별 설정은 고른 행 외에는 손대지 않는다.
+    화면에 POS 드롭다운을 두고 전환 시 저장 안 된 변경이 있으면 먼저 묻는다.
+  - **pos 126컬럼 전부 배치 완료** — POS별 80 + 매장 옵션 30 + 제외 16(키·운행상태·감사) = 126.
+    빠진 컬럼 0, 두 그룹 간 중복 0, 길이 불일치 0. 전수 대조로 확인.
+    ※ 매장 옵션에서 빠져 있던 CID 수신 전화번호 4개(`SPOS_BCL_RCV_NM1~4`)를 여기 넣었다.
+      전화 수신기에 물린 번호라 단말별 값이 맞다.
+  - ⚠ **선택지에 '(선택)' 빈 값이 있는 숫자 항목이 저장에서 터지던 것 수정**. 포트·속도처럼
+    비워둘 수 있는 숫자 선택지에서 `int('')` 로 예외가 났다. 빈 값은 NULL 로 처리한다.
+    테스트로 잡았고 매장 옵션·키오스크의 같은 모양 항목에도 함께 적용된다.
+  - `pos_goods_minor` 는 설정 배포에서 제외 확정(사용자 지시). 상품PLU관리가 센터 DB로
+    관리하고, 매장 수신 플래그는 별도로 두지 않고 **`SHOP.DN_GOODS_TRANSFORM` 에 통합**한다
+    (가상분류와 같은 시점에 내려가야 분류 코드가 맞물린다). 인계문서에 명시.
+    이 컬럼은 센터 DB에만 있고 로컬 `shop` 에는 없어 설정 배포와 겹치지 않는다.
+- **현황**: 드롭다운 7종 — 매장 옵션(138) / POS별 설정(80) / 태블릿(41) / 키오스크(52) /
+  프린터(표) / 출력물 양식(표) / 화면 버튼(표). 계획한 설정 화면은 모두 완료.
+
+## 2026-09-10
+
+### [2026-09-10.12] 매장 POS 설정 — 프린터·출력물 양식·화면 버튼 추가, 설정 도구(이력·템플릿·토큰)
+- **파일**: `backend/shop_cfg/cfg_schema_grid.py`(신규), `cfg_schema.py`, `cfg_store.py`,
+  `cfg_accdt_db.py`, `shop_cfg_cret_db.py`, `shop_cfg_cret_router.py`,
+  `frontend/src/ShopCfgToolsDialog.jsx`(신규), `ShopCfgCret.jsx`, `docs/shop_cfg_api.md`
+- **내용**:
+  - ⚠ **POS_GOODS_MINOR 를 설정 배포 범위에서 제외**. 상품PLU관리 > [POS별 분류 설정]이
+    이미 센터 DB `POS_GOODS_MINOR` + 매장 마스터 수신으로 같은 매장 테이블을 채운다
+    (2026-09-10.06). 설정 배포까지 끼면 두 경로가 서로 덮으므로 원본을 하나로 둔다.
+    `KIND_ORDER` 와 인계문서에서 뺐다.
+  - **표로 다루는 설정 3종 추가** — 프린터(`pos_printer`) / 출력물 양식(`print_form`) /
+    화면 버튼(`component`). 행이 여럿이라 옵션표가 아니라 그리드로 편집한다.
+    같은 드롭다운에서 고르고 저장·배포·가져오기 경로는 옵션과 동일.
+    컬럼·보존컬럼 전수 대조 통과(50/36/42 컬럼 모두 커버, 길이 불일치 0).
+  - **화면 버튼은 좌표를 다루지 않는다**(설계 확정안). 영역을 드롭다운으로 고르면 그 영역
+    버튼만 표에 나오고 기능·표시명·순서·보임만 바꾼다. 영역 코드는 사람이 읽는 이름으로
+    보이게 매핑(`CPT_ID_LABELS`, 근거 `cd_pos_buttons_db.py:47-66`).
+    좌표·이미지·색상은 표에 두지 않고 원본을 보존한다.
+    버튼 번호(`CPT_NO`)는 저장 시 1부터 새로 매긴다 — 자동 증가 대리키라 다른 매장에서
+    가져오면 겹칠 수 있는데, 어디서도 참조하지 않아 안전하다.
+  - ⚠ **중복 검사 키를 표마다 명시**(`dup_key`). 기본키를 그대로 쓰면 매장코드처럼 표에 없는
+    컬럼이 섞여 검사가 조용히 건너뛰어진다. 실제로 출력물 양식의 순번 중복이 안 잡히던 것을
+    테스트로 확인하고 고쳤다. 화면 버튼은 번호를 새로 매기므로 중복 검사 대상이 아니다.
+  - **설정 도구 팝업 신설** — 배포·적용 이력 / 표준 템플릿 저장 / 다운로드 토큰.
+    자주 쓰지 않는 셋을 툴바에 늘어놓지 않고 한 곳에 모았다. 뒤 둘은 CC 마스터만.
+    토큰은 재발급·회수만 제공하고 값은 화면에 내려주지 않는다(발급은 CubeStation 이 한다).
+    처리 즉시 인증 캐시를 끊어 60초를 기다리지 않게 했다.
+  - **위험 항목 저장 전 재확인**. 시험용 현금 결제·관리자 비밀번호·동전통 오류 무시처럼
+    잘못 만지면 매장이 안 도는 항목이 바뀌었으면 항목 이름을 보여주고 한 번 더 묻는다.
+    항목표에도 ⚠ 표시.
+- **남은 것**: POS별 설정(pos 단말 항목). 나머지 설정은 모두 이 화면에서 다룬다.
+
+### [2026-09-10.11] 상품PLU관리 — POS별 분류 도움말 두 문장 추가 제거
+- **파일**: `frontend/src/GoodsEasyCret.jsx`
+- **내용**: 도움말의 "마스터 업데이트 시 기기 반영" · "해제한 분류는 미사용으로 남음" 두 문장 제거(사용자 요청). 도움말은 조회조건 · 설정 없음 · 체크 후 저장 안내만 남김.
+
+### [2026-09-10.10] 상품PLU관리 — POS 선택 시 "설정 없음 → 전체 분류 노출" 인라인 상태 문구 제거
+- **파일**: `frontend/src/GoodsEasyCret.jsx`
+- **내용**: 설정 없는 POS 를 골랐을 때 툴바에 뜨던 문구를 제거. 같은 내용이 ? 도움말 안에 있어 중복. 안 쓰게 된 `posNoSetting` 도 정리하고 도움말 본문의 해당 언급을 고침. 도움말도 사용자 요청으로 간추림: 기기 종류 설명·'전체 POS'·화면 표시 안내·키오스크 예시 네 줄 제거.
+
+### [2026-09-10.09] QR 카드 발행 — 카드 배경을 매장이 만든 SVG 로 교체 가능
+- **파일**: `frontend/src/QrCardIssue.jsx`
+- **배경**: 매장이 QR 카드 인쇄를 직접 하고 싶어 함. 단 **QR 생성은 우리(CC)가 하고 매장은
+  배경 이미지만 디자인**하는 방식으로 정리(사용자 확인). 그래서 기존 CC 발행 화면에
+  배경 SVG 선택 기능만 붙였다. 새 화면·매장 계정 접근·cubeQR 어드민 수정은 하지 않았다.
+- **내용**:
+  - 우측 패널에 **[SVG 파일 선택] / [기본으로]** 추가. 고른 파일은 **서버에 저장하지 않고**
+    그때그때 메모리에서만 쓴다(사용자 확인). `batch.json` 에 쓴 배경 이름이 남는다.
+  - 카드 크기가 디자인마다 다르므로 **모듈 상수였던 `CARD`·`SHEET` 를 함수로 전환**
+    (`readCard` / `computeSheet`). 판 격자(열×행·여백)를 배경마다 다시 계산한다.
+    발행 시점의 카드·격자를 `batch` 에 박아 둬서, 발행 뒤 배경을 바꿔도 이미 만든 판이
+    흐트러지지 않는다.
+  - `analyzeBg()` 가 배경을 검사해 **못 쓰면 오류, 쓸 수는 있지만 확인이 필요하면 경고**를 낸다.
+    · 오류: viewBox 없음 / QR 자리 사각형 못 찾음 / 판에 한 장도 안 들어감
+    · 경고: QR 자리가 41mm 아님(1칸=1mm 깨짐) · `<text>` 남아 있음(인쇄소 글꼴 문제) ·
+      도련 표시 없음 · 파일이 큼
+  - **보안**: 남의 SVG 를 미리보기로 문서에 그대로 넣기 때문에 `stripUnsafe()` 로
+    `<script>`·`<foreignObject>`·`on*` 이벤트 속성·`javascript:` 링크를 먼저 제거한다.
+  - QR 자리 찾는 규칙은 기존과 동일 — `id="qr-slot"` 우선, 없으면 41×41mm 사각형.
+    화면에 이 규칙과 "글자는 윤곽선으로 변환" 안내를 적어 뒀다.
+- **검증**:
+  - 기본 디자인 **회귀 없음** — 150장 → 3판, 좌표 오류 0건·간격 6.000mm·QR 디코드 80/80,
+    카드 78×109(재단 74×105/도련 2)·10열×7행 70장 그대로.
+  - 규격이 다른 매장 디자인(60×90mm, 도련 없음, `id="qr-slot"` 사용)으로 시험 →
+    **13열×9행 117장** 격자로 자동 재계산, QR 41칸·1칸 1.0000mm 유지, 판 SVG 정상 생성.
+    `<script>`·`onclick` 이 든 SVG 를 넣어 **둘 다 제거되는 것 확인**.
+- **작업 중 발견해 고친 것**: 패치 스크립트가 정규식 `` 를 파이썬 이스케이프로 해석해
+  소스에 **제어문자(0x08)** 가 한 자 들어가 있었다. 이 때문에 재단선 가이드 인식이 깨져
+  도련이 0 으로 잡혔다. 이번에 수정하고, 이번 세션에서 손댄 10개 파일 전체를 제어문자
+  기준으로 재검사(모두 정상).
+
+### [2026-09-10.08] 매장 POS 설정 — 태블릿·키오스크 설정 추가, 한 화면에서 드롭다운으로 전환
+- **파일**: `backend/shop_cfg/cfg_schema_device.py`(신규), `cfg_schema.py`(그룹 구조로 전환),
+  `cfg_store.py`, `shop_cfg_cret_db.py`, `shop_cfg_cret_router.py`,
+  `frontend/src/ShopCfgCret.jsx`, `ShopCfgOptionTable.jsx`, `ShopCfgCopyDialog.jsx`,
+  `외부적용/db스키마/menu_cc.sql`(메뉴명, CP949 유지), `db_scripts/menu_shop_cfg.sql`
+- **내용**:
+  - **메뉴를 종류별로 만들지 않고 화면 안 드롭다운으로 고른다**(사용자 지시). 설정 종류마다
+    메뉴를 두면 매장을 고르는 수고를 반복하게 된다. 메뉴명은 `매장 옵션 설정` →
+    `매장 POS 설정` 으로 변경(이미 등록된 곳은 UPDATE 문 포함).
+  - **항목 정의를 그룹 구조로 전환**. `GROUPS` = 매장 옵션(138) / 태블릿(41) / 키오스크(52).
+    `schema_payload(gid)`·`validate(form, gid)`·`kinds_of(gid)` 등 전부 그룹 인자를 받는다.
+    파일이 커지지 않도록 장비 두 종은 `cfg_schema_device.py` 로 분리.
+  - **키/타입/길이/기본값은 실물 DDL 에서 그대로**(`전체table.sql`). kiosk_cfg 55컬럼 중 52,
+    tablet_cfg 46컬럼 중 41 선언(키·감사 컬럼 제외). 컬럼 존재·길이 전수 대조 통과.
+    라벨과 선택지는 `KioskCfgForm.jsx`·`TabletCfgCret.jsx` 에서 이식.
+  - ⚠ **태블릿 THEME 기본값 'light' 가 선택지에 없어 검증에서 막히던 것 수정**. DDL 기본값이
+    'light' 인데 CubeStation 화면 선택지에는 없다. 기존 매장 값이 저장 불가가 되므로
+    `기본(밝게)` 로 선택지 맨 앞에 추가(색상 프리셋은 두지 않아 색 넷을 덮지 않는다).
+  - `cfg_store` 의 폼↔페이로드 변환을 종류 일반화. `KIND_TABLES`·`KIND_ROW_KEY` 로
+    테이블과 '적용 중인 행' 판정을 데이터로 뺐다. 키오스크·태블릿은 전체값('ALL') 행과
+    개별 지정 행이 함께 있을 수 있어 **개별 행 우선**으로 읽고, 저장은 **모든 행에 같은 값**
+    을 덮는다(매장 단위 설정이라 단말별로 갈라지면 안 됨).
+  - 화면: 색상 선택 컨트롤(color picker + hex 입력), 숫자 뒤 단위 표시,
+    위험 항목 ⚠ 표시, 테마 고르면 색상 넷 자동 반영(`derive`) 추가.
+  - 검증: 세 그룹 폼↔페이로드 왕복, 미표시 컬럼 보존, 선택지·길이·숫자 검증,
+    전 그룹 기본값이 자기 선택지 안에 있는지 전수 확인 — 모두 통과.
+- **남은 것**: POS·프린터 설정, 화면 버튼·출력물 양식(같은 드롭다운에 추가 예정).
+
+### [2026-09-10.07] 상품PLU관리 — POS 선택 hover 문구를 클릭형 도움말(HelpPopover)로 교체
+- **파일**: `frontend/src/HelpPopover.jsx`(신규 공용), `frontend/src/GoodsEasyCret.jsx`
+- **내용**:
+  - 툴바 POS 선택·[POS별 분류 설정] 버튼에 걸어 둔 hover(title) 문구를 없애고, POS 선택 옆에 **? 마크**를 두어
+    클릭하면 도움말 팝오버가 열리게 함. 내용: POS 선택 조회조건 의미 / **설정 없음 → 전체 분류 노출** 규칙 /
+    POS별 분류 설정·마스터 업데이트 반영·해제는 미사용으로 남음. ("설정 없음 → 전체 분류 노출" 상태 표시는 .10 에서 제거)
+  - `HelpPopover.jsx` 신규 공용 컴포넌트: ? 마크 클릭 → body 포털 + fixed 팝오버(바깥 클릭/ESC/✕ 닫기, 화면 밖 보정).
+    GoodsAddFctCret 의 SortHelpPopover 와 같은 방식이며 hover 툴팁(InfoTip)과 달리 태블릿에서도 열 수 있음.
+    소제목/목록 스타일(`HelpPopover.H/H0/UL`)을 함께 내보내 화면마다 재정의하지 않게 함.
+
+### [2026-09-10.06] 상품PLU관리 — POS별 분류 노출 설정(POS_GOODS_MINOR) + 툴바 POS 조회조건
+- **파일**: `db_scripts/pos_goods_minor_create.sql`(신규), `외부적용/db스키마/POS_GOODS_MINOR.sql`(신규), `backend/master_data/goods_easy_cret_db.py`, `backend/master_data/goods_easy_cret_router.py`, `frontend/src/GoodsEasyCret.jsx`, `frontend/src/PosGoodsMinorDialog.jsx`(신규), `docs/POS별_상품분류_CubeStation_수신_전달사항.md`(신규)
+- **내용**:
+  - 운영매장 요청: POS/태블릿/키오스크 키맵 분리, 키오스크 현장에서 분류 ON/OFF 재지정 없이 마스터 업데이트만으로 반영.
+    매장 DB `pos_goods_minor`(posdb `전체table.sql:3282`)가 이미 POS별 분류 화이트리스트 역할(CubeStation `pos_option_db.fetch_pos_display_gdmr`, 행 없으면 전체 노출)이라
+    본사에 같은 표를 만들고 webCC 에서 등록하도록 함.
+  - 본사 `POS_GOODS_MINOR` 신설 DDL(사용자 직접 실행). PK `(H_ID,S_ID,SHOP_ID,POS_ID,GDMR_ID)`.
+    GDMR_ID 에는 일반 소분류·가상분류(gdtmr_id)를 혼용(매장과 동일, FK 없음). Filtered index 없음.
+  - API `GET/POST /api/goods-easy-cret/pos-goods-minor`. 저장은 체크된 셀만 받아 서버에서 기존 행과 비교 —
+    신규 INSERT / 미사용→사용 UPDATE / 해제는 **DELETE 대신 LIVE_YN='N'** + MOD_DT 갱신.
+    CubeStation `master_sync.py` 가 CRET_DT/MOD_DT 증분 upsert 만 하므로 삭제는 매장에 전파되지 않기 때문. 변화 없는 행은 건드리지 않음.
+    저장 전 사용중 POS·실존 분류 검증(400).
+  - 화면: 툴바 2열에 [POS] 조회조건(선택 POS 에 노출되는 분류만 표시, 설정 없으면 "설정 없음 → 전체 분류 노출" 안내)
+    + [🖥 POS별 분류 설정] 매트릭스 다이얼로그(행=분류, 열=POS 체크박스, POS별 전체/해제, 분류 검색, `_uid` 매칭, 저장 후 확인창).
+    POS 목록은 `/api/pos-cret/list` 재사용(live_yn='N' → 사용중만). 보조 조회 실패 시 토스트만 띄우고 소분류 화면은 유지.
+  - CubeStation 수신 코드는 이번에 수정하지 않음(사용자가 CubeStation 팀에 직접 지시) → 전달용 명세 문서 작성
+    (master_sync TABLES 추가안·local_defaults SHOP_ID·DN_POS_GOODS_MINOR 기본 'S'·soft delete 규칙·로컬 편집과의 우선순위).
+
+### [2026-09-10.05] 매장 옵션 설정 — 매장 선택을 상주 패널에서 팝업으로, 조회 범위 안내 추가
+- **파일**: `frontend/src/ShopCfgShopDialog.jsx`(신규), `ShopCfgShopList.jsx`(삭제),
+  `frontend/src/ShopCfgCret.jsx`, `backend/shop_cfg/cfg_accdt_db.py`,
+  `backend/shop_cfg/shop_cfg_cret_router.py`
+- **내용**:
+  - 매장 검색은 화면에 들어와 한 번 쓰고 거의 안 쓰는데 좌측 260px 을 상시 점유하고 있었다.
+    팝업으로 옮기고 툴바의 매장 이름 버튼으로 연다. 본문 폭 전부를 설정표가 쓴다.
+  - 직전에 고른 매장을 sessionStorage 에 **행 전체**로 저장하도록 변경. 기존에는 id 만 저장하고
+    좌측 목록이 조회한 rows 에서 찾아 복원했는데, 목록이 팝업으로 빠지면 복원이 끊긴다.
+    이어받을 매장이 없으면 진입 시 팝업을 먼저 띄운다.
+  - **조회 범위 안내 추가**(`scope_notice`). 권한 범위 때문에 안 보이는 경우를 "결과 없음"
+    으로만 보여줘 원인을 찾을 수 없었다. `/shops` 응답에 `scope_kind`·`scope_notice` 를 실어
+    "본사 OOO 소속 매장만 보입니다" / "이 계정에는 조회 범위가 지정되어 있지 않습니다" 를 표시.
+    CC 마스터가 아닌 계정은 인증 DB `SHOP.H_ID`(NULL 허용)가 비어 있으면 아무것도 못 본다.
+  - 결과 0건일 때 "사업자번호와 매장명은 둘 다 맞아야 나옵니다" 안내 추가 (두 조건은 AND).
+  - 팝업 하단에 [선택] 버튼과 조회 건수 추가. 한 번 클릭은 고르기만 하고 두 번 클릭이나
+    [선택] 버튼이 확정한다(오선택 방지). 건수는 항상 보이고, 상한(300건)에 걸리면
+    경고를 옆에 덧붙인다(기존에는 경고가 건수를 가렸다).
+
+### [2026-09-10.04] 선불카드 — 선불카드 관리자(ppcard_admin_yn) 권한 3개 탭 적용 + 세션 누락 수정
+- **파일**: `backend/common_shop_db.py`, `backend/main.py`, `backend/etcRtv/PrepaidCardRtv_router.py`, `frontend/src/PrepaidCardRtv.jsx`
+- **내용**:
+  - **세션 누락 수정(선행 필수)**: `cc_user.ppcard_admin_yn` 이 로그인 세션·`/api/auth/me` 에 실리지 않아
+    프론트 `user.ppcard_admin_yn` 이 항상 undefined 였음. 그 결과 이 값을 보던 **카드 발행 현황(사용/중지)·
+    매장별 환경설정 저장이 사실상 아무도 못 하는 상태**였다. `fetch_cc_user_info` 조회 + 세션 병합 키(2곳) +
+    `/api/auth/me` 응답에 추가.
+    - 조회는 **메인 SELECT 가 아니라 별도 try/except** 로 한다. 컬럼이 없는 센터 DB 가 있으면 메인 SELECT 실패 =
+      로그인 전체 장애가 되기 때문(`sms_id`/`sms_pw` 와 같은 이유·같은 방식). 실패 시 `'N'` 으로 떨어져 권한만 닫힌다.
+  - **권한 규칙**
+    | 탭 | 필요 권한 |
+    |---|---|
+    | 매장별 환경설정 | 선불카드 관리자 |
+    | 선불카드 등록 | 브랜드 이상 **+** 선불카드 관리자 |
+    | 잔액 조정 | 브랜드 이상 **+** 선불카드 관리자 |
+    | 카드 발행 현황(사용/중지) | 선불카드 관리자 (기존 규칙, 이제 실제 동작) |
+    - CC 마스터 계정(master/date_pw/admin/bixdev)은 `cc_user` 에 없어 권한 컬럼 자체가 없으므로 모든 검사를 통과시킴.
+      (기존 프론트 `ppcard_admin_yn !== 'Y'` 비교는 CC 계정도 막았음 → `canPpcard` 로 통일)
+  - **서버 검사 추가**: 화면 버튼만 막으면 API 직접 호출로 우회되므로 `cardCret`·`cardAdjust`·`shopConfigSave`·
+    `cardSave` 에 `_require_ppcard_admin` 적용. 등록·조정은 `_require_brand_level` 도 함께.
+  - 매장별 환경설정 탭은 권한 없으면 토글 편집 자체를 막고 상단에 조회 전용 안내 표시.
+    등록·조정 탭 안내 문구도 어느 권한이 없는지 구분해 표기.
+
+
+### [2026-09-10.03] 선불카드 잔액 조정 — 행 삭제(선택 행 / 오류 행 일괄)
+- **파일**: `frontend/src/PrepaidCardRtv.jsx`
+- **내용**: 조정 저장은 전체 성공 아니면 전부 롤백이라 엑셀 수백 행 중 1행만 잘못돼도 저장이 막히는데,
+  그 행을 화면에서 뺄 수단이 없었음(등록 탭은 잘못된 행을 서버가 스킵하므로 문제가 안 됐던 부분).
+  - 행 클릭 후 상단 **삭제** 버튼 → 그 행만 제거 (조정 탭에서만 삭제 버튼 활성).
+  - 저장 불가 행(미등록·사용중지·필수값 누락·감액 후 음수)이 있으면 정보 바에 **오류 행 제거 (n)** 버튼 노출 → 일괄 제거.
+  - 저장 시 검증 실패 메시지에 "전체가 함께 처리되므로 모두 해결해야 저장된다"는 안내와 오류 행 제거 버튼 유도 문구 추가.
+
+
+### [2026-09-10.02] 선불카드 잔액 조정 — 엑셀 일괄 등록 + 잔액 일괄 조회
+- **파일**: `backend/etcRtv/PrepaidCardRtv_db.py`, `backend/etcRtv/PrepaidCardRtv_router.py`, `frontend/src/PrepaidCardRtv.jsx`
+- **내용**:
+  - 잔액 조정 탭에 **엑셀 불러오기 / 양식 다운로드** 추가. 열 순서 `A=처리매장 B=카드번호 C=조정금액 D=조정사유`,
+    헤더명이 인식되면 순서 무관하게 이름으로 매핑(등록 탭과 같은 2단 매핑 방식).
+    조정금액은 부호로 증액/감액을 구분하며 엑셀 음수표기 `(10,000)` 과 유니코드 −(U+2212) 도 감액으로 인식.
+    양식에는 이관 예시(−행 + +행 한 쌍)를 넣어 두 줄로 이관하는 사용법을 그대로 보여줌.
+  - **잔액 일괄 조회 API 신설** `POST /api/etcRtv/prepaidCard/cardInfoBulk` (IN 절 500개 단위).
+    엑셀 수백 행을 불러올 때 행마다 `/cardInfo` 를 부르면 요청이 행 수만큼 나가므로 카드번호를 모아 한 번에 조회.
+    화면의 [잔액 조회] 버튼도 행별 호출에서 일괄 호출로 교체.
+  - **저장 건수 상한 1,000건**(`ADJ_MAX_ROWS`, 프론트·백엔드 양쪽 검증). 조정은 전체 행 단일 트랜잭션이라
+    행 수가 곧 트랜잭션이 잡는 행 잠금 수가 되고, 그대로 두면 잠금 승격(lock escalation) 위험.
+    (상품 대량저장 락 승격 사례와 같은 이유)
+  - **쓰기 전 사전 검증** 추가 — 카드 마스터를 NOLOCK 으로 일괄 조회해 미등록·사용중지·잔액부족을 먼저 거른다.
+    같은 카드가 여러 행에 나오면 입력 순서대로 잔액을 누적 시뮬레이션해 감액 가능 여부 판정.
+    실제 검증은 트랜잭션 안 UPDLOCK 조회가 여전히 권위. 수백 행을 쓰다 마지막에 전부 롤백하는 긴 트랜잭션 방지.
+
+
+### [2026-09-10.01] 선불카드 조회 — 잔액 조정 탭 신설 (기존 카드 증액/감액)
+- **파일**: `backend/etcRtv/PrepaidCardRtv_db.py`, `backend/etcRtv/PrepaidCardRtv_router.py`, `frontend/src/PrepaidCardRtv.jsx`
+- **내용**:
+  - 기존 선불카드 등록 탭은 INSERT 전용(중복 카드는 스킵)이고 카드 발행 현황 저장은 사용여부·메모·특기사항만
+    UPDATE 하므로 기존 카드 금액을 고칠 화면이 없었음. 현업 요청(카드 잔액 이관)은 별도 이관 기능 대신
+    −행 + +행 두 줄 조정으로 처리하기로 함.
+  - 수불 처리는 CubeStation `backend/prepaid_db.py` 의 `charge_prepaid`/`use_prepaid` 와 동일 순서:
+    마스터 `prepaid_card` UPDLOCK 조회(존재·중지·잔액 검증) → `MAX(ppce_no)+1` → `prepaid_card_entry` INSERT
+    (증액 `ppce_st='S'`, 감액 `'U'`, 조정 후 누적 add/use/avb 스냅샷) → 마스터 누적액 UPDATE(증액 시 `ppc_avb_dt` 5년 연장).
+    결제구분 `bc_st='J'`(조정) 신규 코드 — 현금 C/카드 D/온라인 O/간편 P/선불결제 S 와 구분, 결제수단 금액·`ppce_crg_amt` 는 0.
+    (bsn_crg 의 `'A'`=간편결제와 겹치지 않도록 A 회피)
+  - 요청 행 전체 단일 트랜잭션 — 한 건이라도 실패(미등록·중지·잔액부족)하면 전부 롤백하고 `errors` 반환.
+    이관(−/+ 두 행) 부분 반영 방지.
+  - API: `GET /api/etcRtv/prepaidCard/cardInfo`(카드 잔액 단건), `POST /cardAdjust`.
+    백엔드에서도 등록 탭과 같은 권한(CC 계정 또는 브랜드 이상, R/S/U 불가) 검사.
+    `ppcard_admin_yn` 은 세션·`/api/auth/me` 에 없어 프론트에서 항상 undefined → 기존 탭4/5 저장이 사실상 막혀 있는
+    상태로 보임(이번 범위 외, 별도 확인 필요).
+  - 화면: 카드번호 입력 시 현재 가용금액 자동 조회(행별 AbortController), 조정금액(+증액/−감액)·조정사유(필수)·
+    조정일자(영업일, SingleDatePicker). 충전 세부 내역·카드 상세 팝업 결제구분에 `J→'조정'` 표시 추가.
+
 ## 2026-09-09
+
+### [2026-09-09.08] 매장 POS 설정 2단계 — 수수신 API·토큰 + POS 공용 마스터
+- **파일**: `db_scripts/shop_cfg_token_alter.sql`, `db_scripts/menu_pos_common.sql`,
+  `backend/shop_cfg/accdt_token_auth.py`, `shop_cfg_dn_router.py`,
+  `pos_common_cret_router.py`, `pos_common_cret_db.py`, `cfg_store.py`(공용 저장 2함수 추가),
+  `__init__.py`, `frontend/src/PosCommonCret.jsx`, `frontend/src/Mdi.jsx`,
+  `외부적용/db스키마/menu_cc.sql`(1줄, CP949 유지), `docs/shop_cfg_api.md`(신규 인계문서)
+- **내용**:
+  - **CubeStation 수수신 API 5종** (`/api/shop-cfg`): `check`(폴링) `download`(배포본)
+    `ack`(적용 보고) `upload`(매장본 수신) `ping`.
+    - 인증은 인증 DB 매장 테이블의 `SHOP_CFG_TOKEN` + `(SHOP_ACCDT_ID, SHOP_ID)` 헤더.
+      기존 `shop_token_auth.py` 는 센터 DB `SHOP_API_TOKEN` 을 봐서 비연동 매장이 항상 401 이라
+      쓸 수 없다. 기존 파일은 손대지 않고 `accdt_token_auth.py` 를 새로 만듦(인증 계약 분리).
+      60초 캐시는 `shop_token_auth.py:75-104` 구조 복제.
+    - **토큰 발급 API 는 만들지 않는다**. CubeStation 이 매장 인증 적용 시 이미 인증 DB를
+      직접 UPDATE 하므로(`shop_base_accdt_db.py:287-300`) 거기서 자동 발급하게 안내
+      (기존 토큰 설계 원칙 — deterministic 위조 방지).
+    - `check` 는 **쓰기를 하지 않는다**. 전 매장 5분 폴링이 그대로 인증 DB 쓰기 부하가 되므로
+      접속 기록은 `download`/`ack` 에서만 남긴다. 요약 테이블 PK 1행 시크로 끝난다.
+    - `download` 는 `APPLY_ST='READY'` 인 것만, 참조 관계 순서(`shop`→`pos`→나머지)로 정렬해
+      내려보낸다. 8MB 초과분은 `skipped` 로 빼고 나눠 받도록 안내.
+    - 인증 조회가 `WHERE SHOP_ACCDT_ID=? AND SHOP_ID=?` 인데 PK가 `SHOP_ID` 로 시작해
+      뒷부분을 훑으므로 `IX_SHOP_ACCDT_ID` 인덱스를 ALTER 스크립트에 포함(필수).
+  - **POS 공용 마스터 화면**(`m_pos_common_cret`, 기본환경관리 1350, CC 마스터 전용):
+    프린터 기종(`printer`)·기능 카탈로그(`component_entry`)는 운영 중인 모든 POS 가 같은
+    목록을 쓰므로 매장별 설정에서 빼고 `SHOP_CFG_COMMON` 에 한 벌만 둔다. 매장 수만큼
+    복제하지 않으므로 항목 하나 추가에 전 매장 행을 다시 쓰는 일이 없다.
+    - 씨앗은 손으로 넣지 않는다. 기준 매장 CubeStation 이 `/upload` 로 한 번 올리면 초안으로
+      들어오고 CC 마스터가 확인 후 배포 (표준 템플릿과 같은 사상, 운영 DB 직접 INSERT 금지).
+    - 그리드 컬럼 정의도 백엔드가 준다. 길이·필수·PK중복·숫자 검증은 서버에서.
+      화면에 안 보이는 컬럼(`cret_usrid` 등)은 저장 시 원본을 보존 — 매장 복원에 필요.
+  - **인계문서 `docs/shop_cfg_api.md`** 작성. CubeStation 쪽 수정 9건을 파일·줄번호와 함께 명시
+    (복원 순서·종류 매핑 확장, 평문 JSON 분기, 의사키 처리, 토큰 자동발급 등).
+- **실행 필요**: `db_scripts/shop_cfg_token_alter.sql`(CUBE_ACCDT),
+  `db_scripts/menu_pos_common.sql`(각 센터 DB)
+
+### [2026-09-09.07] 매장 POS 설정 등록 (webCC → CubeStation 다운로드) 1단계 — 매장 옵션
+- **파일**: `db_scripts/shop_cfg_create.sql`, `db_scripts/menu_shop_cfg.sql`,
+  `backend/shop_cfg/` (`__init__.py`, `cfg_accdt_db.py`, `cfg_schema.py`, `cfg_store.py`,
+  `shop_cfg_cret_db.py`, `shop_cfg_cret_router.py`), `backend/main.py`(라우터 등록 2줄),
+  `frontend/src/ShopCfgCret.jsx`, `ShopCfgShopList.jsx`, `ShopCfgOptionTable.jsx`,
+  `ShopCfgCopyDialog.jsx`, `frontend/src/Mdi.jsx`(2줄),
+  `외부적용/db스키마/menu_cc.sql`(1줄, CP949 유지), `docs/매장POS설정_webCC관리_설계.md`
+- **내용**: 대리점이 신규 POS 설치 시 매장 로컬 CubeStation 에서만 가능하던 옵션 설정을
+  webCC 에서 만들고 매장이 내려받게 하는 기능의 1단계(매장 옵션 7탭, 138항목).
+  - **저장 위치는 CUBE_ACCDT**. 센터 DB(CUBECENTER)가 아니다 — ASP(중앙 매출연동)를 쓰지 않는
+    매장은 센터 SHOP 에 아예 없어서 전 매장을 한 곳에서 다룰 수 없다.
+    접속은 `ddl_change_mng_db.py:33-38` 의 `WEBCC_AUTH_DB_CONN_STR` 패턴 재사용.
+  - **매장 키는 SHOP_ACCDT_ID**(인증 아이디, 매장마다 유일). ⚠ `CUBE_ACCDT.dbo.SHOP.SHOP_ID`
+    컬럼은 매장코드가 아니라 **사업자번호**다 — CubeStation 이
+    `WHERE SHOP_ACCDT_ID=%s AND SHOP_ID=%s` 에 `(accdt_id, biz_no)` 를 바인딩한다
+    (`auto_update.py:171`, `tablet_license.py:131`, `cdpos_auto_update.py:304` 등 4곳 동일).
+  - **백업과 배포를 한 테이블에서 관리**. `SHOP_CFG_SNAPSHOT` 을 CUBE_ACCDT 로 옮기고
+    `SRC_ST` 를 PK에 더해 매장본(SHOP)/배포본(WEBCC)을 별도 행으로 둔다. 두 방향이 서로
+    다른 행을 쓰므로 덮어쓰기 충돌이 없고, 비연동 매장도 백업 대상이 된다(기존은 shop_cc_id
+    없으면 백업 불가 — `config_backup_trans.py:202-205`). 화면에서 두 값 비교도 가능.
+  - **직렬화는 CubeStation `config_backup_trans.py` 와 바이트 호환**
+    (`{"<로컬테이블>": [{"<소문자컬럼>": 값}]}`, 값 변환은 `_conv`:47-65 동일 규칙).
+    그래야 매장 쪽 복원 코드(`config_restore_db.py`)를 거의 안 고치고 쓴다.
+    본문은 평문 JSON 기본, 200KB 초과분만 gzip+base64.
+  - **배포본은 항상 완전한 행**. 매장 복원이 DELETE→INSERT 라 편집 항목만 보내면 나머지
+    컬럼이 날아간다. base(기존 배포본 → 매장본) 위에 편집분을 덮어 저장한다.
+    base 가 없으면 저장을 거부하고 [가져오기]를 먼저 하도록 안내.
+  - **항목 정의는 백엔드 `cfg_schema.py` 가 유일한 원본**. JSON 저장이라 DB 타입 검증이
+    없으므로 길이·선택지 검증을 서버가 하고, 화면은 `/schema` 로 받아 그린다.
+    두 벌로 두면 갈라진다(CubeStation `PosOptionCret.jsx` 가 `ShopOptionCret.jsx` 상수를
+    복사해 두 벌로 존재하는 전례). 타입·길이 근거는 `H:\CubeStation\참조\posdb\전체table.sql`,
+    키·소속은 `shop_option_db.py:29-151` + `customer_option_db.py:20-42`, 라벨·선택지는
+    `ShopOptionCret.jsx:45-350`. 컬럼 존재·길이 138건 전수 대조 완료.
+  - **가상 항목은 실컬럼으로 환원**. 핸드폰 자동검색 4/8/11자리는 실제 컬럼이 아니라
+    `pos.POS_SCN_VALUE` 20자 문자열의 해당 자리(`customer_option_db.py:50-60`)라,
+    저장 시 문자열로 합성해 `pos` 행에 담는다. 의사키를 새로 만들지 않는다.
+  - **복사 제외 항목**: 결제 대행사 식별자·매장비서 연동 자격·통신 포트/속도·프린터 지정 등
+    매장 고유값 7건은 `copy: False` 로 표시해 가져오기에서 뺀다.
+  - 권한: CC 마스터=전체 / 파트너=자기 대리점 매장 / 그 외=자기 본사 매장.
+  - 메뉴: 매장관리 > POS 등록(1240) 아래 1242, menu_group=1 로 한 덩어리.
+- **남은 것**: 2단계 다운로드 API(`/check`·`/download`·`/ack`)와 토큰, 3~5단계 나머지 설정 화면.
+  CubeStation 수신 로직은 별도 저장소 작업. 설계·API 규격은 `docs/매장POS설정_webCC관리_설계.md`.
+
+### [2026-09-09.06] 키오스크 옵션 기록 중단(코엑스점) — 원인 확정: CDPos 매출 전송에 BSN_GD_GDS 누락
+- **파일**: `db_scripts/bsn_gd_gds_option_check_step2.sql`(원인 확정 주석 추가)
+- **원인**: 코엑스점은 8/26 CubePOS → CDPos 전환. CDPos(CubeStation)의 매출 전송
+  `H:\CubeStation\backend\realtime_trans.py::_transfer_one`이 본사로 올리는 테이블은
+  `BSN_MST`/`BSN_GD`/`BSN_CRG`/`BSN_DST` 4개뿐이고 `BSN_GD_GDS`(옵션·세트 구성행)가 빠져 있음.
+  삭제 목록(`for tbl in [...]`)·INSERT 모두 동일. 본사 DB에 매출을 INSERT 하는 코드는 이 파일 한 곳뿐.
+  매장 로컬에는 정상 기록됨(`kiosk_db.py` → `common_bsn_insert.insert_bsn_gd_gds`, GD_ID=부모/GDS_ID=옵션).
+  ⇒ 기록 누락이 아니라 **전송 누락**. 매장에는 있고 본사에만 없음. 전환일과 증상 시작일이 정확히 일치.
+- **조치**: webCC 쪽 수정 없음(조회 화면은 정상). 수정은 **CubeStation 팀에서 진행**(2026-09-09 인계).
+  전송 추가 시 주의: `fetch_bsn_gd`처럼 `GD_ID`·`GDS_ID` **둘 다** `goods.if_id` 본사코드 변환을 태워야
+  하고, 재전송 중복 방지를 위해 삭제 목록에도 `BSN_GD_GDS`를 넣어야 함.
+- **영향**: CDPos 전환 매장은 전환일부터 본사에 옵션행이 없어 키오스크 옵션조합 매핑·세트상품 분석이
+  비어 보인다. [2026-09-09.03] 반품 승계 수정도 옵션행이 올라온 뒤에야 효과가 보임.
+  8/26 이후 누락분은 매장 로컬에 남아 있으면 재전송으로 보정 가능(별도 판단).
+
+### [2026-09-09.05] 키오스크 옵션 기록 중단(코엑스점) — 1차 진단 결과 반영 + 2차 진단 SQL
+- **파일**: `db_scripts/bsn_gd_gds_option_check.sql`(결과 주석 추가), `db_scripts/bsn_gd_gds_option_check_step2.sql`(신규, 조회 전용)
+- **1차 결과**: 코엑스점(INC07) 옵션행이 8/25까지는 하루 800~1,100행, 8/26부터 0행. 같은 기간 매출
+  라인은 정상 발생. 부모코드 오기록(`GD_ID=GDS_ID`)은 전 기간 0건이라 과거 데이터 정정 건([2026-08-20.07])과
+  무관하고, 다른 매장(INC06)은 8/26 이후에도 옵션행이 정상이라 브랜드 전체 문제도 아님.
+  → "옵션행 자체가 안 들어옴"으로 확정. webCC(조회 쪽) 문제가 아니라 매장 단말/상품 구성 쪽 원인.
+- **2차 진단 구성**: ① 일자별·주문단말별 매출 라인수와 옵션 유무(`bg_ord_pos_id` + `pos.pos_nm`) —
+  단말 교체·키오스크 미사용 판별. ② 옵션 상품코드가 판매 라인으로 직접 찍히는지 — 키오스크가 옵션을
+  별도 라인으로 기록하도록 바뀌었는지 판별. ③ 8/26~8/27 실제 영수증(1차 3번은 `TOP 60`이 8/25에서 잘려
+  못 봤음). ④ `goods_special` 현황을 문제 매장 vs 정상 매장으로 비교. ⑤ 주요 기본품목의 `gd_spl_st`
+  (세트 구분이 풀리면 키오스크 옵션 화면이 안 뜸). ⑥ `pos` 단말 구성·버전. ⑦ 옵션행 `IF_ID`/`CRET_USRID`
+  비교(기록 주체 변경 여부).
+
+### [2026-09-09.04] 키오스크 옵션 기록 중단(코엑스점) — 원인 판별용 진단 SQL 작성
+- **파일**: `db_scripts/bsn_gd_gds_option_check.sql`(신규, 조회 전용)
+- **내용**: "8/25까지는 온도·원두가 남는데 8/26부터 하루도 안 남는다"는 접수 건. webCC는 조회만 하는
+  쪽이라 코드 정적 분석만으로는 판별 불가 → 운영DB DML 금지 원칙(CLAUDE.md 0번)에 따라 SELECT 전용
+  진단 스크립트만 작성하고 실행은 사용자에게 요청. 증상이 같아 보이는 두 원인을 갈라내는 것이 목적:
+  ① 옵션행(`BSN_GD_GDS`)이 아예 안 들어옴 → 키오스크 전송 또는 `goods_special`(세트 구성) 변경 문제.
+  ② 옵션행은 있는데 `GD_ID`에 부모(기본품목) 대신 옵션코드(`GDS_ID`)가 들어감 → 리포트가
+  `GD_ID`=기본품목 전제로 조인하므로 옵션이 사라진 것처럼 보임. 같은 증상의 과거 데이터를
+  `db_scripts/bsn_gd_gds_update.sql`로 정정한 이력이 있어([2026-08-20.07]), 그 정정 실행 시점 이후
+  새로 쌓인 데이터만 다시 어긋났을 가능성이 있음(POS 쪽 기록 로직은 그대로이므로).
+  쿼리 구성: 매장코드 확인 / 일자별 옵션행수·부모코드 오기록수 / 같은 기간 매출 라인수 / 8·25 vs 8·26
+  실제 행 대조 / 브랜드 전 매장 비교(코엑스점만인지) / `goods_special` 최근 변경분.
+
+### [2026-09-09.03] 상품 합산 조회(키오스크 옵션조합 매핑) — 반품이 기본품목에 음수로 남던 문제 수정
+- **파일**: `backend/bsnManagement/bsn_mst_hq_rtv_db.py`
+- **내용**: 매핑 적용 시 판매는 목표 단품으로 넘어가는데 반품은 기본품목에 남아 수량이 음수가 된다는
+  접수 건. 반품은 원주문과 **별개 전표**(`bsn_mst.b_rtn_st='C'`, 원주문 = `b_rtn_bsn_dt`/`b_rtn_bsn_no`)로
+  기록되고 옵션(`bsn_gd_gds`)은 원주문 전표에만 남아, 반품 라인의 옵션조합이 비어 매핑 대상에서 빠지는
+  것이 원인. `_inherit_return_options` 신설 — 옵션이 없는 반품 라인에 ① 같은 전표의 같은 상품 라인
+  → ② 원주문 전표의 같은 상품 라인 순으로 **옵션조합만** 승계(수량·금액은 손대지 않음). 원주문이 조회
+  기간 밖이면(어제 판매 → 오늘 반품) 필요한 전표만 매장·기간·전표번호로 좁혀 **한 번에** 추가 조회
+  (전표별 N+1 조회 금지). 원주문에 같은 상품이 서로 다른 옵션조합으로 여러 라인이면 어느 라인의
+  반품인지 원장에 근거가 없어 `_pick_opt_set`(많이 팔린 조합 → 옵션 수 많은 조합)으로 하나를 고른다.
+- **함께 고친 것**:
+  ① 옵션행을 상품코드가 아니라 **라인번호(BG_NO)** 기준으로 기본품목 라인에 붙이도록 변경 — 한 전표에
+  같은 기본품목이 여러 라인(아이스 1잔 + 핫 1잔)이면 두 라인의 옵션이 한 덩어리로 섞여 매핑이
+  어긋나던 문제. 상품코드로 라인이 특정되면 기존 동작 그대로라 회귀 없음.
+  ② `BSN_GD_GDS.GD_ID`가 부모품목이 아니라 옵션코드로 잘못 기록된 데이터([2026-08-20.07])도
+  라인번호로 부모 라인을 찾아 매핑되도록 보완.
+  ③ 상품 마스터 조회의 `GD_ID IN (...)`를 1,000건씩 나눠 실행 — 기간·매장이 넓으면 판매 상품 수가
+  SQL Server 파라미터 상한(2100)을 넘어 조회 자체가 실패할 수 있었음.
+- **검증**: DB 접속 없이 가짜 커서로 5개 시나리오 확인(같은 날 반품 / 전날 판매·다음날 반품 /
+  한 전표 2라인 분리 / 부모코드 오기록 복구 / 옵션 없는 일반 판매 무변화) 전부 통과.
+
+### [2026-09-09.02] 매장근무 스케쥴 등록 — 상단 조회 옵션(사용여부·구분) 추가
+- **파일**: `frontend/src/SuserWorkSkdCret.jsx`
+- **내용**: 코드가 늘어나면 목록에서 원하는 항목을 찾기 어렵다는 요청으로 툴바 2열에 조회 옵션 추가.
+  ① 사용여부 라디오(전체/사용/미사용) — `LIVE_YN='Y'` 만 사용, NULL·'N' 은 미사용으로 판정.
+  ② 구분 드롭다운(전체 + 기존 `OPT_ST`: 시간제/전일/입사/퇴사/이동/시스템/기타).
+  ③ 우측에 `표시건수 / 전체건수` 표기.
+- **필터링 부작용 처리**: 서버 재조회 없이 프론트 필터(`filteredData` useMemo)로 처리하고,
+  CLAUDE.md §14 규칙대로 `filteredRef.current` 를 `filteredData` 로 바꿔 셀 편집이 `_uid` 기준으로
+  원본 행에 반영되게 함. 삭제 대상도 배열 인덱스(`data[selectedIdx]`) 대신 `selectedUid` 로 찾도록 변경
+  (그리드 정렬·필터 시 다른 행이 지워지는 문제 예방). 필터 변경 시 선택 해제, 신규 행 추가 시에는
+  필터를 전체로 되돌려 새 행이 숨지 않게 함.
+- **스타일**: `toolbar-radio-group` + `filter-label` + 공용 `INPUT_STYLE` 사용(로컬 select 스타일 재정의 없음).
 
 ### [2026-09-09.01] 세트상품 등록 — 구성 순서 도움말·순서 직접입력·삭제 경고
 - **파일**: `frontend/src/GoodsAddFctCret.jsx`

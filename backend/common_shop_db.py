@@ -186,6 +186,17 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
       row = cur.fetchone()
       if not row:
         return {}
+      # 선불카드 관리자 권한 — 컬럼이 없는 센터 DB 가 있어도 로그인이 막히면 안 되므로 별도 조회
+      # (메인 SELECT 에 넣으면 컬럼 부재 시 로그인 전체 실패). 실패 시 'N' = 권한 없음.
+      ppcard_admin_yn = 'N'
+      try:
+        cur.execute("SELECT ISNULL(ppcard_admin_yn,'N') FROM cc_user WITH(NOLOCK) WHERE ccu_id = ?", ccu_id)
+        prow = cur.fetchone()
+        if prow:
+          ppcard_admin_yn = (str(prow[0]).strip().upper() or 'N')[:1]
+      except Exception:
+        pass
+
       # SMS 계정(cc_user.SMS_ID/SMS_PW) — 컬럼이 아직 없을 수 있으므로 별도 조회·실패 무시(로그인 안전)
       sms_id = sms_pw = ''
       try:
@@ -200,6 +211,7 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
       conn.close()
 
     info = dict(zip(columns, row))
+    info['ppcard_admin_yn'] = ppcard_admin_yn
     info['sms_id'] = sms_id
     info['sms_pw'] = sms_pw
     for k, v in info.items():

@@ -105,7 +105,12 @@ def fetch_spl_master(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
 # ═══════════════════════════════════════════
 def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
                      shop_id: str, live_yn: str = 'Y'):
-    """세트 구성 상세 조회 (d_goods_special_cret)"""
+    """세트 구성 상세 조회 (d_goods_special_cret)
+
+    구성품은 상품(goods)을 끌어다 등록한 것이라, 상품등록에서 사용안함으로 내린 상품은
+    좌측 상품 목록에도 안 나오고 매장에서도 안 팔린다. 세트 구성에만 남아 있으면 혼란스러워
+    조회 단계에서 제외한다.
+    """
     sql = """
     SELECT
         gs.h_id, gs.s_id, gs.shop_id, gs.gd_id,
@@ -127,8 +132,15 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
     LEFT OUTER JOIN goods_special_minor gsm WITH(NOLOCK)
         ON gs.h_id = gsm.h_id AND gs.s_id = gsm.s_id
         AND gs.shop_id = gsm.shop_id AND gs.gdsmr_id = gsm.gdsmr_id
+    -- 구성품의 원본 상품(goods). 상품이 사용안함이면 구성에서도 빼야 한다 (PK 시크라 부하 없음)
+    LEFT OUTER JOIN goods g WITH(NOLOCK)
+        ON g.h_id = gs.h_id AND g.s_id = gs.s_id
+        AND g.shop_id = gs.shop_id AND g.gd_id = gs.gds_id
     WHERE gs.h_id = ? AND gs.s_id = ? AND gs.shop_id = ?
         AND gs.live_yn = CASE ? WHEN 'Y' THEN 'Y' ELSE gs.live_yn END
+        -- 상품등록에서 사용안함(live_yn='N')으로 내린 상품은 세트 구성에 표시하지 않는다.
+        -- 상품 자체가 삭제돼 짝이 없는 행은 정리할 수 있도록 남겨 둔다.
+        AND (g.gd_id IS NULL OR g.live_yn = 'Y')
     ORDER BY gsm.sort_no, gsm.gdsmr_nm, gs.sort_no, gs.gds_nm
     """
     cur = conn.cursor()

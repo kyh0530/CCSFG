@@ -28,13 +28,14 @@ def get_work_list(
     suser_id: str = Query("",  description="직원 ID (빈값=전체)"),
     suser_shop_id: str = Query("", description="선택 직원의 소속 매장 (빈값=제한 없음)"),
     susermr_emp_id: str = Query("", description="직원분류(근태분류) ID (빈값=전체)"),
+    suws_id: str = Query("", description="시프트 ID (빈값=전체)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """근무일지 목록 조회"""
     _get_username(request)
     try:
         return fetch_work_list(conn, h_id, s_id, shop_id, from_dt, to_dt,
-                               suser_id, suser_shop_id, susermr_emp_id)
+                               suser_id, suser_shop_id, susermr_emp_id, suws_id)
     except HTTPException:
         raise
     except Exception as e:

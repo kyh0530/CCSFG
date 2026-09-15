@@ -27,13 +27,14 @@ def get_list(
     shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
     work_dt: str = Query(..., description="근무일 YYYY-MM-DD"),
     susermr_emp_id: str = Query("", description="직원분류(근태분류) ID (빈값=전체)"),
+    suws_id: str = Query("", description="시프트 ID (빈값=전체)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """일별 SUSER_WORK 조회 (직원명·시프트 마스터 JOIN)."""
     _get_username(request)
     try:
         return fetch_work_day_list(conn, h_id, s_id, shop_id, work_dt[:10],
-                                   susermr_emp_id)
+                                   susermr_emp_id, suws_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 

@@ -30,12 +30,13 @@ def _rows_to_dicts(cur):
 
 
 def fetch_work_day_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
-                        work_dt: str, susermr_emp_id: str = ""):
+                        work_dt: str, susermr_emp_id: str = "", suws_id: str = ""):
     """일별 출퇴근 기록 목록 (직원명 + 시프트 마스터 JOIN).
 
     Args:
       work_dt        : 'YYYY-MM-DD' 문자열 (하루치)
       susermr_emp_id : 직원분류(근태분류) 조회 조건 (빈값=전체)
+      suws_id        : 시프트 조회 조건 (빈값=전체)
 
     시프트 마스터는 매장 것 우선, 없으면 본사(SHOP_ID='ALL') 공통 스케줄로 폴백
     (근무표 관리의 fetch_shift_master와 동일 규칙 — 매장 스케줄 미등록 매장에서
@@ -104,10 +105,12 @@ def fetch_work_day_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
            AND w.SUW_DT = ?
            AND ISNULL(w.LIVE_YN, 'Y') = 'Y'
            AND (? = '' OR u.SUSERMR_EMP_ID = ?)
+           AND (? = '' OR w.SUWS_ID = ?)
          ORDER BY w.SUSER_ID, w.SUW_NO
     """
     cur.execute(sql, (h_id, s_id, shop_id, shop_id, work_dt,
-                      susermr_emp_id, susermr_emp_id))
+                      susermr_emp_id, susermr_emp_id,
+                      suws_id, suws_id))
     return _rows_to_dicts(cur)
 
 

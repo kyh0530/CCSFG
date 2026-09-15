@@ -118,7 +118,8 @@ def fetch_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str,
            shop.stn_id,
            shop.shop_lat, shop.shop_lng,
            ISNULL(shop.shop_geo_radius, 100) AS shop_geo_radius,
-           ISNULL(shop.shop_attend_use_yn, 'N') AS shop_attend_use_yn
+           ISNULL(shop.shop_attend_use_yn, 'N') AS shop_attend_use_yn,
+           ISNULL(shop.shop_stb_trn_yn, 'N') AS shop_stb_trn_yn
       FROM shop WITH(NOLOCK)
      WHERE shop.h_id = ?
        AND shop.s_id = ?
@@ -253,6 +254,7 @@ def save_shop_rows(conn: pyodbc.Connection, rows: list, username: str):
             'stn_id',
             'shop_lat', 'shop_lng', 'shop_geo_radius',
             'shop_attend_use_yn',
+            'shop_stb_trn_yn',
         ]
 
         # 날짜 컬럼은 빈 문자열이 오면 None으로 변환

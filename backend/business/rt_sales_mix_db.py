@@ -351,3 +351,198 @@ def fetch_hourly_compare(conn: pyodbc.Connection, h_id: str, s_id: str,
             'yest_total_amt': y_amt, 'yest_total_cnt': y_cnt, 'yest_total_vst': y_vst,
         },
     }
+
+
+# ──────────────────────────────────────────────
+# 탭4: 테이블 현황 (실시간 좌석 점유)
+# ──────────────────────────────────────────────
+# STABLE 은 매장 POS(CubeStation)가 5분마다 덮어쓰는 "현재 상태" 표다. 이력이 없으므로
+# 지금 이 순간만 볼 수 있고, 매출 3개 탭과 달리 영업일과 무관하다.
+#
+# 점유 판정 — CubeStation stable_board_db._fetch_seats / qr_pos_register 와 같은 규칙
+#   STB_USE_YN='Y'                     → 사용중
+#   STB_USE_YN='Y' AND STB_CRG_YN='Y'  → 결제완료(정리 대기). 자리는 아직 차 있다
+#   그 외                              → 공석
+#   STB_DP_SPC_YN='Y'                  → 벽/입구/주방 같은 장식 칸. 그림에만 남기고 집계 제외
+#
+# 좌표(STB_X/Y/W/H/STB_SHAPE)와 좌석수(STB_CS_CNT)는
+# db_scripts/stable_realtime_alter.sql 로 추가하는 컬럼이다. 비어 있어도 화면은 동작한다 —
+# 프론트가 분류의 가로 칸수(STBMR_WDT_ROW)를 보고 격자로 그린다.
+
+_UNCLASSIFIED = ''   # 분류 정보를 찾지 못한 좌석을 담는 가상 분류 ID
+
+
+def fetch_table_enabled_shops(conn: pyodbc.Connection, h_id: str, s_id: str,
+                              shop_id: str) -> list:
+    """선택한 매장 중 실시간 테이블 현황을 켠 곳만 반환 — [테이블] 탭 노출 판단용.
+
+    SHOP_STB_TRN_YN 이 NULL 이면 비교 결과가 unknown 이라 자연히 빠진다(= 사용 안 함).
+    """
+    frag, sp = build_shop_filter(shop_id, "shop_id")
+    cur = conn.cursor()
+    cur.execute(f"""
+        SELECT shop_id, shop_nm
+          FROM shop WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? {frag}
+           AND shop_stb_trn_yn = 'Y'
+         ORDER BY sort_no, shop_nm
+    """, h_id, s_id, *sp)
+    return _rows_to_dicts(cur)
+
+
+def _fetch_table_minors(cur, h_id: str, s_id: str, shop_id: str) -> list:
+    """매장 테이블분류 — 살아있는 전부(숨김 포함). 숨김 여부는 dp_yn 으로 구분한다."""
+    cur.execute("""
+        SELECT stbmr_id,
+               stbmr_nm,
+               ISNULL(stbmr_st, '')       AS stbmr_st,
+               ISNULL(stbmr_dp_yn, 'Y')   AS dp_yn,
+               ISNULL(stbmr_wdt_row, 0)   AS wdt_row,
+               stbmr_dp_color             AS dp_color,
+               ISNULL(sort_no, 0)         AS sort_no
+          FROM stable_minor WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ?
+           AND ISNULL(live_yn, 'Y') = 'Y'
+         ORDER BY sort_no, stbmr_nm, stbmr_id
+    """, h_id, s_id, shop_id)
+    return _rows_to_dicts(cur)
+
+
+def _fetch_seats(cur, h_id: str, s_id: str, shop_id: str) -> list:
+    """매장 좌석 현재 상태. 분류는 LEFT JOIN — 분류가 아직 안 내려온 좌석도 잃지 않는다.
+
+    색상은 좌석 지정색 우선, 없으면 분류 색상 상속(PB/CDPOS 보드와 동일).
+    경과분은 DB 시각 기준으로 SQL 에서 계산한다.
+    """
+    cur.execute("""
+        SELECT s.stb_id,
+               s.stbmr_id,
+               s.stb_nm,
+               ISNULL(s.sort_no, 0)                                AS sort_no,
+               ISNULL(s.stb_dp_spc_yn, 'N')                        AS spc_yn,
+               ISNULL(s.stb_use_yn, 'N')                           AS use_yn,
+               ISNULL(s.stb_crg_yn, 'N')                           AS crg_yn,
+               ISNULL(s.bsn_no, 0)                                 AS bsn_no,
+               s.bsn_dt                                            AS bsn_dt,
+               ISNULL(s.stb_bsn_amt, 0)                            AS amt,
+               ISNULL(s.stb_vst_cnt, 0)                            AS vst_cnt,
+               ISNULL(s.stb_cs_cnt, 0)                             AS cs_cnt,
+               ISNULL(s.stb_suser_nm, '')                          AS suser_nm,
+               ISNULL(s.stb_cs_nm, '')                             AS cs_nm,
+               ISNULL(s.stb_use_pos_nm, '')                        AS use_pos_nm,
+               ISNULL(s.stb_mts_yn, 'N')                           AS mts_yn,
+               ISNULL(s.stb_mts_bs_stb, '')                        AS mts_bs_stb,
+               ISNULL(s.stb_odr_gd_nm, '')                         AS gd_nm,
+               ISNULL(s.stb_odr_add_gd_nm, '')                     AS add_gd_nm,
+               ISNULL(s.stb_memo, '')                              AS memo,
+               s.stb_odr_fm_tm                                     AS odr_fm_tm,
+               s.stb_odr_to_tm                                     AS odr_to_tm,
+               CASE WHEN s.stb_odr_fm_tm IS NULL THEN NULL
+                    ELSE DATEDIFF(MINUTE, s.stb_odr_fm_tm, GETDATE()) END AS elapsed_min,
+               ISNULL(s.stb_room_yn, 'N')                          AS room_yn,
+               s.stb_x                                             AS x,
+               s.stb_y                                             AS y,
+               s.stb_w                                             AS w,
+               s.stb_h                                             AS h,
+               ISNULL(s.stb_shape, '')                             AS shape,
+               ISNULL(s.stb_dp_color,      sm.stbmr_dp_color)      AS dp_color,
+               ISNULL(s.stb_dp_color_text, sm.stbmr_dp_color_text) AS dp_color_text
+          FROM stable s WITH(NOLOCK)
+          LEFT JOIN stable_minor sm WITH(NOLOCK)
+                 ON sm.h_id     = s.h_id
+                AND sm.s_id     = s.s_id
+                AND sm.shop_id  = s.shop_id
+                AND sm.stbmr_id = s.stbmr_id
+         WHERE s.h_id = ? AND s.s_id = ? AND s.shop_id = ?
+           AND s.live_yn = 'Y'
+         ORDER BY ISNULL(sm.sort_no, 9999), sm.stbmr_nm, s.sort_no, s.stb_nm, s.stb_id
+    """, h_id, s_id, shop_id)
+    return _rows_to_dicts(cur)
+
+
+def fetch_table_status(conn: pyodbc.Connection, h_id: str, s_id: str,
+                       shop_id: str) -> dict:
+    """매장 1곳의 테이블 현재 현황.
+
+    매장이 실시간 테이블 현황을 켜지 않았으면 {'enabled': False} 로 바로 돌려보낸다.
+    """
+    cur = conn.cursor()
+
+    # ── 매장 사용 여부 ──
+    cur.execute("""
+        SELECT shop_nm, ISNULL(shop_stb_trn_yn, 'N') AS trn_yn
+          FROM shop WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ?
+    """, h_id, s_id, shop_id)
+    shop = _fetch_dict(cur)
+    if not shop:
+        return {'enabled': False, 'reason': 'no_shop', 'shop_id': shop_id, 'shop_nm': shop_id}
+    shop_nm = shop.get('shop_nm') or shop_id
+    if (shop.get('trn_yn') or 'N') != 'Y':
+        return {'enabled': False, 'reason': 'off', 'shop_id': shop_id, 'shop_nm': shop_nm}
+
+    all_minors = _fetch_table_minors(cur, h_id, s_id, shop_id)
+    seats      = _fetch_seats(cur, h_id, s_id, shop_id)
+
+    # 숨김 분류(STBMR_DP_YN='N')의 좌석은 POS 보드와 마찬가지로 보여주지 않는다.
+    hidden_ids = {m['stbmr_id'] for m in all_minors if m.get('dp_yn') == 'N'}
+    known_ids  = {m['stbmr_id'] for m in all_minors}
+    minors     = [{k: v for k, v in m.items() if k != 'dp_yn'}
+                  for m in all_minors if m.get('dp_yn') != 'N']
+    seats      = [r for r in seats if r.get('stbmr_id') not in hidden_ids]
+
+    # 분류가 아직 안 내려온 좌석은 가상 분류로 모은다 (잃어버리지 않게).
+    has_unclassified = False
+    for r in seats:
+        if r.get('stbmr_id') not in known_ids:
+            r['stbmr_id'] = _UNCLASSIFIED
+            has_unclassified = True
+    if has_unclassified:
+        minors.append({'stbmr_id': _UNCLASSIFIED, 'stbmr_nm': '미분류', 'stbmr_st': '',
+                       'wdt_row': 0, 'dp_color': None, 'sort_no': 9999})
+
+    # ── 상태 부여 + 요약 ──
+    total = occupied = paid = 0
+    vst_cnt = 0
+    open_amt = 0.0
+    elapsed_sum = elapsed_n = 0
+
+    for r in seats:
+        el = r.get('elapsed_min')
+        if el is not None and el < 0:      # POS·센터 시계 차이로 음수가 나올 수 있다
+            el = 0
+            r['elapsed_min'] = 0
+
+        if (r.get('spc_yn') or 'N') == 'Y':
+            r['state'] = 'fixture'          # 벽·입구 등 장식 칸 — 집계 제외
+            continue
+
+        total += 1
+        if (r.get('use_yn') or 'N') == 'Y':
+            is_paid = (r.get('crg_yn') or 'N') == 'Y'
+            r['state'] = 'paid' if is_paid else 'used'
+            occupied += 1
+            vst_cnt += int(r.get('vst_cnt') or 0)
+            if is_paid:
+                paid += 1
+            else:
+                open_amt += float(r.get('amt') or 0)
+            if el is not None:
+                elapsed_sum += el
+                elapsed_n += 1
+        else:
+            r['state'] = 'free'
+
+    summary = {
+        'total':      total,
+        'occupied':   occupied,
+        'paid':       paid,                        # 결제완료(정리 대기) — occupied 에 포함
+        'free':       total - occupied,
+        'occupy_pct': round(occupied / total * 100, 1) if total else 0,
+        'vst_cnt':    vst_cnt,
+        'open_amt':   int(open_amt),               # 아직 결제되지 않은 체류 매출
+        'avg_stay':   round(elapsed_sum / elapsed_n) if elapsed_n else 0,
+    }
+
+    return {'enabled': True, 'shop_id': shop_id, 'shop_nm': shop_nm,
+            'minors': minors, 'seats': seats, 'summary': summary}

@@ -6,10 +6,15 @@
  *  - 탭1 상품   : 상품별 수량·실매출·비중 (상품/소분류/중분류/대분류 뷰), TOP10, 대분류 도넛
  *  - 탭2 결제   : 결제수단별 금액·건수·비중, 영수증 실매출과 대조
  *  - 탭3 시간대 : 시간대별 실매출 오늘 vs 어제, 증감표 (어제 '동시간대' 누적과 비교)
+ *  - 탭4 테이블 : 실시간 좌석 배치 현황. 매장이 SHOP_STB_TRN_YN='Y' 일 때만 탭이 생긴다
  *
- * 규칙: 매장 1곳 이상(멀티선택 시 합산, ALL 불가) + 단일 영업일 필수(원장 PK Seek). 자동 갱신 없음(조회 버튼).
+ * 규칙: 매장 1곳 이상(멀티선택 시 합산, ALL 불가) + 단일 영업일 필수(원장 PK Seek).
  *       조회 버튼은 활성 탭만 조회하고, 탭을 바꾸면 그 탭이 같은 조건으로 아직 안 불려온 경우 자동 조회.
+ *       자동 갱신은 어느 탭에도 없다 — 모두 [조회] 버튼 기준이다.
+ *       ★ 테이블 탭만 예외적으로 영업일을 쓰지 않는다. '현재 상태'라 매장 1곳 단위로 본다.
  * API : GET /api/rt-sales-mix/goods | /payment | /hourly   (h_id, s_id, shop_id, bsn_dt)
+ *       GET /api/rt-sales-mix/table-shops                  (h_id, s_id, shop_id)  → 탭 노출 판정
+ *       GET /api/rt-sales-mix/tables                       (h_id, s_id, shop_id 1곳)
  */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
@@ -19,8 +24,8 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import InfoTip from './InfoTip';
-import { numFmt, fmtW, shortAmt, fmtMan, fmtPct } from './formatUtils';
-import { useAbort } from './fetchUtils';
+import { numFmt, fmtW, shortAmt, fmtMan, fmtPct, pbColorToCss } from './formatUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
 import {
   ComposedChart, BarChart, Bar, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell,
@@ -28,11 +33,13 @@ import {
 
 const MENU_ID = 'm_rt_sales_mix';
 
-const TABS = [
+/* 매출 3개 탭은 항상 있다. [테이블]은 실시간 테이블 현황을 켠 매장을 골랐을 때만 붙는다. */
+const BASE_TABS = [
   { key: 'goods',   label: '상품' },
   { key: 'payment', label: '결제' },
   { key: 'hourly',  label: '시간대' },
 ];
+const TABLE_TAB = { key: 'tables', label: '테이블' };
 
 const GOODS_VIEWS = [
   { key: 'gd',   label: '상품' },
@@ -91,6 +98,53 @@ const RtSalesMix = ({ user, onClose }) => {
   const [topMetric, setTopMetric]   = useState('real_amt');
   const [hideEmptyHours, setHideEmptyHours] = useState(true);
 
+  /* ── 테이블 탭 ──
+   * 실시간 테이블 현황(STABLE)은 매장 POS가 주기적으로 덮어쓰는 '현재 상태'다.
+   * 영업일과 무관하고 매장 1곳 단위라, 매출 3개 탭과 상태·조회 경로를 따로 둔다. */
+  const [tableShops,  setTableShops]  = useState([]);   // 현황을 켠 매장만
+  const [tableShopId, setTableShopId] = useState('');
+  const [tableData,   setTableData]   = useState(null);
+  const [tableAt,     setTableAt]     = useState(null);
+  const shopsCtrlRef = useRef(null);   // 켠 매장 목록 전용
+  const tableCtrlRef = useRef(null);   // 좌석 현황 전용 (apiFetch 와 서로 abort 하지 않게)
+
+  const TABS = useMemo(
+    () => (tableShops.length ? [...BASE_TABS, TABLE_TAB] : BASE_TABS),
+    [tableShops],
+  );
+
+  useEffect(() => () => {
+    shopsCtrlRef.current?.abort();
+    tableCtrlRef.current?.abort();
+  }, []);
+
+  /* 매장 선택이 바뀌면 '현황을 켠 매장'을 다시 판정한다 → 탭 노출과 칩 목록 */
+  useEffect(() => {
+    const { h_id, s_id, shop_id } = filters;
+    if (!s_id || !shop_id || shop_id === 'ALL') { setTableShops([]); return; }
+    let alive = true;
+    shopsCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    shopsCtrlRef.current = ctrl;
+    (async () => {
+      try {
+        const list = await apiFetchRaw('/api/rt-sales-mix/table-shops',
+          { h_id, s_id, shop_id }, { signal: ctrl.signal });
+        if (alive) setTableShops(Array.isArray(list) ? list : []);
+      } catch (e) {
+        if (e.name !== 'AbortError') setTableShops([]);   // 컬럼 미적용 등 → 탭만 숨긴다
+      }
+    })();
+    return () => { alive = false; };
+  }, [filters]);
+
+  /* 켠 매장 목록이 바뀌면 선택 매장을 추려내고, 탭이 사라졌으면 첫 탭으로 되돌린다 */
+  useEffect(() => {
+    setTableShopId(prev => (tableShops.some(s => s.shop_id === prev) ? prev
+                                                                    : (tableShops[0]?.shop_id || '')));
+    if (!tableShops.length) setActiveTab(prev => (prev >= BASE_TABS.length ? 0 : prev));
+  }, [tableShops]);
+
   /* ── 탭 1개 조회 ── */
   const fetchTab = useCallback(async (tabKey, params, key) => {
     const seq = ++reqSeqRef.current;
@@ -109,34 +163,66 @@ const RtSalesMix = ({ user, onClose }) => {
     }
   }, [apiFetch]);
 
+  /* ── 테이블 현황 조회 (영업일 무관, 매장 1곳) ── */
+  const fetchTables = useCallback(async (shopId) => {
+    if (!shopId) return;
+    tableCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    tableCtrlRef.current = ctrl;
+    setLoading(true);
+    setSearched(true);
+    try {
+      const d = await apiFetchRaw('/api/rt-sales-mix/tables',
+        { h_id: filters.h_id, s_id: filters.s_id, shop_id: shopId }, { signal: ctrl.signal });
+      setTableData(d);
+      setTableAt(new Date());
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      showMsg('테이블 현황 조회 오류: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters.h_id, filters.s_id]);
+
   /* ── 조회 버튼: 활성 탭만 ── */
   const doSearch = useCallback(() => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
     if (!filters.shop_id || filters.shop_id === 'ALL') { showMsg('매장을 선택하세요.', 'warning'); return; }
+    if (TABS[activeTab]?.key === 'tables') { fetchTables(tableShopId); return; }
     if (!bsnDt) { showMsg('영업일을 선택하세요.', 'warning'); return; }
     const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id, bsn_dt: bsnDt };
     const key = `${params.h_id}|${params.s_id}|${params.shop_id}|${params.bsn_dt}`;
     appliedRef.current = { params, key };
     fetchTab(TABS[activeTab].key, params, key);
-  }, [filters, bsnDt, activeTab, fetchTab]);
+  }, [filters, bsnDt, activeTab, fetchTab, TABS, fetchTables, tableShopId]);
 
-  /* ── 탭 전환: 같은 조건으로 아직 안 불러온 탭이면 자동 조회 ── */
+  /* ── 탭 전환: 같은 조건으로 아직 안 불러온 탭이면 자동 조회 (매출 3개 탭) ── */
   useEffect(() => {
+    const k = TABS[activeTab]?.key;
+    if (!k || k === 'tables') return;
     const ap = appliedRef.current;
     if (!ap) return;
-    const k = TABS[activeTab].key;
     if (loadedKey[k] !== ap.key) fetchTab(k, ap.params, ap.key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
+
+  /* ── 테이블 탭 진입 / 매장 칩 변경 → 바로 조회 ── */
+  useEffect(() => {
+    if (TABS[activeTab]?.key !== 'tables') return;
+    if (tableShopId) fetchTables(tableShopId);
+    else setTableData(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableShopId, activeTab]);
 
   const onButton = useCallback((action) => {
     if (action === 'search') doSearch();
     else if (action === 'close') onClose?.();
   }, [doSearch, onClose]);
 
-  const curKey  = TABS[activeTab].key;
-  const curData = tabData[curKey];
-  const shopNm  = curData?.shop_nm || appliedRef.current?.params?.shop_id || '';
+  const curKey     = TABS[activeTab]?.key || 'goods';
+  const isTableTab = curKey === 'tables';
+  const curData    = isTableTab ? null : tabData[curKey];
+  const shopNm     = curData?.shop_nm || appliedRef.current?.params?.shop_id || '';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh',
@@ -170,30 +256,47 @@ const RtSalesMix = ({ user, onClose }) => {
       {/* ── 본문 ── */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '6px 16px', background: '#f3f4f6' }}>
         <div style={st.statusRow}>
-          {curData && (
+          {isTableTab ? (
             <>
-              <span style={st.chip}>🏪 {shopNm}</span>
-              <span style={st.chip}>📅 영업일 {curData.bsn_dt}</span>
-              <span style={st.chip}>🕒 조회 {fmtTime(fetchedAt[curKey])}</span>
+              {tableData?.shop_nm && <span style={st.chip}>🏪 {tableData.shop_nm}</span>}
+              <span style={st.chip}>🕒 갱신 {fmtTime(tableAt)}</span>
+              <span style={{ ...st.chip, display: 'flex', alignItems: 'center', gap: 4 }}>
+                실시간 테이블 현황
+                <InfoTip text={"[실시간 테이블 현황]\n매장 계산대가 올려보낸 **테이블 사용 현황**입니다. 영업일과 상관없이 {#4ade80}지금 이 순간{/}의 자리 상태만 보여줍니다.\n\n· 매장에서 몇 분 간격으로 올라오므로 방금 앉은 손님은 아직 안 보일 수 있습니다.\n· 화면이 저절로 바뀌지는 않습니다. 최신 상태를 보려면 **조회** 버튼을 누르세요.\n· 지난 기록은 남지 않습니다. 과거 시점은 조회할 수 없습니다."} />
+              </span>
+            </>
+          ) : (
+            <>
+              {curData && (
+                <>
+                  <span style={st.chip}>🏪 {shopNm}</span>
+                  <span style={st.chip}>📅 영업일 {curData.bsn_dt}</span>
+                  <span style={st.chip}>🕒 조회 {fmtTime(fetchedAt[curKey])}</span>
+                </>
+              )}
+              <span style={{ ...st.chip, display: 'flex', alignItems: 'center', gap: 4 }}>
+                실시간 판매 분석
+                <InfoTip text={"[실시간 판매 분석]\n마감 전 **영수증 원장**을 직접 집계합니다. 마감 후 채워지는 집계표와 달리 {#4ade80}지금 이 순간까지{/}의 판매를 볼 수 있습니다.\n\n· 자동 갱신은 없습니다. **조회** 버튼을 누른 시각 기준입니다.\n· 취소된 영수증은 제외됩니다.\n· 매장은 1곳 이상 선택해야 하며(전체 선택 불가), 여러 매장을 고르면 **합산**해서 보여줍니다. 영업일은 1일만 조회합니다."} />
+              </span>
             </>
           )}
-          <span style={{ ...st.chip, display: 'flex', alignItems: 'center', gap: 4 }}>
-            실시간 판매 분석
-            <InfoTip text={"[실시간 판매 분석]\n마감 전 **영수증 원장**을 직접 집계합니다. 마감 후 채워지는 집계표와 달리 {#4ade80}지금 이 순간까지{/}의 판매를 볼 수 있습니다.\n\n· 자동 갱신은 없습니다. **조회** 버튼을 누른 시각 기준입니다.\n· 취소된 영수증은 제외됩니다.\n· 매장은 1곳 이상 선택해야 하며(전체 선택 불가), 여러 매장을 고르면 **합산**해서 보여줍니다. 영업일은 1일만 조회합니다."} />
-          </span>
         </div>
 
-        {activeTab === 0 && (
+        {curKey === 'goods' && (
           <GoodsTab data={tabData.goods} searched={searched}
                     view={goodsView} onView={setGoodsView}
                     topMetric={topMetric} onTopMetric={setTopMetric} />
         )}
-        {activeTab === 1 && (
+        {curKey === 'payment' && (
           <PaymentTab data={tabData.payment} searched={searched} />
         )}
-        {activeTab === 2 && (
+        {curKey === 'hourly' && (
           <HourlyTab data={tabData.hourly} searched={searched}
                      hideEmpty={hideEmptyHours} onHideEmpty={setHideEmptyHours} />
+        )}
+        {curKey === 'tables' && (
+          <TableTab data={tableData}
+                    shops={tableShops} shopId={tableShopId} onShopId={setTableShopId} />
         )}
       </div>
 
@@ -742,6 +845,346 @@ const HourlyTab = ({ data, searched, hideEmpty, onHideEmpty }) => {
 
 
 // ════════════════════════════════════════════
+// 탭4: 테이블 현황 (실시간 좌석 배치도)
+// ════════════════════════════════════════════
+/* 좌표 규약은 매장 POS(CubeStation table_layout_db.py)와 공유한다.
+ *   · 논리 캔버스 1000 x 630 기준 정수 px → 컨테이너 폭에 맞춰 통째로 축소
+ *   · 모양 'C'=원, 그 외/빈값 = 둥근 사각
+ *   · 분류의 가로 칸수(wdt_row) 0 = 자유형(좌표) / N = N열 격자(정렬 순서)
+ *
+ * 좌표가 아직 안 올라온 매장은 자유형이어도 칸 크기가 비어 있다 → 격자로 떨어뜨린다.
+ * 덕분에 좌표 전송이 시작되기 전에도 화면이 제 구실을 한다. */
+const CANVAS_W = 1000;
+const CANVAS_H = 630;
+const SEAT_W   = 90;
+const SEAT_H   = 90;
+/* 격자 칸 높이 — 이름·인원/시간·금액·주문상품 네 줄이 들어가야 해서 좌표 기본값보다 조금 높다 */
+const GRID_CELL_H = 112;
+const SEAT_GAP = 10;
+const AUTO_COLS = Math.max(1, Math.floor((CANVAS_W - SEAT_GAP) / (SEAT_W + SEAT_GAP)));
+
+/* 오래 앉아 있는 자리 강조 기준(분) */
+const STAY_WARN = 120;
+const STAY_LONG = 180;
+
+const SEAT_STYLE = {
+  free:    { bg: '#f8fafc', bd: '#e2e8f0', fg: '#94a3b8', label: '공석' },
+  used:    { bg: '#dcfce7', bd: '#4ade80', fg: '#14532d', label: '사용중' },
+  paid:    { bg: '#fef3c7', bd: '#fbbf24', fg: '#78350f', label: '결제완료' },
+  fixture: { bg: '#eceff3', bd: '#e2e8f0', fg: '#b6bfcc', label: '' },
+};
+
+const fmtStay = (m) => {
+  if (m === null || m === undefined) return '-';
+  const n = Math.max(0, Number(m) || 0);
+  return n >= 60 ? `${Math.floor(n / 60)}시간 ${n % 60}분` : `${n}분`;
+};
+/* 칸 안에 들어갈 짧은 형태 — 1시간 넘으면 1:05 */
+const fmtStayShort = (m) => {
+  if (m === null || m === undefined) return '';
+  const n = Math.max(0, Number(m) || 0);
+  return n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n}분`;
+};
+
+/* 좌석 배치 계산 → { laid, height, mode }. forceGrid 는 '전체' 분류용(분류가 섞이면 좌표가 겹친다).
+ * mode 'free' = 좌표 배치 / 'grid' = 격자 배치. 공백 칸을 어떻게 그릴지가 모드에 따라 다르다. */
+const layoutSeats = (seats, wdtRow, forceGrid = false, autoCols = AUTO_COLS) => {
+  const cols = Number(wdtRow) || 0;
+  const hasCoord = !forceGrid && cols === 0
+    && seats.some(r => Number(r.w) > 0 && Number(r.h) > 0);
+
+  if (hasCoord) {
+    const laid = seats.map(r => ({
+      ...r,
+      _x: Number(r.x) || 0, _y: Number(r.y) || 0,
+      _w: Number(r.w) || SEAT_W, _h: Number(r.h) || SEAT_H,
+    }));
+    const bottom = laid.reduce((m, r) => Math.max(m, r._y + r._h), 0);
+    return { laid, height: Math.max(CANVAS_H, bottom + SEAT_GAP), mode: 'free' };
+  }
+
+  const n  = cols > 0 && !forceGrid ? Math.min(cols, 30) : autoCols;
+  const cw = Math.max(60, Math.floor((CANVAS_W - SEAT_GAP * (n + 1)) / n));
+  const ch = Math.min(GRID_CELL_H, cw);
+  const ordered = [...seats].sort((a, b) =>
+    (Number(a.sort_no) || 0) - (Number(b.sort_no) || 0)
+    || String(a.stb_nm || '').localeCompare(String(b.stb_nm || '')));
+  const laid = ordered.map((r, i) => ({
+    ...r,
+    _x: SEAT_GAP + (i % n) * (cw + SEAT_GAP),
+    _y: SEAT_GAP + Math.floor(i / n) * (ch + SEAT_GAP),
+    _w: cw, _h: ch,
+  }));
+  const rows = Math.ceil(ordered.length / n) || 1;
+  return { laid, height: Math.max(240, SEAT_GAP + rows * (ch + SEAT_GAP)), mode: 'grid' };
+};
+
+
+/* 좌석 한 칸 */
+const SeatBox = ({ r, scale, selected, onSelect }) => {
+  const stl      = SEAT_STYLE[r.state] || SEAT_STYLE.free;
+  const fixture  = r.state === 'fixture';
+  const el       = r.elapsed_min ?? 0;
+  const isLong   = r.state === 'used' && el >= STAY_LONG;
+  const isWarn   = r.state === 'used' && !isLong && el >= STAY_WARN;
+  /* POS에서 지정한 칸 색은 테두리로만 남긴다 — 채움색은 점유 상태가 가져간다 */
+  const posColor = pbColorToCss(r.dp_color);
+  const bd = isLong ? '#ef4444' : isWarn ? '#f97316' : (posColor || stl.bd);
+  const f  = (px) => Math.max(8, Math.round(px * scale));
+
+  return (
+    <div
+      onClick={fixture ? undefined : () => onSelect(r)}
+      title={fixture ? r.stb_nm
+        : [`${r.stb_nm} · ${stl.label}`, r.gd_nm, r.add_gd_nm].filter(Boolean).join('\n')}
+      style={{
+        position: 'absolute',
+        left: r._x * scale, top: r._y * scale,
+        width: r._w * scale, height: r._h * scale,
+        boxSizing: 'border-box', overflow: 'hidden', padding: 2,
+        background: stl.bg, color: stl.fg,
+        border: `${isLong || isWarn ? 2 : 1}px solid ${bd}`,
+        outline: selected ? '2px solid #2563eb' : 'none',
+        borderRadius: r.shape === 'C' ? '50%' : Math.max(4, Math.round(8 * scale)),
+        display: 'flex', flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center', gap: 1,
+        cursor: fixture ? 'default' : 'pointer',
+      }}
+    >
+      <div style={{
+        fontSize: f(13), fontWeight: 700, lineHeight: 1.1, maxWidth: '100%',
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+      }}>{r.stb_nm}</div>
+
+      {!fixture && r.state === 'free' && (
+        <div style={{ fontSize: f(10) }}>{stl.label}</div>
+      )}
+      {!fixture && r.state !== 'free' && (
+        <>
+          <div style={{ fontSize: f(10), fontWeight: 600 }}>
+            {Number(r.vst_cnt) > 0 ? `${r.vst_cnt}명 · ` : ''}{fmtStayShort(r.elapsed_min)}
+          </div>
+          <div style={{ fontSize: f(11), fontWeight: 700 }}>{numFmt(r.amt)}</div>
+          {/* 지금 주문 중인 상품 — 칸이 충분히 클 때만. 전체 내역은 마우스를 올리거나 칸을 누르면 본다 */}
+          {r.gd_nm && r._h * scale >= 64 && (
+            <div style={{
+              fontSize: f(9), fontWeight: 500, opacity: 0.8, maxWidth: '100%',
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            }}>{r.gd_nm}</div>
+          )}
+        </>
+      )}
+      {r.mts_yn === 'Y' && (
+        <div style={{ position: 'absolute', top: 2, right: 4, fontSize: f(9), fontWeight: 700 }}>합석</div>
+      )}
+    </div>
+  );
+};
+
+
+/* 선택한 좌석 상세 — 배치도 오른쪽 세로 패널 (폭은 KPI 카드 1칸과 동일) */
+const SeatDetail = ({ r }) => {
+  if (!r) {
+    return (
+      <div style={st.detailEmpty}>칸을 누르면<br />주문 내용을 보여줍니다.</div>
+    );
+  }
+  const stl = SEAT_STYLE[r.state] || SEAT_STYLE.free;
+  const items = [
+    ['인원',     Number(r.vst_cnt) > 0 ? `${r.vst_cnt}명` : '-'],
+    ['경과',     r.state === 'free' ? '-' : fmtStay(r.elapsed_min)],
+    ['담당',     r.suser_nm || '-'],
+    ['고객',     r.cs_nm || '-'],
+    ['주문 POS', r.use_pos_nm || '-'],
+    ['합석',     r.mts_yn === 'Y' ? `예 (${r.mts_bs_stb || '-'})` : '아니오'],
+  ];
+  const orders = [r.gd_nm, r.add_gd_nm].filter(Boolean).join(', ');
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15, fontWeight: 800, color: '#111827' }}>{r.stb_nm}</span>
+        <span style={{
+          fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
+          background: stl.bg, color: stl.fg, border: `1px solid ${stl.bd}`,
+        }}>{stl.label}</span>
+      </div>
+
+      <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: -0.5, color: '#111827', lineHeight: 1 }}>
+        {fmtW(r.amt)}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(70px, 1fr))', gap: '6px 10px' }}>
+        {items.map(([k, v]) => (
+          <div key={k} style={{ fontSize: 11, minWidth: 0 }}>
+            <div style={{ color: '#9ca3af' }}>{k}</div>
+            <div style={{ color: '#374151', fontWeight: 600, overflow: 'hidden',
+                          textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</div>
+          </div>
+        ))}
+      </div>
+
+      {orders && (
+        <div>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>주문</div>
+          <div style={{ fontSize: 11, color: '#374151', lineHeight: 1.6,
+                        maxHeight: 150, overflowY: 'auto' }}>{orders}</div>
+        </div>
+      )}
+      {r.memo && (
+        <div>
+          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>메모</div>
+          <div style={{ fontSize: 11, color: '#b45309', lineHeight: 1.6 }}>{r.memo}</div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+const TableTab = ({ data, shops, shopId, onShopId }) => {
+  const [minorId, setMinorId] = useState('');
+  const [sel, setSel] = useState(null);
+  const boxRef = useRef(null);
+  const [boxW, setBoxW] = useState(CANVAS_W);
+
+  /* 컨테이너 폭 추적 → 논리 캔버스를 통째로 축소한다 */
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(es => {
+      const w = es[0]?.contentRect?.width || 0;
+      if (w > 0) setBoxW(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [data]);
+
+  const minors = data?.minors  || [];
+  const seats  = data?.seats   || [];
+  const s      = data?.summary || {};
+
+  /* 조회 결과가 바뀌면 분류 선택을 추려내고 상세는 닫는다 */
+  useEffect(() => {
+    setSel(null);
+    setMinorId(prev => (minors.some(m => m.stbmr_id === prev) ? prev
+                                                              : (minors[0]?.stbmr_id ?? '')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const curMinor = minors.find(m => m.stbmr_id === minorId) || minors[0] || null;
+  /* 분류 유형 'A' = 매장 전 좌석을 모아 보는 가상 분류 (PB/CDPOS 규칙) */
+  const isAll = (curMinor?.stbmr_st || '') === 'A';
+
+  const viewSeats = useMemo(() => (
+    isAll ? seats : seats.filter(r => r.stbmr_id === (curMinor?.stbmr_id ?? ''))
+  ), [seats, isAll, curMinor]);
+
+  /* 자동 격자(좌표 없음 / '전체' 분류)의 열 수는 실제 보드 폭에서 정한다.
+   * 논리 캔버스가 폭에 맞춰 축소되므로, 열을 고정하면 상세 패널이 붙은 좁은 화면에서
+   * 칸이 읽기 힘들 만큼 작아진다. 열 수를 줄여 칸 크기를 100px 안팎으로 유지한다. */
+  const autoCols = useMemo(
+    () => Math.max(4, Math.min(12, Math.floor((boxW || CANVAS_W) / 105))),
+    [boxW],
+  );
+
+  const { laid, height, mode } = useMemo(
+    () => layoutSeats(viewSeats, curMinor?.wdt_row || 0, isAll, autoCols),
+    [viewSeats, curMinor, isAll, autoCols],
+  );
+
+  const scale = Math.min((boxW || CANVAS_W) / CANVAS_W, 1.2);
+  /* 벽·통로 같은 공백 칸은 테이블 수에 넣지 않는다 — 백엔드 summary 와 같은 기준 */
+  const seatCnt = viewSeats.filter(r => r.state !== 'fixture').length;
+
+  if (!data) return <EmptyState searched={false} msg="매장을 선택하면 테이블 현황을 보여줍니다." />;
+  if (data.enabled === false) {
+    return <EmptyState searched msg="이 매장은 실시간 테이블 현황을 사용하지 않습니다." />;
+  }
+  if (!seats.length) return <EmptyState searched msg="등록된 테이블이 없습니다." />;
+
+  const cards = [
+    { label: '전체 테이블', value: numFmt(s.total), sub: `공석 ${numFmt(s.free)}개`, accent: '#2563eb',
+      tip: '[전체 테이블]\n매장에 등록된 **주문 가능한 자리** 수\n벽·입구처럼 주문을 받지 않는 칸은 세지 않습니다.' },
+    { label: '사용중', value: numFmt(s.occupied), sub: `점유율 ${fmtPct(s.occupy_pct)}`, accent: '#10b981',
+      tip: '[사용중]\n손님이 앉아 있는 자리 수 (계산을 마치고 아직 정리 전인 자리 포함)\n**점유율** = 사용중 ÷ 전체 테이블 × 100' },
+    { label: '재석 인원', value: `${numFmt(s.vst_cnt)}명`, sub: `정리 대기 ${numFmt(s.paid)}개`, accent: '#8b5cf6',
+      tip: '[재석 인원]\n사용중인 자리에 입력된 **인원 수의 합**\n인원을 입력하지 않는 매장은 0으로 보입니다.\n\n**정리 대기** = 계산은 끝났는데 아직 자리가 비워지지 않은 곳' },
+    { label: '미결제 금액', value: fmtMan(s.open_amt), sub: fmtW(s.open_amt), accent: '#f59e0b',
+      tip: '[미결제 금액]\n아직 계산하지 않은 자리의 **주문 금액 합계**\n지금 매장에 앉아 있는 손님이 만들고 있는 매출입니다.' },
+    { label: '평균 체류', value: fmtStay(s.avg_stay), sub: '첫 주문 시각 기준', accent: '#ec4899',
+      tip: '[평균 체류]\n사용중인 자리의 **첫 주문 이후 지난 시간**의 평균\n{#fbbf24}2시간 넘으면 주황{/}, {#f87171}3시간 넘으면 빨강{/} 테두리로 표시합니다.' },
+  ];
+
+  return (
+    <>
+      {shops.length > 1 && (
+        <div style={st.chipRow}>
+          <span style={st.chipRowLabel}>매장</span>
+          {shops.map(sh => (
+            <button type="button" key={sh.shop_id}
+              onClick={() => onShopId(sh.shop_id)}
+              style={{ ...st.pick, ...(sh.shop_id === shopId ? st.pickOn : {}) }}>
+              {sh.shop_nm || sh.shop_id}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <KpiRow cards={cards} />
+
+      {/* 매장 POS 가 보통 1024x768 이라 세로가 귀하다. 상세는 아래가 아니라 오른쪽에 둔다. */}
+      <div style={st.boardRow}>
+        {/* 제목·부제·분류 선택을 한 줄에 모은다. ChartCard 는 부제를 제목 아래 줄로,
+            children 을 그 아래로 내려 세 줄이 되므로 여기서는 쓰지 않는다. */}
+        <div style={{ ...st.card, height: 'auto' }}>
+          <div style={st.boardHead}>
+            <span style={st.cardTitle}>
+              🪑 테이블 배치 현황
+              <InfoTip text={'[색 보는 법]\n· {#4ade80}초록{/} 사용중\n· {#fbbf24}노랑{/} 결제완료 — 계산은 끝났고 아직 정리 전\n· {#9ca3af}회색{/} 공석\n· 테두리 {#fb923c}주황{/} 2시간 초과\n· 테두리 {#f87171}빨강{/} 3시간 초과'} />
+            </span>
+            <span style={st.cardDesc}>
+              {curMinor ? `${curMinor.stbmr_nm} · 테이블 ${seatCnt}개` : ''}
+            </span>
+            {minors.length > 1 && (
+              <span style={st.boardHeadPicks}>
+                {minors.map(m => (
+                  <button type="button" key={m.stbmr_id || '_none'}
+                    onClick={() => { setMinorId(m.stbmr_id); setSel(null); }}
+                    style={{ ...st.pick, ...(m.stbmr_id === (curMinor?.stbmr_id ?? '') ? st.pickOn : {}) }}>
+                    {m.stbmr_nm}
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+
+          <div ref={boxRef} style={{ width: '100%', overflow: 'auto' }}>
+            <div style={{ position: 'relative', width: '100%', height: height * scale }}>
+              {laid.map(r => (
+                /* 격자 배치에서는 공백 칸(STB_DP_SPC_YN='Y')을 그리지 않는다.
+                   자리는 순서대로 잡아 뒀으므로 그 칸만 비어 보인다.
+                   좌표 배치에서는 벽·입구처럼 그림의 일부라 그대로 남긴다. */
+                (mode === 'grid' && r.state === 'fixture') ? null : (
+                  <SeatBox key={r.stb_id} r={r} scale={scale}
+                           selected={sel?.stb_id === r.stb_id}
+                           onSelect={setSel} />
+                )
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ ...st.card, height: 'auto' }}>
+          <SeatDetail r={sel} />
+        </div>
+      </div>
+    </>
+  );
+};
+
+
+// ════════════════════════════════════════════
 // 스타일 객체 (DaypartAnalysis 리포트 카드 규격)
 // ════════════════════════════════════════════
 const st = {
@@ -776,6 +1219,30 @@ const st = {
   cardDesc: { fontSize: 10.5, color: '#9ca3af', marginTop: 1 },
   miniRadio: { display: 'flex', gap: 10, alignItems: 'center' },
   miniRadioItem: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, cursor: 'pointer', whiteSpace: 'nowrap' },
+
+  /* 테이블 탭 — 매장·분류 고르기 칩, 색상 범례 */
+  chipRow: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 },
+  chipRowLabel: { fontSize: 11, color: '#9ca3af', fontWeight: 600, marginRight: 2 },
+  pick: {
+    fontSize: 11.5, fontWeight: 600, color: '#4b5563', background: '#fff',
+    border: '1px solid #e5e7eb', borderRadius: 14, padding: '4px 12px', cursor: 'pointer',
+  },
+  pickOn: { background: '#2563eb', borderColor: '#2563eb', color: '#fff' },
+  detailEmpty: {
+    display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
+    height: '100%', minHeight: 72, fontSize: 12, color: '#9ca3af', lineHeight: 1.7,
+  },
+  boardHead: {
+    display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+    marginBottom: 8, flexShrink: 0,
+  },
+  boardHeadPicks: { display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 'auto' },
+  boardRow: {
+    display: 'grid',
+    /* 오른쪽 상세는 위 KPI 카드 1칸과 같은 폭 — kpiRow 가 repeat(5, 1fr) + gap 10 이다 */
+    gridTemplateColumns: 'minmax(0, 1fr) calc((100% - 40px) / 5)',
+    gap: 10, alignItems: 'stretch',
+  },
 };
 
 

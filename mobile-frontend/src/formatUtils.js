@@ -37,3 +37,25 @@ export const fmtPct = (v) => {
   if (v == null || isNaN(n)) return '0.0%';
   return n.toFixed(1) + '%';
 };
+
+/**
+ * PB(Windows COLORREF) → CSS hex 변환
+ *
+ * POS 화면에서 지정한 테이블·상품 색상이 COLORREF(0x00BBGGRR) 정수로 넘어온다.
+ * RGB 가 아니라 BGR 순서라는 점이 핵심이다.
+ *   - null / 0 / 음수 : 색상 미지정 → null 반환 (호출 측에서 상위 색상 상속 또는 기본값)
+ *   - 양수            : 실제 색
+ *
+ * CubeStation frontend/src/components/colorUtils.js 의 pbColorToCss 와 같은 규칙.
+ * @example pbColorToCss(255) → '#ff0000'
+ */
+export const pbColorToCss = (c) => {
+  if (c === null || c === undefined || c === '') return null;
+  const n = Number(c);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const r = n & 0xFF;
+  const g = (n >> 8) & 0xFF;
+  const b = (n >> 16) & 0xFF;
+  const hex = (v) => v.toString(16).padStart(2, '0');
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
+};

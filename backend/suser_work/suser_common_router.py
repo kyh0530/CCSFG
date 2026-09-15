@@ -4,7 +4,9 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from common_db import get_db
-from suser_work.suser_common_db import fetch_staff_list, fetch_suser_minor_list
+from suser_work.suser_common_db import (
+    fetch_staff_list, fetch_suser_minor_list, fetch_shift_list,
+)
 
 router = APIRouter(prefix="/api/suser", tags=["직원공통"])
 
@@ -54,3 +56,21 @@ def get_suser_minor_list(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"직원분류 목록 조회 오류: {e}") from e
+
+
+@router.get("/shift-list")
+def get_shift_list(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query(...,   description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """시프트 드롭다운용 목록 조회 (출퇴근 조회 조건)"""
+    _get_username(request)
+    try:
+        return fetch_shift_list(conn, h_id, s_id, shop_id)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"시프트 목록 조회 오류: {e}") from e

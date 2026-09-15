@@ -62,6 +62,7 @@ def fetch_label_products(
 
     반환 컬럼:
         gd_id, gd_nm, gd_barcode, gd_uc, gd_origin_nm,
+        gd_prt_nm, gd_unit_std_nm,          -- 라벨 디자인에서 쓰는 출력용 이름·규격
         gdh_id, gdmj_id, gdmr_id, shop_id, shop_nm,
         cret_dt, mod_dt
     """
@@ -72,6 +73,8 @@ def fetch_label_products(
         ISNULL(g.gd_barcode, '')  AS gd_barcode,
         g.gd_uc,
         ISNULL(g.gd_origin_nm, '') AS gd_origin_nm,
+        ISNULL(g.gd_prt_nm, '')      AS gd_prt_nm,
+        ISNULL(g.gd_unit_std_nm, '') AS gd_unit_std_nm,
         ISNULL(gmnr.gdmj_id, '')  AS gdmj_id,
         ISNULL(gmj.gdh_id, '')    AS gdh_id,
         g.gdmr_id,

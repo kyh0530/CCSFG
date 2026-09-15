@@ -121,24 +121,34 @@ export default function SuserWorkCret({ user, onClose }) {
   /* ── 직원분류(근태분류) 조회 조건 ── */
   const [minorList, setMinorList] = useState([]);
   const [selMinor, setSelMinor] = useState('');
+  const [shiftList, setShiftList] = useState([]);   // 시프트 목록
+  const [selShift, setSelShift] = useState('');     // 선택 시프트 (SUWS_ID)
   const minorCtrlRef = useRef(null);
   useEffect(() => () => { minorCtrlRef.current?.abort(); }, []);
 
   useEffect(() => {
-    if (!filters.s_id) { setMinorList([]); return; }
+    if (!filters.s_id) { setMinorList([]); setShiftList([]); return; }
     minorCtrlRef.current?.abort();
     const ctrl = new AbortController();
     minorCtrlRef.current = ctrl;
     setSelMinor('');
+    setSelShift('');
     (async () => {
+      const params = {
+        h_id: filters.h_id, s_id: filters.s_id,
+        shop_id: filters.shop_id || 'ALL',
+      };
+      const opts = { signal: ctrl.signal };
       try {
-        const list = await apiFetchRaw('/api/suser/minor-list', {
-          h_id: filters.h_id, s_id: filters.s_id,
-          shop_id: filters.shop_id || 'ALL', st: 'E',
-        }, { signal: ctrl.signal });
-        setMinorList(list || []);
+        /* 병렬이므로 apiFetch 대신 apiFetchRaw + 공유 AbortController (CLAUDE.md §9) */
+        const [minors, shiftsRes] = await Promise.all([
+          apiFetchRaw('/api/suser/minor-list', { ...params, st: 'E' }, opts),
+          apiFetchRaw('/api/suser/shift-list', params, opts),
+        ]);
+        setMinorList(minors || []);
+        setShiftList(shiftsRes || []);
       } catch (e) {
-        if (e.name !== 'AbortError') setMinorList([]);
+        if (e.name !== 'AbortError') { setMinorList([]); setShiftList([]); }
       }
     })();
   }, [filters.h_id, filters.s_id, filters.shop_id]);
@@ -154,6 +164,7 @@ export default function SuserWorkCret({ user, onClose }) {
       const rows = await apiFetch('/api/suser-work-cret/list', {
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
         work_dt: workDt, susermr_emp_id: selMinor || '',
+        suws_id: selShift || '',
       });
       if (!rows) return;
       setData((rows || []).map(r => {
@@ -178,14 +189,14 @@ export default function SuserWorkCret({ user, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, [filters, workDt, selMinor, apiFetch, showMsg]);
+  }, [filters, workDt, selMinor, selShift, apiFetch, showMsg]);
 
   /* ── 자동 조회 (브랜드·매장·날짜·직원분류 변경 시) ── */
   const initRef = useRef(true);
   useEffect(() => {
     if (initRef.current) { initRef.current = false; return; }
     if (filters.s_id && filters.shop_id && filters.shop_id !== 'ALL') doSearch();
-  }, [filters.s_id, filters.shop_id, workDt, selMinor]); // eslint-disable-line
+  }, [filters.s_id, filters.shop_id, workDt, selMinor, selShift]); // eslint-disable-line
 
   /* ── 셀 변경 (보정 시간/메모) ── */
   const handleCellChange = useCallback((rowIdx, key, value) => {
@@ -358,6 +369,24 @@ export default function SuserWorkCret({ user, onClose }) {
                 {pick(m, 'susermr_nm')}
               </option>
             ))}
+          </select>
+          <span className="filter-label">시프트</span>
+          <select
+            value={selShift}
+            onChange={e => setSelShift(e.target.value)}
+            style={selectStyle}
+          >
+            <option value="">전체</option>
+            {shiftList.map(k => {
+              const id = pick(k, 'suws_id');
+              const nm = pick(k, 'suws_nm');
+              const prt = pick(k, 'suws_prt_nm');
+              return (
+                <option key={id} value={id}>
+                  {prt && prt !== nm ? `${nm} (${prt})` : nm}
+                </option>
+              );
+            })}
           </select>
         </PageToolbar>
       </div>

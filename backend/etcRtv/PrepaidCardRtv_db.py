@@ -509,6 +509,255 @@ def insert_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, rows: li
     return {"inserted": inserted, "inserted_nos": inserted_nos, "errors": errors}
 
 
+# ─────────────────────────────────────────────
+# 탭7: 잔액 조정 (기존 카드 금액 가감)
+#   CubeStation backend/prepaid_db.py 의 charge_prepaid(충전) / use_prepaid(사용) 와 동일한 수불 처리:
+#     ① 마스터 prepaid_card UPDLOCK 조회 (존재·사용중지·잔액 검증)
+#     ② 다음 순번 MAX(ppce_no) + 1
+#     ③ prepaid_card_entry INSERT — 증액 ppce_st='S' / 감액 ppce_st='U', 조정 후 누적(add/use/avb) 스냅샷 기록
+#     ④ 마스터 누적액 UPDATE — 증액: add·avb 증가 + 유효일(ppc_avb_dt) 5년 연장 / 감액: use 증가·avb 감소
+#   결제구분 bc_st='J'(조정) — 현금 C / 카드 D / 온라인 O / 간편 P / 선불결제 S 와 구분. 결제수단 금액 컬럼은 0.
+#   (bsn_crg 쪽 'A'=간편결제 코드와 혼동되지 않도록 A 는 쓰지 않는다)
+#   요청 행 전체를 단일 트랜잭션으로 처리 — 한 건이라도 실패하면 전부 롤백.
+#   (카드 간 이관 = 감액 행 + 증액 행을 한 번에 저장하므로 부분 반영되면 안 됨)
+# ─────────────────────────────────────────────
+ADJ_BC_ST = 'J'   # prepaid_card_entry.bc_st 조정 코드
+
+# 한 번에 조정 가능한 최대 행수. 전체를 단일 트랜잭션으로 처리하므로(이관 부분반영 방지)
+# 행수가 곧 트랜잭션이 잡는 행 잠금 수가 된다. 잠금 승격(lock escalation) 을 피하려고 상한을 둔다.
+ADJ_MAX_ROWS = 1000
+
+_CARD_INFO_COLS = """
+        SELECT PC.ppc_no,
+               ISNULL(PC.shop_id, '')    AS shop_id,
+               ISNULL((SELECT TOP 1 shop_nm FROM shop WITH(NOLOCK)
+                       WHERE shop.h_id = PC.h_id AND shop.shop_id = PC.shop_id), '') AS shop_nm,
+               ISNULL(PC.ppc_add_amt, 0) AS ppc_add_amt,
+               ISNULL(PC.ppc_use_amt, 0) AS ppc_use_amt,
+               ISNULL(PC.ppc_avb_amt, 0) AS ppc_avb_amt,
+               ISNULL(PC.live_yn, 'Y')   AS live_yn,
+               ISNULL(PC.ppc_st, '')     AS ppc_st,
+               PC.ppc_avb_dt
+        FROM prepaid_card AS PC WITH(NOLOCK)
+        WHERE PC.h_id = ?
+          AND PC.s_id = 'ALL'
+"""
+
+
+def fetch_prepaid_card_info(conn: pyodbc.Connection, h_id: str, ppc_no: str):
+    """잔액 조정용 카드 단건 조회 — 마스터 누적액/가용잔액/상태. 없으면 None."""
+    cur = conn.cursor()
+    cur.execute(_CARD_INFO_COLS + "          AND PC.ppc_no = ?", (h_id, ppc_no))
+    columns = [desc[0] for desc in cur.description]
+    row = cur.fetchone()
+    return _row_to_dict(columns, row) if row else None
+
+
+def fetch_prepaid_cards_info(conn: pyodbc.Connection, h_id: str, ppc_nos: list):
+    """카드 여러 건 잔액 일괄 조회 — 엑셀 업로드/전체 재조회용.
+
+    행별 단건 API 왕복(수백 회)을 대체. IN 절은 파라미터 한도를 고려해 500개씩 끊는다.
+    존재하지 않는 카드번호는 결과에서 빠지므로 호출측이 '미등록'으로 판단한다.
+    """
+    nos = []
+    seen = set()
+    for n in (ppc_nos or []):
+        s = str(n or '').strip()
+        if s and s not in seen:
+            seen.add(s); nos.append(s)
+    if not nos:
+        return []
+    cur = conn.cursor()
+    out = []
+    for i in range(0, len(nos), 500):
+        chunk = nos[i:i + 500]
+        ph = ','.join('?' * len(chunk))
+        cur.execute(_CARD_INFO_COLS + f"          AND PC.ppc_no IN ({ph})", (h_id, *chunk))
+        columns = [desc[0] for desc in cur.description]
+        out.extend(_row_to_dict(columns, r) for r in cur.fetchall())
+    return out
+
+
+def adjust_prepaid_cards(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str, rows: list, username: str):
+    """선불카드 잔액 조정 (증액/감액). 전체 성공 시에만 커밋, 하나라도 실패하면 전부 롤백.
+
+    rows: [{shop_id, ppc_no, adj_amt(+증액 / -감액), memo}]
+    bsn_dt: 조정 영업일 'YYYY-MM-DD' (빈값이면 오늘)
+    반환: {adjusted, results:[{ppc_no, ppce_no, adj_amt, avb_before, avb_after}], errors:[str]}
+    """
+    cur = conn.cursor()
+    errors = []
+    results = []
+    bsn_dt = (str(bsn_dt or '').strip() or None)
+
+    if len(rows) > ADJ_MAX_ROWS:
+        return {"adjusted": 0, "results": [], "errors": [
+            f"한 번에 조정할 수 있는 건수는 최대 {ADJ_MAX_ROWS:,}건입니다. "
+            f"(요청 {len(rows):,}건) 파일을 나눠서 저장하세요."
+        ]}
+
+    # 0) 입력 검증 (DB 쓰기 전) — 브랜드 매장 목록 1회 로드 {shop_id: b_id}
+    cur.execute(
+        """
+        SELECT shop_id, ISNULL(b_id, '') AS b_id
+        FROM shop WITH(NOLOCK)
+        WHERE h_id = ?
+          AND s_id = CASE ISNULL(?, '') WHEN '' THEN s_id ELSE ISNULL(?, '') END
+          AND live_yn = 'Y'
+        """,
+        (h_id, s_id, s_id),
+    )
+    shop_map = {str(r[0]).strip(): str(r[1]).strip() for r in cur.fetchall()}
+
+    items = []
+    for i, row in enumerate(rows):
+        ln = i + 1
+        ppc_no = str(row.get('ppc_no') or '').strip()
+        shop_id = str(row.get('shop_id') or '').strip()
+        memo = str(row.get('memo') or '').strip()
+        adj = _to_num(row.get('adj_amt'))
+        if not ppc_no:
+            errors.append(f"{ln}행: 카드번호 누락"); continue
+        if not shop_id:
+            errors.append(f"{ln}행: 처리매장 누락({ppc_no})"); continue
+        if shop_id not in shop_map:
+            errors.append(f"{ln}행: 매장ID 없음({shop_id})"); continue
+        if adj == 0:
+            errors.append(f"{ln}행: 조정금액이 0 입니다({ppc_no})"); continue
+        if not memo:
+            errors.append(f"{ln}행: 조정사유 누락({ppc_no})"); continue
+        items.append((ln, ppc_no, shop_id, shop_map[shop_id], adj, memo[:200]))
+    if errors:
+        return {"adjusted": 0, "results": [], "errors": errors}
+
+    # 0-2) 사전 검증 (쓰기 전) — 카드 마스터를 일괄 조회(NOLOCK)해 카드별 잔액을 시뮬레이션한다.
+    #      실제 검증은 아래 트랜잭션 안에서 UPDLOCK 으로 다시 하지만, 여기서 미리 걸러야
+    #      수백 행을 쓰다가 마지막에 전부 롤백하는 긴 트랜잭션을 피할 수 있다.
+    #      같은 카드가 여러 행에 나오면 입력 순서대로 잔액을 누적해 감액 가능 여부를 판정.
+    info = {c['ppc_no']: c for c in fetch_prepaid_cards_info(conn, h_id, [it[1] for it in items])}
+    sim = {}
+    for ln, ppc_no, shop_id, b_id, adj, memo in items:
+        card = info.get(ppc_no)
+        if not card:
+            errors.append(f"{ln}행: 등록되지 않은 카드({ppc_no})"); continue
+        if str(card.get('live_yn') or 'Y').strip().upper() == 'N':
+            errors.append(f"{ln}행: 사용중지된 카드({ppc_no})"); continue
+        bal = sim.get(ppc_no, _to_num(card.get('ppc_avb_amt')))
+        if bal + adj < 0:
+            errors.append(f"{ln}행: 가용잔액 부족({ppc_no}) 잔액 {int(bal):,}원 < 감액 {int(-adj):,}원"); continue
+        sim[ppc_no] = bal + adj
+    if errors:
+        return {"adjusted": 0, "results": [], "errors": errors}
+
+    try:
+        for ln, ppc_no, shop_id, b_id, adj, memo in items:
+            # ① 마스터 잠금 조회 — UPDATE 대상 행의 정합 읽기이므로 NOLOCK 대신 UPDLOCK (CubeStation use/charge 동일)
+            cur.execute(
+                """
+                SELECT ISNULL(ppc_add_amt, 0), ISNULL(ppc_use_amt, 0), ISNULL(ppc_avb_amt, 0), ISNULL(live_yn, 'Y')
+                FROM prepaid_card WITH(UPDLOCK, ROWLOCK)
+                WHERE h_id = ? AND s_id = 'ALL' AND ppc_no = ?
+                """,
+                (h_id, ppc_no),
+            )
+            m = cur.fetchone()
+            if not m:
+                errors.append(f"{ln}행: 등록되지 않은 카드({ppc_no})"); continue
+            add_amt, use_amt, avb = _to_num(m[0]), _to_num(m[1]), _to_num(m[2])
+            live = str(m[3] or 'Y').strip().upper()
+            if live == 'N':
+                errors.append(f"{ln}행: 사용중지된 카드({ppc_no})"); continue
+            if adj < 0 and avb + adj < 0:
+                errors.append(f"{ln}행: 가용잔액 부족({ppc_no}) 잔액 {int(avb):,}원 < 감액 {int(-adj):,}원"); continue
+
+            # ② 다음 순번
+            cur.execute(
+                """
+                SELECT ISNULL(MAX(ppce_no), 0) + 1
+                FROM prepaid_card_entry WITH(UPDLOCK)
+                WHERE h_id = ? AND s_id = 'ALL' AND ppc_no = ?
+                """,
+                (h_id, ppc_no),
+            )
+            next_no = int(cur.fetchone()[0])
+
+            if adj > 0:   # 증액 = 충전(S) 패턴
+                ppce_st, amt = 'S', adj
+                new_add, new_use, new_avb = add_amt + amt, use_amt, avb + amt
+            else:         # 감액 = 사용(U) 패턴
+                ppce_st, amt = 'U', -adj
+                new_add, new_use, new_avb = add_amt, use_amt + amt, avb - amt
+
+            # ③ 수불 내역 INSERT — 누적(add/use/avb)은 조정 후 스냅샷. 결제 없음 → 결제수단 금액·결제금액(ppce_crg_amt) 0
+            cur.execute(
+                """
+                INSERT INTO prepaid_card_entry
+                    (h_id, s_id, b_id, shop_id, ppc_no, ppce_no,
+                     ppce_st, ppce_amt, ppce_crg_amt,
+                     ppce_dt, bsn_dt, bsn_no, bc_no, bc_st,
+                     ppce_crg_cash_amt, ppce_crg_card_amt, ppce_crg_oln_amt, ppce_crg_paypro_amt,
+                     ppce_cash_rct_yn, ppce_apv_nb, ba_no,
+                     ppce_add_amt, ppce_use_amt, ppce_avb_amt,
+                     ppce_m_add_pnt, ppce_m_use_pnt, ppce_m_avb_pnt,
+                     live_yn, ppce_ccl_st, memo,
+                     cret_usrid, cret_dt, mod_usrid, mod_dt)
+                VALUES
+                    (?, 'ALL', ?, ?, ?, ?,
+                     ?, ?, 0,
+                     GETDATE(), ISNULL(CONVERT(datetime, ?), CONVERT(date, GETDATE())), 0, 0, ?,
+                     0, 0, 0, 0,
+                     'N', '', 0,
+                     ?, ?, ?,
+                     0, 0, 0,
+                     'Y', '', ?,
+                     ?, GETDATE(), ?, GETDATE())
+                """,
+                (h_id, b_id, shop_id, ppc_no, next_no,
+                 ppce_st, amt,
+                 bsn_dt, ADJ_BC_ST,
+                 new_add, new_use, new_avb,
+                 memo,
+                 username, username),
+            )
+
+            # ④ 마스터 누적액 UPDATE
+            if ppce_st == 'S':
+                cur.execute(
+                    """
+                    UPDATE prepaid_card
+                    SET ppc_add_amt = ?, ppc_avb_amt = ?,
+                        ppc_avb_dt = DATEADD(year, 5, GETDATE()),
+                        mod_usrid = ?, mod_dt = GETDATE()
+                    WHERE h_id = ? AND s_id = 'ALL' AND ppc_no = ?
+                    """,
+                    (new_add, new_avb, username, h_id, ppc_no),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE prepaid_card
+                    SET ppc_use_amt = ?, ppc_avb_amt = ?,
+                        mod_usrid = ?, mod_dt = GETDATE()
+                    WHERE h_id = ? AND s_id = 'ALL' AND ppc_no = ?
+                    """,
+                    (new_use, new_avb, username, h_id, ppc_no),
+                )
+
+            results.append({
+                "ppc_no": ppc_no, "ppce_no": next_no, "adj_amt": adj,
+                "avb_before": avb, "avb_after": new_avb,
+            })
+
+        if errors:
+            conn.rollback()
+            return {"adjusted": 0, "results": [], "errors": errors}
+        conn.commit()
+        return {"adjusted": len(results), "results": results, "errors": []}
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def save_prepaid_shop_config(conn: pyodbc.Connection, rows: list, username: str):
     """매장별 선불카드 환경 설정 저장"""
     cur = conn.cursor()

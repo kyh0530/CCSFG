@@ -16,6 +16,8 @@ import { numFmt } from './formatUtils';
 import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 import DataGrid from './DataGrid';
 import PluShopCopyDialog from './PluShopCopyDialog';
+import PosGoodsMinorDialog, { posDeviceLabel } from './PosGoodsMinorDialog';
+import HelpPopover from './HelpPopover';
 import './GoodsEasyCret.css';
 
 /* ── 좌측 상품마스터 컬럼 (GoodsAddFctCret 동일 패턴) ── */
@@ -40,6 +42,24 @@ const MINOR_GRID_W = MINOR_BTN_W * MINOR_COLS;  // 소분류 그리드 너비 = 
 const PLU_GRID_W = 600;  // PLU 그리드 너비 (POS 상품영역 기준)
 // PLU 그리드 고정 높이: 소분류 줄수별 (1줄=435, 2줄=385, 3줄=335)
 const PLU_GRID_H_BY_ROWS = { 1: 435, 2: 385, 3: 335 };
+
+/* ── POS별 분류 노출 도움말 (툴바 POS 선택 옆 ? 마크 클릭) ── */
+const POS_HELP = (
+  <>
+    <div style={HelpPopover.H0}>POS 선택 (조회조건)</div>
+    <ul style={HelpPopover.UL}>
+      <li>POS(포스·태블릿·키오스크)를 고르면 <b>그 기기 화면에 나오는 분류만</b> 아래 소분류 영역에 보입니다.</li>
+    </ul>
+    <div style={HelpPopover.H}>설정 없음 → 전체 분류 노출</div>
+    <ul style={HelpPopover.UL}>
+      <li>그 POS에 체크한 분류가 하나도 없으면 매장 기기에서는 <b>모든 분류가 그대로 보입니다</b>(기기 기본 동작).</li>
+    </ul>
+    <div style={HelpPopover.H}>POS별 분류 설정</div>
+    <ul style={HelpPopover.UL}>
+      <li>표에서 POS마다 보일 분류를 체크하고 <b>저장</b>합니다. 일반 소분류와 PLU(가상)분류 모두 정할 수 있습니다.</li>
+    </ul>
+  </>
+);
 
 /* PB long color → CSS hex (#RRGGBB)
    PB 색상 규칙:
@@ -97,6 +117,13 @@ const GoodsEasyCret = ({ user, onClose }) => {
    *  다른 매장 데이터를 바꾸는 기능이라 백엔드에서도 한 번 더 막는다. */
   const canCopyPlu = !['S', 'U'].includes(user?.ccu_st || '');
 
+  /* ── POS별 분류 노출 (본사 POS_GOODS_MINOR → 매장 마스터 업데이트로 내려감) ── */
+  const [posList, setPosList] = useState([]);      // 매장의 사용중 POS 목록 (/api/pos-cret/list)
+  const [posGdmr, setPosGdmr] = useState([]);      // POS별 노출 분류 (live 행, 매장 전체)
+  const [posFilter, setPosFilter] = useState('');  // 툴바 POS 조회조건 ('' = 전체 POS)
+  const [posDlg, setPosDlg] = useState(false);
+  const posCtrlRef = useRef(null);
+
   /* ── 소분류 ── */
   const [minors, setMinors] = useState([]);
   const [selectedMinorId, setSelectedMinorId] = useState(null);
@@ -149,6 +176,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
     gdhCtrlRef.current?.abort();
     gdmjCtrlRef.current?.abort();
     gdmrCtrlRef.current?.abort();
+    posCtrlRef.current?.abort();
   }, []);
 
   /* ── 대/중/소 분류 캐스케이딩 로더 (GoodsAddFctCret 동일 패턴) ── */
@@ -206,14 +234,21 @@ const GoodsEasyCret = ({ user, onClose }) => {
     [minors, selectedMinorId],
   );
 
-  /* ── 표시용 소분류 목록 (상품 있는 분류만 + 화면보임만 필터) ── */
+  /* ── 툴바 POS 조회조건: 선택한 POS 에 노출되는 분류 집합 (설정 없으면 빈 Set → 전체 표시, 도움말 참고) ── */
+  const posAllowed = useMemo(() => {
+    if (!posFilter) return null;
+    return new Set(posGdmr.filter(r => r.pos_id === posFilter).map(r => r.gdmr_id));
+  }, [posGdmr, posFilter]);
+
+  /* ── 표시용 소분류 목록 (상품 있는 분류만 + 화면보임만 + POS별 노출 필터) ── */
   const minorsView = useMemo(() => {
     let list = minors;
     if (onlyWithPlu) list = list.filter(m => (m.plu_cnt || 0) > 0);
     // 화면보임 필터: gdmr_dp_yn='Y' 또는 가상분류(gdtmr)는 무조건 표시
     if (onlyDpYn) list = list.filter(m => m.flag === 'gdtmr' || m.gdmr_dp_yn === 'Y');
+    if (posAllowed && posAllowed.size) list = list.filter(m => posAllowed.has(m.gdmr_id));
     return list;
-  }, [minors, onlyWithPlu, onlyDpYn]);
+  }, [minors, onlyWithPlu, onlyDpYn, posAllowed]);
 
   const isTransform = selectedMinor?.flag === 'gdtmr';
 
@@ -230,9 +265,20 @@ const GoodsEasyCret = ({ user, onClose }) => {
     setLoading(true);
     try {
       const params = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
-      const data = await apiFetchRaw(`${API}/minor-list`, params, opts);
+      // POS별 노출 정보는 보조 조회 — 실패해도 소분류 화면은 살린다 (테이블 미생성 등)
+      const aux = (e) => { if (e?.name !== 'AbortError') showToast('POS별 분류 정보를 불러오지 못했습니다.'); return null; };
+      const [data, pgm, plist] = await Promise.all([
+        apiFetchRaw(`${API}/minor-list`, params, opts),
+        apiFetchRaw(`${API}/pos-goods-minor`, params, opts).catch(aux),
+        // POS 등록 화면 API 재사용. live_yn 은 'Y'=전체(사용중지 포함) / 그 외='사용중만'
+        // (pos_cret_db.fetch_pos_list 의 CASE 문) → 'N' 을 넘겨 사용중 POS 만 받는다.
+        apiFetchRaw('/api/pos-cret/list', { ...params, live_yn: 'N' }, opts).catch(aux),
+      ]);
       if (!data) return;
       setMinors(data || []);
+      setPosGdmr(pgm || []);
+      setPosList(plist || []);
+      setPosFilter('');
       setMinorOffset(0);
       setSearched(true);
       setSelectedMinorId(null);
@@ -244,7 +290,21 @@ const GoodsEasyCret = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, showToast]);
+
+  /* ── POS별 노출 분류만 다시 읽기 (다이얼로그 저장 후 — 분류/PLU 선택 상태는 유지) ── */
+  const reloadPosGdmr = useCallback(async () => {
+    posCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    posCtrlRef.current = ctrl;
+    try {
+      const pgm = await apiFetchRaw(`${API}/pos-goods-minor`,
+        { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id }, { signal: ctrl.signal });
+      if (pgm) setPosGdmr(pgm);
+    } catch (e) {
+      if (e.name !== 'AbortError') showToast('POS별 분류 정보를 다시 불러오지 못했습니다.');
+    }
+  }, [filters, showToast]);
 
   /* ── 브랜드/매장 변경 시 자동 조회 ── */
   const prevFiltersRef = useRef(filters);
@@ -905,6 +965,23 @@ const GoodsEasyCret = ({ user, onClose }) => {
             onChange={e => { setOnlyDpYn(e.target.checked); setMinorOffset(0); }} />
           화면보임
         </label>
+        {/* POS별 노출 조회조건 — 선택한 POS 에 노출되는 분류만 표시 (설정 없으면 전체) */}
+        <span className="filter-label">POS</span>
+        <select style={{ ...inputStyle, width: 190 }} value={posFilter}
+          disabled={!posList.length}
+          onChange={e => { setPosFilter(e.target.value); setMinorOffset(0); }}>
+          <option value="">전체 POS</option>
+          {posList.map(p => (
+            <option key={p.pos_id} value={p.pos_id}>
+              {p.pos_id} {p.pos_nm} · {posDeviceLabel(p.pos_run_st)}
+            </option>
+          ))}
+        </select>
+        <HelpPopover title="POS별 분류 노출 도움말" width={460}>{POS_HELP}</HelpPopover>
+        <button type="button" className="plu-copy-btn" disabled={!searched || !posList.length}
+          onClick={() => setPosDlg(true)}>
+          POS별 분류 설정
+        </button>
         {canCopyPlu && (
           <button type="button" className="plu-copy-btn" disabled={!filters.s_id}
             title="다른 매장(또는 본사 기준)의 PLU 구성을 가져와 원하는 매장에 넣습니다"
@@ -1412,6 +1489,13 @@ const GoodsEasyCret = ({ user, onClose }) => {
         curShopId={filters.shop_id}
         onClose={() => setCopyDlg(false)}
         onDone={(dstShopId) => { if (dstShopId === filters.shop_id) doSearch(); }}
+      />
+      <PosGoodsMinorDialog
+        show={posDlg}
+        h_id={filters.h_id} s_id={filters.s_id} b_id={filters.b_id} shop_id={filters.shop_id}
+        minors={minors} posList={posList}
+        onClose={() => setPosDlg(false)}
+        onDone={reloadPosGdmr}
       />
       <LoadingOverlay show={loading} />
       <ConfirmDialog

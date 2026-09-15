@@ -129,11 +129,15 @@ const StockMoveCret = lazy(() => import('./StockMoveCret'));
 const ProductCret = lazy(() => import('./ProductCret'));
 const ProductEntryCret = lazy(() => import('./ProductEntryCret'));
 const ProductEntryRtv = lazy(() => import('./ProductEntryRtv'));
+const ShopCfgCret = lazy(() => import('./ShopCfgCret'));  // 매장 옵션 설정 (CUBE_ACCDT)
+const PosCommonCret = lazy(() => import('./PosCommonCret'));  // POS 공용 마스터 (CUBE_ACCDT)
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
-const CC_ONLY_MENUS = new Set(['m_delivery_templete']);
+const CC_ONLY_MENUS = new Set(['m_delivery_templete', 'm_pos_common_cret']);
 
 const PAGE_MAP = {
+  m_shop_cfg_cret: ShopCfgCret,
+  m_pos_common_cret: PosCommonCret,
   m_day_bsn_rtv: DayBsnRtv,
   m_bsn_dtl_day: BsnDtlDay,
   m_bm_bg_bc_bd_day: bmBgBcBdDay,

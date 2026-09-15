@@ -207,6 +207,18 @@ export default function GiftCouponCret({ user, onClose }) {
   const [noLen, setNoLen] = useState('');
   const fileInputRef = useRef(null);
   const uidRef2 = useRef(0);
+  /* 번호 범위 생성 — 업체가 난수 없이 순차 일련번호로 발행한 카드용.
+     고정번호(자릿수 무관) + 일련번호 시작~끝 으로 n장을 한 번에 만든다.
+     예) 고정 52402605 + 000001~000100 → 52402605000001 ~ 52402605000100 (100장) */
+  /* 등록 방식 — 'manual'(직접 입력) / 'excel'(엑셀 파일). 첫 화면은 직접 입력. */
+  const [inputMode, setInputMode] = useState('manual');
+  const [genFixed, setGenFixed] = useState('');
+  const [genFrom, setGenFrom] = useState('');
+  const [genTo, setGenTo] = useState('');
+  const [genAmt, setGenAmt] = useState('');
+  /* 사용기간은 선택 입력. 비우면 상단 [기본 사용기간] → 권종에 등록된 기간 순으로 적용된다. */
+  const [genFmDt, setGenFmDt] = useState('');
+  const [genToDt, setGenToDt] = useState('');
   const uploadRef = useRef([]);
   uploadRef.current = upload;
 
@@ -558,6 +570,96 @@ export default function GiftCouponCret({ user, onClose }) {
     onOk: () => { closeConfirm(); writeSample(); },
   });
 
+  /* ── 탭2: 번호 범위 생성 ── */
+  /* 일련번호 자릿수는 입력한 시작·끝 문자열 중 긴 쪽을 따른다.
+     '000001'~'000100' → 6자리 / '1'~'100' → 3자리. 앞의 0 을 살리기 위함. */
+  const rangeInfo = useMemo(() => {
+    const fixed = cleanCouponNo(genFixed);
+    const from = String(genFrom).trim();
+    const to = String(genTo).trim();
+    if (!fixed || !from || !to) return null;
+    if (!/^\d+$/.test(fixed) || !/^\d+$/.test(from) || !/^\d+$/.test(to)) return null;
+    const fromN = Number(from);
+    const toN = Number(to);
+    if (!Number.isSafeInteger(fromN) || !Number.isSafeInteger(toN)) return null;
+    const pad = Math.max(from.length, to.length, String(toN).length);
+    return {
+      fixed, pad, fromN, toN,
+      count: toN - fromN + 1,
+      first: fixed + String(fromN).padStart(pad, '0'),
+      last: fixed + String(toN).padStart(pad, '0'),
+      len: fixed.length + pad,
+    };
+  }, [genFixed, genFrom, genTo]);
+
+  /* 권종 금액 — 미리보기 배지와 생성 검증이 같은 값을 쓰도록 한 곳에서 판정한다 */
+  const genAmtNum = useMemo(() => {
+    const n = Number(String(genAmt).replace(/[,\s원]/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [genAmt]);
+
+  const doGenerateRange = async () => {
+    if (!canRegister) { showMsg('브랜드 이상 권한만 등록할 수 있습니다.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+
+    const fixed = cleanCouponNo(genFixed);
+    if (!fixed) { showMsg('고정 번호를 입력하세요.', 'warning'); return; }
+    if (!/^\d+$/.test(fixed)) { showMsg('고정 번호는 숫자만 입력하세요.', 'warning'); return; }
+    if (!String(genFrom).trim() || !String(genTo).trim()) {
+      showMsg('일련번호 시작번호와 끝번호를 입력하세요.', 'warning'); return;
+    }
+    if (!rangeInfo) { showMsg('일련번호는 숫자만 입력하세요.', 'warning'); return; }
+    if (rangeInfo.count < 1) {
+      showMsg('끝번호가 시작번호보다 작습니다.', 'warning'); return;
+    }
+    if (rangeInfo.len > 20) {
+      showMsg(`쿠폰 번호가 ${rangeInfo.len}자리가 됩니다. 20자리를 넘을 수 없습니다.
+고정 번호나 일련번호 자릿수를 줄여주세요.`, 'warning');
+      return;
+    }
+    const amt = genAmtNum;
+    if (!amt) { showMsg('권종 금액을 입력하세요.', 'warning'); return; }
+
+    // 사용기간은 선택 입력. 둘 다 넣었을 때만 앞뒤 순서를 본다.
+    const fmDt = String(genFmDt || '').trim();
+    const toDt = String(genToDt || '').trim();
+    if (fmDt && toDt && fmDt > toDt) {
+      showMsg('사용종료일이 사용시작일보다 빠릅니다.', 'warning'); return;
+    }
+
+    const room = MAX_ROWS - uploadRef.current.length;
+    if (rangeInfo.count > room) {
+      showMsg(`한 번에 ${numFmt(MAX_ROWS)}건까지 만들 수 있습니다.
+지금 ${numFmt(rangeInfo.count)}건을 만들려고 하는데 ${numFmt(Math.max(room, 0))}건만 더 담을 수 있습니다.`, 'warning');
+      return;
+    }
+
+    setConfirmDlg({
+      show: true,
+      message: `${rangeInfo.first} ~ ${rangeInfo.last}
+
+총 ${numFmt(rangeInfo.count)}장 발행 · 카드자릿수 ${rangeInfo.len}자리 · 권종금액 ${numFmt(amt)}원
+사용기간 ${(fmDt || toDt) ? `${fmDt || '제한없음'} ~ ${toDt || '제한없음'}` : '권종 기간 적용'}
+
+이대로 목록을 만들까요?`,
+      onOk: async () => {
+        closeConfirm();
+        const made = [];
+        for (let n = rangeInfo.fromN; n <= rangeInfo.toN; n++) {
+          made.push({
+            _uid: ++uidRef2.current,
+            dstc_no: rangeInfo.fixed + String(n).padStart(rangeInfo.pad, '0'),
+            dst_amt: amt,
+            dstc_avb_fm_dt: fmDt, dstc_avb_to_dt: toDt, _readErr: '',
+          });
+        }
+        // 기존 목록 뒤에 붙인 뒤 한 번에 중복확인·검증한다
+        await applyRows([...uploadRef.current, ...made]);
+        setGenFrom(''); setGenTo('');   // 고정번호·금액은 연속 발행이 잦아 남겨 둔다
+      },
+    });
+  };
+
   /* ── 탭2: 직접 입력 행 추가 ── */
   const addManualRow = () => {
     if (!canRegister) { showMsg('브랜드 이상 권한만 등록할 수 있습니다.', 'warning'); return; }
@@ -736,12 +838,258 @@ export default function GiftCouponCret({ user, onClose }) {
   const handleButton = (action) => {
     if (action === 'new') {
       if (activeTab === 0) doNewMaster();
-      else if (activeTab === 1) addManualRow();
+      // 탭2 의 [신규]는 선택한 등록 방식에 맞춰 동작한다
+      else if (activeTab === 1) {
+        if (inputMode === 'excel') fileInputRef.current?.click();
+        else addManualRow();
+      }
     } else if (action === 'search') doSearch();
     else if (action === 'save') {
       if (activeTab === 0) doSaveMaster();
       else if (activeTab === 1) doSaveUpload();
     } else if (action === 'close') onClose?.();
+  };
+
+  /* 번호 범위 입력 패널 — 빈 화면과 목록 화면에서 같은 모양으로 쓴다 */
+  const renderRangePanel = (boxed) => (
+    <div style={boxed ? {
+      border: '1px solid #e5e7eb', borderRadius: 10, padding: '14px 16px', background: '#fff',
+    } : {
+      border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 12px', background: '#fff',
+    }}>
+      {boxed && (
+        <>
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827', marginBottom: 4 }}>
+            번호 범위로 한 번에 만들기
+          </div>
+          <div style={{ fontSize: 12, color: '#6b7280', lineHeight: 1.6, marginBottom: 10 }}>
+            난수 없이 일련번호가 1씩 늘어나는 카드를 받았을 때 씁니다.
+            앞에 공통으로 붙는 고정 번호와 일련번호 시작·끝을 넣으면 그 사이 장수만큼 만들어 줍니다.
+          </div>
+        </>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span className="filter-label">고정 번호</span>
+        <ClearableInput
+          value={genFixed} onChange={e => setGenFixed(e.target.value)}
+          onClear={() => setGenFixed('')} placeholder="52402605"
+          className="placeholder-faint" style={{ ...INPUT_STYLE, width: 130 }}
+        />
+        <span className="filter-label" style={{ marginLeft: 6 }}>일련번호</span>
+        <ClearableInput
+          value={genFrom} onChange={e => setGenFrom(e.target.value.replace(/\D/g, ''))}
+          onClear={() => setGenFrom('')} placeholder="000001"
+          className="placeholder-faint" style={{ ...INPUT_STYLE, width: 90, textAlign: 'right' }}
+        />
+        <span style={{ fontSize: 12, color: '#6b7280' }}>~</span>
+        <ClearableInput
+          value={genTo} onChange={e => setGenTo(e.target.value.replace(/\D/g, ''))}
+          onClear={() => setGenTo('')} placeholder="000100"
+          className="placeholder-faint" style={{ ...INPUT_STYLE, width: 90, textAlign: 'right' }}
+        />
+        <span className="filter-label" style={{ marginLeft: 6 }}>금액</span>
+        <ClearableInput
+          value={genAmt} onChange={e => setGenAmt(e.target.value)}
+          onClear={() => setGenAmt('')} placeholder="10000"
+          className="placeholder-faint" style={{ ...INPUT_STYLE, width: 90, textAlign: 'right' }}
+        />
+      </div>
+
+      {/* 사용기간 — 선택 입력. 비워도 저장된다. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+        <span className="filter-label">사용기간</span>
+        <ClearableInput
+          type="date" value={genFmDt}
+          onChange={e => setGenFmDt(e.target.value)} onClear={() => setGenFmDt('')}
+          style={{ ...INPUT_STYLE, width: 135 }}
+        />
+        <span style={{ fontSize: 12, color: '#6b7280' }}>~</span>
+        <ClearableInput
+          type="date" value={genToDt}
+          onChange={e => setGenToDt(e.target.value)} onClear={() => setGenToDt('')}
+          style={{ ...INPUT_STYLE, width: 135 }}
+        />
+        <span style={{ fontSize: 11.5, color: '#9ca3af' }}>
+          선택 입력 · 비우면 권종에 등록된 기간이 쓰입니다
+        </span>
+        <div style={{ flex: 1 }} />
+        <button type="button" onClick={doGenerateRange}
+          style={{ padding: '5px 18px', fontSize: 12.5, fontWeight: 700, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+          목록 만들기
+        </button>
+      </div>
+      <div style={{ fontSize: 12, marginTop: 10, minHeight: 52 }}>
+        {rangeInfo && rangeInfo.count >= 1 && rangeInfo.len <= 20 ? (
+          <>
+            <div style={{ fontSize: 12.5, color: '#1d4ed8', letterSpacing: 0.2 }}>
+              <b>{rangeInfo.first}</b> ~ <b>{rangeInfo.last}</b>
+            </div>
+            {/* 장수·자릿수는 발행 규모를 좌우해서 잘못 보면 손실이 크다 → 크게 띄운다 */}
+            <div style={{ display: 'flex', gap: 8, marginTop: 7, flexWrap: 'wrap' }}>
+              <span style={{
+                display: 'inline-flex', alignItems: 'baseline', gap: 4,
+                padding: '5px 13px', borderRadius: 7, fontWeight: 700,
+                border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8',
+              }}>
+                총
+                <b style={{ fontFamily: "'DM Sans','Noto Sans KR',sans-serif", fontSize: 17, letterSpacing: -0.3 }}>
+                  {numFmt(rangeInfo.count)}
+                </b>
+                장 발행
+              </span>
+              <span style={{
+                display: 'inline-flex', alignItems: 'baseline', gap: 4,
+                padding: '5px 13px', borderRadius: 7, fontWeight: 700,
+                border: '1px solid #e9d5ff', background: '#faf5ff', color: '#7c3aed',
+              }}>
+                카드자릿수
+                <b style={{ fontFamily: "'DM Sans','Noto Sans KR',sans-serif", fontSize: 17, letterSpacing: -0.3 }}>
+                  {rangeInfo.len}
+                </b>
+                자리
+              </span>
+              {genAmtNum > 0 ? (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'baseline', gap: 4,
+                  padding: '5px 13px', borderRadius: 7, fontWeight: 700,
+                  border: '1px solid #bbf7d0', background: '#f0fdf4', color: '#15803d',
+                }}>
+                  권종금액
+                  <b style={{ fontFamily: "'DM Sans','Noto Sans KR',sans-serif", fontSize: 17, letterSpacing: -0.3 }}>
+                    {numFmt(genAmtNum)}
+                  </b>
+                  원
+                </span>
+              ) : (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center',
+                  padding: '5px 13px', borderRadius: 7, fontWeight: 700,
+                  border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309',
+                }}>
+                  권종금액을 입력하세요
+                </span>
+              )}
+            </div>
+          </>
+        ) : rangeInfo && rangeInfo.count < 1 ? (
+          <span style={{ color: '#dc2626', fontWeight: 600 }}>끝번호가 시작번호보다 작습니다.</span>
+        ) : rangeInfo && rangeInfo.len > 20 ? (
+          <span style={{ color: '#dc2626', fontWeight: 600 }}>
+            카드자릿수가 {rangeInfo.len}자리가 됩니다. 20자리를 넘을 수 없습니다.
+          </span>
+        ) : (
+          <span style={{ color: '#9ca3af' }}>고정 번호와 일련번호를 넣으면 만들어질 번호가 여기에 보입니다.</span>
+        )}
+      </div>
+    </div>
+  );
+
+  /* ── 탭2 · 입력 방식 ── 번호 범위 생성 + 한 건씩 입력 */
+  const renderManualArea = () => {
+    const wide = upload.length === 0;   // 목록이 비어 있을 때만 설명을 펼친다
+    return (
+      <div style={{ padding: wide ? 24 : '10px 12px' }}>
+        <div style={wide ? { maxWidth: 760, margin: '0 auto' } : undefined}>
+          {wide && (
+            <>
+              <div style={{ fontSize: 18, fontWeight: 800, color: '#111827', marginBottom: 6 }}>
+                번호를 직접 입력해서 등록
+              </div>
+              <div style={{ fontSize: 12.5, color: '#4b5563', lineHeight: 1.7, marginBottom: 16 }}>
+                일련번호가 1씩 순서대로 늘어나는 카드는 <b>번호 범위</b>로 한 번에 만드세요.
+                몇 장만 보충할 때는 아래 <b>한 건씩 입력</b>을 쓰면 됩니다.<br />
+                금액에 맞는 권종이 없으면 저장할 때 자동으로 만들어집니다.
+              </div>
+            </>
+          )}
+          {/* 범위 입력부는 목록을 만들기 전에만 보인다. 목록이 생긴 뒤에는
+              화면이 복잡해져서 [한 건씩 입력]만 남긴다(운영 요청). */}
+          {wide && renderRangePanel(true)}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: wide ? 'center' : 'flex-start', marginTop: wide ? 14 : 0 }}>
+            <button type="button" onClick={addManualRow}
+              style={{ padding: wide ? '7px 16px' : '4px 12px', fontSize: wide ? 13 : 12, background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: wide ? 6 : 4, cursor: 'pointer' }}>
+              한 건씩 입력 (빈 줄 추가)
+            </button>
+            {!wide && (
+              <span style={{ fontSize: 11.5, color: '#9ca3af' }}>
+                빈 줄이 아래 목록 맨 끝에 추가됩니다. 다른 번호 범위를 만들려면 [목록 비우기] 후 다시 입력하세요.
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  /* ── 탭2 · 엑셀 방식 ── 파일 업로드 */
+  const renderExcelArea = () => {
+    const wide = upload.length === 0;
+    if (!wide) {
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => fileInputRef.current?.click()}
+            style={{ padding: '4px 14px', fontSize: 12.5, fontWeight: 600, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>
+            엑셀 파일 선택
+          </button>
+          <button type="button" onClick={downloadSample}
+            style={{ padding: '4px 12px', fontSize: 12, background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 4, cursor: 'pointer' }}>
+            양식 다운로드
+          </button>
+          <span style={{ fontSize: 11.5, color: '#9ca3af' }}>
+            파일을 다시 고르면 아래 목록이 새 파일 내용으로 바뀝니다.
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div style={{ padding: 24 }}>
+        <div style={{ maxWidth: 760, margin: '0 auto' }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: '#111827', marginBottom: 6 }}>
+            엑셀 파일로 한 번에 등록
+          </div>
+          <div style={{ fontSize: 12.5, color: '#4b5563', lineHeight: 1.7, marginBottom: 16 }}>
+            엑셀은 <b>쿠폰번호</b>·<b>쿠폰금액</b> 두 칸만 있으면 됩니다.
+            사용시작일·사용종료일은 넣어도 되고 비워도 됩니다.<br />
+            금액에 맞는 권종이 없으면 저장할 때 자동으로 만들어집니다.
+          </div>
+
+          <div style={{
+            padding: '10px 14px', marginBottom: 18, borderRadius: 8,
+            background: '#fffbeb', border: '1px solid #fde68a',
+            fontSize: 12.5, color: '#92400e', lineHeight: 1.7,
+          }}>
+            ⚠ 엑셀에서 <b>쿠폰번호 칸은 반드시 [텍스트] 서식</b>으로 저장하세요.<br />
+            일반·숫자 서식이면 12자리가 넘는 번호가 <code>5.24026E+13</code>처럼 깨지고,
+            맨 앞의 0도 사라집니다.
+          </div>
+
+          <div
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              border: '2px dashed #cbd5e1', borderRadius: 12, padding: '38px 20px',
+              textAlign: 'center', cursor: 'pointer', background: '#fff',
+            }}
+          >
+            <div style={{ fontSize: 34, lineHeight: 1, marginBottom: 10 }}>📄</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#374151' }}>
+              엑셀 파일을 여기로 끌어다 놓거나 클릭해서 선택하세요
+            </div>
+            <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
+              .xlsx, .xls, .csv · 한 번에 최대 {numFmt(MAX_ROWS)}건
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 14 }}>
+            <button type="button" onClick={downloadSample}
+              style={{ padding: '7px 16px', fontSize: 13, background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 6, cursor: 'pointer' }}>
+              양식 다운로드
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const kpi = status.kpi;
@@ -874,94 +1222,79 @@ export default function GiftCouponCret({ user, onClose }) {
 
         {/* ── 탭2: 쿠폰 등록 ── */}
         {activeTab === 1 && (
-          upload.length === 0 ? (
-            <div style={{ height: '100%', overflow: 'auto', padding: 24, background: '#f9fafb' }}>
-              <div style={{ maxWidth: 760, margin: '0 auto' }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#111827', marginBottom: 6 }}>
-                  할인쿠폰 일괄등록
-                </div>
-                <div style={{ fontSize: 12.5, color: '#4b5563', lineHeight: 1.7, marginBottom: 18 }}>
-                  인쇄된 쿠폰 번호를 엑셀로 한 번에 올리거나, 아래 [직접 입력]으로 한 건씩 등록합니다.<br />
-                  엑셀은 <b>쿠폰번호</b>·<b>쿠폰금액</b> 두 칸만 있으면 됩니다.
-                  금액에 맞는 권종이 없으면 저장할 때 자동으로 만들어집니다.
-                </div>
-
-                <div style={{
-                  padding: '10px 14px', marginBottom: 18, borderRadius: 8,
-                  background: '#fffbeb', border: '1px solid #fde68a',
-                  fontSize: 12.5, color: '#92400e', lineHeight: 1.7,
-                }}>
-                  ⚠ 엑셀에서 <b>쿠폰번호 칸은 반드시 [텍스트] 서식</b>으로 저장하세요.<br />
-                  일반·숫자 서식이면 12자리가 넘는 번호가 <code>5.24026E+13</code>처럼 깨지고,
-                  맨 앞의 0도 사라집니다.
-                </div>
-
-                <div
-                  onDragOver={handleDragOver}
-                  onDrop={handleDrop}
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    border: '2px dashed #cbd5e1', borderRadius: 12, padding: '38px 20px',
-                    textAlign: 'center', cursor: 'pointer', background: '#fff',
-                  }}
-                >
-                  <div style={{ fontSize: 34, lineHeight: 1, marginBottom: 10 }}>📄</div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#374151' }}>
-                    엑셀 파일을 여기로 끌어다 놓거나 클릭해서 선택하세요
-                  </div>
-                  <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 6 }}>
-                    .xlsx, .xls, .csv · 한 번에 최대 {numFmt(MAX_ROWS)}건
-                  </div>
-                </div>
-                <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv"
-                  style={{ display: 'none' }} onChange={handleFileChange} />
-
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18 }}>
-                  <button type="button" onClick={downloadSample}
-                    style={{ padding: '7px 16px', fontSize: 13, background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 6, cursor: 'pointer' }}>
-                    양식 다운로드
+          <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+            {/* 등록 방식 선택 — 한 화면에 다 보이면 헷갈려서 둘로 나눈다 */}
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px',
+              borderBottom: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap',
+            }}>
+              {[
+                { key: 'manual', label: '입력 방식', hint: '번호를 직접 만들거나 한 건씩 입력합니다.' },
+                { key: 'excel', label: '엑셀 방식', hint: '엑셀 파일로 한 번에 올립니다.' },
+              ].map(m => {
+                const on = inputMode === m.key;
+                return (
+                  <button key={m.key} type="button" onClick={() => setInputMode(m.key)}
+                    style={{
+                      padding: '5px 18px', fontSize: 12.5, fontWeight: 700, borderRadius: 5, cursor: 'pointer',
+                      border: on ? '1px solid #2563eb' : '1px solid #d1d5db',
+                      background: on ? '#2563eb' : '#fff',
+                      color: on ? '#fff' : '#4b5563',
+                    }}>
+                    {m.label}
                   </button>
-                  <button type="button" onClick={addManualRow}
-                    style={{ padding: '7px 16px', fontSize: 13, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer' }}>
-                    직접 입력으로 시작
-                  </button>
+                );
+              })}
+              <span style={{ fontSize: 11.5, color: '#9ca3af', marginLeft: 6 }}>
+                {inputMode === 'manual'
+                  ? '번호를 직접 만들거나 한 건씩 입력합니다.'
+                  : '엑셀 파일로 한 번에 올립니다.'}
+              </span>
+            </div>
+
+            {/* 방식별 입력 영역 — 목록이 없으면 화면을 채우고, 있으면 위에 얇게 붙는다 */}
+            <div style={{
+              flex: upload.length ? '0 0 auto' : 1, minHeight: 0, overflow: 'auto',
+              background: upload.length ? '#fff' : '#f9fafb',
+              borderBottom: upload.length ? '1px solid #e5e7eb' : 'none',
+            }}>
+              {inputMode === 'manual' ? renderManualArea() : renderExcelArea()}
+            </div>
+
+            {/* 불러온 목록 (두 방식 공용) */}
+            {upload.length > 0 && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap' }}>
+                  {fileName && <span style={{ fontSize: 12, color: '#374151', fontWeight: 600 }}>{fileName}</span>}
+                  <span style={{ fontSize: 12, color: '#6b7280' }}>총 {numFmt(uploadStats.total)}건</span>
+                  <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 10, background: '#dcfce7', color: '#15803d', fontWeight: 700 }}>등록가능 {numFmt(uploadStats.ok)}</span>
+                  {uploadStats.newKind > 0 && (
+                    <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 10, background: '#dbeafe', color: '#1d4ed8', fontWeight: 700 }}>권종 신규 {numFmt(uploadStats.newKind)}</span>
+                  )}
+                  {uploadStats.err > 0 && (
+                    <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 10, background: '#fee2e2', color: '#b91c1c', fontWeight: 700 }}>확인 필요 {numFmt(uploadStats.err)}</span>
+                  )}
+                  <div style={{ flex: 1 }} />
+                  <button type="button" onClick={() => { setUpload([]); setFileName(''); }}
+                    style={{ padding: '3px 10px', fontSize: 12, background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 3, cursor: 'pointer' }}>목록 비우기</button>
                 </div>
-              </div>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap' }}>
-                {fileName && <span style={{ fontSize: 12, color: '#374151', fontWeight: 600 }}>{fileName}</span>}
-                <span style={{ fontSize: 12, color: '#6b7280' }}>총 {numFmt(uploadStats.total)}건</span>
-                <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 10, background: '#dcfce7', color: '#15803d', fontWeight: 700 }}>등록가능 {numFmt(uploadStats.ok)}</span>
-                {uploadStats.newKind > 0 && (
-                  <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 10, background: '#dbeafe', color: '#1d4ed8', fontWeight: 700 }}>권종 신규 {numFmt(uploadStats.newKind)}</span>
-                )}
-                {uploadStats.err > 0 && (
-                  <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 10, background: '#fee2e2', color: '#b91c1c', fontWeight: 700 }}>확인 필요 {numFmt(uploadStats.err)}</span>
-                )}
-                <div style={{ flex: 1 }} />
-                <button type="button" onClick={addManualRow}
-                  style={{ padding: '3px 10px', fontSize: 12, background: '#2563eb', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer' }}>행 추가</button>
-                <button type="button" onClick={() => fileInputRef.current?.click()}
-                  style={{ padding: '3px 10px', fontSize: 12, background: '#6b7280', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer' }}>다시 불러오기</button>
-                <button type="button" onClick={() => { setUpload([]); setFileName(''); }}
-                  style={{ padding: '3px 10px', fontSize: 12, background: '#fff', color: '#374151', border: '1px solid #d1d5db', borderRadius: 3, cursor: 'pointer' }}>초기화</button>
-                <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv"
-                  style={{ display: 'none' }} onChange={handleFileChange} />
-              </div>
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid
-                  menuId={MENU_ID} gridId="dw_2"
-                  columns={UPLOAD_COLS}
-                  data={upload}
-                  onCellChange={canRegister ? handleUploadCellChange : undefined}
-                  emptyMessage="불러온 내용이 없습니다."
-                  excelName="할인쿠폰_등록목록"
-                />
-              </div>
-            </div>
-          )
+                <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                  <DataGrid
+                    menuId={MENU_ID} gridId="dw_2"
+                    columns={UPLOAD_COLS}
+                    data={upload}
+                    onCellChange={canRegister ? handleUploadCellChange : undefined}
+                    emptyMessage="불러온 내용이 없습니다."
+                    excelName="할인쿠폰_등록목록"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* 파일 input 은 방식 전환과 무관하게 항상 같은 자리에 둔다 */}
+            <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv"
+              style={{ display: 'none' }} onChange={handleFileChange} />
+          </div>
         )}
 
         {/* ── 탭3: 발행·사용 현황 ── */}

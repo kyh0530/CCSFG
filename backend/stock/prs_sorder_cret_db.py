@@ -139,7 +139,7 @@ def fetch_goods_for_sorder_by_barcode(conn, h_id, s_id, shop_id, gd_barcode):
                g.unit_id, ISNULL(g.gd_unit_std_nm, g.unit_id) as unit_nm,
                ISNULL(g.stk_qty, 0) as stk_qty,
                ISNULL(g.gd_safety_stk_qty, 0) as gd_safety_stk_qty,
-               /* 입고단가 — gd_sorder_uc 가 0/NULL 이면 매입가(gd_prs_uc) 로 fallback.
+               /* 입고단가 - gd_sorder_uc 가 0/NULL 이면 매입가(gd_prs_uc) 로 fallback.
                   무인매장은 매입가=입고가가 같은 것이 일반적이라
                   과거에 gd_sorder_uc 미설정으로 등록된 상품도 정상 입고금액 표시. */
                ISNULL(NULLIF(ISNULL(g.gd_sorder_uc, 0), 0), ISNULL(g.gd_prs_uc, 0)) as gd_sorder_uc,

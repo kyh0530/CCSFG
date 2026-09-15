@@ -15,6 +15,7 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
+import { INPUT_STYLE } from './ClearableInput';
 
 const MENU_ID = 'm_suser_work_skd_cret';
 
@@ -160,10 +161,27 @@ export default function SuserWorkSkdCret({ user, onClose }) {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(-1);
+  const [selectedUid, setSelectedUid] = useState(null);
+
+  /* ── 상단 조회 옵션 (프론트 필터) ── */
+  const [liveFilter, setLiveFilter] = useState('ALL');  // ALL=전체 / Y=사용 / N=미사용
+  const [stFilter, setStFilter] = useState('ALL');      // ALL=전체 / OPT_ST 코드
+
+  const filteredData = useMemo(() => data.filter(r => {
+    if (liveFilter !== 'ALL') {
+      const live = r.LIVE_YN === 'Y' ? 'Y' : 'N';
+      if (live !== liveFilter) return false;
+    }
+    if (stFilter !== 'ALL' && (r.SUWS_ST || '') !== stFilter) return false;
+    return true;
+  }), [data, liveFilter, stFilter]);
+
+  /* 필터 변경 시 선택 해제 (표시 인덱스가 어긋나는 것 방지) */
+  useEffect(() => { setSelectedIdx(-1); setSelectedUid(null); }, [liveFilter, stFilter]);
 
   const uidRef = useRef(0);
   const filteredRef = useRef([]);
-  filteredRef.current = data;
+  filteredRef.current = filteredData;   // 셀 변경 시 표시중인 행 → 원본(_uid) 매칭용
 
   /* ── AlertDialog / ConfirmDialog ── */
   const [alertMsg, setAlertMsg] = useState('');
@@ -241,6 +259,7 @@ export default function SuserWorkSkdCret({ user, onClose }) {
       })));
       setSearched(true);
       setSelectedIdx(-1);
+      setSelectedUid(null);
     } catch (e) {
       if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
     } finally {
@@ -317,8 +336,12 @@ export default function SuserWorkSkdCret({ user, onClose }) {
       _dirty: true,
       _isNew: true,
     };
+    // 조회 옵션 때문에 새 행이 안 보이는 것을 막기 위해 필터를 전체로 되돌린다
+    setLiveFilter('ALL');
+    setStFilter('ALL');
     setData(prev => [...prev, newRow]);
     setSelectedIdx(data.length);
+    setSelectedUid(newRow._uid);
   }, [data.length, filters, showMsg]);
 
   /* ── 저장 ── */
@@ -359,10 +382,8 @@ export default function SuserWorkSkdCret({ user, onClose }) {
 
   /* ── 삭제 ── */
   const doDelete = useCallback(() => {
-    if (selectedIdx < 0 || selectedIdx >= data.length) {
-      showMsg('삭제할 행을 선택하세요.', 'warning'); return;
-    }
-    const target = data[selectedIdx];
+    const target = selectedUid != null ? data.find(r => r._uid === selectedUid) : null;
+    if (!target) { showMsg('삭제할 행을 선택하세요.', 'warning'); return; }
 
     if (target._isNew) {
       setData(prev => prev.filter(r => r._uid !== target._uid));
@@ -394,7 +415,7 @@ export default function SuserWorkSkdCret({ user, onClose }) {
         }
       },
     });
-  }, [selectedIdx, data, filters, apiFetch, showMsg, doSearch]);
+  }, [selectedUid, data, filters, apiFetch, showMsg, doSearch]);
 
   /* ── 버튼 핸들러 ── */
   const onButton = useCallback((btn) => {
@@ -429,6 +450,25 @@ export default function SuserWorkSkdCret({ user, onClose }) {
             }}>
             기본마스터 불러오기
           </button>
+
+          {/* 사용여부 */}
+          <div className="toolbar-radio-group">
+            <label><input type="radio" checked={liveFilter === 'ALL'} onChange={() => setLiveFilter('ALL')} /><span>전체</span></label>
+            <label><input type="radio" checked={liveFilter === 'Y'} onChange={() => setLiveFilter('Y')} /><span>사용</span></label>
+            <label><input type="radio" checked={liveFilter === 'N'} onChange={() => setLiveFilter('N')} /><span>미사용</span></label>
+          </div>
+
+          {/* 구분 */}
+          <span className="filter-label">구분</span>
+          <select value={stFilter} onChange={e => setStFilter(e.target.value)}
+            style={{ ...INPUT_STYLE, width: 100 }}>
+            <option value="ALL">전체</option>
+            {OPT_ST.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+
+          <span style={{ fontSize: 12, color: '#6b7280' }}>
+            {filteredData.length}건{filteredData.length !== data.length ? ` / 전체 ${data.length}건` : ''}
+          </span>
         </PageToolbar>
       </div>
 
@@ -453,15 +493,16 @@ export default function SuserWorkSkdCret({ user, onClose }) {
           menuId={MENU_ID}
           gridId="dw_1"
           columns={COLUMNS}
-          data={data}
+          data={filteredData}
           showFooter={false}
           onCellChange={handleCellChange}
           onCellDblClick={handleCellDblClick}
-          onRowClick={(row, idx) => setSelectedIdx(idx)}
+          onRowClick={(row, idx) => { setSelectedIdx(idx); setSelectedUid(row?._uid ?? null); }}
           selectedRowIndex={selectedIdx}
           rowClassName={rowClassName}
           excelName="근태기초정보"
-          emptyMessage={searched ? '조회 결과가 없습니다.' : '브랜드를 선택하고 조회하세요.'}
+          emptyMessage={!searched ? '브랜드를 선택하고 조회하세요.'
+            : (data.length ? '조회 옵션(사용여부·구분)에 맞는 항목이 없습니다.' : '조회 결과가 없습니다.')}
           cancelField="LIVE_YN"
         />
       </div>

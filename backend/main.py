@@ -24,6 +24,7 @@ from stock import routers as stock_routers # 재고관리
 from product import routers as product_routers # 생산관리
 from suser_work import routers as suser_work_routers # 직원 근태/급여
 from label_print import routers as label_print_routers # 라벨 인쇄
+from shop_cfg import routers as shop_cfg_routers # 매장 POS 설정 배포 (CUBE_ACCDT)
 from shop_direct import routers as shop_direct_routers  # 매장 직접호출(키오스크/태블릿) — 토큰 인증
 from naver import routers as naver_routers  # 네이버 스마트플레이스 매출연동(cubenp) — X-Naver-Key 인증
 from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용자 등록 등)
@@ -85,6 +86,8 @@ for r in product_routers:
 for r in suser_work_routers:
     app.include_router(r)
 for r in label_print_routers:
+    app.include_router(r)
+for r in shop_cfg_routers:  # 매장 POS 설정 배포 (센터 DB 아닌 CUBE_ACCDT 사용)
     app.include_router(r)
 for r in shop_direct_routers:  # 매장 직접호출(shop_token 헤더 인증)
     app.include_router(r)
@@ -357,7 +360,8 @@ def login(payload: LoginRequest, response: Response, request: Request):
                 if cc_info:
                     for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                                 "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                                "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id", "sms_id", "sms_pw"):
+                                "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "ppcard_admin_yn",
+                                "sct_id", "sms_id", "sms_pw"):
                         if key in cc_info and cc_info[key]:
                             session_user[key] = cc_info[key]
                     print(f"[DEBUG] 세션 병합 완료: h_id={session_user.get('h_id')}, s_id={session_user.get('s_id')}, shop_id={session_user.get('shop_id')}, sct_id={session_user.get('sct_id')}")
@@ -812,7 +816,8 @@ def select_server(payload: dict, request: Request):
             if cc_info:
                 for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                             "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "sct_id", "sms_id", "sms_pw"):
+                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "ppcard_admin_yn",
+                                "sct_id", "sms_id", "sms_pw"):
                     if key in cc_info and cc_info[key]:
                         session[key] = cc_info[key]
         except Exception as e:
@@ -863,6 +868,8 @@ def me(request: Request):
         "sct_rtv_st": session.get("sct_rtv_st", ""),
         "shop_admin_yn": session.get("shop_admin_yn", "N"),
         "dpte_admin_yn": session.get("dpte_admin_yn", "N"),
+        # 선불카드 관리자 — 선불카드 화면의 매장별 환경설정·등록·잔액조정·사용중지 저장 권한
+        "ppcard_admin_yn": session.get("ppcard_admin_yn", "N"),
         "cc_id": session.get("cc_id", ""),
         # 근태 전용 세션 표식 — 프론트에서 분기 처리
         "role": session.get("role", ""),

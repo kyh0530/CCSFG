@@ -579,6 +579,18 @@ const DataGrid = ({
     roRef.current = ro;
   }, []);
 
+  /* ── 선택 행이 화면 밖이면 스크롤 이동 (키보드 이동 시) ── */
+  const scrollRowIntoView = useCallback((rowIdx) => {
+    const el = scrollRef.current;
+    if (!el || rowIdx == null) return;
+    // thead가 sticky라 헤더 높이만큼은 항상 가려진다 → 그만큼 보정
+    const headH = el.querySelector('thead')?.offsetHeight || 0;
+    const rowTop = rowIdx * rowHeight;                 // 헤더 아래 기준 행 위치
+    if (rowTop < el.scrollTop) el.scrollTop = rowTop;                                   // 위로 벗어남
+    else if (headH + rowTop + rowHeight > el.scrollTop + el.clientHeight)               // 아래로 벗어남
+      el.scrollTop = headH + rowTop + rowHeight - el.clientHeight;
+  }, [rowHeight]);
+
   /* ── 키보드 셀 이동 ── */
   const autoEditRef = useRef(false);
   const triggerAutoEdit = useCallback(() => { autoEditRef.current = true; }, []);
@@ -627,9 +639,9 @@ const DataGrid = ({
       setSelectedCell({ row: nextRow, col: nextCol });
       setSelectedRow(nextRow);
       // 키보드로 행이 바뀌면 부모에 알림 (마스터-디테일 동기화: 클릭과 동일하게 onRowClick 호출)
-      if (nextRow !== row) onRowClick?.(sortedData[nextRow], nextRow);
+      if (nextRow !== row) { scrollRowIntoView(nextRow); onRowClick?.(sortedData[nextRow], nextRow); }
     }
-  }, [selectedCell, sortedData, cols, onRowClick]);
+  }, [selectedCell, sortedData, cols, onRowClick, scrollRowIntoView]);
 
   // 상하 이동 후 자동 편집 진입
   useEffect(() => {

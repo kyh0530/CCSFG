@@ -2,10 +2,11 @@
  * 바코드 라벨출력 관리 (LabelPrint.jsx)
  * menu_id: m_barcode_label_mng
  *
- * 탭 3개:
+ * 탭 4개:
  *   1) 라벨 인쇄               – 아래 3단 레이아웃
- *   2) 상품바코드 자동생성 규칙 – BarcodeRuleEditor (ID_ENV IDE_NO=1)
- *   3) 저울 바코드 설정        – ScaleBarcodeEditor (ID_ENV IDE_ST='G')
+ *   2) 라벨 디자인 만들기       – LabelDesigner (사용자가 직접 배치, DynamicLayout 으로 저장)
+ *   3) 상품바코드 자동생성 규칙 – BarcodeRuleEditor (ID_ENV IDE_NO=1)
+ *   4) 저울 바코드 설정        – ScaleBarcodeEditor (ID_ENV IDE_ST='G')
  *
  * 3단 레이아웃(라벨 인쇄 탭):
  *   좌 : 템플릿 썸네일 패널 + 출력 필드 체크박스(optional) + 값 입력
@@ -24,26 +25,20 @@ import Toast from './Toast';
 import ProductSelectDialog from './ProductSelectDialog';
 import BarcodeRuleEditor from './BarcodeRuleEditor';
 import ScaleBarcodeEditor from './ScaleBarcodeEditor';
+import LabelDesigner from './LabelDesigner';
 import { useAbort } from './fetchUtils';
 import { getTemplateComponent } from './labels';
 import { printLabels } from './labelPrintUtils';
 import { numFmt, fmtW } from './formatUtils';
+import { FIELD_LABELS, USER_INPUT_FIELDS, fieldKeysOf, PX_PER_MM } from './labels/labelFields';
 
 const MENU_ID = 'm_barcode_label_mng';
 
-/** 필드 표시 라벨 매핑 (optional_fields UI 라벨용) */
-const FIELD_LABELS = {
-  gd_nm:        '상품명',
-  gd_barcode:   '바코드',
-  gd_uc:        '판매가',
-  gd_origin_nm: '원산지',
-  shop_nm:      '매장명',
-  mfr_date:     '제조일',
-  exp_date:     '유통기한',
-};
+/** 항목마다 크기를 따로 못 가진 옛 템플릿 (좌측 '텍스트 크기' 패널 대상) */
+const FIXED_SIZE_COMPONENT = 'PriceTagSimple';
 
-/** 사용자 입력이 필요한 필드 (goods 컬럼 아닌 extraData) */
-const USER_INPUT_FIELDS = new Set(['mfr_date', 'exp_date']);
+/** 우측 미리보기 패널이 라벨에 내줄 수 있는 최대 폭(px) — rightPaneStyle 320 기준 */
+const PREVIEW_MAX_WIDTH = 284;
 
 /** Date → yyyy-mm-dd */
 const toYmd = (d) => {
@@ -60,37 +55,52 @@ const addDays = (ymd, n) => {
   return toYmd(dt);
 };
 
-/** required/optional 배열에서 필드 키만 뽑기 (문자열/객체 둘 다 처리) */
-const fieldKeysOf = (arr) => {
-  if (!Array.isArray(arr)) return [];
-  return arr.map(f => typeof f === 'string' ? f : f?.field).filter(Boolean);
+/* ── 라벨 한 장 그리기 ──
+   사용자가 만든 디자인은 크기가 제각각이라 패널 폭을 넘으면 줄여서 보여준다.
+   scale 값을 돌려주므로 호출 쪽에서 '몇 % 축소'를 표시할 수 있다. */
+const labelScale = (widthMm, maxWidth) =>
+  Math.min(1, Math.max(0.1, maxWidth / ((Number(widthMm) || 40) * PX_PER_MM)));
+
+const ScaledLabel = ({ template, data, extraData, maxWidth, borderColor = '#d1d5db', shadow = false }) => {
+  const Comp = getTemplateComponent(template.component_name);
+  const w = Number(template.width_mm) || 40;
+  const h = Number(template.height_mm) || 30;
+  const scale = labelScale(w, maxWidth);
+
+  if (!Comp || !data) {
+    return <div style={{ padding: 20, fontSize: 11, color: '#9ca3af' }}>미리보기 없음</div>;
+  }
+  return (
+    <div style={{
+      border: `1px dashed ${borderColor}`,
+      background: '#fff',
+      overflow: 'hidden',
+      width: w * PX_PER_MM * scale,
+      height: h * PX_PER_MM * scale,
+      boxShadow: shadow ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
+    }}>
+      <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+        <Comp data={data} extraData={extraData || {}} width_mm={w} height_mm={h} />
+      </div>
+    </div>
+  );
 };
 
 /* ── 템플릿 썸네일 (선택된 1개) ── */
-const TemplateThumbPreview = ({ template, placeholderData, extraData }) => {
-  const Comp = getTemplateComponent(template.component_name);
+const TemplateThumbPreview = ({ template, placeholderData, extraData, maxWidth = 220 }) => {
+  const scale = labelScale(template.width_mm, maxWidth);
   return (
     <div>
       <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>
         {template.category} · {template.width_mm}×{template.height_mm}mm
+        {scale < 1 && <span style={{ color: '#9ca3af' }}> · {Math.round(scale * 100)}% 축소</span>}
       </div>
-      <div style={{
-        border: '1px dashed #d1d5db',
-        background: '#fff',
-        overflow: 'hidden',
-        display: 'inline-block',
-      }}>
-        {Comp && placeholderData ? (
-          <Comp
-            data={placeholderData}
-            extraData={extraData || {}}
-            width_mm={Number(template.width_mm)}
-            height_mm={Number(template.height_mm)}
-          />
-        ) : (
-          <div style={{ padding: 20, fontSize: 11, color: '#9ca3af' }}>미리보기 없음</div>
-        )}
-      </div>
+      <ScaledLabel
+        template={template}
+        data={placeholderData}
+        extraData={extraData}
+        maxWidth={maxWidth}
+      />
     </div>
   );
 };
@@ -99,10 +109,11 @@ const LabelPrint = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
 
   // ── 탭 ──
-  const [activeTab, setActiveTab] = useState('label'); // 'label' | 'barcode_rule' | 'scale_env'
-  // 설정 탭들은 화면 내부 저장 버튼 대신 상단 툴바 [저장]을 쓴다
+  const [activeTab, setActiveTab] = useState('label'); // 'label' | 'designer' | 'barcode_rule' | 'scale_env'
+  // 설정·디자인 탭은 화면 내부 버튼 대신 상단 툴바 [신규/저장/삭제]를 쓴다
   const barcodeRuleRef = useRef(null);
   const scaleEnvRef = useRef(null);
+  const designerRef = useRef(null);
 
   // ── PageToolbar 필터 ──
   const [filters, setFilters] = useState({
@@ -226,6 +237,8 @@ const LabelPrint = ({ user, onClose }) => {
   // ── 템플릿 목록 조회 ──
   useEffect(() => () => { tplCtrlRef.current?.abort(); }, []);
   useEffect(() => {
+    // 디자인 탭에서 만든 템플릿이 바로 보이도록 인쇄 탭으로 돌아올 때마다 다시 읽는다
+    if (activeTab !== 'label') return;
     if (!filters.h_id || !filters.s_id) { setTemplates([]); setTemplateId(null); return; }
     tplCtrlRef.current?.abort();
     const ctrl = new AbortController();
@@ -247,12 +260,15 @@ const LabelPrint = ({ user, onClose }) => {
         setLoadingTpl(false);
       }
     })();
-  }, [apiFetch, filters.h_id, filters.s_id, filters.shop_id]);
+  }, [apiFetch, activeTab, filters.h_id, filters.s_id, filters.shop_id]);
 
   const selectedTemplate = useMemo(
     () => templates.find(t => t.template_id === templateId) || null,
     [templates, templateId]
   );
+
+  // 항목마다 글자 크기를 못 가진 옛 템플릿에서만 좌측 '텍스트 크기' 패널을 쓴다
+  const showFontSizePanel = selectedTemplate?.component_name === FIXED_SIZE_COMPONENT;
 
   // 템플릿 바뀌면 goods 자동 필드는 기본 체크 / 사용자 입력 필드는 기본 해제
   useEffect(() => {
@@ -353,13 +369,24 @@ const LabelPrint = ({ user, onClose }) => {
     const extra = {};
     if (enabledFields.has('mfr_date') && fieldValues.mfr_date) extra.mfr_date = fieldValues.mfr_date;
     if (enabledFields.has('exp_date') && fieldValues.exp_date) extra.exp_date = fieldValues.exp_date;
+
+    // 사용자가 직접 만든 디자인(DynamicLayout)은 배치 정보를 함께 넘긴다
+    if (selectedTemplate?.component_name === 'DynamicLayout') {
+      extra._layout = [
+        ...(selectedTemplate.required_fields || []),
+        ...(selectedTemplate.optional_fields || []),
+      ];
+      return extra;
+    }
+
+    // 옛 템플릿만 화면에서 글자 크기를 조절한다 (디자인 템플릿은 항목마다 크기를 가짐)
     // 유효한 값일 때만 전달 (빈 값/범위 밖이면 템플릿 기본값 사용)
     const nm = Number(fontSizes.gd_nm);
     const uc = Number(fontSizes.gd_uc);
     if (Number.isFinite(nm) && nm > 0) extra.gd_nm_size = nm;
     if (Number.isFinite(uc) && uc > 0) extra.gd_uc_size = uc;
     return extra;
-  }, [enabledFields, fieldValues, fontSizes]);
+  }, [enabledFields, fieldValues, fontSizes, selectedTemplate]);
 
   // ── 미리보기 데이터 ──
   const previewRow = useMemo(() => {
@@ -379,7 +406,8 @@ const LabelPrint = ({ user, onClose }) => {
     gd_origin_nm: '대한민국',
     shop_nm: '강남점',
   };
-  const thumbExtra = previewRow ? previewExtra : {};
+  // previewExtra 에는 배치 정보(_layout)가 들어 있어 장바구니가 비어도 미리보기가 그려진다
+  const thumbExtra = previewExtra;
 
   // ── 총 장수 ──
   const totalLabels = useMemo(
@@ -391,8 +419,10 @@ const LabelPrint = ({ user, onClose }) => {
   const handlePrint = async () => {
     if (cart.length === 0) return showAlert('장바구니가 비어 있습니다.', 'warning');
     if (!selectedTemplate) return showAlert('템플릿을 선택하세요.', 'warning');
-    if (!isValidFontSize(fontSizes.gd_nm)) return showAlert(`상품명 텍스트 크기를 입력하세요. (${FONT_SIZE_MIN}~${FONT_SIZE_MAX})`, 'warning');
-    if (!isValidFontSize(fontSizes.gd_uc)) return showAlert(`판매가 텍스트 크기를 입력하세요. (${FONT_SIZE_MIN}~${FONT_SIZE_MAX})`, 'warning');
+    if (showFontSizePanel) {
+      if (!isValidFontSize(fontSizes.gd_nm)) return showAlert(`상품명 텍스트 크기를 입력하세요. (${FONT_SIZE_MIN}~${FONT_SIZE_MAX})`, 'warning');
+      if (!isValidFontSize(fontSizes.gd_uc)) return showAlert(`판매가 텍스트 크기를 입력하세요. (${FONT_SIZE_MIN}~${FONT_SIZE_MAX})`, 'warning');
+    }
     if (enabledFields.has('mfr_date') && !fieldValues.mfr_date) return showAlert('제조일을 입력하세요.', 'warning');
     if (enabledFields.has('exp_date') && !fieldValues.exp_date) return showAlert('유통기한을 입력하세요.', 'warning');
 
@@ -424,12 +454,17 @@ const LabelPrint = ({ user, onClose }) => {
   };
 
   const onButton = (action) => {
-    if (action === 'close') onClose?.();
-    else if (action === 'save') {
-      // 설정 탭에서만 [저장] 활성 (라벨 인쇄 탭은 저장 대상이 없다)
+    if (action === 'close') { onClose?.(); return; }
+    if (action === 'save') {
+      // 설정·디자인 탭에서만 [저장] 활성 (라벨 인쇄 탭은 저장 대상이 없다)
       if (activeTab === 'barcode_rule') barcodeRuleRef.current?.doSave();
       else if (activeTab === 'scale_env') scaleEnvRef.current?.doSave();
+      else if (activeTab === 'designer') designerRef.current?.doSave();
+      return;
     }
+    if (activeTab !== 'designer') return;
+    if (action === 'new') designerRef.current?.doNew();
+    else if (action === 'delete') designerRef.current?.doDelete();
   };
 
   return (
@@ -444,8 +479,10 @@ const LabelPrint = ({ user, onClose }) => {
         filters={filters}
         onFilterChange={setFilters}
         buttons={{
-          new: false, search: false, delete: false,
-          save: activeTab === 'barcode_rule' || activeTab === 'scale_env',
+          new: activeTab === 'designer',
+          search: false,
+          delete: activeTab === 'designer',
+          save: activeTab === 'barcode_rule' || activeTab === 'scale_env' || activeTab === 'designer',
           close: true,
         }}
         onButton={onButton}
@@ -455,6 +492,8 @@ const LabelPrint = ({ user, onClose }) => {
       <div className="tab-header">
         <button type="button" className={`tab-btn ${activeTab === 'label' ? 'active' : ''}`}
           onClick={() => setActiveTab('label')}>🖨️ 라벨 인쇄</button>
+        <button type="button" className={`tab-btn ${activeTab === 'designer' ? 'active' : ''}`}
+          onClick={() => setActiveTab('designer')}>🎨 라벨 디자인 만들기</button>
         <button type="button" className={`tab-btn ${activeTab === 'barcode_rule' ? 'active' : ''}`}
           onClick={() => setActiveTab('barcode_rule')}>🏷️ 상품바코드 자동생성 규칙</button>
         <button type="button" className={`tab-btn ${activeTab === 'scale_env' ? 'active' : ''}`}
@@ -512,6 +551,7 @@ const LabelPrint = ({ user, onClose }) => {
                     template={selectedTemplate}
                     placeholderData={thumbData}
                     extraData={thumbExtra}
+                    maxWidth={Math.max(80, leftWidth - 60)}
                   />
                 )}
                 {!loadingTpl && templates.length === 0 && (
@@ -521,8 +561,8 @@ const LabelPrint = ({ user, onClose }) => {
                 )}
               </div>
 
-              {/* 텍스트 크기 (상품명, 판매가) */}
-              {selectedTemplate && (
+              {/* 텍스트 크기 (상품명, 판매가) – 항목별 크기가 없는 옛 템플릿 전용 */}
+              {showFontSizePanel && (
                 <div style={{ padding: '8px 10px', borderTop: '1px solid #e5e7eb' }}>
                   <div style={{ ...paneTitleStyle, padding: 0, marginBottom: 6 }}>
                     🔤 텍스트 크기
@@ -567,7 +607,7 @@ const LabelPrint = ({ user, onClose }) => {
                   <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 6 }}>
                     필수 항목(항상 출력)
                   </div>
-                  {fieldKeysOf(selectedTemplate.required_fields).map(key => (
+                  {[...new Set(fieldKeysOf(selectedTemplate.required_fields))].map(key => (
                     <div key={key} style={reqFieldStyle}>
                       ● {FIELD_LABELS[key] || key}
                     </div>
@@ -576,7 +616,7 @@ const LabelPrint = ({ user, onClose }) => {
                   <div style={{ fontSize: 11, color: '#6b7280', marginTop: 10, marginBottom: 4 }}>
                     선택 항목(체크 시 출력)
                   </div>
-                  {fieldKeysOf(selectedTemplate.optional_fields).map(key => {
+                  {[...new Set(fieldKeysOf(selectedTemplate.optional_fields))].map(key => {
                     const checked = enabledFields.has(key);
                     const isInput = USER_INPUT_FIELDS.has(key);
                     return (
@@ -802,27 +842,21 @@ const LabelPrint = ({ user, onClose }) => {
               }}>
                 {selectedTemplate && previewData ? (
                   <>
-                    <div style={{
-                      display: 'inline-block',
-                      border: '1px dashed #9ca3af',
-                      background: '#fff',
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-                    }}>
-                      {(() => {
-                        const Comp = getTemplateComponent(selectedTemplate.component_name);
-                        if (!Comp) return null;
-                        return (
-                          <Comp
-                            data={previewData}
-                            extraData={previewExtra}
-                            width_mm={Number(selectedTemplate.width_mm)}
-                            height_mm={Number(selectedTemplate.height_mm)}
-                          />
-                        );
-                      })()}
-                    </div>
+                    <ScaledLabel
+                      template={selectedTemplate}
+                      data={previewData}
+                      extraData={previewExtra}
+                      maxWidth={PREVIEW_MAX_WIDTH}
+                      borderColor="#9ca3af"
+                      shadow
+                    />
                     <div style={{ fontSize: 11, color: '#6b7280' }}>
                       {selectedTemplate.width_mm}mm × {selectedTemplate.height_mm}mm
+                      {labelScale(selectedTemplate.width_mm, PREVIEW_MAX_WIDTH) < 1 && (
+                        <span style={{ color: '#9ca3af' }}>
+                          {' '}· {Math.round(labelScale(selectedTemplate.width_mm, PREVIEW_MAX_WIDTH) * 100)}% 축소
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: 11, color: '#9ca3af' }}>
                       {selectedCartIdx >= 0 ? `${selectedCartIdx + 1}번째 상품 기준` : '첫 번째 상품 기준'}
@@ -896,6 +930,16 @@ const LabelPrint = ({ user, onClose }) => {
             onClose={() => setProductDlgOpen(false)}
           />
         </>
+      )}
+
+      {activeTab === 'designer' && (
+        <LabelDesigner
+          ref={designerRef}
+          h_id={filters.h_id}
+          s_id={filters.s_id}
+          b_id={filters.b_id}
+          shop_id={filters.shop_id || 'ALL'}
+        />
       )}
 
       {activeTab === 'barcode_rule' && (
