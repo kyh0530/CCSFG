@@ -12,6 +12,7 @@
 
 규격 문서: docs/shop_cfg_api.md
 """
+import logging
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
@@ -19,6 +20,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Res
 from shop_cfg import cfg_store as C
 from shop_cfg.accdt_token_auth import verify_cfg_token
 from shop_cfg.cfg_accdt_db import accdt_conn
+
+logger = logging.getLogger("shop_cfg.dn")
 
 router = APIRouter(prefix="/api/shop-cfg", tags=["매장 설정 수수신 (CubeStation)"])
 
@@ -32,6 +35,23 @@ COMMON_KINDS = ["PRINTER", "COMPONENT_ENTRY"]
 UP_KINDS = set(DN_KINDS)
 
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
+
+
+def _owner_from_shop_payload(body: dict) -> dict:
+    """매장본 SHOP 본문에서 소속 정보를 꺼낸다 (로컬 shop 행).
+
+    인증 등록에는 본사·브랜드가 비어 있는 매장이 많지만, 매장 POS 가 실제로 쓰는
+    값은 여기 들어 있다. pos_cret_db._snapshot_shop_key 와 같은 자리를 읽는다.
+    """
+    rows = (body or {}).get("shop") or []
+    if not rows:
+        return {}
+    r = rows[0]
+    return {
+        "h_id": str(r.get("h_id") or "").strip(),
+        "s_id": str(r.get("s_id") or "").strip(),
+        "shop_cc_id": str(r.get("shop_cc_id") or "").strip(),
+    }
 
 
 def _client_ip(request: Request) -> str:
@@ -298,10 +318,14 @@ def post_upload(
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="본문이 없습니다.")
 
+    # 인증 등록에 본사·브랜드가 비어 있으면 매장이 올린 본문 값을 쓴다.
+    # 그래야 스냅샷 참조값이 NULL 인 채로 쌓이지 않는다.
+    owner = _owner_from_shop_payload(body) if kind == "SHOP" else {}
     shop = {
         "accdt_id": ctx["accdt_id"], "biz_no": ctx["biz_no"],
         "split_no": ctx["split_no"], "shop_biz_no": ctx.get("shop_biz_no"),
-        "h_id": ctx.get("h_id"), "s_id": ctx.get("s_id"),
+        "h_id": ctx.get("h_id") or owner.get("h_id") or None,
+        "s_id": ctx.get("s_id") or owner.get("s_id") or None,
     }
 
     conn = accdt_conn()
@@ -316,6 +340,7 @@ def post_upload(
             return {"ok": True, "changed": r["changed"], "ver": r["ver"], "common": True}
 
         r = C.save_kind(conn, shop, kind, body, ctx["username"], src_st=C.SRC_SHOP)
+
         if r["changed"]:
             cur = conn.cursor()
             cur.execute(

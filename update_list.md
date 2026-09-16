@@ -8,6 +8,154 @@
 
 ## 2026-09-15
 
+### [2026-09-15.11] 실시간 테이블 현황 — 좁은 칸도 큰 칸과 같은 구성으로
+- **파일**: `frontend/src/RtSalesMix.jsx`
+- **내용**: 칸이 작으면 가운데 요약(이름·경과·금액·첫 상품 외 N)으로 떨어지던 것을 없애고,
+  자리가 차 있으면 **크기와 상관없이 같은 구성**(머리줄 이름·금액 + 시각/경과 + 주문 줄)으로 그린다.
+  칸마다 모양이 달라 눈이 두 번 적응해야 했다(사용자 지적).
+  대신 낮거나 좁은 칸은 여백과 글자만 조인다 — 머리 글자 13→12, 주문 11→10, 여백 축소,
+  폭이 130 미만이면 인원 배지와 주문 시각을 접고 경과만 남긴다.
+  요약형은 이름과 금액이 한 줄에 못 들어가는 폭(96px 미만), 원형 칸, 빈자리에만 쓴다.
+  주문 줄이 칸을 넘치면 잘리고 전체는 마우스를 올리면 보인다.
+
+### [2026-09-15.10] 실시간 테이블 현황 — 칸 안에 주문 내역 펼치기, 우측 상세 제거
+- **파일**: `frontend/src/RtSalesMix.jsx`, `mobile-frontend/src/RtSalesMixMobile.jsx`
+- **내용**:
+  - **주문 상품 문자열을 풀어서 보여준다**. `STB_ODR_GD_NM` 은 `상품명@수량` 을 `@@` 로 이은
+    값인데(CubeStation `tablet_order_db._build_stb_gd_list`, PB `sf_bsn_gd_list` 와 같은 형식)
+    그대로 찍어서 `5500 찬스반찬@1@@8000 찬스반찬@2` 처럼 보이고 있었다. `parseOrders` 로 갈라
+    상품명은 왼쪽, 수량은 오른쪽에 붙여 매장 계산대(cdpos) 화면과 같은 모양으로 줄을 만든다.
+  - **칸이 넉넉하면 계산대 화면처럼 그린다**. 머리줄(테이블명·인원·금액) + 첫 주문 시각과 경과
+    `22:17 [0:28]` + 주문 줄 목록. 좁은 칸은 기존대로 가운데 요약만(첫 상품 + 외 N).
+  - **오른쪽 상세 패널을 없앴다**(사용자 지시). 칸 안에 이미 다 보여 누를 이유가 없어졌다.
+    보드가 카드 전체 폭을 쓰게 되어 축소율이 올라가고 글씨도 함께 커진다.
+    좌석 선택 상태(`sel`)와 클릭 핸들러도 같이 걷어냈다.
+  - **글씨가 작아 안 보이던 문제**는 축소율을 글자에 그대로 곱하던 것이 원인이었다.
+    `f(px) = max(px, px × scale)` 로 바꿔 기준 크기 아래로는 줄지 않게 하고, 기준값도 키웠다
+    (이름 13→14 계열, 금액 11→13, 상태·인원 10→11).
+  - 모바일 목록도 같은 파서로 주문을 줄 단위로 펼친다. 최신 차수(`STB_ODR_ADD_GD_NM`)는
+    전체 목록에 이미 포함돼 중복이라 표시하지 않는다.
+
+### [2026-09-15.09] 설정 배포 종류에서 STABLE 을 뺀 이유를 코드에 명시
+- **파일**: `backend/shop_cfg/cfg_store.py`
+- **내용**:
+  - `KIND_ORDER` 에 STABLE(테이블/좌석, `stable` + `stable_minor`)이 없는 것은 의도인데
+    근거가 어디에도 없어, 재해복구 백업의 9종에 맞춘다며 되살릴 여지가 있었다.
+    `POS_GOODS_MINOR` 제외 주석 옆에 이유를 함께 적었다.
+  - 근거①(주): `stable` / `stable_minor` 는 이미 **매장 마스터 수신 항목**이라 본사에서
+    매장으로 내려간다. 설정 배포까지 끼면 같은 테이블을 두 경로가 서로 덮는다
+    — `POS_GOODS_MINOR` 를 뺀 것과 같은 이유.
+  - 근거②: 순수 마스터도 아니다. 매장 POS 가 5분마다 좌석 현황을 덮어쓰고
+    (`business/rt_sales_mix_db.py:359`), 같은 행에 `STB_USE_YN`/`STB_CRG_YN`/`BSN_NO`/
+    `BSN_DT` 등 영업 중 값이 들어 있다(`외부적용/db스키마/stable.sql`).
+    매장 복원은 DELETE 후 INSERT 라 내려보내면 영업 중인 좌석 상태까지 날아간다.
+  - STABLE 은 재해복구 백업(`CUBECENTER.SHOP_CFG_SNAPSHOT`, 9종) 쪽에만 있는 종류이고
+    설정 배포(`CUBE_ACCDT` 판, 8종)와는 무관하다. `UP_KINDS = set(DN_KINDS)` 라
+    올리는 것도 이미 거부된다 — 코드 변경 없이 주석만 추가.
+
+### [2026-09-15.08] 매장 선택 - 매장이 올린 설정의 소속으로도 찾도록 (인증DB 원본은 불변)
+- **파일**: `backend/shop_cfg/cfg_accdt_db.py`, `backend/shop_cfg/cfg_store.py`,
+  `backend/shop_cfg/shop_cfg_dn_router.py`, `frontend/src/ShopCfgShopDialog.jsx`
+- **내용**:
+  - `[2026-09-15.07]` 의 근본 원인 해결. 인증DB `SHOP.H_ID/S_ID/SHOP_CC_ID` 가 NULL 인 매장은
+    본사 계정 조회에서 영구히 빠진다.
+  - **인증 발급 코드(H:ccdt) 확인 결과, NULL 이 정상 상태였다.** 그 3개 컬럼은 "매장 소속" 이
+    아니라 **ASP 자동등록의 결과** 를 담는 자리다. 인증 INSERT 에는 컬럼 자체가 없고
+    (`auth_list.php` INSERT shop), `shop_asp_yn='Y'` 로 ASP 등록에 성공했을 때만
+    Phase C 가 `UPDATE shop SET h_id, s_id, shop_cc_id, shop_asp_cret_dt` 로 채운다.
+    코엑스점은 `SHOP_ASP_YN='N'` 이라 애초에 그 경로를 안 탔다.
+  - ⚠ **처음 만든 "업로드 시 인증DB 채우기" 는 폐기**. `auth_detail.php` 가 `shop_cc_id` 로
+    "이미 ASP 등록됨" 을 판정한다(`:168` 등록 거부, `:664` `$asp_done` 으로 등록 UI 제거).
+    우리가 매장 로컬 값으로 채우면 실제로는 ASP 미등록인 매장의 등록 경로가 막힌다.
+  - 대신 **우리 테이블인 매장본 스냅샷**(`SHOP_CFG_SNAPSHOT`, `SRC_ST='SHOP'`, `BACKUP_KIND='SHOP'`)
+    의 소속으로 찾는다. `_SNAP_JOIN` / `_HQ_SCOPE_SQL` 신설 -
+    `(s.H_ID = ? OR (인증DB 가 비었고 AND snap.H_ID = ?))`. PK 로 조인해 인덱스 seek.
+    `assert_shop_allowed` 도 같은 규칙으로 맞춰 "목록엔 보이는데 저장이 막히는" 어긋남을 막았다.
+  - 업로드 시 스냅샷에 적는 참조값(`H_ID`/`S_ID`)도 인증 등록이 비어 있으면 본문의 로컬 `shop` 행
+    값을 쓰도록 변경(`_owner_from_shop_payload`). 이게 채워져야 위 조인이 작동한다.
+  - `count_unassigned` 도 "인증DB·스냅샷 **둘 다** 비어 아직 소속을 알 수 없는" 건수만 세도록 수정.
+    안내 문구도 "등록 누락" 이 아니라 "중앙 매출연동 없이 인증받아 아직 소속을 알 수 없음 /
+    매장이 영업을 시작하면 자동으로 보임" 으로 교체.
+  - `cfg_store.save_kind` 가 **내용이 같으면 UPDATE 를 통째로 건너뛰어** 설정이 안정된 매장은
+    참조값이 영영 안 채워지는 구멍이 있었다. `_fill_blank_meta()` 신설 - unchanged 분기에서도
+    비어 있는 `H_ID`/`S_ID` 만 메운다(값이 있으면 불변).
+  - **적용 범위 = 앞으로 설치할 매장** (사용자 결정). 기존 매장 소급 보정은 만들지 않는다.
+    CubeStation 이 자체 변경 감지(`SRC_MAX_DT`)로 업로드를 생략하면 서버가 끼어들 자리가 없고,
+    이미 쌓인 스냅샷 행은 `H_ID` 가 NULL 이다.
+    → **운영 대응**: 안 보인다는 문의가 오면 매장에 CubeStation 설정을 하나 바꾸라고 안내한다.
+      본문이 달라지면 업로드가 일어나고 참조값이 채워진다.
+  - 인증DB `SHOP` 은 어떤 경로로도 건드리지 않는다.
+
+### [2026-09-15.07] 매장 선택 팝업 - "소속 본사 미등록이라 안 보임" 을 구분해 안내
+- **파일**: `backend/shop_cfg/cfg_accdt_db.py`, `backend/shop_cfg/shop_cfg_cret_router.py`,
+  `frontend/src/ShopCfgShopDialog.jsx`
+- **내용**:
+  - 증상: 매장 POS 설정 > 매장 선택에서 사업자번호(4148503974, 인크커피 스타필드 코엑스점)를 넣어도 0건.
+    원인은 인증DB `CUBE_ACCDT.dbo.SHOP` 의 `H_ID`/`S_ID` 가 **NULL** 이라 본사 계정 범위 조건
+    (`fetch_shop_list` 의 `s.H_ID = ?`) 에 걸러진 것. 대리점(`P_ID='HUMAN'`)이 인증만 등록하고
+    본사·브랜드를 비워 둔 상태이고, ASP 미연동 매장(`SHOP_ASP_YN='N'`)에서 흔한 형태다.
+  - 화면은 "조회 결과가 없습니다 / 하나만 넣어보세요" 만 보여줘 사업자번호를 잘못 넣은 줄 알고 헤매게 된다.
+    `count_unassigned()` 신설 - 결과 0건 + 본사 계정일 때만, 소속 본사가 비어 빠진 매장의 **건수만** 센다.
+    목록은 내려주지 않는다(다른 본사 매장이 섞일 수 있음). 검색 조건이 없으면 전 매장 스캔이 되므로
+    사업자번호·매장명 중 하나라도 있을 때만 센다.
+  - 팝업은 건수가 있으면 "조건에 맞는 매장이 N곳 있지만 이 계정에서는 보이지 않습니다 / 소속 본사 미등록"
+    으로 바꿔 안내하고 마스터·대리점 계정 조회를 유도한다.
+  - **미결**: 본사 계정이 이런 매장을 실제로 다룰 수 있게 할지는 별도 결정 대기.
+    스냅샷 메타 컬럼 `H_ID`/`S_ID` 는 업로드 시 인증DB SHOP 값을 복사할 뿐이라(`accdt_token_auth.py:77-94`
+    → `shop_cfg_dn_router.py:301-305`) 똑같이 NULL. 실제 본사 매장코드는 매장본 `BACKUP_KIND='SHOP'`
+    **본문 안의 로컬 `shop.shop_cc_id`** 에 있다(`pos_cret_db.py:280-300` 이 같은 값을 이미 사용).
+    업로드 시점에 본문에서 꺼내 인증DB SHOP 의 빈 값만 채우는 방식이 후보.
+
+### [2026-09-15.06] 매장설정 본문을 4000자씩 나눠 읽도록 변경 (4096 경계 손상)
+- **파일**: `backend/shop_cfg/cfg_store.py`
+- **내용**:
+  - 앞 수정(긴 컬럼을 SELECT 맨 뒤로)으로 **잘림은 해소**(15,089자 전부 도착)됐으나, 이번엔 같은 4096 경계에서
+    `Invalid control character at char 4094` 로 JSON 이 깨짐. 제어문자가 섞여 들어옴.
+  - 레거시 `SQL Server` 드라이버가 nvarchar(max) 를 4096바이트씩 끊어 넘기며 경계를 잘못 처리하는 것으로 판단.
+    `_read_long_text()` 신설 - `DATALENGTH/2` 로 길이를 재고 `SUBSTRING` 으로 **4000자씩 직접 잘라 읽어** 이어 붙인다.
+    `load_kind` / `load_common` / `load_template` 세 곳 적용.
+  - 연결 인코딩(`common_db.get_conn`)은 건드리지 않음 - 전역 인코딩 변경은 과거 로그인 장애를 낸 전례가 있음.
+  - 남은 가능성: 값이 **저장될 때** 이미 깨졌을 수 있음. 이 수정 후에도 같은 위치에서 실패하면 쓰기 경로
+    (`save_kind` 의 DATA_TEXT 바인딩)를 봐야 한다.
+
+### [2026-09-15.05] 매장설정 본문(DATA_TEXT)이 4096자에서 잘리는 문제 수정
+- **파일**: `backend/shop_cfg/cfg_store.py`
+- **내용**:
+  - 매장 POS 가져오기에서 `Expecting ',' delimiter: line 1 column 4095` JSON 오류. 본문이 4096자쯤에서 잘려 있었다.
+  - 원인: 레거시 `SQL Server` ODBC 드라이버는 `nvarchar(max)` 를 스트림으로 준다. SELECT 목록에서 그 컬럼 **뒤에**
+    다른 컬럼이 오면 남은 조각을 버린다. `load_kind` 는 DATA_TEXT 가 21개 중 2번째였다.
+    (정상 동작하던 `ddl_change_mng_db.py:246` 은 긴 컬럼이 맨 뒤였다)
+  - `load_kind`·`load_common` 의 SELECT 에서 **DATA_TEXT 를 맨 뒤로** 이동. 재발 방지 주석 추가.
+    같은 함수를 쓰는 매장POS설정 화면·매장 다운로드 경로의 잠재 버그도 함께 해소.
+  - `unpack()` 에 오류 메시지 보강: 받은 길이와 '본문이 중간에서 끊겼을 수 있다'를 함께 알려 원인 파악이 되게 함.
+
+### [2026-09-15.04] 매장 POS 가져오기 - 사업자번호 중복 대응 (분할번호/매장코드 매칭)
+- **파일**: `backend/master_data/pos_cret_db.py`, `backend/master_data/pos_cret_router.py`, `frontend/src/ShopPosImportDialog.jsx`
+- **내용**:
+  - 사업자번호가 같은 매장이 여럿(인증DB 는 사업자번호+`SHOP_ID_SPLIT_NO` 로 구분)이라 사업자번호만으로는 매장이 갈리지 않음.
+    본사 `shop` 테이블에는 분할번호 컬럼이 없어, **매장본 SHOP 스냅샷의 로컬 `shop.shop_cc_id`(= 본사 매장코드)**
+    로 정확히 맞추도록 보강(`_snapshot_shop_key`). CubeStation master_sync 가 본사 조회 시 SHOP_ID 로 쓰는 값이라 확실.
+  - 후보마다 `match_st` 판정: `match`(매장코드 일치) / `other`(같은 사업자번호의 다른 매장) / `unknown`(매장이 아직 안 올림).
+    일치가 하나면 자동 선택, 아니면 사용자가 고른다. 드롭다운에 **사업자번호-분할번호 · 매장명 · 매장코드 · 일치여부** 표시.
+  - 매장코드가 다른 매장을 가져오려면 화면 확인 + `force` 플래그. 서버도 저장 직전에 스냅샷을 다시 읽어 검증(화면 값 불신).
+  - 매장을 직접 고른 뒤에도 후보 목록을 유지해 다른 매장으로 다시 바꿀 수 있게 수정.
+
+### [2026-09-15.01] POS 등록 - POS ID 직접 입력/변경 + 매장 POS 설정 가져오기
+- **파일**: `backend/master_data/pos_cret_db.py`, `backend/master_data/pos_cret_router.py`, `frontend/src/PosCret.jsx`, `frontend/src/ShopPosImportDialog.jsx`(신규)
+- **내용**:
+  - 본사에 POS 등록이 안 돼 있어 POS별 분류 설정을 못 쓰는 문제. POS 는 매장에서 만드는 데이터라
+    본사로 자동 등록되지 않는다(`master_sync.TABLES` 에 `pos` 없음 = 본사 pos 는 매장으로 내려가지도 않음).
+  - **POS ID 직접 입력/변경 허용**. 신규는 비워 두면 기존처럼 자동 채번, 입력하면 그 값을 쓴다
+    (매장 POS ID 와 같아야 포스별 분류가 매장에서 먹기 때문). 기존 행은 `_orig_pos_id` 를 함께 보내
+    rename 처리하고, 포스별 분류(`POS_GOODS_MINOR`)의 pos_id 도 같은 트랜잭션에서 옮겨 고아 행을 막는다.
+    길이(10자)·중복 검증은 화면과 서버 양쪽. `OBJECT_ID` 로 테이블 존재 확인 후 실행(미생성 센터 DB 대비).
+  - **[매장 POS 가져오기] 신설**. CubeStation 이 개점/마감에 인증 DB 로 올린 매장본 POS 스냅샷
+    (`SHOP_CFG_SNAPSHOT`, `BACKUP_KIND='POS'`, `SRC_ST='SHOP'`)을 읽어 본사 `pos` 로 등록/갱신.
+    매장 키가 달라(본사=h_id/s_id/shop_id, 인증DB=인증아이디) **사업자번호**로 잇고, 후보가 여럿이면 화면에서 고른다.
+    신규/변경/동일 상태를 보여주고 동일 행은 기본 제외. 값은 화면이 아니라 서버가 인증 DB 에서 다시 읽는다.
+    API: `GET /api/pos-cret/shop-pos-preview`, `POST /api/pos-cret/shop-pos-import`.
+  - 기존 INSERT/UPDATE 에 두 번 복사돼 있던 정수컬럼 변환 목록을 `_INT_COLS` + `_col_value()` 로 정리.
+
 ### [2026-09-15.03] 라벨 인쇄 — 커스텀 라벨 디자이너 신설 (DB 변경 없음)
 - **파일**: `frontend/src/LabelDesigner.jsx`(신규), `frontend/src/labels/DynamicLayout.jsx`(신규), `frontend/src/labels/labelFields.js`(신규), `frontend/src/labels/index.js`, `frontend/src/LabelPrint.jsx`, `backend/label_print/templates_db.py`, `backend/label_print/templates_router.py`, `backend/label_print/label_print_db.py`
 - **내용**: 매장마다 라벨지 크기도, 상품명·바코드·금액·원산지의 자리도 달라서 요청이 올 때마다 템플릿 컴포넌트를 새로 만들어 주던 방식을 끝내고, **사용자가 직접 라벨 크기를 정하고 항목을 끌어다 배치**하는 디자이너를 `바코드 라벨출력 관리(m_barcode_label_mng)` **2번째 탭**으로 신설. 메뉴 등록·`main.py` 라우터 등록 불필요.

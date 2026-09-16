@@ -38,6 +38,7 @@ export default function ShopCfgShopDialog({ show, selectedId, onSelect, onClose 
   const [isCc, setIsCc] = useState(false);
   const [notice, setNotice] = useState('');
   const [scopeKind, setScopeKind] = useState('');
+  const [unassigned, setUnassigned] = useState(0);   // 아직 소속을 알 수 없어 안 보이는 매장 수
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [pickedId, setPickedId] = useState('');
@@ -59,9 +60,10 @@ export default function ShopCfgShopDialog({ show, selectedId, onSelect, onClose 
       setIsCc(!!d.is_cc_master);
       setNotice(d.scope_notice || '');
       setScopeKind(d.scope_kind || '');
+      setUnassigned(d.unassigned_cnt || 0);
       setSearched(true);
     } catch (e) {
-      if (e.name !== 'AbortError') { setRows([]); setSearched(true); }
+      if (e.name !== 'AbortError') { setRows([]); setUnassigned(0); setSearched(true); }
     } finally {
       setLoading(false);
     }
@@ -146,7 +148,25 @@ export default function ShopCfgShopDialog({ show, selectedId, onSelect, onClose 
           {!rows.length && (
             <div style={{ padding: 28, textAlign: 'center', color: '#9ca3af',
                           fontSize: 12, lineHeight: 1.8 }}>
-              {!searched ? '매장을 조회하세요.' : (
+              {!searched ? '매장을 조회하세요.' : unassigned > 0 ? (
+                /* 찾는 매장은 있는데 아직 소속을 알 수 없는 경우.
+                   중앙 매출연동 없이 인증받으면 소속이 비어 있는 것이 정상이고,
+                   매장이 설정을 한 번 올려야 알 수 있다. 그냥 "결과 없음" 으로 두면
+                   사업자번호를 잘못 넣은 줄 알고 헤맨다. */
+                <>
+                  <span style={{ color: '#b45309', fontWeight: 600 }}>
+                    조건에 맞는 매장이 {unassigned}곳 있지만 아직 소속을 알 수 없습니다.
+                  </span>
+                  <br />
+                  <span style={{ fontSize: 11 }}>
+                    중앙 매출연동 없이 인증받은 매장이라 소속 본사 정보가 비어 있습니다.
+                    <br />
+                    매장에서 POS 를 켜고 영업을 시작하면 설정이 올라오면서 자동으로 보입니다.
+                    <br />
+                    지금 바로 다뤄야 하면 마스터 계정이나 설치 대리점 계정으로 조회하세요.
+                  </span>
+                </>
+              ) : (
                 <>
                   조회 결과가 없습니다.
                   <br />

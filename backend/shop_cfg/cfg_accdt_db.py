@@ -26,6 +26,26 @@ SHOP_LIST_LIMIT = 300
 # CC 마스터 계정 판정 (PageToolbar.jsx:69 와 동일 목록)
 _CC_AUTH_TYPES = {"master", "date_pw", "admin", "bixdev"}
 
+# 매장이 올린 매장본 SHOP 스냅샷. 소속(H_ID/S_ID)을 인증 등록 대신 여기서도 본다.
+#
+# 인증 등록(CUBE_ACCDT.dbo.SHOP)의 H_ID/S_ID/SHOP_CC_ID 는 "소속" 이 아니라
+# **ASP 자동등록의 결과** 를 담는 자리다. 인증 발급 INSERT 에는 이 컬럼들이 아예 없고
+# (accdt/auth_list.php INSERT shop), ASP 등록에 성공했을 때만 채워진다
+# (같은 파일 Phase C: UPDATE shop SET h_id, s_id, shop_cc_id, shop_asp_cret_dt).
+# 그래서 ASP 없이 인증받은 매장은 비어 있는 것이 정상이고, 우리가 채워 넣어서도 안 된다
+# - accdt/auth_detail.php 는 SHOP_CC_ID 가 차 있으면 "이미 ASP 등록됨" 으로 보고
+#   ASP 등록 경로를 막는다.
+#
+# 매장이 실제로 쓰는 소속은 매장본 스냅샷 쪽에 있다. 우리 테이블이므로 안전하다.
+_SNAP_JOIN = """
+          LEFT JOIN SHOP_CFG_SNAPSHOT snap WITH(NOLOCK)
+                 ON snap.SHOP_ACCDT_ID = s.SHOP_ACCDT_ID
+                AND snap.BACKUP_KIND = 'SHOP' AND snap.SRC_ST = 'SHOP'
+"""
+
+# 인증 등록에 소속이 없으면 매장이 올린 값으로 판정한다 (? 에 h_id 를 2번 바인딩)
+_HQ_SCOPE_SQL = "(s.H_ID = ? OR (ISNULL(s.H_ID, '') = '' AND snap.H_ID = ?))"
+
 
 def accdt_conn() -> pyodbc.Connection:
     """CUBE_ACCDT 연결. 호출부가 반드시 close 한다."""
@@ -125,7 +145,8 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
             where.append("s.P_ID = ?")
             params.append(scope["p_id"])
         elif scope.get("h_id"):
-            where.append("s.H_ID = ?")
+            where.append(_HQ_SCOPE_SQL)
+            params.append(scope["h_id"])
             params.append(scope["h_id"])
         else:
             # 범위를 특정할 수 없는 계정은 아무것도 보지 못한다.
@@ -156,6 +177,7 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
                s.P_ID             AS p_id,
                s.H_ID             AS h_id,
                s.S_ID             AS s_id,
+               snap.H_ID          AS snap_h_id,
                s.SHOP_KIOSK_YN    AS kiosk_yn,
                s.TABLET_YN        AS tablet_yn,
                s.TOOL_VERSION     AS tool_ver,
@@ -170,6 +192,7 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
           FROM SHOP s WITH(NOLOCK)
           LEFT JOIN SHOP_CFG_STATE t WITH(NOLOCK)
                  ON t.SHOP_ACCDT_ID = s.SHOP_ACCDT_ID
+          {_SNAP_JOIN}
          WHERE {' AND '.join(where)}
          ORDER BY s.SHOP_NM, s.SHOP_ID, s.SHOP_ID_SPLIT_NO
     """
@@ -179,6 +202,47 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
     for r in rows:
         r["cfg_st"] = _cfg_state_label(r)
     return rows
+
+
+def count_unassigned(conn: pyodbc.Connection, biz_no: str = "", shop_nm: str = "",
+                     include_stopped: str = "N") -> int:
+    """아직 소속을 알 수 없어 본사 계정 조회에서 빠진 매장 수.
+
+    인증 등록에 소속이 비어 있는 것은 ASP 자동등록을 쓰지 않은 매장에선 정상이다
+    (_SNAP_JOIN 주석 참고). 그런 매장은 POS 가 설정을 한 번 올려야 소속을 알 수 있다.
+    둘 다 비어 있는 경우만 센다 - 매장이 올린 소속이 다른 본사면 안 보이는 게 맞다.
+
+    건수만 센다. 목록은 내려주지 않는다 (다른 본사 매장이 섞여 있을 수 있다).
+    검색 조건이 하나도 없으면 전 매장을 세게 되므로 아예 세지 않는다.
+    """
+    biz_no = (biz_no or "").strip()
+    shop_nm = (shop_nm or "").strip()
+    if not biz_no and not shop_nm:
+        return 0
+
+    where = ["ISNULL(s.SHOP_ACCDT_ID, '') <> ''",
+             "ISNULL(s.H_ID, '') = ''", "ISNULL(snap.H_ID, '') = ''"]
+    params: list = []
+
+    if include_stopped != "Y":
+        where.append("ISNULL(s.LIVE_YN, 'N') = 'Y'")
+    if biz_no:
+        where.append("s.SHOP_ID LIKE ? + '%'")
+        params.append(biz_no)
+    if shop_nm:
+        where.append("s.SHOP_NM LIKE '%' + ? + '%'")
+        params.append(shop_nm)
+
+    cur = conn.cursor()
+    cur.execute(
+        f"""SELECT COUNT(*)
+              FROM SHOP s WITH(NOLOCK)
+              {_SNAP_JOIN}
+             WHERE {' AND '.join(where)}""",
+        params,
+    )
+    row = cur.fetchone()
+    return int(row[0] or 0) if row else 0
 
 
 def _cfg_state_label(row: dict) -> str:
@@ -204,14 +268,17 @@ def fetch_shop_one(conn: pyodbc.Connection, accdt_id: str) -> dict:
     cur.execute(
         """
         SELECT TOP 1
-               SHOP_ACCDT_ID AS accdt_id, SHOP_ID AS biz_no,
-               SHOP_ID_SPLIT_NO AS split_no, SHOP_NM AS shop_nm,
-               SHOP_ONR_NM AS onr_nm, P_ID AS p_id, H_ID AS h_id, S_ID AS s_id,
-               SHOP_BIZ_NO AS shop_biz_no,
-               SHOP_KIOSK_YN AS kiosk_yn, TABLET_YN AS tablet_yn,
-               TOOL_VERSION AS tool_ver, LIVE_YN AS live_yn, SHOP_STOP_YN AS stop_yn
-          FROM SHOP WITH(NOLOCK)
-         WHERE SHOP_ACCDT_ID = ?
+               s.SHOP_ACCDT_ID AS accdt_id, s.SHOP_ID AS biz_no,
+               s.SHOP_ID_SPLIT_NO AS split_no, s.SHOP_NM AS shop_nm,
+               s.SHOP_ONR_NM AS onr_nm, s.P_ID AS p_id, s.H_ID AS h_id, s.S_ID AS s_id,
+               s.SHOP_BIZ_NO AS shop_biz_no,
+               s.SHOP_KIOSK_YN AS kiosk_yn, s.TABLET_YN AS tablet_yn,
+               s.TOOL_VERSION AS tool_ver, s.LIVE_YN AS live_yn, s.SHOP_STOP_YN AS stop_yn,
+               -- 매장이 올린 소속. 인증 등록이 비어 있을 때 권한 판정에 쓴다.
+               snap.H_ID AS snap_h_id, snap.S_ID AS snap_s_id
+          FROM SHOP s WITH(NOLOCK)
+          """ + _SNAP_JOIN + """
+         WHERE s.SHOP_ACCDT_ID = ?
         """,
         accdt_id,
     )
@@ -236,7 +303,10 @@ def assert_shop_allowed(conn: pyodbc.Connection, session: dict, accdt_id: str) -
             raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
         return shop
     if scope.get("h_id"):
-        if (shop.get("h_id") or "") != scope["h_id"]:
+        # 인증 등록에 소속이 없으면 매장이 올린 값으로 본다 (fetch_shop_list 와 같은 규칙).
+        # 두 판정이 어긋나면 목록에는 보이는데 저장이 막힌다.
+        owner = (shop.get("h_id") or "") or (shop.get("snap_h_id") or "")
+        if owner != scope["h_id"]:
             raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
         return shop
     raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")

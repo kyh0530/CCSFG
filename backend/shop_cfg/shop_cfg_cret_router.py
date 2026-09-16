@@ -12,9 +12,9 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from shop_cfg import cfg_schema as S
 from shop_cfg import cfg_store as C
 from shop_cfg import shop_cfg_cret_db as db
-from shop_cfg.cfg_accdt_db import (accdt_conn, assert_shop_allowed, fetch_shop_list,
-                                   is_cc_master, reissue_token, revoke_token,
-                                   scope_notice, scope_of)
+from shop_cfg.cfg_accdt_db import (accdt_conn, assert_shop_allowed, count_unassigned,
+                                   fetch_shop_list, is_cc_master, reissue_token,
+                                   revoke_token, scope_notice, scope_of)
 
 router = APIRouter(prefix="/api/shop-cfg-cret", tags=["매장 POS 설정 등록"])
 
@@ -62,6 +62,13 @@ def get_shops(
     try:
         scope = scope_of(session)
         rows = fetch_shop_list(conn, scope, biz_no, shop_nm, p_id, include_stopped)
+
+        # 본사 계정인데 한 건도 없으면, 본사 정보가 비어 있어 빠진 매장이 있는지
+        # 건수만 확인한다. "없는 것" 과 "안 보이는 것" 은 대처가 다르다.
+        unassigned = 0
+        if not rows and scope.get("kind") == "hq":
+            unassigned = count_unassigned(conn, biz_no, shop_nm, include_stopped)
+
         return {
             "rows": rows,
             "limited": len(rows) >= 300,
@@ -69,6 +76,7 @@ def get_shops(
             # 결과가 비었을 때 "범위 때문" 인지 알려주기 위해 함께 내린다
             "scope_kind": scope.get("kind"),
             "scope_notice": scope_notice(scope),
+            "unassigned_cnt": unassigned,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e

@@ -10,6 +10,7 @@
  */
 import { useState, useCallback, useRef } from 'react';
 import PageToolbar from './PageToolbar';
+import ShopPosImportDialog from './ShopPosImportDialog';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
@@ -69,7 +70,8 @@ const FORM_SECTIONS = [
   {
     title: '기본 정보',
     fields: [
-      { key: 'pos_id',    label: 'POS ID',    readOnly: true },
+      // POS ID 는 매장 POS 와 같아야 포스별 분류 설정이 매장에서 먹는다. 직접 입력을 허용한다.
+      { key: 'pos_id',    label: 'POS ID',    hint: '매장 POS ID 와 같게' },
       { key: 'pos_nm',    label: 'POS명',     wide: true },
       { key: 'pos_st',    label: 'POS 상태',  type: 'select', options: OPT_POS_ST },
       { key: 'pos_mst_yn',label: '마스터 POS', type: 'select', options: OPT_YN },
@@ -222,6 +224,7 @@ export default function PosCret({ user, onClose }) {
   const [alertType, setAlertType] = useState('info');
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', type: 'confirm', onOk: null });
+  const [importDlg, setImportDlg] = useState(false);   // 매장 POS 설정 가져오기
 
   /* ── 선택된 행 ── */
   const selectedRow = data.find(r => r._uid === selectedUid) || null;
@@ -240,7 +243,8 @@ export default function PosCret({ user, onClose }) {
         live_yn: liveAll ? 'Y' : 'N',
       });
       if (!result) return;
-      setData((result || []).map(r => ({ ...r, _uid: ++uidRef.current })));
+      // _orig_pos_id: POS ID 를 바꿔 저장할 때 서버가 어느 행이었는지 알아야 한다
+      setData((result || []).map(r => ({ ...r, _uid: ++uidRef.current, _orig_pos_id: r.pos_id })));
       setSearched(true);
     } catch (e) {
       showMsg('조회 오류: ' + e.message, 'error');
@@ -315,6 +319,20 @@ export default function PosCret({ user, onClose }) {
         setSelectedUid(r._uid);
         return;
       }
+      const pid = String(r.pos_id || '').trim();
+      if (pid.length > 10) {
+        showMsg('POS ID 는 10자 이내로 입력하세요.', 'warning');
+        setSelectedUid(r._uid); return;
+      }
+      if (!r._isNew && !pid) {
+        showMsg('POS ID 는 비워 둘 수 없습니다.', 'warning');
+        setSelectedUid(r._uid); return;
+      }
+      if (pid && data.some(o => o._uid !== r._uid
+          && String(o.pos_id || '').trim().toUpperCase() === pid.toUpperCase())) {
+        showMsg(`POS ID 가 중복됩니다: ${pid}`, 'warning');
+        setSelectedUid(r._uid); return;
+      }
     }
 
     setConfirmDlg({
@@ -336,11 +354,14 @@ export default function PosCret({ user, onClose }) {
           if (res?.saved !== undefined) {
             // 신규 행에 서버에서 채번된 pos_id 반영
             const assigned = res.assigned_ids || {};
+            // 저장 후 _orig_pos_id 를 현재 값으로 맞춘다.
+            // 그대로 두면 POS ID 를 연달아 바꿀 때 서버가 옛 ID 를 찾다가 조용히 넘어간다.
             setData(prev => prev.map(r => {
               if (r._isNew && assigned[r._uid]) {
-                return { ...r, pos_id: assigned[r._uid], _isNew: false, _dirty: false };
+                return { ...r, pos_id: assigned[r._uid], _orig_pos_id: assigned[r._uid],
+                         _isNew: false, _dirty: false };
               }
-              return r._dirty ? { ...r, _dirty: false } : r;
+              return r._dirty ? { ...r, _dirty: false, _orig_pos_id: r.pos_id } : r;
             }));
             showMsg(`저장 완료: ${res.saved}건`, 'success');
           }
@@ -398,7 +419,8 @@ export default function PosCret({ user, onClose }) {
         {selectedRow._isNew && (
           <div style={{ marginBottom: 8, padding: '4px 10px', background: '#eff6ff',
             border: '1px solid #bfdbfe', borderRadius: 4, fontSize: 12, color: '#1d4ed8' }}>
-            ✨ 신규 POS — 저장 후 ID가 자동 채번됩니다.
+            ✨ 신규 POS. POS ID 를 비워 두면 자동으로 매겨집니다.
+            매장 기기와 맞추려면 매장에서 쓰는 POS ID 를 그대로 입력하세요.
           </div>
         )}
         {FORM_SECTIONS.map(section => (
@@ -426,13 +448,18 @@ export default function PosCret({ user, onClose }) {
                         ))}
                       </select>
                     ) : (
-                      <input
-                        type={f.type === 'num' ? 'number' : 'text'}
-                        value={val ?? ''}
-                        readOnly={isRo}
-                        onChange={e => !isRo && handleFormChange(f.key, e.target.value)}
-                        style={isRo ? fldStyleRo : fldStyle}
-                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <input
+                          type={f.type === 'num' ? 'number' : 'text'}
+                          value={val ?? ''}
+                          readOnly={isRo}
+                          onChange={e => !isRo && handleFormChange(f.key, e.target.value)}
+                          style={{ ...(isRo ? fldStyleRo : fldStyle), width: '100%' }}
+                        />
+                        {f.hint && (
+                          <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 1 }}>{f.hint}</div>
+                        )}
+                      </div>
                     )}
                   </div>
                 );
@@ -470,6 +497,11 @@ export default function PosCret({ user, onClose }) {
             onChange={e => setLiveAll(e.target.checked)} />
           전체조회
         </label>
+        <button type="button" className="pos-import-btn"
+          disabled={!filters.s_id || !filters.shop_id || filters.shop_id === 'ALL'}
+          onClick={() => setImportDlg(true)}>
+          매장 POS 가져오기
+        </button>
       </PageToolbar>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
@@ -499,6 +531,13 @@ export default function PosCret({ user, onClose }) {
         </div>
       </div>
 
+      <ShopPosImportDialog
+        show={importDlg}
+        h_id={filters.h_id} s_id={filters.s_id} b_id={filters.b_id}
+        shop_id={filters.shop_id}
+        onClose={() => setImportDlg(false)}
+        onDone={doSearch}
+      />
       <LoadingOverlay show={loading} />
       <ConfirmDialog
         show={confirmDlg.show}
@@ -513,6 +552,11 @@ export default function PosCret({ user, onClose }) {
       <style>{`
         .pos-row-selected td { background: #eff6ff !important; }
         .pos-row-new td { background: #f0fdf4 !important; }
+        .pos-import-btn { height: 26px; padding: 0 10px; font-size: 12px; font-weight: 600;
+          color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px;
+          cursor: pointer; white-space: nowrap; }
+        .pos-import-btn:hover:not(:disabled) { background: #dbeafe; border-color: #60a5fa; }
+        .pos-import-btn:disabled { opacity: .45; cursor: not-allowed; }
       `}</style>
     </div>
   );

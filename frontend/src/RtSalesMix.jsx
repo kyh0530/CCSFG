@@ -920,122 +920,145 @@ const layoutSeats = (seats, wdtRow, forceGrid = false, autoCols = AUTO_COLS) => 
 };
 
 
-/* 좌석 한 칸 */
-const SeatBox = ({ r, scale, selected, onSelect }) => {
+/* 주문 상품 문자열 풀기.
+ * STB_ODR_GD_NM 은 '상품명@수량' 을 '@@' 로 이은 값이다
+ * (CubeStation tablet_order_db._build_stb_gd_list, PB sf_bsn_gd_list 와 같은 형식).
+ * 상품명 앞에는 단가가 붙어 온다 — 예: '5500 찬스반찬@1@@8000 찬스반찬@2' */
+const parseOrders = (raw) => {
+  if (!raw) return [];
+  return String(raw).split('@@').map(part => {
+    const i = part.lastIndexOf('@');
+    return i < 0
+      ? { nm: part.trim(), qty: '' }
+      : { nm: part.slice(0, i).trim(), qty: part.slice(i + 1).trim() };
+  }).filter(o => o.nm);
+};
+
+/* 주문 내역을 '상품명 수량' 한 줄씩으로 (툴팁·상세용) */
+const ordersText = (raw) => parseOrders(raw).map(o => `${o.nm} ${o.qty}`).join('\n');
+
+const hhmm = (iso) => (iso ? String(iso).slice(11, 16) : '');
+const fmtClock = (m) => {
+  const n = Math.max(0, Number(m) || 0);
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+};
+
+
+/* 좌석 한 칸 — 칸이 넉넉하면 매장 계산대 화면처럼 주문 내역을 줄로 펼친다 */
+const SeatBox = ({ r, scale }) => {
   const stl      = SEAT_STYLE[r.state] || SEAT_STYLE.free;
   const fixture  = r.state === 'fixture';
+  const busy     = !fixture && r.state !== 'free';
   const el       = r.elapsed_min ?? 0;
   const isLong   = r.state === 'used' && el >= STAY_LONG;
   const isWarn   = r.state === 'used' && !isLong && el >= STAY_WARN;
   /* POS에서 지정한 칸 색은 테두리로만 남긴다 — 채움색은 점유 상태가 가져간다 */
   const posColor = pbColorToCss(r.dp_color);
   const bd = isLong ? '#ef4444' : isWarn ? '#f97316' : (posColor || stl.bd);
-  const f  = (px) => Math.max(8, Math.round(px * scale));
 
+  /* 글씨는 캔버스 축소율을 그대로 따르면 작아서 안 읽힌다 — 기준 크기 아래로는 줄이지 않는다 */
+  const f = (px) => Math.max(px, Math.round(px * scale));
+  const w = r._w * scale;
+  const h = r._h * scale;
+
+  const orders = busy ? parseOrders(r.gd_nm) : [];
+  /* 자리가 차 있으면 칸 크기와 상관없이 같은 구성으로 그린다 — 머리줄(이름·금액) + 주문 줄.
+   * 이름과 금액이 한 줄에 못 들어갈 만큼 좁거나 원형 칸일 때만 요약형으로 떨어진다. */
+  const rich  = busy && r.shape !== 'C' && w >= 96;
+  const tight = h < 104 || w < 150;   // 낮거나 좁은 칸 — 여백과 글자를 조인다
+
+  const box = {
+    position: 'absolute',
+    left: r._x * scale, top: r._y * scale, width: w, height: h,
+    boxSizing: 'border-box', overflow: 'hidden',
+    background: stl.bg, color: stl.fg,
+    border: `${isLong || isWarn ? 2 : 1}px solid ${bd}`,
+    borderRadius: r.shape === 'C' ? '50%' : Math.max(4, Math.round(8 * scale)),
+    display: 'flex', flexDirection: 'column',
+    cursor: 'default',
+  };
+  const tip = fixture ? r.stb_nm
+    : [`${r.stb_nm} · ${stl.label}`, ordersText(r.gd_nm), r.memo].filter(Boolean).join('\n');
+
+  if (rich) {
+    return (
+      <div title={tip} style={{ ...box, alignItems: 'stretch', justifyContent: 'flex-start' }}>
+        {/* 머리 — 테이블명 · 인원 · 금액 */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 4,
+          padding: tight ? '3px 5px' : '4px 7px',
+          background: stl.fg, color: '#fff', flexShrink: 0,
+        }}>
+          <span style={{ fontSize: f(tight ? 12 : 13), fontWeight: 800 }}>{r.stb_nm}</span>
+          {Number(r.vst_cnt) > 0 && w >= 130 && (
+            <span style={{
+              fontSize: f(10), fontWeight: 700, padding: '1px 6px',
+              borderRadius: 9, background: 'rgba(255,255,255,.22)',
+            }}>{r.vst_cnt}명</span>
+          )}
+          {r.mts_yn === 'Y' && w >= 150 && <span style={{ fontSize: f(9), fontWeight: 700 }}>합석</span>}
+          <span style={{
+            marginLeft: 'auto', fontSize: f(tight ? 12 : 13), fontWeight: 800, whiteSpace: 'nowrap',
+          }}>{numFmt(r.amt)}</span>
+        </div>
+
+        {/* 첫 주문 시각과 경과 — 좁은 칸은 경과만 */}
+        <div style={{
+          fontSize: f(tight ? 9 : 10), textAlign: 'right', opacity: 0.75,
+          padding: tight ? '1px 5px 0' : '2px 7px 0',
+        }}>
+          {w >= 130 && `${hhmm(r.odr_fm_tm)} `}[{fmtClock(el)}]
+        </div>
+
+        {/* 주문 내역 — 칸을 넘치면 잘린다(전체는 마우스를 올리면 보인다) */}
+        <div style={{
+          flex: 1, minHeight: 0, overflow: 'hidden',
+          padding: tight ? '1px 5px 4px' : '2px 7px 5px',
+        }}>
+          {orders.map((o, i) => (
+            <div key={i} style={{
+              display: 'flex', gap: 6, fontSize: f(tight ? 10 : 11), lineHeight: 1.45,
+            }}>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {o.nm}
+              </span>
+              <span style={{ fontWeight: 700 }}>{o.qty}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  /* 이름·금액이 한 줄에 못 들어갈 만큼 좁은 칸, 원형 칸, 빈자리 — 가운데 정렬 요약 */
   return (
-    <div
-      onClick={fixture ? undefined : () => onSelect(r)}
-      title={fixture ? r.stb_nm
-        : [`${r.stb_nm} · ${stl.label}`, r.gd_nm, r.add_gd_nm].filter(Boolean).join('\n')}
-      style={{
-        position: 'absolute',
-        left: r._x * scale, top: r._y * scale,
-        width: r._w * scale, height: r._h * scale,
-        boxSizing: 'border-box', overflow: 'hidden', padding: 2,
-        background: stl.bg, color: stl.fg,
-        border: `${isLong || isWarn ? 2 : 1}px solid ${bd}`,
-        outline: selected ? '2px solid #2563eb' : 'none',
-        borderRadius: r.shape === 'C' ? '50%' : Math.max(4, Math.round(8 * scale)),
-        display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 1,
-        cursor: fixture ? 'default' : 'pointer',
-      }}
-    >
+    <div title={tip} style={{
+      ...box, alignItems: 'center', justifyContent: 'center', gap: 2, padding: 2,
+    }}>
       <div style={{
-        fontSize: f(13), fontWeight: 700, lineHeight: 1.1, maxWidth: '100%',
+        fontSize: f(13), fontWeight: 700, lineHeight: 1.15, maxWidth: '100%',
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
       }}>{r.stb_nm}</div>
 
       {!fixture && r.state === 'free' && (
-        <div style={{ fontSize: f(10) }}>{stl.label}</div>
+        <div style={{ fontSize: f(11) }}>{stl.label}</div>
       )}
-      {!fixture && r.state !== 'free' && (
+      {busy && (
         <>
-          <div style={{ fontSize: f(10), fontWeight: 600 }}>
-            {Number(r.vst_cnt) > 0 ? `${r.vst_cnt}명 · ` : ''}{fmtStayShort(r.elapsed_min)}
+          <div style={{ fontSize: f(11), fontWeight: 600 }}>
+            {Number(r.vst_cnt) > 0 ? `${r.vst_cnt}명 · ` : ''}{fmtStayShort(el)}
           </div>
-          <div style={{ fontSize: f(11), fontWeight: 700 }}>{numFmt(r.amt)}</div>
-          {/* 지금 주문 중인 상품 — 칸이 충분히 클 때만. 전체 내역은 마우스를 올리거나 칸을 누르면 본다 */}
-          {r.gd_nm && r._h * scale >= 64 && (
+          <div style={{ fontSize: f(13), fontWeight: 700 }}>{numFmt(r.amt)}</div>
+          {orders.length > 0 && h >= 72 && (
             <div style={{
-              fontSize: f(9), fontWeight: 500, opacity: 0.8, maxWidth: '100%',
+              fontSize: f(10), fontWeight: 500, maxWidth: '100%',
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            }}>{r.gd_nm}</div>
+            }}>{orders[0].nm}{orders.length > 1 ? ` 외 ${orders.length - 1}` : ''}</div>
           )}
         </>
       )}
-      {r.mts_yn === 'Y' && (
+      {r.mts_yn === 'Y' && !busy && (
         <div style={{ position: 'absolute', top: 2, right: 4, fontSize: f(9), fontWeight: 700 }}>합석</div>
-      )}
-    </div>
-  );
-};
-
-
-/* 선택한 좌석 상세 — 배치도 오른쪽 세로 패널 (폭은 KPI 카드 1칸과 동일) */
-const SeatDetail = ({ r }) => {
-  if (!r) {
-    return (
-      <div style={st.detailEmpty}>칸을 누르면<br />주문 내용을 보여줍니다.</div>
-    );
-  }
-  const stl = SEAT_STYLE[r.state] || SEAT_STYLE.free;
-  const items = [
-    ['인원',     Number(r.vst_cnt) > 0 ? `${r.vst_cnt}명` : '-'],
-    ['경과',     r.state === 'free' ? '-' : fmtStay(r.elapsed_min)],
-    ['담당',     r.suser_nm || '-'],
-    ['고객',     r.cs_nm || '-'],
-    ['주문 POS', r.use_pos_nm || '-'],
-    ['합석',     r.mts_yn === 'Y' ? `예 (${r.mts_bs_stb || '-'})` : '아니오'],
-  ];
-  const orders = [r.gd_nm, r.add_gd_nm].filter(Boolean).join(', ');
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 15, fontWeight: 800, color: '#111827' }}>{r.stb_nm}</span>
-        <span style={{
-          fontSize: 10.5, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
-          background: stl.bg, color: stl.fg, border: `1px solid ${stl.bd}`,
-        }}>{stl.label}</span>
-      </div>
-
-      <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: -0.5, color: '#111827', lineHeight: 1 }}>
-        {fmtW(r.amt)}
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(70px, 1fr))', gap: '6px 10px' }}>
-        {items.map(([k, v]) => (
-          <div key={k} style={{ fontSize: 11, minWidth: 0 }}>
-            <div style={{ color: '#9ca3af' }}>{k}</div>
-            <div style={{ color: '#374151', fontWeight: 600, overflow: 'hidden',
-                          textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</div>
-          </div>
-        ))}
-      </div>
-
-      {orders && (
-        <div>
-          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>주문</div>
-          <div style={{ fontSize: 11, color: '#374151', lineHeight: 1.6,
-                        maxHeight: 150, overflowY: 'auto' }}>{orders}</div>
-        </div>
-      )}
-      {r.memo && (
-        <div>
-          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>메모</div>
-          <div style={{ fontSize: 11, color: '#b45309', lineHeight: 1.6 }}>{r.memo}</div>
-        </div>
       )}
     </div>
   );
@@ -1044,7 +1067,6 @@ const SeatDetail = ({ r }) => {
 
 const TableTab = ({ data, shops, shopId, onShopId }) => {
   const [minorId, setMinorId] = useState('');
-  const [sel, setSel] = useState(null);
   const boxRef = useRef(null);
   const [boxW, setBoxW] = useState(CANVAS_W);
 
@@ -1064,9 +1086,8 @@ const TableTab = ({ data, shops, shopId, onShopId }) => {
   const seats  = data?.seats   || [];
   const s      = data?.summary || {};
 
-  /* 조회 결과가 바뀌면 분류 선택을 추려내고 상세는 닫는다 */
+  /* 조회 결과가 바뀌면 분류 선택을 추려낸다 */
   useEffect(() => {
-    setSel(null);
     setMinorId(prev => (minors.some(m => m.stbmr_id === prev) ? prev
                                                               : (minors[0]?.stbmr_id ?? '')));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1133,50 +1154,41 @@ const TableTab = ({ data, shops, shopId, onShopId }) => {
 
       <KpiRow cards={cards} />
 
-      {/* 매장 POS 가 보통 1024x768 이라 세로가 귀하다. 상세는 아래가 아니라 오른쪽에 둔다. */}
-      <div style={st.boardRow}>
-        {/* 제목·부제·분류 선택을 한 줄에 모은다. ChartCard 는 부제를 제목 아래 줄로,
-            children 을 그 아래로 내려 세 줄이 되므로 여기서는 쓰지 않는다. */}
-        <div style={{ ...st.card, height: 'auto' }}>
-          <div style={st.boardHead}>
-            <span style={st.cardTitle}>
-              🪑 테이블 배치 현황
-              <InfoTip text={'[색 보는 법]\n· {#4ade80}초록{/} 사용중\n· {#fbbf24}노랑{/} 결제완료 — 계산은 끝났고 아직 정리 전\n· {#9ca3af}회색{/} 공석\n· 테두리 {#fb923c}주황{/} 2시간 초과\n· 테두리 {#f87171}빨강{/} 3시간 초과'} />
-            </span>
-            <span style={st.cardDesc}>
-              {curMinor ? `${curMinor.stbmr_nm} · 테이블 ${seatCnt}개` : ''}
-            </span>
-            {minors.length > 1 && (
-              <span style={st.boardHeadPicks}>
-                {minors.map(m => (
-                  <button type="button" key={m.stbmr_id || '_none'}
-                    onClick={() => { setMinorId(m.stbmr_id); setSel(null); }}
-                    style={{ ...st.pick, ...(m.stbmr_id === (curMinor?.stbmr_id ?? '') ? st.pickOn : {}) }}>
-                    {m.stbmr_nm}
-                  </button>
-                ))}
-              </span>
-            )}
-          </div>
-
-          <div ref={boxRef} style={{ width: '100%', overflow: 'auto' }}>
-            <div style={{ position: 'relative', width: '100%', height: height * scale }}>
-              {laid.map(r => (
-                /* 격자 배치에서는 공백 칸(STB_DP_SPC_YN='Y')을 그리지 않는다.
-                   자리는 순서대로 잡아 뒀으므로 그 칸만 비어 보인다.
-                   좌표 배치에서는 벽·입구처럼 그림의 일부라 그대로 남긴다. */
-                (mode === 'grid' && r.state === 'fixture') ? null : (
-                  <SeatBox key={r.stb_id} r={r} scale={scale}
-                           selected={sel?.stb_id === r.stb_id}
-                           onSelect={setSel} />
-                )
+      {/* 제목·부제·분류 선택을 한 줄에 모은다. ChartCard 는 부제를 제목 아래 줄로,
+          children 을 그 아래로 내려 세 줄이 되므로 여기서는 쓰지 않는다. */}
+      <div style={{ ...st.card, height: 'auto' }}>
+        <div style={st.boardHead}>
+          <span style={st.cardTitle}>
+            🪑 테이블 배치 현황
+            <InfoTip text={'[색 보는 법]\n· {#4ade80}초록{/} 사용중\n· {#fbbf24}노랑{/} 결제완료 — 계산은 끝났고 아직 정리 전\n· {#9ca3af}회색{/} 공석\n· 테두리 {#fb923c}주황{/} 2시간 초과\n· 테두리 {#f87171}빨강{/} 3시간 초과'} />
+          </span>
+          <span style={st.cardDesc}>
+            {curMinor ? `${curMinor.stbmr_nm} · 테이블 ${seatCnt}개` : ''}
+          </span>
+          {minors.length > 1 && (
+            <span style={st.boardHeadPicks}>
+              {minors.map(m => (
+                <button type="button" key={m.stbmr_id || '_none'}
+                  onClick={() => setMinorId(m.stbmr_id)}
+                  style={{ ...st.pick, ...(m.stbmr_id === (curMinor?.stbmr_id ?? '') ? st.pickOn : {}) }}>
+                  {m.stbmr_nm}
+                </button>
               ))}
-            </div>
-          </div>
+            </span>
+          )}
         </div>
 
-        <div style={{ ...st.card, height: 'auto' }}>
-          <SeatDetail r={sel} />
+        <div ref={boxRef} style={{ width: '100%', overflow: 'auto' }}>
+          <div style={{ position: 'relative', width: '100%', height: height * scale }}>
+            {laid.map(r => (
+              /* 격자 배치에서는 공백 칸(STB_DP_SPC_YN='Y')을 그리지 않는다.
+                 자리는 순서대로 잡아 뒀으므로 그 칸만 비어 보인다.
+                 좌표 배치에서는 벽·입구처럼 그림의 일부라 그대로 남긴다. */
+              (mode === 'grid' && r.state === 'fixture') ? null : (
+                <SeatBox key={r.stb_id} r={r} scale={scale} />
+              )
+            ))}
+          </div>
         </div>
       </div>
     </>
@@ -1228,21 +1240,13 @@ const st = {
     border: '1px solid #e5e7eb', borderRadius: 14, padding: '4px 12px', cursor: 'pointer',
   },
   pickOn: { background: '#2563eb', borderColor: '#2563eb', color: '#fff' },
-  detailEmpty: {
-    display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
-    height: '100%', minHeight: 72, fontSize: 12, color: '#9ca3af', lineHeight: 1.7,
-  },
+
+  /* 보드 카드 머리 — 제목·부제·분류 선택을 한 줄에 */
   boardHead: {
     display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
     marginBottom: 8, flexShrink: 0,
   },
   boardHeadPicks: { display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 'auto' },
-  boardRow: {
-    display: 'grid',
-    /* 오른쪽 상세는 위 KPI 카드 1칸과 같은 폭 — kpiRow 가 repeat(5, 1fr) + gap 10 이다 */
-    gridTemplateColumns: 'minmax(0, 1fr) calc((100% - 40px) / 5)',
-    gap: 10, alignItems: 'stretch',
-  },
 };
 
 

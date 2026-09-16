@@ -66,6 +66,20 @@ const STAY_LONG = 180;
 const pctOf = (v, total) => (total ? (Number(v) / Number(total)) * 100 : 0);
 const hourLabel = (h) => (h < 24 ? `${h}시` : `익일 ${h - 24}시`);
 const fmtTime = (d) => (d ? d.toLocaleTimeString('ko-KR', { hour12: false }) : '');
+/* 주문 상품 문자열 풀기.
+ * STB_ODR_GD_NM 은 '상품명@수량' 을 '@@' 로 이은 값이다
+ * (CubeStation tablet_order_db._build_stb_gd_list, PB sf_bsn_gd_list 와 같은 형식).
+ * 상품명 앞에는 단가가 붙어 온다 — 예: '5500 찬스반찬@1@@8000 찬스반찬@2' */
+const parseOrders = (raw) => {
+  if (!raw) return [];
+  return String(raw).split('@@').map(part => {
+    const i = part.lastIndexOf('@');
+    return i < 0
+      ? { nm: part.trim(), qty: '' }
+      : { nm: part.slice(0, i).trim(), qty: part.slice(i + 1).trim() };
+  }).filter(o => o.nm);
+};
+
 const fmtStay = (m) => {
   if (m === null || m === undefined) return '-';
   const n = Math.max(0, Number(m) || 0);
@@ -395,7 +409,7 @@ const SeatRow = ({ r }) => {
   const isWarn = r.state === 'used' && !isLong && el >= STAY_WARN;
   const accent = isLong ? '#ef4444' : isWarn ? '#f97316' : (pbColorToCss(r.dp_color) || stl.bd);
 
-  const orders = [r.gd_nm, r.add_gd_nm].filter(Boolean).join(', ');
+  const orders = parseOrders(r.gd_nm);
   const facts = [
     Number(r.vst_cnt) > 0 ? `${r.vst_cnt}명` : null,
     busy ? fmtStay(r.elapsed_min) : null,
@@ -418,8 +432,17 @@ const SeatRow = ({ r }) => {
         <div style={st.seatFacts}>{facts.join(' · ')}</div>
       )}
 
-      {/* 지금 주문 중인 상품 */}
-      {orders && <div style={st.seatOrders}>{orders}</div>}
+      {/* 지금 주문 중인 상품 — 매장 계산대 화면과 같은 '상품명 · 수량' 줄 */}
+      {orders.length > 0 && (
+        <div style={st.seatOrders}>
+          {orders.map((o, i) => (
+            <div key={i} style={st.seatOrderLine}>
+              <span style={{ flex: 1, minWidth: 0 }}>{o.nm}</span>
+              <span style={{ fontWeight: 700 }}>{o.qty}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {r.memo && <div style={st.seatMemo}>{r.memo}</div>}
     </div>
   );
@@ -763,7 +786,8 @@ const st = {
   },
   seatAmt: { marginLeft: 'auto', fontSize: 14, fontWeight: 700, color: '#111827', flexShrink: 0 },
   seatFacts: { fontSize: 11, color: '#6b7280', marginTop: 4 },
-  seatOrders: { fontSize: 11.5, color: '#374151', marginTop: 4, lineHeight: 1.5 },
+  seatOrders: { marginTop: 5, paddingTop: 5, borderTop: '1px solid #f1f5f9' },
+  seatOrderLine: { display: 'flex', gap: 8, fontSize: 12, color: '#374151', lineHeight: 1.6 },
   seatMemo: { fontSize: 11, color: '#b45309', marginTop: 3, lineHeight: 1.5 },
   /* 빈 메시지 / 로딩 */
   emptyMsg: { textAlign: 'center', padding: 48, color: '#9ca3af', fontSize: 13 },

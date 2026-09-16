@@ -42,6 +42,18 @@ SRC_WEBCC = "WEBCC"
 #   상품PLU관리 > [POS별 분류 설정]이 이미 센터 DB의 POS_GOODS_MINOR 에 등록하고
 #   매장 마스터 수신으로 같은 매장 테이블을 채운다. 설정 배포까지 끼면 두 경로가
 #   서로 덮으므로 원본을 하나로 둔다.
+#
+# ⚠ STABLE(테이블/좌석, stable + stable_minor)도 여기 없다. POS_GOODS_MINOR 와 같은 이유다.
+#   stable / stable_minor 는 이미 **매장 마스터 수신 항목**이라 본사에서 매장으로 내려간다.
+#   설정 배포까지 끼면 같은 테이블을 두 경로가 서로 덮는다. 원본을 하나로 둔다.
+#
+#   게다가 이 표는 순수 마스터도 아니다. 매장 POS 가 5분마다 좌석 현황을 덮어쓰고
+#   (business/rt_sales_mix_db.py:359), 같은 행에 STB_USE_YN/STB_CRG_YN/BSN_NO/BSN_DT 같은
+#   영업 중 값이 들어 있다(외부적용/db스키마/stable.sql). 매장의 복원은 DELETE 후 INSERT 라
+#   내려보내면 영업 중인 좌석 상태까지 날아간다.
+#
+#   STABLE 은 재해복구 백업(CUBECENTER.SHOP_CFG_SNAPSHOT) 9종에만 있는 종류다.
+#   이 설정 배포 경로(8종)와는 무관하니 "9종에 맞춘다" 며 되살리지 말 것.
 KIND_ORDER = ["SHOP", "POS", "REGISTRY",
               "POS_PRINTER", "KIOSK_CFG", "TABLET_CFG", "COMPONENT", "PRINT_FORM"]
 
@@ -88,12 +100,21 @@ def pack(obj) -> tuple:
 
 
 def unpack(fmt: str, text: str):
-    """두 형식 모두 읽는다. CubeStation _unpack 과 대칭."""
+    """두 형식 모두 읽는다. CubeStation _unpack 과 대칭.
+
+    본문이 중간에서 끊기면 json 오류가 그대로 화면에 뜨는데 원인을 알 수 없다.
+    어디까지 읽혔는지 함께 알려 준다 (레거시 드라이버가 긴 텍스트를 자른 경우가 있었다).
+    """
     if not text:
         return {}
-    if fmt == FMT_GZIP:
-        return json.loads(gzip.decompress(base64.b64decode(text)).decode("ascii"))
-    return json.loads(text)
+    try:
+        if fmt == FMT_GZIP:
+            return json.loads(gzip.decompress(base64.b64decode(text)).decode("ascii"))
+        return json.loads(text)
+    except Exception as e:
+        raise ValueError(
+            f"설정 본문을 읽지 못했습니다 (형식 {fmt}, 받은 길이 {len(text):,}자). "
+            f"본문이 중간에서 끊겼을 수 있습니다: {e}") from e
 
 
 def etag_of(text: str) -> str:
@@ -116,6 +137,40 @@ def row_count(obj: dict) -> int:
 # ══════════════════════════════════════════════════════════
 #  조회
 # ══════════════════════════════════════════════════════════
+# 긴 텍스트를 한 번에 받으면 4096 경계에서 값이 깨진다(잘림/제어문자 혼입).
+# 레거시 'SQL Server' 드라이버 + nvarchar(max) 조합 문제라 우리가 직접 잘라 읽는다.
+# 연결 인코딩 설정으로 우회하지 않는다 - 그건 로그인 장애를 낸 전례가 있다.
+TEXT_CHUNK = 4000
+
+
+def _read_long_text(cur, table: str, where_sql: str, params: tuple,
+                    col: str = "DATA_TEXT") -> str:
+    """table.col(nvarchar(max)) 을 4000자씩 나눠 읽어 이어 붙인다.
+
+    table / where_sql / col 은 이 모듈 안의 고정 문자열이다 (외부 입력 아님).
+    """
+    cur.execute(
+        f"SELECT DATALENGTH({col}) / 2 FROM {table} WITH(NOLOCK) WHERE {where_sql}",
+        params,
+    )
+    row = cur.fetchone()
+    total = int(row[0]) if row and row[0] else 0
+    if total <= 0:
+        return ""
+
+    parts = []
+    pos = 1
+    while pos <= total:
+        cur.execute(
+            f"SELECT SUBSTRING({col}, ?, ?) FROM {table} WITH(NOLOCK) WHERE {where_sql}",
+            (pos, TEXT_CHUNK) + tuple(params),
+        )
+        r = cur.fetchone()
+        parts.append(r[0] if r and r[0] else "")
+        pos += TEXT_CHUNK
+    return "".join(parts)
+
+
 def _row_dict(cur):
     columns = [desc[0] for desc in cur.description]
     row = cur.fetchone()
@@ -130,7 +185,8 @@ def load_kind(conn: pyodbc.Connection, accdt_id: str, kind: str,
     cur = conn.cursor()
     cur.execute(
         """
-        SELECT DATA_FMT, DATA_TEXT, ROW_CNT, RAW_BYTES, CFG_VER, CFG_ETAG,
+        -- 본문(DATA_TEXT) 은 여기서 읽지 않는다. _read_long_text 로 나눠 읽는다.
+        SELECT DATA_FMT, ROW_CNT, RAW_BYTES, CFG_VER, CFG_ETAG,
                APPLY_ST, DN_VER, DN_DT, APL_VER, APL_DT, APL_MSG,
                SRC_ACCDT_ID, SRC_TPL_ID, BSN_DT, POS_ID, TRIGGER_KIND,
                CRET_USRID, CRET_DT, MOD_USRID, MOD_DT
@@ -143,7 +199,12 @@ def load_kind(conn: pyodbc.Connection, accdt_id: str, kind: str,
     meta = _row_dict(cur)
     if not meta:
         return {}
-    meta["payload"] = unpack(meta.pop("DATA_FMT"), meta.pop("DATA_TEXT"))
+    text = _read_long_text(
+        cur, "SHOP_CFG_SNAPSHOT",
+        "SHOP_ACCDT_ID = ? AND BACKUP_KIND = ? AND SRC_ST = ? AND LIVE_YN = 'Y'",
+        (accdt_id, kind, src_st),
+    )
+    meta["payload"] = unpack(meta.pop("DATA_FMT"), text)
     return meta
 
 
@@ -171,7 +232,8 @@ def load_common(conn: pyodbc.Connection, kind: str) -> dict:
     cur = conn.cursor()
     cur.execute(
         """
-        SELECT DATA_FMT, DATA_TEXT, ROW_CNT, CFG_VER, CFG_ETAG, APPLY_ST, MOD_DT
+        -- 본문은 _read_long_text 로 나눠 읽는다 (load_kind 주석 참고)
+        SELECT DATA_FMT, ROW_CNT, CFG_VER, CFG_ETAG, APPLY_ST, MOD_DT
           FROM SHOP_CFG_COMMON WITH(NOLOCK)
          WHERE BACKUP_KIND = ? AND LIVE_YN = 'Y'
         """,
@@ -180,7 +242,9 @@ def load_common(conn: pyodbc.Connection, kind: str) -> dict:
     meta = _row_dict(cur)
     if not meta:
         return {}
-    meta["payload"] = unpack(meta.pop("DATA_FMT"), meta.pop("DATA_TEXT"))
+    text = _read_long_text(cur, "SHOP_CFG_COMMON",
+                           "BACKUP_KIND = ? AND LIVE_YN = 'Y'", (kind,))
+    meta["payload"] = unpack(meta.pop("DATA_FMT"), text)
     return meta
 
 
@@ -436,6 +500,30 @@ def _meta_cols(shop: dict) -> tuple:
     )
 
 
+def _fill_blank_meta(cur, shop: dict, kind: str, src_st: str) -> None:
+    """참조값(H_ID/S_ID) 중 비어 있는 것만 채운다.
+
+    소속은 나중에 알게 되는 값이다 - ASP 자동등록 없이 인증받은 매장은 인증 등록에
+    소속이 없고(accdt auth_list.php), 매장이 설정을 올릴 때 본문에서야 알 수 있다.
+    그런데 내용이 그대로면 save_kind 가 UPDATE 자체를 건너뛰므로, 설정이 안정된 매장은
+    참조값이 영영 비어 있게 된다. 그 경우에도 이 한 줄은 메운다.
+
+    이미 값이 있으면 건드리지 않는다.
+    """
+    h_id = shop.get("h_id")
+    s_id = shop.get("s_id")
+    if not (h_id or s_id):
+        return
+    cur.execute(
+        "UPDATE SHOP_CFG_SNAPSHOT "
+        "   SET H_ID = CASE WHEN ISNULL(H_ID, '') = '' THEN ? ELSE H_ID END, "
+        "       S_ID = CASE WHEN ISNULL(S_ID, '') = '' THEN ? ELSE S_ID END "
+        " WHERE SHOP_ACCDT_ID = ? AND BACKUP_KIND = ? AND SRC_ST = ? "
+        "   AND (ISNULL(H_ID, '') = '' OR ISNULL(S_ID, '') = '')",
+        (h_id, s_id, shop["accdt_id"], kind, src_st),
+    )
+
+
 def save_kind(conn: pyodbc.Connection, shop: dict, kind: str, payload: dict,
               username: str, src_st: str = SRC_WEBCC,
               src_accdt_id: str = None, src_tpl_id: str = None) -> dict:
@@ -460,6 +548,8 @@ def save_kind(conn: pyodbc.Connection, shop: dict, kind: str, payload: dict,
     row = cur.fetchone()
 
     if row and (row[1] or "") == tag:
+        # 본문은 그대로여도 참조값은 뒤늦게 알게 될 수 있다 (_fill_blank_meta 주석)
+        _fill_blank_meta(cur, shop, kind, src_st)
         return {"changed": False, "ver": int(row[0] or 1)}
 
     if row:
@@ -668,15 +758,19 @@ def load_template(conn: pyodbc.Connection, tpl_id: str, gid: str = "") -> dict:
     """표준 템플릿을 폼 형태로 읽어온다."""
     cur = conn.cursor()
     cur.execute(
-        "SELECT BACKUP_KIND, DATA_FMT, DATA_TEXT FROM SHOP_CFG_TPL WITH(NOLOCK) "
+        "SELECT BACKUP_KIND, DATA_FMT FROM SHOP_CFG_TPL WITH(NOLOCK) "
         " WHERE TPL_ID = ? AND LIVE_YN = 'Y' AND BACKUP_KIND <> '_ROOT'",
         tpl_id,
     )
     payloads = {}
     want = set(S.kinds_of(gid))
-    for kind, fmt, text in cur.fetchall():
-        if kind in want:
-            payloads[kind] = unpack(fmt, text)
+    # 본문은 종류별로 나눠 읽는다 (커서를 다시 쓰므로 목록을 먼저 확정)
+    rows = [(k, f) for k, f in cur.fetchall() if k in want]
+    for kind, fmt in rows:
+        text = _read_long_text(
+            cur, "SHOP_CFG_TPL",
+            "TPL_ID = ? AND BACKUP_KIND = ? AND LIVE_YN = 'Y'", (tpl_id, kind))
+        payloads[kind] = unpack(fmt, text)
     return {
         "form": strip_uncopyable(form_from_payloads(payloads, gid), gid),
         "payloads": payloads,
