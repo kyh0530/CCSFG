@@ -4,7 +4,8 @@ PB w_customer_cret 변환
 
 권한 (개인정보 보호 설계):
   - 화면 접근:  ccu_st in ('A','P','H') 또는 dpte_admin_yn='Y'  (PB open 이벤트와 동일: 관리자/파트너/본사)
-  - 원본 열람:  ccu_st in ('A','H') / shop_admin_yn='Y' / dpte_admin_yn='Y'  (파트너 'P'·일반매장 'S'는 마스킹)
+  - 원본 열람:  ccu_st in ('A','H','P') / shop_admin_yn='Y' / dpte_admin_yn='Y'  (일반매장 'S'는 마스킹)
+               ※ 파트너(P)는 관리자와 동일하게 전체 권한 (2026-09-23 사용자 규정)
   - 저장/수정:  원본 열람 권한자만 (마스킹 값 저장 방지)
   ※ dpte_admin_yn='Y' = 일반 사용자라도 고객관리 권한 부여(cc_user 플래그, CcUserCretRtv 화면)
 """
@@ -16,7 +17,7 @@ from typing import List
 from common_db import get_db
 from mask_utils import mask_customer
 from master_data.customer_cret_db import (
-    fetch_minor_options, fetch_customer_list, save_customers, MAX_LIST_ROWS,
+    fetch_minor_options, fetch_customer_list, save_customers, find_bulk_duplicates, MAX_LIST_ROWS,
 )
 
 router = APIRouter(prefix="/api/customer-cret", tags=["고객관리등록"])
@@ -51,19 +52,27 @@ def _require_access(session: dict):
 
 
 def _can_unmask(session: dict) -> bool:
-    """원본(언마스킹) 열람 권한: CC마스터 / 전체관리자(A)·본사(H) / 매장관리자(shop_admin) / 고객관리권한(dpte_admin)"""
+    """원본(언마스킹) 열람 권한: CC마스터 / 전체관리자(A)·본사(H)·파트너(P) / 매장관리자(shop_admin) / 고객관리권한(dpte_admin)"""
     return (_is_cc_master(session)
-            or session.get("ccu_st") in ("A", "H")
+            or session.get("ccu_st") in ("A", "H", "P")
             or session.get("shop_admin_yn") == "Y"
             or session.get("dpte_admin_yn") == "Y")
 
 
+# 매장이 고정된 계정 — 매장(S)·업로드(U). 화면 PageToolbar 의 매장 잠금과 같은 규칙.
+_SHOP_LOCKED_ST = ("S", "U")
+
+
+def _is_shop_locked(session: dict) -> bool:
+    return (session.get("ccu_st") or "") in _SHOP_LOCKED_ST
+
+
 def _scope_shop_user(session: dict, h_id: str, s_id: str, shop_id: str):
     """
-    매장(S) 사용자는 자기 매장만 조회/저장 가능 → 파라미터 조작 방지를 위해
+    매장(S)·업로드(U) 사용자는 자기 매장만 조회/저장 가능 → 파라미터 조작 방지를 위해
     세션의 h_id/s_id/shop_id 로 강제 고정(서버측 스코핑). 그 외 권한은 그대로.
     """
-    if session.get("ccu_st") == "S":
+    if _is_shop_locked(session):
         return (
             session.get("h_id") or h_id,
             session.get("s_id") or s_id,
@@ -143,6 +152,27 @@ class CustomerSaveRequest(BaseModel):
     rows: List[dict]
 
 
+@router.post("/bulk-check")
+def check_bulk_duplicates(
+    request: Request,
+    body: CustomerSaveRequest,
+    h_id: str = Query(..., description="본사 ID"),
+    s_id: str = Query(..., description="브랜드 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """일괄등록 저장 전 고객ID·전화번호 중복 검사 (rows: [{row, cs_id, cs_mst_tel}])"""
+    session = _get_session(request)
+    _require_access(session)
+    # 기존 고객 이름·ID 가 결과에 나오므로 원본 열람 권한자만 (= 일괄등록 가능자)
+    if not _can_unmask(session):
+        raise HTTPException(status_code=403, detail="고객 정보 저장 권한이 없습니다.")
+    h_id, s_id, _ = _scope_shop_user(session, h_id, s_id, "ALL")
+    try:
+        return find_bulk_duplicates(conn, h_id, s_id, body.rows)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"중복 확인 오류: {e}") from e
+
+
 @router.post("/save")
 def save_customer_rows(
     request: Request,
@@ -160,11 +190,14 @@ def save_customer_rows(
     if not body.rows:
         raise HTTPException(status_code=400, detail="저장할 데이터가 없습니다.")
 
-    # 매장(S) 사용자는 자기 매장으로 강제 스코핑
+    # 매장(S)·업로드(U) 사용자는 자기 매장으로 강제 스코핑.
+    # 일괄등록은 행마다 가입매장을 고르므로, 신규 행의 가입매장도 자기 매장으로 고정한다
+    # (행별 가입매장으로 다른 매장에 고객을 만드는 것 방지).
     h_id, s_id, shop_id = _scope_shop_user(session, h_id, s_id, shop_id)
     username = session.get("username", "")
     try:
-        return save_customers(conn, h_id, s_id, shop_id, body.rows, username)
+        return save_customers(conn, h_id, s_id, shop_id, body.rows, username,
+                              lock_shop=_is_shop_locked(session))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:

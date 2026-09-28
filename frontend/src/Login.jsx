@@ -214,7 +214,7 @@ const Login = ({ onSuccess }) => {
           display: flex;
           align-items: center;
           justify-content: center;
-          background: #131a2b;
+          background: #f5f7fb;
           font-family: 'IBM Plex Sans KR', sans-serif;
           position: relative;
           overflow: hidden;
@@ -226,10 +226,10 @@ const Login = ({ onSuccess }) => {
           left: -50%;
           width: 200%;
           height: 200%;
-          background: 
-            radial-gradient(ellipse at 20% 50%, rgba(16, 85, 170, 0.12) 0%, transparent 50%),
-            radial-gradient(ellipse at 80% 20%, rgba(0, 200, 150, 0.08) 0%, transparent 50%),
-            radial-gradient(ellipse at 50% 80%, rgba(100, 60, 180, 0.06) 0%, transparent 50%);
+          background:
+            radial-gradient(ellipse at 20% 50%, rgba(26, 109, 255, 0.06) 0%, transparent 50%),
+            radial-gradient(ellipse at 80% 20%, rgba(0, 200, 150, 0.06) 0%, transparent 50%),
+            radial-gradient(ellipse at 50% 80%, rgba(100, 60, 180, 0.03) 0%, transparent 50%);
           animation: bgShift 20s ease-in-out infinite alternate;
         }
         @keyframes bgShift {
@@ -240,8 +240,8 @@ const Login = ({ onSuccess }) => {
           position: absolute;
           inset: 0;
           background-image: 
-            linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            linear-gradient(rgba(15,23,42,0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(15,23,42,0.03) 1px, transparent 1px);
           background-size: 60px 60px;
           pointer-events: none;
         }
@@ -276,62 +276,58 @@ const Login = ({ onSuccess }) => {
         .status-text, .status-time {
           font-family: 'JetBrains Mono', monospace;
           font-size: 0.7rem;
-          color: rgba(255,255,255,0.45);
+          color: #64748b;
           letter-spacing: 0.05em;
         }
         .login-card {
-          background: linear-gradient(165deg, rgba(30, 38, 58, 0.97), rgba(22, 28, 45, 0.98));
-          border: 1px solid rgba(255,255,255,0.1);
+          background: #fff;
+          border: 1px solid #e5e7eb;
           border-radius: 16px;
           padding: 2.5rem 2rem 2rem;
-          backdrop-filter: blur(20px);
-          box-shadow: 0 4px 24px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.05) inset, 0 1px 0 rgba(255,255,255,0.08) inset;
+          box-shadow: 0 10px 30px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.05);
         }
         .logo-area { text-align: center; margin-bottom: 2rem; }
         .logo-icon {
-          width: 48px; height: 48px; margin: 0 auto 1rem; border-radius: 12px;
-          background: linear-gradient(135deg, #1a6dff, #00c896);
-          display: flex; align-items: center; justify-content: center;
-          font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1rem; color: #fff;
-          box-shadow: 0 4px 16px rgba(26, 109, 255, 0.25);
+          display: block; width: 48px; height: 48px; margin: 0 auto 1rem;
+          filter: drop-shadow(0 4px 10px rgba(31, 95, 209, 0.25));
         }
-        .logo-title { font-size: 1.35rem; font-weight: 700; color: #fff; }
-        .logo-title span { color: #00c896; }
+        .logo-title { font-size: 1.35rem; font-weight: 700; color: #111827; }
+        .logo-title span { color: #00b386; }
         .logo-subtitle {
           font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
-          color: rgba(255,255,255,0.35); letter-spacing: 0.15em; text-transform: uppercase; margin-top: 0.35rem;
+          color: #94a3b8; letter-spacing: 0.15em; text-transform: uppercase; margin-top: 0.35rem;
         }
         .input-group { margin-bottom: 1.25rem; position: relative; }
         .input-label {
           display: block; font-size: 0.7rem; font-weight: 500;
-          color: rgba(255,255,255,0.5); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.5rem;
+          color: #64748b; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 0.5rem;
         }
         .input-wrapper { position: relative; display: flex; align-items: center; }
         .input-icon {
           position: absolute; left: 14px; width: 16px; height: 16px;
-          color: rgba(255,255,255,0.3); pointer-events: none; transition: color 0.2s;
+          color: #94a3b8; pointer-events: none; transition: color 0.2s;
         }
-        .input-icon.focused { color: #00c896; }
+        .input-icon.focused { color: #00b386; }
         .login-input {
           width: 100%; padding: 0.8rem 0.9rem 0.8rem 2.6rem;
-          background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;
-          color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; outline: none; transition: all 0.25s ease;
+          background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+          color: #111827; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; outline: none; transition: all 0.25s ease;
         }
         .login-input::placeholder {
-          color: rgba(255,255,255,0.25); font-family: 'IBM Plex Sans KR', sans-serif; font-size: 0.8rem;
+          color: #cbd5e1; font-family: 'IBM Plex Sans KR', sans-serif; font-size: 0.8rem;
         }
         .login-input:focus {
-          border-color: rgba(0, 200, 150, 0.4); background: rgba(0, 200, 150, 0.03);
-          box-shadow: 0 0 0 3px rgba(0, 200, 150, 0.06);
+          border-color: rgba(0, 179, 134, 0.6); background: #fff;
+          box-shadow: 0 0 0 3px rgba(0, 200, 150, 0.12);
         }
         .error-msg {
           display: flex; align-items: center; gap: 0.4rem; padding: 0.6rem 0.8rem;
-          background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.15);
+          background: #fef2f2; border: 1px solid #fecaca;
           border-radius: 8px; margin-bottom: 1.25rem; animation: errorIn 0.3s ease;
         }
         @keyframes errorIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
         .error-msg svg { width: 14px; height: 14px; color: #ef4444; flex-shrink: 0; }
-        .error-msg span { font-size: 0.78rem; color: #fca5a5; line-height: 1.3; }
+        .error-msg span { font-size: 0.78rem; color: #b91c1c; line-height: 1.3; }
         .btn-login {
           width: 100%; padding: 0.85rem 1rem;
           background: linear-gradient(135deg, #1a6dff, #0052cc); color: #fff; border: none; border-radius: 10px;
@@ -348,11 +344,11 @@ const Login = ({ onSuccess }) => {
         .btn-login:disabled { opacity: 0.6; cursor: not-allowed; }
         .btn-secondary {
           width: 100%; padding: 0.7rem 1rem; background: transparent;
-          color: rgba(255,255,255,0.35); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;
+          color: #64748b; border: 1px solid #e2e8f0; border-radius: 10px;
           font-family: 'IBM Plex Sans KR', sans-serif; font-size: 0.8rem; font-weight: 500;
           cursor: pointer; transition: all 0.25s ease; margin-top: 0.6rem;
         }
-        .btn-secondary:hover { color: rgba(255,255,255,0.6); border-color: rgba(255,255,255,0.15); background: rgba(255,255,255,0.02); }
+        .btn-secondary:hover { color: #334155; border-color: #cbd5e1; background: #f8fafc; }
         .save-options {
           display: flex; align-items: center; gap: 1rem;
           margin-bottom: 1.25rem; padding: 0 0.1rem;
@@ -364,30 +360,30 @@ const Login = ({ onSuccess }) => {
         .save-check input { display: none; }
         .check-box {
           width: 16px; height: 16px; border-radius: 4px;
-          border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.03);
+          border: 1px solid #cbd5e1; background: #fff;
           position: relative; transition: all 0.2s ease; flex-shrink: 0;
         }
         .save-check input:checked + .check-box {
-          background: rgba(0, 200, 150, 0.2); border-color: rgba(0, 200, 150, 0.5);
+          background: rgba(0, 200, 150, 0.12); border-color: #00b386;
         }
         .save-check input:checked + .check-box::after {
           content: ''; position: absolute;
           left: 4.5px; top: 1.5px; width: 5px; height: 9px;
-          border: solid #00c896; border-width: 0 2px 2px 0;
+          border: solid #00a87e; border-width: 0 2px 2px 0;
           transform: rotate(45deg);
         }
         .check-label {
-          font-size: 0.75rem; color: rgba(255,255,255,0.4);
+          font-size: 0.75rem; color: #64748b;
           font-family: 'IBM Plex Sans KR', sans-serif; user-select: none;
         }
-        .save-check:hover .check-label { color: rgba(255,255,255,0.6); }
-        .save-check:hover .check-box { border-color: rgba(255,255,255,0.25); }
+        .save-check:hover .check-label { color: #334155; }
+        .save-check:hover .check-box { border-color: #94a3b8; }
         .footer {
           display: flex; align-items: center; justify-content: space-between;
-          margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(255,255,255,0.04);
+          margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid #f1f5f9;
         }
         .footer-left, .footer-right {
-          font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: rgba(255,255,255,0.25);
+          font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: #94a3b8;
         }
         .spinner {
           display: inline-block; width: 16px; height: 16px;
@@ -398,53 +394,53 @@ const Login = ({ onSuccess }) => {
 
         .modal-overlay {
           position: fixed; inset: 0; z-index: 100;
-          background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px);
+          background: rgba(15, 23, 42, 0.35); backdrop-filter: blur(4px);
           display: flex; align-items: center; justify-content: center; padding: 1rem;
           animation: fadeIn 0.2s ease;
         }
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         .modal-card {
-          background: linear-gradient(165deg, rgba(30, 38, 58, 0.99), rgba(22, 28, 45, 0.99));
-          border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 2rem;
-          width: 100%; max-width: 380px; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+          background: #fff;
+          border: 1px solid #e5e7eb; border-radius: 16px; padding: 2rem;
+          width: 100%; max-width: 380px; box-shadow: 0 12px 40px rgba(15,23,42,0.18);
           animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
         @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
         .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; }
-        .modal-title { font-size: 1.05rem; font-weight: 600; color: #fff; }
+        .modal-title { font-size: 1.05rem; font-weight: 600; color: #111827; }
         .modal-close {
           background: none; border: none; cursor: pointer; padding: 0.25rem; border-radius: 6px; transition: background 0.2s;
         }
-        .modal-close:hover { background: rgba(255,255,255,0.08); }
-        .modal-close svg { width: 18px; height: 18px; color: rgba(255,255,255,0.4); }
+        .modal-close:hover { background: #f1f5f9; }
+        .modal-close svg { width: 18px; height: 18px; color: #94a3b8; }
         .modal-user-info {
           display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem;
-          background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+          background: #f8fafc; border: 1px solid #e2e8f0;
           border-radius: 8px; margin-bottom: 1.25rem;
         }
-        .modal-user-info svg { color: #00c896; flex-shrink: 0; }
+        .modal-user-info svg { color: #00b386; flex-shrink: 0; }
         .modal-user-info span {
-          font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: rgba(255,255,255,0.7);
+          font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: #334155;
         }
         .modal-input {
           width: 100%; padding: 0.8rem 0.9rem;
-          background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;
-          color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; outline: none; transition: all 0.25s ease;
+          background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+          color: #111827; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; outline: none; transition: all 0.25s ease;
         }
         .modal-input::placeholder {
-          color: rgba(255,255,255,0.25); font-family: 'IBM Plex Sans KR', sans-serif; font-size: 0.8rem;
+          color: #cbd5e1; font-family: 'IBM Plex Sans KR', sans-serif; font-size: 0.8rem;
         }
         .modal-input:focus {
-          border-color: rgba(0, 200, 150, 0.4); background: rgba(0, 200, 150, 0.03);
-          box-shadow: 0 0 0 3px rgba(0, 200, 150, 0.06);
+          border-color: rgba(0, 179, 134, 0.6); background: #fff;
+          box-shadow: 0 0 0 3px rgba(0, 200, 150, 0.12);
         }
         .success-msg {
           display: flex; align-items: center; gap: 0.4rem; padding: 0.6rem 0.8rem;
-          background: rgba(0, 200, 150, 0.08); border: 1px solid rgba(0, 200, 150, 0.2);
+          background: #ecfdf5; border: 1px solid #a7f3d0;
           border-radius: 8px; margin-bottom: 1.25rem; animation: errorIn 0.3s ease;
         }
-        .success-msg svg { width: 14px; height: 14px; color: #00c896; flex-shrink: 0; }
-        .success-msg span { font-size: 0.78rem; color: #6ee7b7; line-height: 1.3; }
+        .success-msg svg { width: 14px; height: 14px; color: #059669; flex-shrink: 0; }
+        .success-msg span { font-size: 0.78rem; color: #047857; line-height: 1.3; }
 
         /* PWA 설치 배너 (PC에서는 숨김) */
         .pwa-banner { display: none; }
@@ -454,7 +450,7 @@ const Login = ({ onSuccess }) => {
           .login-root { align-items: flex-start; padding-top: 10vh; }
           .login-container { padding: 0 1rem; }
           .login-card { padding: 2rem 1.5rem 1.5rem; border-radius: 12px; }
-          .logo-icon { width: 40px; height: 40px; font-size: 0.85rem; border-radius: 10px; }
+          .logo-icon { width: 40px; height: 40px; }
           .logo-title { font-size: 1.2rem; }
           .logo-area { margin-bottom: 1.5rem; }
           .login-input { padding: 0.75rem 0.8rem 0.75rem 2.4rem; font-size: 1rem; }
@@ -465,8 +461,9 @@ const Login = ({ onSuccess }) => {
           .pwa-banner {
             display: flex; align-items: center; justify-content: space-between;
             margin-top: 12px; padding: 12px 14px;
-            background: linear-gradient(135deg, rgba(26, 60, 90, 0.95), rgba(15, 35, 55, 0.95));
-            border: 1px solid rgba(0, 200, 150, 0.25); border-radius: 12px;
+            background: #fff;
+            border: 1px solid rgba(0, 200, 150, 0.35); border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(15,23,42,0.06);
             animation: slideUp 0.3s ease;
           }
           .pwa-banner-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
@@ -475,8 +472,8 @@ const Login = ({ onSuccess }) => {
             background: linear-gradient(135deg, #1a6dff, #00c896);
             display: flex; align-items: center; justify-content: center;
           }
-          .pwa-banner-title { font-size: 12px; font-weight: 700; color: #fff; }
-          .pwa-banner-desc { font-size: 10px; color: rgba(255,255,255,0.55); margin-top: 1px; line-height: 1.3; }
+          .pwa-banner-title { font-size: 12px; font-weight: 700; color: #111827; }
+          .pwa-banner-desc { font-size: 10px; color: #64748b; margin-top: 1px; line-height: 1.3; }
           .pwa-banner-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
           .pwa-install-btn {
             padding: 7px 14px; border-radius: 8px; border: none;
@@ -484,7 +481,7 @@ const Login = ({ onSuccess }) => {
           }
           .pwa-dismiss-btn {
             width: 28px; height: 28px; border-radius: 6px; border: none; padding: 0;
-            background: transparent; color: rgba(255,255,255,0.35); cursor: pointer;
+            background: transparent; color: #94a3b8; cursor: pointer;
             display: flex; align-items: center; justify-content: center;
           }
 
@@ -545,7 +542,7 @@ const Login = ({ onSuccess }) => {
 
           <div className="login-card">
             <div className="logo-area">
-              <div className="logo-icon">CC</div>
+              <img className="logo-icon" src="/webcc/favicon.ico?v=2" alt="cubeCenter" />
               <div className="logo-title">cube<span>Center</span></div>
               <div className="logo-subtitle">POS Server Control</div>
             </div>

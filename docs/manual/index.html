@@ -202,7 +202,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <!-- ══════ 사이드바 ══════ -->
 <nav class="sidebar" id="sidebar">
   <h1>📊 webCC</h1>
-  <div class="ver">사용자 매뉴얼 · v1.6</div>
+  <div class="ver">사용자 매뉴얼 · v1.8</div>
   <div class="nav-search-wrap">
     <div class="nav-search-box">
       <input type="text" id="nav-search" placeholder="🔍 메뉴 검색…" autocomplete="off" spellcheck="false">
@@ -287,6 +287,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#g-label"      class="sub">7.10 바코드 라벨 출력</a></li>
     <li><a href="#g-promo"      class="sub">7.11 프로모션 등록</a></li>
     <li><a href="#g-optmap"     class="sub">7.12 세트상품 옵션 매핑설정</a></li>
+    <li><a href="#g-printer"    class="sub">7.13 프린터상품 등록</a></li>
 
     <li><a href="#shopmng" class="section">8. 매장관리</a></li>
     <li><a href="#sh-shop"        class="sub">8.1 매장 등록</a></li>
@@ -305,6 +306,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#sh-checklist"   class="sub">8.14 매장 체크리스트 등록</a></li>
     <li><a href="#sh-giftcoupon"  class="sub">8.15 할인쿠폰 등록</a></li>
     <li><a href="#sh-onlinecrg"   class="sub">8.16 온라인결제 등록</a></li>
+    <li><a href="#sh-shopcfg"     class="sub">8.17 매장 POS 설정</a></li>
 
     <li><a href="#hr" class="section">9. 근태관리</a></li>
     <li><a href="#hr-rtv"       class="sub">9.1 출퇴근 조회</a></li>
@@ -354,6 +356,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#m-audit"      class="sub">12.14 매장 체크리스트</a></li>
     <li><a href="#m-qrcard"     class="sub">12.15 테이블 QR카드 등록</a></li>
     <li><a href="#m-notify"     class="sub">12.16 알림 설정</a></li>
+    <li><a href="#m-expense"    class="sub">12.17 입출금 등록</a></li>
 
     <li><a href="#crm" class="section">13. 고객관리 (CRM)</a></li>
     <li><a href="#c-cret"     class="sub">13.1 고객 정보관리</a></li>
@@ -372,9 +375,15 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#p-rtv"      class="sub">14.2 생산 조회</a></li>
     <li><a href="#p-cret"     class="sub">14.3 생산품 등록</a></li>
 
-    <li><a href="#faq" class="section">15. FAQ</a></li>
+    <li><a href="#expense" class="section">15. 입출금관리</a></li>
+    <li><a href="#x-entry"    class="sub">15.1 입출금 내역 등록</a></li>
+    <li><a href="#x-pnl"      class="sub">15.2 매장 손익계산서</a></li>
+    <li><a href="#x-trend"    class="sub">15.3 손익 추이 리포트</a></li>
+    <li><a href="#x-account"  class="sub">15.4 입출금 계정 등록</a></li>
 
-    <li><a href="#history" class="section">16. 변경 이력</a></li>
+    <li><a href="#faq" class="section">16. FAQ</a></li>
+
+    <li><a href="#history" class="section">17. 변경 이력</a></li>
   </ul>
 </nav>
 
@@ -402,12 +411,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <figure class="shot">
   <img src="images/image121.png" alt="로그인 화면" onerror="this.style.display='none';this.parentElement.classList.add('no-img');this.parentElement.dataset.placeholder='📸 images/image121.png (스크린샷 추가 예정)'">
-  <figcaption>로그인 화면 — 아이디·비밀번호 입력, [비밀번호 저장], [비밀번호 변경] 버튼</figcaption>
+  <figcaption>로그인 화면 — 아이디와 비밀번호 입력, [ID 저장] [비밀번호 저장] 체크, [LOGIN] [비밀번호 변경] 버튼</figcaption>
 </figure>
 
 <ol class="step">
   <li>Chrome 브라우저에서 위 접속 주소를 입력합니다.</li>
-  <li>아이디와 비밀번호를 입력하고 <kbd>Enter</kbd> 또는 [로그인]을 클릭합니다.</li>
+  <li>아이디와 비밀번호를 입력하고 <kbd>Enter</kbd> 또는 <strong>[LOGIN]</strong>을 클릭합니다.</li>
   <li>대시보드가 나타나면 좌측 메뉴에서 원하는 화면을 선택합니다.</li>
 </ol>
 
@@ -436,7 +445,9 @@ document.addEventListener("DOMContentLoaded", () => {
   <thead><tr><th>영역</th><th>위치</th><th>역할</th></tr></thead>
   <tbody>
     <tr><td><strong>메뉴 트리</strong></td><td>좌측 사이드바</td><td>대메뉴 클릭 → 소메뉴 펼침. 소메뉴 클릭 → 우측에 탭으로 열림.</td></tr>
-    <tr><td><strong>탭 바</strong></td><td>콘텐츠 상단</td><td>여러 화면을 동시에 탭으로 열어두고 전환 가능. ✕ 버튼으로 닫음.</td></tr>
+    <tr><td><strong>매뉴얼</strong></td><td>좌측 사이드바 맨 아래</td><td>[매뉴얼] 클릭 → 이 사용자 매뉴얼이 새 창으로 열림. 메뉴가 길어도 항상 맨 아래에 보이고, 사이드바를 접으면 책 모양 아이콘만 보임.</td></tr>
+    <tr><td><strong>탭 바</strong></td><td>콘텐츠 상단</td><td>여러 화면을 동시에 탭으로 열어두고 전환 가능. ✕ 버튼으로 닫음.<br>
+      탭 줄 <strong>오른쪽 끝의 빨간 휴지통 버튼</strong>을 누르면 "열린 화면 N개를 모두 닫으시겠습니까?" 확인창이 뜨고, <strong>[모두 닫기]</strong>를 누르면 열린 화면을 한 번에 닫고 대시보드로 돌아갑니다. 탭이 많아 옆으로 밀려도 이 버튼은 오른쪽 끝에 그대로 있고, 열린 화면이 없으면 보이지 않습니다.</td></tr>
     <tr><td><strong>콘텐츠 영역</strong></td><td>오른쪽 메인</td><td>현재 활성 탭의 조회·입력 화면.</td></tr>
     <tr><td><strong>상단 툴바</strong></td><td>각 화면 상단</td><td>브랜드·매장·기간 선택, [신규] [조회] [삭제] [저장] [닫기] 버튼 등.</td></tr>
   </tbody>
@@ -460,7 +471,22 @@ document.addEventListener("DOMContentLoaded", () => {
   </tbody>
 </table>
 <div class="note"><strong>💡 개점 현황 활용</strong> — 영업시간이 지났는데도 <strong>미개점</strong>으로 남아 있는 매장은 POS를 켜지 않았거나 개점 처리를 하지 않은 경우입니다. 반대로 지난 날짜 자료가 계속 <strong>영업중</strong>이면 매장에서 마감을 누르지 않은 것이므로 확인이 필요합니다.</div>
-<div class="note"><strong>💡 관리자 전용 버튼</strong> — 최고 관리자(CC 마스터) 계정으로 로그인하면 대시보드 오른쪽 위에 <strong>[DDL 관리]</strong>·<strong>[QR 발행]</strong> 버튼이 추가로 표시됩니다. (11.4 / 11.5 참조) 일반 사용자에게는 보이지 않습니다.</div>
+
+<h4 id="pref-shop">🏪 기본 매장 <span style="font-weight:400;color:#64748b;font-size:13px;">(대리점 계정, CC 관리자 계정)</span></h4>
+<p>여러 매장을 관리하는 계정은 화면을 열 때마다 브랜드와 매장을 다시 골라야 해서 번거롭습니다. 그래서 <strong>대리점 계정과 CC 관리자 계정</strong>은 대시보드 맨 위에 <strong>"🏪 기본 매장"</strong> 바가 보입니다. 여기서 한 번 골라 두면 <strong>그 뒤로 새로 여는 화면마다 상단 브랜드와 매장이 자동으로 선택</strong>됩니다.</p>
+<ol class="step">
+  <li>대시보드 맨 위 <strong>기본 매장</strong> 바에서 <strong>브랜드</strong>를 고릅니다. 필요하면 지사와 매장까지 고릅니다. (매장을 전체로 두면 새 화면도 전체로 열립니다.)</li>
+  <li>바 아래 안내가 <strong>"✔ 여기서 고른 브랜드·매장이 새로 여는 화면에 자동으로 선택됩니다."</strong>로 바뀌면 적용된 것입니다. 브랜드까지 골라야 적용됩니다.</li>
+  <li>좌측 메뉴에서 화면을 열면 고른 브랜드와 매장이 이미 선택되어 있습니다.</li>
+</ol>
+<ul>
+  <li><strong>[선택 해제]</strong>를 누르면 계정의 원래 기본값으로 돌아갑니다.</li>
+  <li>기억하는 기간은 <strong>이번 로그인 동안</strong>입니다. <kbd>F5</kbd>로 새로고침해도 유지되지만, 로그아웃하거나 로그인 시간이 끝나면 지워집니다.</li>
+  <li>이미 열어 둔 화면의 선택값은 바뀌지 않습니다. <strong>새로 여는 화면부터</strong> 적용됩니다.</li>
+  <li>본사 계정과 매장 계정은 원래 소속이 정해져 있어 이 바가 보이지 않습니다.</li>
+</ul>
+<div class="note"><strong>💡 브랜드만 자동 선택되는 화면</strong> — 8.1 매장 등록, 8.2 매장마스터 수신관리, 8.4 POS 등록, 8.6 매장직원분류 등록은 매장을 화면 안에서 직접 고르는 구조라, 기본 매장을 골라 두어도 <strong>브랜드만</strong> 자동으로 선택됩니다.</div>
+<div class="note"><strong>💡 CC 전용 버튼</strong> — <strong>CC 아이디</strong>로 로그인하면 기본 매장 바 오른쪽 끝에 <strong>[DDL 관리]</strong>와 <strong>[QR 발행]</strong> 버튼이 추가로 보입니다. (11.4, 11.5 참조) CC2 같은 다른 관리자 아이디와 일반 사용자에게는 보이지 않습니다.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -477,6 +503,7 @@ document.addEventListener("DOMContentLoaded", () => {
   </tbody>
 </table>
 <div class="warn"><strong>⚠</strong> 브랜드를 선택하지 않고 조회하면 "브랜드를 선택하세요" 안내가 표시됩니다. 브랜드 → 매장 순으로 선택 후 조회하세요.</div>
+<div class="tip"><strong>💡 화면마다 매장을 다시 고르기 번거롭다면</strong> — 대리점 계정과 CC 관리자 계정은 대시보드의 <a href="#pref-shop">기본 매장</a> 바에서 한 번 골라 두면, 새로 여는 화면에 브랜드와 매장이 자동으로 선택됩니다. (1.5 참조)</div>
 
 <h3 id="search">2.2 조회 방법</h3>
 <ol class="step">
@@ -1056,6 +1083,21 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>이미 채워진 바코드는 <strong>절대 덮어쓰지 않습니다</strong>.</li>
 </ul>
 
+<h4 id="g-retail-quick">[신규] — 상품 간편등록 창</h4>
+<p>툴바 <strong>[신규]</strong>를 누르면 <strong>상품 간편등록</strong> 창이 뜹니다. 바코드를 찍으면 이미 있는 상품은 값을 불러와 수정하고, 없는 상품은 새로 등록합니다. (목록에서 직접 고치는 방식도 그대로 쓸 수 있습니다.) 창 위쪽에 <strong>저장 대상</strong> 매장이 표시됩니다.</p>
+<ol class="step">
+  <li><strong>바코드</strong>를 찍거나 입력하고 <kbd>Enter</kbd>를 누릅니다. 없는 바코드면 "등록되지 않은 바코드입니다. 새 상품으로 등록합니다.", 있는 바코드면 <strong>수정</strong>으로 바뀌고 값을 불러옵니다. 바코드가 없는 상품은 [자동]을 눌러 규칙대로 새로 만들 수 있습니다.</li>
+  <li><strong>분류</strong>(소분류까지), <strong>상품명</strong>, 판매단가, 매입단가(마진율 자동 표시), 부가세, 재고관리를 입력합니다.</li>
+  <li>맨 아래 <strong>사용</strong> 줄에서 <strong>매입 사용 / 판매 사용 / 화면 보임</strong>을 확인합니다. 신규 상품은 셋 다 체크되어 있습니다.</li>
+  <li><strong>[저장 및 계속]</strong>을 누르면 저장한 뒤 바코드 칸으로 돌아가 다음 상품을 바로 입력합니다. 분류, 부가세, 재고관리, 체크 상태는 그대로 이어집니다. 마지막 상품은 <strong>[저장 및 닫기]</strong>로 끝냅니다.</li>
+</ol>
+<ul>
+  <li><strong>화면 보임</strong> — POS와 키오스크 화면에 상품을 보여 줄지 정합니다. 신규 상품은 기본으로 보임입니다. (모바일 등록과 엑셀 등록으로 만든 신규 상품도 같습니다.)</li>
+  <li><strong>수정할 때</strong>는 바꾼 칸이 노란색으로 표시되고 아래에 "기존: 값"이 보입니다. 저장 확인창에는 "화면보임 보임 → 안 보임"처럼 <strong>바꾼 항목만</strong> 나오고, 바꾼 항목만 저장됩니다.</li>
+  <li>바코드를 비운 채 저장하면 [🏷️ 바코드 자동생성]이 켜져 있을 때 바코드를 먼저 만들고 "다시 저장을 눌러 주세요."라고 안내합니다. [저장]을 한 번 더 누르세요.</li>
+  <li>입력 중 <kbd>F2</kbd>를 누르면 바코드 칸으로 돌아갑니다. 여러 매장에 넣으려면 저장한 뒤 왼쪽 <strong>[분배]</strong>를 씁니다.</li>
+</ul>
+
 <h4>바코드/상품명 검수 패널</h4>
 <p>화면 우측에 등록 품질을 실시간으로 알려주는 패널이 있습니다.</p>
 <ul>
@@ -1098,7 +1140,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <h4>사용 순서</h4>
 <ol class="step">
   <li>등록에 사용할 <strong>컬럼을 체크</strong>합니다. (필수: 매장코드·상품명·분류·판매단가 / 선택: 바코드·매입가·VAT·단위·원산지 등)</li>
-  <li>좌측 상단 <strong>[양식 다운로드]</strong> → 체크한 컬럼만으로 엑셀 템플릿이 만들어집니다.</li>
+  <li>좌측 상단 <strong>[양식 다운로드]</strong> → 체크한 컬럼만으로 엑셀 템플릿이 만들어집니다. 예시 행의 <strong>매장코드에는 상단에서 고른 매장</strong>이 들어갑니다. (전체로 두면 <code>ALL</code> = 본사 상품)</li>
   <li>엑셀에 상품 정보를 입력합니다. 헤더명은 <strong>유연하게 인식</strong>됩니다 — 예: "품명"="상품명", "가격"="판매가" 모두 OK.</li>
   <li>완성된 파일을 화면 중앙 업로드 영역에 <strong>드래그&드롭</strong>하거나 [파일 선택]으로 올립니다.</li>
   <li>미리보기 그리드에서 <strong>상태(신규/수정)</strong>와 <strong>오류 메시지</strong>를 확인합니다. (오류 행은 빨간색)</li>
@@ -1125,6 +1167,7 @@ document.addEventListener("DOMContentLoaded", () => {
 </table>
 <div class="tip"><strong>💡 다국어 이름·설명만 골라서 수정하기</strong> — 양식에서 <strong>매장코드·상품ID + 다국어 항목</strong>만 채워 올리면 그 항목만 바뀝니다. 판매가·사용여부 등 나머지는 건드리지 않습니다.</div>
 <div class="warn"><strong>⚠ 사용여부를 비워두면?</strong> — <strong>신규</strong> 행만 자동으로 <strong>사용(Y)</strong>이 됩니다. <strong>수정</strong> 행은 엑셀에 사용여부 열이 없으면 기존 상태를 그대로 유지합니다. (중지해 둔 상품이 다시 살아나지 않습니다.)</div>
+<div class="note"><strong>💡 화면 보임</strong> — 엑셀로 만든 <strong>신규 상품은 외식형, 유통형 모두 화면에 보이는 상태</strong>로 등록됩니다. 기존 상품을 수정할 때는 화면 보임 값을 바꾸지 않습니다. 안 보이게 하려면 등록한 뒤 상품 등록 화면(7.1, 7.2)에서 바꾸세요.</div>
 <div class="note"><strong>💡 대량 등록 진행률</strong> — 수천 건을 올리면 <strong>1,000건 단위로 나눠 저장</strong>되며 "저장 중입니다… (1,000/7,814)" 처럼 진행률이 표시됩니다. 중간에 끊겨도 앞부분은 이미 저장되어 있고, <strong>같은 파일을 다시 저장하면 중복 없이 이어집니다.</strong></div>
 
 <!-- ─────────────────────────────────────────── -->
@@ -1348,16 +1391,24 @@ document.addEventListener("DOMContentLoaded", () => {
 <h4>즐겨찾기 (10슬롯)</h4>
 <ul>
   <li>우측 패널을 ON으로 펼친 뒤 슬롯 번호(1~10) 선택 → 제목 입력 → 현재 세트 구성을 저장.</li>
-  <li>다른 세트 등록 시 즐겨찾기 [적용] → 저장된 구성이 그대로 추가됩니다.</li>
+  <li>다른 세트 등록 시 즐겨찾기 [적용] → 저장된 구성이 그대로 추가됩니다. [적용]은 목록에 넣기만 하므로 <strong>[저장]</strong>을 눌러야 반영됩니다.</li>
   <li>비슷한 구성의 세트를 반복 만들 때 시간 절약.</li>
 </ul>
+<div class="note"><strong>💡 추가금액은 자동으로 적용됩니다</strong> — 구성품의 추가금액(단가)을 <strong>0이 아닌 값</strong>으로 넣으면 POS가 그 금액을 받도록 자동으로 설정됩니다. 즐겨찾기로 불러온 구성도 같습니다. 마이너스 금액(할인 옵션)도 적용됩니다. 따로 할 일은 없습니다.</div>
 
-<h4>순서 변경은 드래그로</h4>
+<h4>구성 순서 바꾸기</h4>
 <ul>
-  <li>세트 구성 행을 <strong>끌어다 놓아</strong> 순서를 바꿉니다. 놓을 자리의 행이 강조 표시됩니다.</li>
-  <li>순서 번호는 놓는 즉시 <strong>10·20·30…</strong> 으로 다시 매겨집니다. 새로 추가한 행은 맨 뒤로 붙습니다.</li>
-  <li><strong>순서 칸은 직접 입력할 수 없습니다</strong>(값 확인용). 변경은 드래그로만 합니다.</li>
+  <li>POS와 태블릿에는 <strong>① 세트 분류 순서 → ② 구성 순서</strong>로 나옵니다. 세트 분류끼리의 순서는 위쪽 [분류등록]에서 정합니다.</li>
+  <li>구성 순서는 두 가지 방법으로 바꿉니다.
+    <ul>
+      <li>행을 위아래로 <strong>끌어다 놓기</strong> — 놓으면 그 분류 안에서 10, 20, 30…으로 다시 매겨집니다.</li>
+      <li><strong>순서 칸에 숫자를 직접 입력</strong> — 숫자가 작을수록 위로 옵니다.</li>
+    </ul>
+  </li>
+  <li>순서는 <strong>같은 세트 분류 안에서만</strong> 적용되므로 다른 분류 사이로는 끌어 옮길 수 없습니다.</li>
+  <li>바꾼 뒤 [저장]해야 매장에 내려갑니다. 세트 구성 제목 옆 <strong>[❓ 도움말]</strong>에도 같은 설명이 있습니다.</li>
 </ul>
+<div class="warn"><strong>⚠ 이미 저장한 구성을 삭제해도 매장 POS에서는 빠지지 않습니다.</strong> 매장에서도 빼려면 삭제 대신 <strong>[사용] 체크를 해제하고 저장</strong>하세요. 저장된 구성을 삭제하려 하면 경고창이 한 번 더 뜹니다. (저장하지 않은 구성은 바로 지워집니다.)</div>
 
 <h4>세트 목록에서 함께 보이는 정보</h4>
 <ul>
@@ -1365,10 +1416,11 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>등록ID·등록일·수정ID·수정일은 시스템이 자동으로 채우는 값이라 <strong>회색</strong>으로 표시됩니다.</li>
 </ul>
 
-<h4>[사용중만] 체크박스</h4>
+<h4>[사용만] 체크박스</h4>
 <ul>
   <li><strong>세트상품 탭</strong>은 <strong>세트 구성</strong> 헤더 옆, <strong>분류등록 탭</strong>은 <strong>특상 소분류 목록</strong> 헤더 옆에 있습니다.</li>
   <li><strong>체크</strong>: 사용중인 항목만 / <strong>해제</strong>: 사용 안 함까지 전체.</li>
+  <li>이 체크와 별개로, 상품 등록에서 <strong>사용 안 함으로 바꾼 상품</strong>은 좌측 상품 목록과 세트 구성에 나오지 않습니다. 상품을 다시 사용으로 바꾸면 다시 나타납니다.</li>
 </ul>
 
 <div class="tip"><strong>💡 패널 크기 조절</strong> — 좌측 상품 패널과 중앙 상하 분할은 <strong>경계선을 드래그</strong>해서 너비·높이를 조정할 수 있습니다.</div>
@@ -1604,6 +1656,53 @@ document.addEventListener("DOMContentLoaded", () => {
   <li>특정 매장을 고르면 그 매장 전용 규칙이 됩니다. 적용 우선순위는 <strong>매장 전용 → 브랜드 공통 → 규칙 없음(원래 상품 그대로)</strong> 입니다.</li>
 </ul>
 
+<!-- ─────────────────────────────────────────── -->
+<h3 id="g-printer">7.13 프린터상품 등록</h3>
+<p>상품마다 <strong>주방 주문서를 어느 프린터로 출력할지</strong> 연결하는 화면입니다. 프린터 한 대에 상품 여러 개를 붙입니다. 저장한 내용은 매장이 마스터 수신을 할 때 매장으로 내려가고, 매장은 <strong>프린터 코드</strong>를 보고 자기 프린터에 붙입니다. 그래서 <strong>본사 프린터 코드와 매장 실제 프린터 코드가 같아야</strong> 주문서가 제대로 나갑니다. 코드를 맞추는 가장 쉬운 방법은 아래 <strong>[매장 프린터 가져오기]</strong>입니다.</p>
+
+<h4>화면 구성</h4>
+<table>
+  <thead><tr><th>영역</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td><strong>툴바 1줄</strong></td><td>브랜드, 지사, 매장 선택과 [신규] [조회] [삭제] [저장] [닫기]</td></tr>
+    <tr><td><strong>툴바 2줄</strong></td><td><strong>[프린터]</strong> 선택(<code>프린터명 (프린터코드)</code> 형식) / <strong>[사용안함 포함]</strong> 체크 / <strong>[+ 상품 추가]</strong> / <strong>[매장 프린터 가져오기]</strong></td></tr>
+    <tr><td><strong>목록</strong></td><td>고른 프린터에 연결된 상품. 직접 고칠 수 있는 칸은 <strong>표시 상품명(프린터)</strong>과 <strong>사용</strong>뿐입니다. 사용을 끈 행은 빨간 취소선으로 보입니다.</td></tr>
+  </tbody>
+</table>
+
+<h4>사용 순서</h4>
+<ol class="step">
+  <li>브랜드와 <strong>매장</strong>을 고릅니다. 매장을 바꾸면 프린터 목록을 다시 읽고 첫 번째 프린터가 자동으로 선택됩니다.</li>
+  <li><strong>[프린터]</strong>에서 작업할 프린터를 고르고 <strong>[조회]</strong>를 누릅니다.</li>
+  <li><strong>[+ 상품 추가]</strong>(또는 툴바 [신규])를 누르면 상품 조회 창이 열립니다. 분류나 검색어(상품명, 바코드)로 찾아 <strong>더블클릭</strong>하거나, 여러 개를 고른 뒤 <strong>[선택 추가]</strong>를 누릅니다. 창은 열린 채로 남아 있어 계속 추가할 수 있습니다.</li>
+  <li>프린터마다 이름을 다르게 찍고 싶을 때만 <strong>표시 상품명(프린터)</strong>을 입력합니다. 비워 두면 상품의 출력용 상품명(없으면 상품명)이 주문서에 찍힙니다.</li>
+  <li><strong>[저장]</strong> → "N건을 저장하시겠습니까?" → "저장 완료: N건"</li>
+</ol>
+<div class="note"><strong>💡 [프린터]를 "-- 선택 --"으로 두면</strong> 모든 프린터의 상품이 한꺼번에 보입니다. 이 상태에서 표시 상품명이나 사용을 고쳐도 각 줄의 프린터에 맞게 저장됩니다. 상품 추가는 프린터를 하나 고른 뒤에 할 수 있습니다.</div>
+<div class="note"><strong>💡 [사용안함 포함] 체크</strong> — 체크(기본)하면 <strong>사용 안 함으로 바꾼 상품까지 모두</strong> 보이고, 해제하면 사용 중인 상품만 보입니다. 바꾼 뒤 [조회]를 누르세요.</div>
+<div class="warn"><strong>⚠ "이 프린터에 이미 있습니다"</strong> — 같은 프린터에 같은 상품을 두 번 넣을 수 없습니다. 사용 안 함으로 꺼 둔 상품이면 [사용안함 포함]을 체크해 조회한 뒤, 그 줄의 사용을 다시 켜고 저장하세요.</div>
+<div class="note"><strong>💡 삭제</strong> — 행을 클릭해 고른 뒤 [삭제]를 누르면 확인창을 거쳐 한 행씩 지워집니다. 저장하지 않은 새 행은 확인 없이 바로 빠집니다.</div>
+
+<h4 id="g-printer-import">매장 프린터 가져오기</h4>
+<p>매장 POS가 올려 둔 <strong>프린터 목록을 본사 프린터로 옮겨 적는</strong> 기능입니다. 프린터 코드가 매장과 똑같이 들어오므로 주문서가 엉뚱한 프린터로 가는 일을 막을 수 있습니다.</p>
+<ol class="step">
+  <li>브랜드와 <strong>매장</strong>을 고른 뒤 <strong>[매장 프린터 가져오기]</strong>를 누릅니다. (매장을 전체로 두면 버튼이 눌리지 않습니다.)</li>
+  <li>본사 매장 등록의 <strong>사업자번호</strong>로 매장을 자동으로 찾습니다. 사업자번호가 같은 매장이 여러 곳이면 <strong>[가져올 매장]</strong> 목록에서 분할번호와 매장코드를 보고 고릅니다.</li>
+  <li>표에서 가져올 프린터를 체크합니다. 상태는 <strong>신규</strong>(본사에 없음, 파랑) / <strong>변경</strong>(이름이나 설정이 다름, 주황) / <strong>동일</strong>(회색)로 표시되고, 동일은 기본으로 빠져 있습니다.</li>
+  <li><strong>[가져오기]</strong> → 확인창 → "가져오기 완료 / 새로 등록 N대, 수정 N대"가 나오면 [프린터] 목록이 새로 읽힙니다.</li>
+  <li>이제 [프린터]에서 가져온 프린터를 골라 상품을 연결합니다.</li>
+</ol>
+<div class="note"><strong>💡 매장 프린터 설정은 바뀌지 않습니다</strong> — 본사 프린터 목록은 매장으로 내려가지 않으므로, 연결 포트나 통신 속도까지 옮겨 적어도 매장에는 영향이 없습니다. 본사에만 있는 프린터는 지우지 않고, 이미 연결해 둔 프린터상품도 그대로 둡니다.</div>
+<div class="warn"><strong>⚠ 가져왔는데 [프린터] 목록에 안 보이면</strong> — [프린터] 목록에는 <strong>사용 중이면서 주문서 출력을 쓰는 프린터만</strong> 나옵니다. 매장에서 주문서 출력을 쓰지 않는 영수증 전용 프린터는 나오지 않는 것이 정상입니다. 매장을 골랐는데 해당 프린터가 하나도 없으면 "등록된 프린터 없음"이 표시됩니다.</div>
+<div class="note"><strong>💡 이런 안내가 나오면</strong>
+  <ul style="margin:6px 0 0;">
+    <li>"… 사업자번호가 없어 매장을 찾을 수 없습니다." → 8.1 매장 등록에서 사업자번호를 먼저 입력하세요.</li>
+    <li>"매장이 올린 프린터 정보가 아직 없습니다. 매장에서 개점 또는 마감을 한 번 거치면 올라옵니다." → 매장에서 개점이나 마감을 한 번 한 뒤 다시 여세요.</li>
+    <li>"이 매장이 아직 매장 정보를 올리지 않아 매장코드를 확인할 수 없습니다." → 목록의 프린터가 이 매장 것이 맞는지 직접 확인한 뒤 가져오세요.</li>
+    <li>확인창에 "주의: 고른 매장의 매장코드는 … 지금 보고 있는 매장과 다릅니다."가 나오면 같은 사업자번호의 다른 매장일 수 있습니다. 매장이 맞는지 다시 확인하세요.</li>
+  </ul>
+</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="shopmng"><span class="badge pc">PC</span> 8. 매장관리</h2>
@@ -1716,34 +1815,58 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <!-- ─────────────────────────────────────────── -->
 <h3 id="sh-pos">8.4 POS 등록</h3>
-<p>매장에 설치된 <strong>POS 단말기마다</strong> 사용할 옵션을 설정합니다. 한 매장에 여러 대의 POS가 있으면 단말기별로 개별 설정합니다.</p>
+<p>매장에 설치된 <strong>POS 단말기마다</strong> 사용할 옵션을 설정합니다. 한 매장에 여러 대의 POS가 있으면 단말기별로 개별 설정합니다. 브랜드와 <strong>매장을 직접 골라야</strong> 조회됩니다. (대시보드 기본 매장을 골라 두어도 이 화면은 브랜드만 자동으로 선택됩니다.)</p>
 
-<h4>필수 입력 항목</h4>
+<h4>화면 구성</h4>
 <table>
-  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <thead><tr><th>영역</th><th>내용</th></tr></thead>
   <tbody>
-    <tr><td>POS명 <span style="color:#dc2626;">*</span></td><td>관리용 단말기 이름 (예: "카운터 1번")</td></tr>
-    <tr><td>POS 상태</td><td>후불제 / 선불제 / KDS(주방 디스플레이) / 프린터 — 단말기의 역할 선택</td></tr>
-    <tr><td>동작 상태</td><td>사용중 / 사용중지 등</td></tr>
+    <tr><td><strong>상단 툴바</strong></td><td>브랜드, 지사, 매장 선택 / <strong>[전체조회]</strong> 체크(기본 체크: 사용 안 함으로 바꾼 POS까지 모두 보기) / <strong>[매장 POS 가져오기]</strong> / [신규] [조회] [삭제] [저장] [닫기]</td></tr>
+    <tr><td><strong>왼쪽 POS 목록</strong></td><td>POS ID, POS명, 상태. 사용 안 함인 POS는 빨간 취소선으로 보입니다. 목록과 설정 사이의 <strong>경계선을 끌어</strong> 목록 폭을 넓히거나 좁힐 수 있습니다.</td></tr>
+    <tr><td><strong>오른쪽 설정</strong></td><td>목록에서 고른 POS의 설정. <strong>기본 정보 / KDS / 프린터 / 영수증 / CRT / 주방 전표 / 주문 / 주변장치 / 라벨 / 재고 / 기타</strong> 7개 묶음으로 나뉘어 있고, 한 줄에 두 칸씩 놓입니다.<br>
+      켜고 끄는 항목은 <strong>토글</strong>, 여러 방식 중 고르는 항목(예: 결제 종료 시점, 돈통 열기)은 <strong>선택 칸</strong>입니다. 항목 이름과 선택지는 8.17 매장 POS 설정과 같습니다. 항목에 마우스를 올리면 설명이 나오는 것도 있습니다.<br>
+      <strong>주변장치</strong>는 카드리더, 바코드 스캐너, 전화 수신기(CID), 진동벨(호출벨), 저울별로 나뉘어 있고, 장치마다 <strong>포트(COM1~COM20)와 속도(4800~115200)</strong>를 한 줄에서 골라 매장 기기 설정과 같게 맞춥니다.</td></tr>
   </tbody>
 </table>
 
-<h4>선택 설정 (약 40여 개)</h4>
+<h4>기본 정보</h4>
+<table>
+  <thead><tr><th>항목</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td>POS ID</td><td>단말기 구분 코드(10자 이내). <strong>매장 POS에서 쓰는 ID와 같게</strong> 넣어야 POS별 상품분류 같은 설정이 매장에서 맞게 동작합니다. 신규 POS에서 비워 두면 저장할 때 <code>POS01</code>, <code>POS02</code>처럼 자동으로 매겨집니다. 입력한 영문은 대문자로, 공백은 없앤 채 저장됩니다.</td></tr>
+    <tr><td>POS명 <span style="color:#dc2626;">*</span></td><td>관리용 단말기 이름 (예: "카운터 1번")</td></tr>
+    <tr><td>POS 상태</td><td>선불제 / 후불제(하단) / 후불제(우측) / KDS / DID. 단말기의 역할입니다. 후불제는 메인화면 버튼이 아래쪽(하단)인지 오른쪽(우측)인지로 나뉩니다.</td></tr>
+    <tr><td>마스터 POS</td><td>토글. 한 매장에서 한 대만 켭니다. 한 대를 켜면 목록의 다른 POS가 화면에서 자동으로 꺼지고, [저장]할 때 함께 반영됩니다.</td></tr>
+    <tr><td>동작상태</td><td>POS 화면 유형. 일체형2, CDPOS, CRPOS(유통형), 분리형(주문,결제), 일체형1, 유통형, 배달형, 키오스크, 유통키오스크, 태블릿(안드로이드) 중에서 고릅니다. 화면 버튼 설정이 이 값에 따라 달라지니 매장 기기와 같게 두세요.</td></tr>
+    <tr><td>사용</td><td>토글. 끄고 저장하면 사용 안 함 처리됩니다.</td></tr>
+  </tbody>
+</table>
+
+<div class="note"><strong>💡 "(기존값)" 표시</strong> — 선택 칸에 "A (기존값)"처럼 보이면, 예전에 저장된 값이 지금 선택지에 없는 경우입니다. 건드리지 않으면 그 값 그대로 저장되고, 다른 값을 고르면 바뀝니다.</div>
+
+<h4>POS ID 직접 입력과 변경</h4>
 <ul>
-  <li><strong>주방 연동</strong> — KDS(주방 디스플레이) 사용 여부, 프린터 연결 ID</li>
-  <li><strong>영수증</strong> — 자동 출력 여부, 전자영수증 발급 설정, CRT(영수증 디자인) 버전</li>
-  <li><strong>키오스크 전용</strong> — 봉투 선택 팝업, 음성 안내 ON/OFF</li>
-  <li><strong>결제수단</strong> — 카드·현금·간편결제·후불 등 사용 가능 결제수단</li>
-  <li><strong>배달/배송</strong> — 배달앱 연동 여부</li>
+  <li>신규 POS를 만들 때 매장 기기와 맞추려면 <strong>매장에서 쓰는 POS ID를 그대로 입력</strong>하세요. 화면에도 "매장 기기와 맞추려면 매장에서 쓰는 POS ID 를 그대로 입력하세요." 안내가 나옵니다.</li>
+  <li>이미 등록된 POS도 ID를 바꿔 저장할 수 있습니다. 바꾸면 그 POS에 걸려 있던 <strong>POS별 상품분류 설정도 새 ID로 함께 옮겨집니다.</strong></li>
+  <li>저장 전에 검사합니다: "POS명이 비어 있는 행이 있습니다.", "POS ID 는 10자 이내로 입력하세요.", "POS ID 는 비워 둘 수 없습니다."(기존 POS의 ID를 지운 경우), "POS ID 가 중복됩니다: …"</li>
 </ul>
 
-<h4>특수 동작</h4>
-<ul>
-  <li><strong>POS ID 자동 부여</strong> — 신규 등록 후 저장하면 시스템이 자동으로 ID를 부여합니다. 사용자가 직접 입력하지 않아도 됩니다.</li>
-  <li><strong>마스터 POS 자동 단일화</strong> — 한 매장 안에서 [마스터 POS] 체크박스는 한 대에만 켜질 수 있습니다. 다른 POS의 마스터 체크가 켜져 있으면 자동으로 해제됩니다.</li>
-</ul>
-
-<div class="warn"><strong>⚠ POS명을 비우면 저장 불가</strong> — POS명은 필수입니다. "POS명을 입력하세요." 안내가 나오면 비어 있는지 확인하세요.</div>
+<h4 id="sh-pos-import">매장 POS 가져오기</h4>
+<p>매장 POS(CubeStation)가 올려 둔 <strong>POS 목록을 본사 POS 등록으로 옮겨 적는</strong> 기능입니다. POS ID와 이름, 기기 설정을 매장 그대로 가져오므로 직접 입력하는 것보다 정확합니다.</p>
+<ol class="step">
+  <li>브랜드와 <strong>매장</strong>을 고른 뒤 <strong>[매장 POS 가져오기]</strong>를 누릅니다. (매장을 전체로 두면 버튼이 눌리지 않습니다.)</li>
+  <li>본사 매장 등록에 입력된 <strong>사업자번호</strong>로 매장을 자동으로 찾습니다. 사업자번호가 같은 매장이 여러 곳이면 <strong>[가져올 매장]</strong> 목록에서 분할번호와 매장코드를 보고 고릅니다. 매장코드까지 맞는 곳이 한 곳이면 자동으로 선택되고 "매장코드까지 일치하는 매장입니다." 초록 안내가 나옵니다.</li>
+  <li>표에서 가져올 POS를 체크합니다. 상태는 <strong>신규</strong>(본사에 없음) / <strong>변경 N</strong>(이름과 기기 설정 가운데 본사 값과 다른 칸이 N개) / <strong>동일</strong>로 표시되고, 동일은 기본으로 빠져 있습니다.</li>
+  <li><strong>[가져오기]</strong> → 확인창 → "가져오기 완료"가 나오면 POS 목록이 다시 조회됩니다.</li>
+</ol>
+<div class="note"><strong>💡 매장 POS 설정은 바뀌지 않습니다</strong> — 본사 POS 등록은 매장으로 내려가지 않으므로, 이 작업은 본사 쪽 기록만 매장에 맞춥니다. 반대로 본사에 있던 POS의 이름과 설정은 <strong>매장 값으로 덮어써집니다.</strong></div>
+<div class="note"><strong>💡 이런 안내가 나오면</strong>
+  <ul style="margin:6px 0 0;">
+    <li>"… 사업자번호가 없어 매장을 찾을 수 없습니다." → 8.1 매장 등록에서 사업자번호를 먼저 입력하세요.</li>
+    <li>"매장이 올린 POS 정보가 아직 없습니다. 매장에서 개점 또는 마감을 한 번 거치면 올라옵니다." → 매장에서 개점이나 마감을 한 번 한 뒤 다시 여세요.</li>
+    <li>"고른 매장의 매장코드가 … 다릅니다." → 같은 사업자번호를 쓰는 다른 매장일 수 있습니다. 매장이 맞는지 확인한 뒤 진행하세요.</li>
+  </ul>
+</div>
 
 <!-- ─────────────────────────────────────────── -->
 <h3 id="sh-suser">8.5 매장직원 등록</h3>
@@ -1934,33 +2057,85 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <h4>① 권종 등록 — 금액별 쿠폰 종류 만들기</h4>
 <ul>
-  <li><strong>금액을 입력하면 권종 코드와 이름이 자동으로 채워집니다.</strong> (예: 10,000원 → 1만원권)</li>
+  <li><strong>금액을 입력하면 권종 코드와 이름이 자동으로 채워집니다.</strong> (예: <code>10000</code> 입력 → 이름 <strong>할인쿠폰 10,000원</strong>)</li>
   <li>사용시작일·사용종료일·사용여부·메모를 지정합니다.</li>
   <li>권종별 <strong>발행 / 사용 / 미사용</strong> 수량이 함께 표시됩니다.</li>
 </ul>
 <div class="warn"><strong>⚠ 권종은 [할인 등록](8.7)에서 손대지 마세요.</strong> 할인 등록 화면에서 이 권종을 저장하면 쿠폰과의 연결이 끊어질 수 있습니다. 권종 수정은 반드시 이 화면에서 하세요. 또한 <strong>이미 쿠폰이 발행된 권종은 삭제할 수 없습니다.</strong></div>
 
 <h4>② 쿠폰 등록 — 번호 올리기</h4>
+<p>탭 위쪽에서 <strong>등록 방식</strong>을 고릅니다. 처음 열면 <strong>[입력 방식]</strong>이 선택되어 있습니다.</p>
+<table>
+  <thead><tr><th>등록 방식</th><th>이럴 때 씁니다</th></tr></thead>
+  <tbody>
+    <tr><td><strong>입력 방식</strong> (처음 화면)</td><td>받은 카드의 번호가 <strong>1씩 순서대로 늘어날 때</strong> — 시작·끝 번호만 넣으면 한 번에 만들어집니다. 몇 장만 직접 적어 넣을 때도 여기서 합니다.</td></tr>
+    <tr><td><strong>엑셀 방식</strong></td><td>번호가 순서대로가 아니거나(중간에 난수가 섞인 번호), 업체에서 번호 목록을 <strong>엑셀 파일</strong>로 받았을 때.</td></tr>
+  </tbody>
+</table>
+<p>어느 방식으로 넣든 번호는 아래 <strong>목록</strong>에 쌓이고, 저장은 툴바 <strong>[저장]</strong>으로 똑같이 합니다.</p>
+
+<h4>②-1 입력 방식 — 번호 범위로 한 번에 만들기 <span class="badge new">신규</span></h4>
+<p>카드 번호를 <strong>고정 번호</strong>(모든 카드에 똑같이 붙는 앞부분)와 <strong>일련번호</strong>(1씩 늘어나는 뒷부분) 두 조각으로 나눠 넣습니다.</p>
+<div class="tip"><strong>💡 예시</strong> — 받은 카드가 <code>52402605000001</code> 부터 <code>52402605000100</code> 까지라면
+<strong>고정 번호</strong> <code>52402605</code>, <strong>일련번호</strong> <code>000001</code> ~ <code>000100</code> 을 넣습니다. → 100장이 만들어집니다.</div>
+<ol class="step">
+  <li><strong>고정 번호</strong>를 입력합니다. 자릿수 제한은 없습니다.</li>
+  <li><strong>일련번호</strong>의 시작번호와 끝번호를 입력합니다. (숫자만 입력됩니다)</li>
+  <li><strong>금액</strong>(권종 금액)을 입력합니다. 그 금액의 권종이 아직 없으면 저장할 때 <strong>자동으로 만들어집니다</strong>.</li>
+  <li>필요하면 <strong>사용기간</strong>(시작일 ~ 종료일)을 넣습니다. <strong>선택 입력</strong>이라 비워도 됩니다.</li>
+  <li>입력칸 아래 미리보기에서 <strong>만들어질 번호 범위</strong>와 <strong>총 발행 장수 · 카드자릿수 · 권종금액</strong>을 확인합니다.</li>
+  <li><strong>[목록 만들기]</strong> → 확인창에서 한 번 더 확인하면 아래 목록에 채워집니다.</li>
+  <li>목록의 <strong>상태</strong>·<strong>확인 필요</strong> 칸을 보고 툴바 <strong>[저장]</strong>을 누릅니다.</li>
+</ol>
+
+<p><strong>일련번호 자릿수</strong>는 따로 묻지 않고, 입력한 시작·끝 번호 중 <strong>긴 쪽 자릿수</strong>에 맞춰 앞에 0 을 채웁니다.</p>
+<table>
+  <thead><tr><th>입력한 일련번호</th><th>만들어지는 번호 (고정 번호 <code>52402605</code>)</th><th>설명</th></tr></thead>
+  <tbody>
+    <tr><td><code>000001</code> ~ <code>000100</code></td><td><code>52402605000001</code> ~ <code>52402605000100</code></td><td>앞의 0 까지 6자리 그대로 → 카드자릿수 14자리</td></tr>
+    <tr><td><code>1</code> ~ <code>100</code></td><td><code>52402605001</code> ~ <code>52402605100</code></td><td>입력한 대로 3자리 → 카드자릿수 11자리</td></tr>
+  </tbody>
+</table>
+<div class="warn"><strong>⚠ 카드자릿수를 꼭 확인하세요</strong> — 위 두 줄처럼 <strong>0 을 적었는지에 따라 번호가 달라집니다.</strong> 카드에 인쇄된 번호와 자릿수가 같은지 미리보기의 <strong>카드자릿수</strong>로 확인한 뒤 만드세요. 잘못 만든 번호는 POS에서 스캔해도 찾지 못합니다.</div>
+<ul>
+  <li>쿠폰번호는 <strong>최대 20자리</strong>까지입니다. 고정 번호 + 일련번호가 20자리를 넘으면 만들지 않고 안내합니다.</li>
+  <li>끝번호가 시작번호보다 작으면 만들지 않습니다. 한 번에 만들 수 있는 최대 장수는 <strong>20,000장</strong>입니다.</li>
+  <li>여기서 넣은 사용기간은 상단 <strong>[기본 사용기간]</strong>보다 <strong>우선</strong> 적용됩니다.</li>
+  <li>목록을 만들고 나면 범위 입력칸은 숨겨집니다. <strong>[저장]하면 저장된 번호가 목록에서 빠지면서 입력칸이 다시 나타나므로</strong>, 권종이 여러 개면 <strong>“만들기 → 저장”</strong>을 권종마다 반복하세요.
+    저장 후 <strong>확인 필요</strong>로 남은 줄이 있으면 입력칸이 나타나지 않습니다 — 남은 건 저장되지 않은 줄뿐이니 고쳐서 다시 저장하거나 [목록 비우기]로 정리하면 됩니다.</li>
+  <li><strong>[한 건씩 입력 (빈 줄 추가)]</strong> — 목록 맨 끝에 빈 줄을 하나 추가해 번호·금액을 직접 적습니다. 몇 장만 보충할 때 씁니다. 툴바 <strong>[신규]</strong> 버튼도 같은 동작입니다.</li>
+</ul>
+<div class="danger"><strong>🚨 [목록 비우기]는 저장하지 않은 목록을 지웁니다.</strong> 다른 권종을 이어서 만들고 싶을 때 누르면 방금 만든 번호가 사라집니다. 반드시 <strong>먼저 [저장]</strong>하세요.</div>
+
+<h4>②-2 엑셀 방식 — 파일로 올리기</h4>
 <ol class="step">
   <li><strong>[양식 다운로드]</strong>로 엑셀 양식을 받습니다. 열은 <strong>쿠폰번호·쿠폰금액(필수)</strong> + <strong>사용시작일·사용종료일(선택)</strong> 4개입니다.</li>
-  <li>번호를 채운 엑셀을 화면에 <strong>드래그&amp;드롭</strong>하거나 그리드에 직접 입력합니다.</li>
-  <li>미리보기 그리드에서 <strong>상태</strong>와 <strong>확인 필요</strong> 열을 확인합니다.</li>
-  <li><strong>[저장]</strong> — 1,000건 단위로 나눠 저장됩니다.</li>
+  <li>번호를 채운 엑셀을 화면에 <strong>드래그&amp;드롭</strong>하거나 눌러서 파일을 고릅니다.</li>
+  <li>목록에서 <strong>상태</strong>와 <strong>확인 필요</strong> 칸을 확인합니다.</li>
+  <li>툴바 <strong>[저장]</strong> — 1,000건 단위로 나눠 저장됩니다.</li>
 </ol>
-<div class="danger"><strong>🚨 엑셀에서 쿠폰번호 열은 반드시 [텍스트] 서식으로 저장하세요.</strong> 숫자 서식이면 12자리가 넘는 번호가 <code>5.24026E+13</code> 처럼 깨져 저장됩니다. 화면에서 깨진 값은 걸러내지만, 애초에 텍스트로 넣는 것이 안전합니다.</div>
+<div class="danger"><strong>🚨 엑셀에서 쿠폰번호 열은 반드시 [텍스트] 서식으로 저장하세요.</strong> 숫자 서식이면 12자리가 넘는 번호가 <code>5.24026E+13</code> 처럼 깨지고, 맨 앞의 0 도 사라집니다. 화면에서 깨진 값은 걸러내지만, 애초에 텍스트로 넣는 것이 안전합니다.</div>
 <ul>
   <li><strong>양식에 없는 금액</strong>이 들어오면 그 금액의 권종이 저장 시 <strong>자동으로 만들어집니다.</strong></li>
   <li>사용기간은 <strong>① 엑셀 행에 적은 값 → ② 화면 상단 [기본 사용기간] → ③ 권종에 등록된 기간 → ④ 시스템 기본값</strong> 순서로 적용됩니다.</li>
   <li>머리글 이름을 알아보지 못하면 <strong>열 위치</strong>(A=번호, B=금액, C=시작일, D=종료일)로 처리합니다.</li>
   <li>날짜는 <code>2026-09-08</code>, <code>20260908</code>, 엑셀 날짜 서식 모두 인식합니다.</li>
   <li>한 번에 올릴 수 있는 최대 행 수는 <strong>20,000행</strong>입니다.</li>
+  <li><strong>파일을 다시 고르면 목록이 새 파일 내용으로 바뀝니다</strong>(이어 붙지 않습니다).</li>
 </ul>
-<div class="note"><strong>💡 저장 중 끊겼을 때</strong> — 1,000건 단위로 확정 저장되므로 앞부분은 이미 등록되어 있습니다. <strong>남은 분만 다시 올리면</strong> 됩니다.</div>
+
+<h4>②-3 두 방식 공통</h4>
+<ul>
+  <li>쿠폰번호의 <strong>앞뒤 공백, 중간 공백·하이픈(-)은 자동으로 지웁니다.</strong> <code>5240-2605-000001</code> 로 넣어도 <code>52402605000001</code> 로 저장됩니다.</li>
+  <li><strong>이미 등록된 번호</strong>와 <strong>목록 안에서 겹치는 번호</strong>는 <strong>확인 필요</strong>로 표시되고 저장에서 빠집니다. (다른 권종에 등록된 번호도 같은 번호로 봅니다)</li>
+  <li>목록 칸을 눌러 번호·금액·사용기간을 직접 고칠 수 있습니다.</li>
+</ul>
+<div class="note"><strong>💡 저장 중 끊겼을 때</strong> — 1,000건 단위로 확정 저장되므로 앞부분은 이미 등록되어 있습니다. 저장된 번호는 목록에서 빠지니 <strong>남은 목록을 그대로 다시 [저장]</strong>하면 됩니다.</div>
 
 <h4>③ 발행·사용 현황</h4>
 <ul>
-  <li>상단 요약: <strong>발행 / 사용 / 미사용 / 사용률 / 기간만료</strong>(미사용 + 종료일 경과)</li>
-  <li>권종별 <strong>수량·금액 요약</strong>과 발행묶음별 목록을 확인합니다.</li>
+  <li>위쪽 <strong>권종 목록</strong>에서 권종별 <strong>발행 / 사용 / 미사용 수량, 사용률, 금액</strong>을 봅니다. 맨 아래 <strong>합계</strong> 줄의 사용률은 전체 기준(<strong>사용 합계 ÷ 발행 합계</strong>)입니다.</li>
+  <li>아래 목록에서 쿠폰 번호별 사용 여부·사용일시·사용매장을 확인합니다. 상단 <strong>권종·발행묶음</strong>으로 좁혀 볼 수 있습니다.</li>
   <li>잘못 올린 묶음은 <strong>[등록취소]</strong>로 일괄 처리합니다.</li>
   <li>[등록일] 기간 조건은 체크했을 때만 적용됩니다. (미체크 시 흐리게 비활성)</li>
 </ul>
@@ -1990,6 +2165,137 @@ document.addEventListener("DOMContentLoaded", () => {
   </tbody>
 </table>
 <div class="note"><strong>💡 매장 범위</strong> — 상단에서 <strong>매장을 고르지 않으면(전체)</strong> 모든 매장 공통으로 등록되고, 특정 매장을 고르면 그 매장 전용 항목이 됩니다.</div>
+
+<!-- ─────────────────────────────────────────── -->
+<h3 id="sh-shopcfg">8.17 매장 POS 설정 <span class="badge new">신규</span></h3>
+<p>매장 POS(CubeStation)가 쓰는 설정을 <strong>webCC에서 만들어 매장으로 내려보내는</strong> 화면입니다. 현장에 가지 않고도 매장 옵션, 태블릿, 키오스크, POS별 설정, 프린터, 출력물 양식, 화면 버튼을 바꿀 수 있습니다. 좌측 메뉴 <strong>매장관리 → 매장 POS 설정</strong>에 있습니다.</p>
+
+<div class="note"><strong>💡 값이 두 가지입니다</strong>
+  <ul style="margin:6px 0 0;">
+    <li><strong>매장 현재 값</strong> — 매장 POS가 개점이나 마감 때 올려 둔, 지금 매장이 실제로 쓰는 값</li>
+    <li><strong>내려보낼 값</strong> — 이 화면에서 만드는 값</li>
+  </ul>
+  [저장]은 내려보낼 값만 만들어 둘 뿐 매장에는 아직 가지 않습니다. <strong>[배포]</strong>를 눌러야 매장 POS가 다음 확인 때(<strong>최대 5분</strong>) 받아갑니다.
+</div>
+
+<h4>화면 구성</h4>
+<table>
+  <thead><tr><th>영역</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td><strong>설정 종류</strong></td><td>매장 옵션 / 태블릿 설정 / 키오스크 설정 / POS별 설정 / 프린터 설정 / 출력물 양식 / 화면 버튼</td></tr>
+    <tr><td><strong>[🏪 매장 선택]</strong></td><td>설정할 매장을 고릅니다. 고른 뒤에는 매장명과 사업자번호가 표시됩니다. 직전에 고른 매장은 다음에 화면을 열 때 이어서 선택됩니다.</td></tr>
+    <tr><td><strong>상태 표시</strong></td><td><strong>저장 안 됨</strong>(고친 뒤 아직 저장 전) / <strong>배포 대기</strong>(저장했지만 아직 배포 전)</td></tr>
+    <tr><td><strong>오른쪽 버튼</strong></td><td>[도구] [가져오기] [저장] [배포] [닫기]</td></tr>
+  </tbody>
+</table>
+
+<h4>사용 순서</h4>
+<ol class="step">
+  <li><strong>[🏪 매장 선택]</strong>을 누르고 사업자번호(앞자리)나 매장명으로 찾은 뒤, 매장을 <strong>더블클릭</strong>하거나 고르고 [선택]을 누릅니다.</li>
+  <li><strong>설정 종류</strong>에서 바꿀 종류를 고릅니다.</li>
+  <li>값을 고칩니다. 오른쪽 <strong>매장 현재 값</strong>과 비교하면서 고치면 무엇이 바뀌는지 바로 보입니다.</li>
+  <li><strong>[저장]</strong> → "저장했습니다. 매장에 내려보내려면 [배포]를 누르세요."</li>
+  <li><strong>[배포]</strong> → "… 매장으로 설정을 내려보낼까요? 매장 POS가 다음 확인(최대 5분) 때 받아갑니다." → 확인</li>
+  <li>매장이 받아가서 적용하면 매장 선택 목록의 상태가 <strong>배포됨 → 적용됨</strong>으로 바뀝니다.</li>
+</ol>
+<div class="note"><strong>💡 "새로 내려보낼 설정이 없습니다."</strong> — 이미 배포해서 매장이 받아가길 기다리는 중이거나, 지금 고른 설정 종류에 저장한 내용이 없을 때 나옵니다.</div>
+<div class="warn"><strong>⚠ [배포]는 지금 고른 설정 종류만 내려보냅니다</strong> — 매장 옵션과 프린터 설정을 둘 다 고쳤다면 종류를 바꿔 가며 각각 [저장]과 [배포]를 해야 합니다. 저장하지 않고 다른 매장이나 다른 설정으로 옮기려 하면 "저장하지 않은 변경이 있습니다." 확인창이 뜹니다.</div>
+
+<h4>설정 표 보는 법 (매장 옵션, 태블릿, 키오스크, POS별)</h4>
+<ul>
+  <li>표는 <strong>구분 / 항목 / 내려보낼 값 / 매장 현재 값</strong> 순서입니다. 매장 값과 다른 항목에는 주황색 <strong>변경</strong> 표시가 붙습니다.</li>
+  <li>탭 줄 오른쪽 <strong>[매장 값과 다른 항목만]</strong>을 체크하면 바뀐 항목만 모아 봅니다. 옆에 <strong>차이 N건</strong>이 표시됩니다.</li>
+  <li>흐리게 잠긴 항목은 다른 항목을 먼저 켜야 쓸 수 있는 항목입니다. (예: 고객 관리의 [고객관리 사용]을 켜야 적립 방식을 고를 수 있습니다.)</li>
+  <li>빨간 <strong>⚠</strong>가 붙은 항목은 잘못 바꾸면 매장 POS가 제대로 돌지 않을 수 있는 항목입니다(키오스크 관리자 비밀번호, 결제 대행사, 마스터 POS 등). 바꾸고 저장하면 한 번 더 확인합니다.</li>
+  <li><strong>POS별 설정</strong>은 위쪽 [POS]에서 단말기를 고릅니다. 매장 전체에 함께 걸리는 항목은 매장 옵션에 있습니다.</li>
+</ul>
+
+<h4>매장 선택 창</h4>
+<ul>
+  <li>목록은 <strong>인증 등록일 최신순</strong>이고 최대 300곳까지 보입니다. 많으면 사업자번호나 매장명으로 좁히세요.</li>
+  <li>매장명 옆 상태: <strong>미등록</strong>(webCC에서 저장한 적 없음) / <strong>초안</strong>(저장만 함) / <strong>배포됨</strong>(배포했지만 매장 적용 전) / <strong>적용됨</strong>(매장이 받아서 적용함)</li>
+  <li>둘째 줄에 사업자번호, 인증 등록일, 대리점, 매장이 마지막으로 받아간 시각이 표시됩니다.</li>
+</ul>
+<table>
+  <thead><tr><th>로그인 계정</th><th>보이는 매장</th></tr></thead>
+  <tbody>
+    <tr><td>CC 관리자 계정</td><td>전체 매장 (설치 대리점으로도 검색 가능)</td></tr>
+    <tr><td>CCG 계정</td><td>CCG 서버에 등록된 매장만</td></tr>
+    <tr><td>대리점 계정</td><td><strong>로그인 때 고른 서버</strong>에서, 우리 대리점이 설치한 매장만</td></tr>
+    <tr><td>본사 계정</td><td>본사 소속으로 등록된 매장만</td></tr>
+    <tr><td>브랜드 계정, 지사 계정</td><td>자기 브랜드 소속 매장만</td></tr>
+    <tr><td>매장 계정</td><td>로그인한 매장만 (사업자번호가 같은 매장). 매장 등록에 사업자번호가 없으면 매장이 보이지 않으니 본사에 등록을 요청하세요.</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 찾는 매장이 안 보이면</strong> — 대리점 계정은 로그인할 때 고른 서버의 매장만 보입니다. 다른 서버에 설치한 매장이면 로그아웃한 뒤 그 서버를 골라 다시 로그인하세요. 사업자번호와 매장명을 함께 넣으면 둘 다 맞아야 나오니, 하나만 넣어 보는 것도 방법입니다.</div>
+
+<h4>[가져오기]</h4>
+<ul>
+  <li><strong>[표준 템플릿]</strong> 또는 잘 돌아가는 <strong>[다른 매장]</strong>의 설정을 불러와 화면에 채웁니다. 불러온 뒤 "… 불러왔습니다. 확인 후 저장하세요."가 나오면 내용을 확인하고 [저장]합니다.</li>
+  <li>템플릿 목록에는 <strong>지금 고른 설정 종류로 만든 템플릿만</strong> 나옵니다. [다른 매장]에는 매장 POS가 설정을 올렸거나 webCC에서 저장한 매장이 나옵니다.</li>
+  <li>매장마다 다른 값(결제 대행사 식별자, 매장비서 연동 정보, 통신 포트와 속도, 프린터 지정 값)은 가져오지 않고 그대로 둡니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 새로 설치하는 매장</strong> (매장 POS가 아직 설정을 올리지 않은 매장)
+  <ul style="margin:6px 0 0;">
+    <li>화면 위에 "이 매장은 매장 POS가 올린 설정이 아직 없습니다." 안내가 나옵니다. <strong>[가져오기]</strong>로 표준 템플릿이나 잘 돌아가는 매장 설정을 불러온 뒤 [저장]과 [배포]를 하세요.</li>
+    <li>저장할 때 "지금 화면의 값이 매장에 그대로 적용됩니다." 확인창이 한 번 더 뜹니다. 비교할 매장 값이 없기 때문입니다. <strong>이미 쓰고 있는 매장</strong>이면 취소하고, 매장에서 개점이나 마감을 한 번 해서 설정을 올린 뒤 다시 여세요.</li>
+    <li>매장 옵션 중 <strong>핸드폰 자동검색</strong> 3개는 매장의 POS 정보를 알아야 해서 이때는 저장되지 않습니다(저장 후 안내가 나옵니다). 매장이 설정을 올린 뒤 다시 저장하세요.</li>
+    <li><strong>POS별 설정</strong>은 매장 POS가 POS 목록을 올린 뒤에 만들 수 있습니다. 매장 전체에 걸리는 항목은 매장 옵션에서 먼저 저장하면 모든 POS에 적용됩니다.</li>
+    <li>프린터 설정, 출력물 양식, 화면 버튼은 언제든 바로 저장할 수 있습니다.</li>
+  </ul>
+</div>
+
+<h4>[도구]</h4>
+<ul>
+  <li><strong>배포·적용 이력</strong> — 언제 배포했고 매장이 언제 받아가 적용했는지(또는 적용에 실패했는지) 봅니다.</li>
+  <li><strong>표준 템플릿 저장</strong>, <strong>다운로드 토큰</strong> — CC 관리자 계정에만 보입니다. 잘 돌아가는 매장의 설정을 템플릿으로 저장해 두면 새 매장에서 [가져오기]로 쓸 수 있습니다.</li>
+</ul>
+
+<h4>프린터 설정</h4>
+<ul>
+  <li>처음에는 프린터 <strong>목록</strong>이 보입니다. 출력 체크, 사용, 순서는 목록에서 바로 고치고, 행을 누르면 <strong>상세 설정</strong>으로 들어갑니다. [‹ 목록]으로 돌아옵니다.</li>
+  <li>상세는 <strong>기본 정보 / 포트 설정 / 출력 옵션 / 기타 설정</strong>으로 나뉩니다. 포트 유형(시리얼, 패러럴, 드라이버, IP)에 따라 입력 칸이 바뀌고, 출력 유형은 매장, 포장, 배달 중에서 고릅니다.</li>
+  <li>왼쪽에 <strong>주황 막대</strong>가 붙은 항목은 매장이 지금 쓰는 값과 다른 항목입니다.</li>
+  <li>[프린터 추가]로 새 프린터를 만들고, 상세 화면의 [삭제]로 지웁니다. 저장과 배포를 해야 매장에 반영됩니다.</li>
+  <li>저장 전에 프린터 ID, 프린터 명칭, 연결 POS, 프린터기종이 비어 있거나 프린터 ID가 겹치면 알려 줍니다.</li>
+</ul>
+<div class="note"><strong>💡 시험 인쇄</strong> — 프린터 시험 인쇄는 매장 PC에서만 할 수 있는 기능이라 이 화면에는 없습니다. 배포한 뒤 매장 POS에서 확인하세요.</div>
+
+<h4>출력물 양식</h4>
+<ul>
+  <li>위쪽 <strong>[출력물] / [마감지]</strong> 탭을 고르고, 출력물은 양식 버튼(영수증, 계산서, 주문서, 고객정보, 상품정보, 카드전표, 현금영수증 등)으로 양식을 고릅니다.</li>
+  <li>화면은 <strong>항목 카드 | 속성 | 미리보기</strong> 3칸입니다. 카드를 끌어 순서를 바꾸고, 카드마다 사용을 켜고 끕니다. 속성에서 정렬, 확대, 줄바꿈, 표시 대상(매장, 포장, 배달)을 정합니다.</li>
+  <li>미리보기는 바로 바뀌며, 종이 폭(글자 수)을 바꿔 볼 수 있습니다. 미리보기 줄을 누르면 그 항목이 선택됩니다.</li>
+  <li>마감지는 표로 편집합니다. 순서대로 출력되고, 커팅을 Y로 둔 줄 뒤에서 종이를 자릅니다.</li>
+</ul>
+
+<h4>화면 버튼</h4>
+<ul>
+  <li>위쪽 [POS]에서 단말기를 고릅니다(★ = 마스터 POS). [운영만]을 체크하면 운영 중인 POS만 보입니다.</li>
+  <li>왼쪽 <strong>POS 화면 사진</strong>에서 바꿀 영역(주문화면, 결제화면, 그룹버튼 등)을 누르면 오른쪽에 그 영역의 버튼이 나옵니다.</li>
+  <li>오른쪽은 <strong>[간단모드]</strong>(카드) / <strong>[고급모드]</strong>(표)로 전환합니다. 끌어서 순서를 바꾸고, 사용, 보임, 보안을 켜고 끄며, [추가] [삭제]로 버튼을 늘리고 줄입니다.</li>
+  <li>"이 POS 디자인을 [대상 POS]에 복사"로 한 POS의 버튼 배치를 다른 POS에 그대로 옮길 수 있습니다.</li>
+</ul>
+<div class="warn"><strong>⚠ POS 간 복사는 대상 POS의 버튼을 모두 지우고 덮어씁니다.</strong> 복사한 뒤에도 저장과 배포를 해야 매장에 반영됩니다.</div>
+
+<h4 id="sh-shopcfg-stamp">고객 관리 — 스탬프 적립</h4>
+<p>매장 옵션 → <strong>고객 관리</strong> 탭의 <strong>적립 방식</strong>은 결제금액 / 결제방식 / 상품별 / <strong>스탬프(수량)</strong> / <strong>스탬프(금액)</strong> 중에서 고릅니다.</p>
+<table>
+  <thead><tr><th>적립 방식</th><th>스탬프 주는 기준</th><th>함께 정하는 항목</th></tr></thead>
+  <tbody>
+    <tr><td style="white-space:nowrap;"><strong>스탬프(수량)</strong></td><td>적립 대상 상품 1개마다 1장</td><td><strong>스탬프 사용 기준</strong>(몇 장 모이면 1회 사용) / <strong>스탬프 할인금액</strong>(사용할 때 할인해 주는 금액)</td></tr>
+    <tr><td style="white-space:nowrap;"><strong>스탬프(금액)</strong></td><td>한 주문의 결제금액(할인 후)이 정한 금액을 넘을 때마다 1장</td><td><strong>스탬프 사용 기준</strong> / <strong>스탬프 발급 금액</strong>(이 금액마다 1장)</td></tr>
+  </tbody>
+</table>
+<div class="tip"><strong>💡 예) 3만원마다 1장, 10장 모으면 상품 1개 무료</strong>
+  <ol style="margin:6px 0 0;">
+    <li>적립 방식: <strong>스탬프(금액)</strong></li>
+    <li>스탬프 발급 금액: <strong>30000</strong> / 스탬프 사용 기준: <strong>10</strong></li>
+    <li>카드·사용 탭의 사용 포인트 방식: <strong>할인</strong> (스탬프로 장바구니 상품 1개를 가격 상관없이 무료로 줍니다. <strong>선물</strong>을 고르면 주문과 상관없이 스탬프만 차감합니다.)</li>
+  </ol>
+  65,000원을 결제하면 2장이 쌓이고, 남은 5,000원은 다음 주문으로 넘어가지 않습니다. 스탬프를 사용한 주문에는 스탬프를 주지 않습니다.
+</div>
+<div class="danger"><strong>🚨 스탬프(금액)은 매장 POS 프로그램 업데이트가 끝난 매장에만 배포하세요.</strong> 업데이트 전 프로그램은 스탬프(금액)을 알아보지 못해 스탬프 대신 <strong>기본 적립률로 포인트를 쌓습니다.</strong> 매장 POS가 업데이트됐는지 확인한 뒤 배포하세요.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -2398,8 +2704,8 @@ document.addEventListener("DOMContentLoaded", () => {
   <li><strong>선불카드 수수료율 등록</strong>: 선불카드 충전·사용 시 적용될 수수료율을 매장별로 설정합니다.</li>
 </ul>
 
-<h3 id="env-ddl">11.4 DB 변경관리 <span class="badge admin">CC 마스터 전용</span></h3>
-<p>진입 경로: <strong>대시보드(첫 화면) 오른쪽 위 [DDL 관리] 버튼</strong> — 좌측 메뉴에는 없습니다. <strong>최고 관리자(CC 마스터) 계정</strong>에만 버튼이 보입니다.</p>
+<h3 id="env-ddl">11.4 DB 변경관리 <span class="badge admin">CC 전용</span></h3>
+<p>진입 경로: <strong>대시보드(첫 화면) 기본 매장 바 오른쪽 끝의 [DDL 관리] 버튼</strong>입니다. 좌측 메뉴에는 없습니다. <strong>CC 아이디로 로그인했을 때만</strong> 버튼이 보입니다. (CC2 같은 다른 관리자 아이디에는 보이지 않습니다.)</p>
 <p>데이터베이스 구조 변경 작업을 <strong>등록 → 승인 → 적용</strong> 순서로 관리하는 개발·운영 담당자용 도구입니다. 이전에는 개별 프로그램에서 산발적으로 처리하던 작업을 여기서 이력과 함께 관리합니다.</p>
 <table>
   <thead><tr><th>단계</th><th>내용</th></tr></thead>
@@ -2411,8 +2717,8 @@ document.addEventListener("DOMContentLoaded", () => {
 </table>
 <div class="warn"><strong>⚠ 한 센터가 실패해도 나머지는 계속 진행됩니다.</strong> 적용 후 반드시 <strong>센터별 결과</strong>를 확인하고, 실패한 센터는 원인을 해결한 뒤 다시 적용하세요.</div>
 
-<h3 id="env-qrcard">11.5 QR 카드 발행 <span class="badge admin">CC 마스터 전용</span></h3>
-<p>진입 경로: <strong>대시보드(첫 화면) 오른쪽 위 [QR 발행] 버튼</strong> — 좌측 메뉴에는 없습니다.</p>
+<h3 id="env-qrcard">11.5 QR 카드 발행 <span class="badge admin">CC 전용</span></h3>
+<p>진입 경로: <strong>대시보드(첫 화면) 기본 매장 바 오른쪽 끝의 [QR 발행] 버튼</strong>입니다. 좌측 메뉴에는 없고, <strong>CC 아이디로 로그인했을 때만</strong> 보입니다.</p>
 <p>테이블에 붙이는 <strong>실물 QR 카드(74×105mm 스티커)</strong>를 인쇄소에 넘길 파일로 만들어 <strong>ZIP 한 개로 내려받는</strong> 화면입니다. 카드는 어느 매장·어느 테이블에 쓸지 정하지 않은 상태로 미리 100장 단위로 제작하고, <strong>설치할 때 모바일 12.15 테이블 QR카드 등록</strong>에서 스캔해 테이블에 연결합니다.</p>
 
 <h4>입력값</h4>
@@ -2608,23 +2914,42 @@ document.addEventListener("DOMContentLoaded", () => {
 <p>모바일 좌측 메뉴 <strong>[홈]</strong> 바로 아래에 있습니다. 폰으로 받을 <strong>푸시 알림</strong> 종류를 켜고 끕니다. (안전재고 미달 알림 등)</p>
 <div class="warn"><strong>⚠ iOS(아이폰)는 [홈 화면에 추가]한 상태에서만 푸시 알림이 옵니다.</strong> 사파리에서 그냥 접속한 상태로는 알림이 오지 않습니다. (12.1 참조)</div>
 
+<h3 id="m-expense">12.17 입출금 등록 <span class="badge new">신규</span></h3>
+<p>매장에서 나간 돈과 들어온 돈을 <strong>휴대폰으로 바로 입력</strong>합니다. 모바일 좌측 메뉴 <strong>입출금관리 → 입출금 등록</strong>에 있고, PC <a href="#x-entry">15.1 입출금 내역 등록</a>과 같은 자료를 씁니다.</p>
+<ol class="step">
+  <li>위쪽 <strong>🔍</strong>를 눌러 매장과 기간을 고르고 <strong>[조회]</strong>를 누릅니다. (매장이 정해진 계정은 자동으로 조회됩니다.)</li>
+  <li>오른쪽 아래 <strong>[+ 등록]</strong>을 누릅니다.</li>
+  <li><strong>날짜 → 계정 → 내역 → 입출금(지출 / 입금) → 합계 금액</strong> 순서로 입력합니다. 공급가액과 부가세는 합계에서 자동으로 나뉩니다.</li>
+  <li><strong>결제수단</strong>과 <strong>증빙</strong>을 고릅니다. 세금계산서, 계산서, 지출증빙을 고르면 거래처명과 사업자번호 칸이 나타납니다.</li>
+  <li>아래쪽 <strong>[저장]</strong>을 누르고 확인합니다.</li>
+</ol>
+<ul>
+  <li>목록은 날짜별로 묶여 보이고, 맨 위 카드에 기간 지출 합계와 입금 합계가 나옵니다.</li>
+  <li>목록의 카드를 누르면 수정합니다. <strong>삭제</strong>는 수정 화면 위쪽 오른쪽의 빨간 휴지통입니다.</li>
+  <li>면세(인건비, 보험료 등)는 부가세를 지우세요. 화면에도 "합계 ÷ 1.1 로 자동 계산" 안내가 나옵니다.</li>
+  <li>회색 <strong>POS</strong> 표시가 붙은 내역은 POS에서 등록한 것이라 휴대폰에서 고칠 수 없습니다.</li>
+</ul>
+<div class="note"><strong>💡 "사용할 수 있는 입출금 계정이 없습니다."</strong>가 나오면 PC <a href="#x-account">15.4 입출금 계정 등록</a>에서 계정을 먼저 등록해야 합니다. 본사에 요청하거나 PC에서 [기본마스터 불러오기]를 하세요.</div>
+
 <hr>
 <!-- ══════════════════════════════════════════ -->
 <h2 id="crm">13. 고객관리 (CRM)</h2>
 <p class="lead">고객 마스터를 등록·관리하고, 매출·방문·포인트·외상/선불 데이터를 고객 관점에서 분석하며, 쿠폰을 발행하는 CRM 영역입니다. 좌측 메뉴 <strong>「고객관리」</strong> 아래에 모여 있습니다.</p>
 
 <div class="note">
-  <strong>🔒 개인정보 보호</strong> — 고객 화면의 전화·이메일·생년월일 등은 기본적으로 <strong>마스킹</strong>되어 표시됩니다(예: 010-****-5678). 원본은 <strong>고객관리 권한이 있는 사용자</strong>(또는 매장관리자·CC 마스터 계정)에게만 보입니다.
+  <strong>🔒 개인정보 보호</strong> — 고객 화면의 전화·이메일·생년월일 등은 기본적으로 <strong>마스킹</strong>되어 표시됩니다(예: 010-****-5678). 원본은 <strong>전체 관리자, 본사, 대리점 계정</strong>과 <strong>매장관리자</strong>, <strong>고객관리 권한이 있는 사용자</strong>에게만 보입니다. 일반 매장 계정은 가려진 값만 봅니다.
   <strong>주민등록번호·계좌번호</strong>는 webCC에서 취급·저장하지 않습니다.
 </div>
 
 <!-- ── 13.1 고객 정보관리 ── -->
 <h3 id="c-cret"><span class="badge admin">관리</span> 13.1 고객 정보관리</h3>
-<p>고객 마스터를 조회·등록·수정하는 화면입니다. 상단이 <strong>두 개의 탭</strong>으로 구성됩니다.</p>
+<p>고객 마스터를 조회·등록·수정하는 화면입니다. 상단이 <strong>세 개의 탭</strong>으로 구성됩니다.</p>
 <div class="tab-list">
   <span class="tab-item">고객 목록</span>
   <span class="tab-item">일괄등록</span>
+  <span class="tab-item">수동포인트관리</span>
 </div>
+<p style="font-size:13px;color:#475569;">수동포인트관리 탭은 여러 고객의 포인트를 한꺼번에 <strong>적립</strong>하거나 <strong>차감</strong>할 때 씁니다. 고객을 골라 담거나 엑셀(고객ID, 조정구분, 포인트, 사유)로 올린 뒤 저장합니다.</p>
 
 <h4>고객 목록 탭</h4>
 <ul>
@@ -2634,23 +2959,74 @@ document.addEventListener("DOMContentLoaded", () => {
 </ul>
 
 <h4>일괄등록 탭 <span style="font-weight:400;color:#64748b;font-size:13px;">(권한자 전용)</span></h4>
-<p>다른 POS를 쓰다가 자사 POS로 <strong>교체할 때 기존 고객을 한꺼번에 옮기는</strong> 용도입니다. 그리드에 직접 입력하거나 엑셀로 불러와 한 번에 등록합니다.</p>
+<p>다른 POS를 쓰다가 자사 POS로 <strong>교체할 때 기존 고객을 한꺼번에 옮기는</strong> 용도입니다. 그리드에 직접 입력하거나 엑셀로 불러와 한 번에 등록합니다. 일괄등록한 고객은 모두 <strong>신규 등록</strong>이며, 기존 고객을 수정하지 않습니다.</p>
+
+<h4>기본 컬럼과 추가 컬럼</h4>
+<p>처음에는 자주 쓰는 <strong>기본 컬럼 10개</strong>만 양식과 입력칸에 들어갑니다. 그 밖의 항목은 <strong>추가 컬럼</strong>에서 눌러 켜면 원래 자리에 끼워 들어갑니다.</p>
+<table>
+  <thead><tr><th>구분</th><th>항목</th></tr></thead>
+  <tbody>
+    <tr><td style="white-space:nowrap;"><strong>기본 컬럼</strong></td><td>가입매장ID, 고객ID, <strong>고객명</strong>(필수), 전화번호, 메일동의, 문자동의, 개인정보, 총적립P, 총사용P, 가용P</td></tr>
+    <tr><td style="white-space:nowrap;"><strong>추가 컬럼</strong></td><td>분류, 카드번호, 성별, e메일, 생년, 월일, 기념연도, 기념월일, 전화1, 전화2, 우편번호, 주소, 세부주소, 총매출금액, 총방문횟수, <strong>최종방문일</strong>, 가입일자, 특기사항, memo, 적립없음, 사용여부</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>입력 전 화면에서는 추가 컬럼 칩을 눌러 켜고 끕니다. 입력한 뒤에는 그리드 위 한 줄의 칩으로 켜고 끕니다.</li>
+  <li>불러온 엑셀에 추가 컬럼 머리글이 있으면 그 칩이 <strong>자동으로 켜집니다.</strong></li>
+  <li>값이 들어 있는 추가 컬럼은 끌 수 없습니다. (숨긴 채 저장되는 것을 막기 위해서입니다.) 값을 지우거나 <strong>[초기화]</strong>한 뒤 끄세요.</li>
+  <li>그리드 위 오른쪽 <strong>[초기화]</strong>는 아직 저장하지 않은 입력 내용을 모두 지웁니다.</li>
+</ul>
+
+<h4>사용 순서</h4>
 <ol class="step">
-  <li><strong>[신규]</strong>로 빈 행을 추가하거나, <strong>[양식 다운로드]</strong>로 받은 엑셀에 데이터를 채워 <strong>[엑셀 불러오기]</strong>로 가져옵니다.</li>
-  <li><strong>가입매장</strong>을 행마다 선택합니다(여러 매장을 한 번에 등록 가능). 가입매장과 고객명은 필수입니다.</li>
-  <li><strong>고객ID</strong>는 비워 두면 저장 시 자동 생성(<code>C</code>+5자리)됩니다. 이전 POS의 고객코드를 그대로 쓰려면 직접 입력하세요.</li>
-  <li>이관용 누적값 — <strong>총적립P·총사용P·가용P·총매출금액·총방문횟수·가입일자</strong> — 를 입력하면 그대로 승계됩니다(가입일자를 비우면 등록일이 가입일이 됩니다).</li>
-  <li><strong>[저장]</strong>을 누르면 입력한 매장별로 신규 고객이 등록됩니다.</li>
+  <li>상단에서 <strong>가입시킬 매장</strong>을 고릅니다.</li>
+  <li><strong>[양식 다운로드]</strong>를 누릅니다. 지금 켜져 있는 컬럼만 머리글로 들어가고, 예시 행의 <strong>가입매장ID에 상단에서 고른 매장</strong>이 채워집니다. (매장을 전체로 두면 빈칸입니다.) 머리글에 마우스를 올리면 입력 방법이 보이고, <strong>입력안내</strong> 시트에 항목별 설명이 있습니다.</li>
+  <li>엑셀의 예시 행(2, 3행)을 지우고 고객 정보를 채운 뒤, 화면에 끌어다 놓거나 <strong>[📥 엑셀 불러오기]</strong>로 가져옵니다. <strong>[신규]</strong>로 한 줄씩 입력해도 됩니다.</li>
+  <li>그리드에서 내용을 확인합니다. 가입매장은 줄마다 바꿀 수 있습니다.</li>
+  <li><strong>[저장]</strong>을 누르면 먼저 중복을 검사하고, 문제가 없을 때만 "N건을 등록하시겠습니까?" 확인창이 뜹니다. 1,000건씩 나눠 저장하며 진행률이 표시됩니다.</li>
 </ol>
-<div class="warn"><strong>⚠ [엑셀 불러오기] 버튼이 회색으로 눌리지 않으면 권한이 없는 것입니다.</strong> 고객 일괄등록은 <strong>고객관리 권한(또는 관리자·매장관리자)</strong>이 있어야 사용할 수 있습니다. 버튼 옆에 안내 문구가 함께 표시되며, 필요하면 관리자에게 권한을 요청하세요.</div>
+
+<h4>비워 두면 이렇게 들어갑니다</h4>
+<table>
+  <thead><tr><th>항목</th><th>비워 두면</th></tr></thead>
+  <tbody>
+    <tr><td>가입매장ID</td><td>상단에서 고른 매장. 상단도 전체면 저장할 때 "필수값을 입력하세요." 안내가 나옵니다.</td></tr>
+    <tr><td>고객ID</td><td>저장할 때 자동 생성 (<code>C</code>+5자리). 이전 POS의 고객코드를 그대로 쓰려면 직접 입력하세요.</td></tr>
+    <tr><td>분류</td><td>브랜드의 <strong>기본분류</strong>. 기본분류가 없으면 사용 중인 첫 분류, 브랜드에 분류가 하나도 없으면 <strong>'기본'</strong> 분류를 새로 만들어 넣습니다. (단건 [신규] 등록도 같습니다.)</td></tr>
+    <tr><td>성별</td><td>미입력으로 저장합니다. (예전처럼 '여'로 채우지 않습니다.)</td></tr>
+    <tr><td>최종방문일</td><td>빈 값(방문 이력 없음). 등록일로 채우지 않습니다.</td></tr>
+    <tr><td>가입일자</td><td>등록한 날</td></tr>
+    <tr><td>메일동의, 문자동의, 개인정보, 적립없음</td><td>N</td></tr>
+    <tr><td>사용여부</td><td>Y</td></tr>
+  </tbody>
+</table>
+<div class="warn"><strong>⚠ 읽지 못한 값은 불러온 직후 알려 줍니다</strong> — 엑셀을 불러오면 "아래 N개 값은 읽지 못해 바꿔 두었습니다." 안내에 <strong>몇 행, 어느 칸, 원래 값</strong>이 나옵니다. 그리드에서 고친 뒤 저장하세요.
+  <ul style="margin:6px 0 0;">
+    <li><strong>날짜</strong>(최종방문일, 가입일자): 달력에 없는 날짜(예: 2026-13-45)나 읽을 수 없는 형식은 빈칸이 됩니다. 엑셀 날짜, <code>20260901</code>, <code>2026-09-01</code>로 적으세요.</li>
+    <li><strong>동의 칸</strong>(메일동의, 문자동의, 개인정보, 적립없음): Y, 예, 동의는 Y로, N, 아니오, 동의안함, 미동의, 거부는 N으로 읽습니다. 그 밖의 글자는 N으로 두고 알려 줍니다. (사용여부는 Y)</li>
+    <li><strong>성별</strong>: 남, 여(또는 M, F)만 읽습니다. 그 밖의 글자는 미입력이 됩니다.</li>
+  </ul>
+</div>
+
+<h4>저장 전 중복 검사</h4>
+<p>[저장]을 누르면 확인창보다 먼저 아래 네 가지를 <strong>한꺼번에</strong> 검사합니다.</p>
+<ul>
+  <li>목록 안에 같은 <strong>고객ID</strong>가 두 줄 이상</li>
+  <li>목록 안에 같은 <strong>전화번호</strong>가 두 줄 이상</li>
+  <li>이미 등록된 고객과 같은 <strong>고객ID</strong> (본사 전체 기준)</li>
+  <li>같은 브랜드에서 사용 중인 고객과 같은 <strong>전화번호</strong> (탈퇴 처리한 고객의 번호는 다시 가입할 수 있습니다)</li>
+</ul>
+<p>전화번호는 숫자만 비교하므로 <code>010-1234-5678</code>과 <code>01012345678</code>은 같은 번호로 봅니다. <strong>한 건이라도 걸리면 아무것도 저장하지 않고</strong>, 오류창에 "N행 전화번호 010-… — 이미 등록된 고객 C00012 (홍길동)" 식으로 행번호와 사유를 보여 줍니다(최대 15줄). 중복을 고친 뒤 다시 [저장]하세요.</p>
+<div class="note"><strong>💡 권한</strong> — 일괄등록은 <strong>전체 관리자, 본사, 대리점 계정</strong>과 <strong>매장관리자</strong>, <strong>고객관리 권한</strong>이 있는 사용자가 쓸 수 있습니다. 권한이 없으면 [📥 엑셀 불러오기]가 회색으로 눌리지 않고 "엑셀 등록은 관리자만 가능합니다." 안내가 보입니다. [양식 다운로드]는 누구나 받을 수 있습니다. 매장 계정(매장관리자 포함)으로 등록하면 가입매장 칸과 상관없이 <strong>로그인한 매장으로만</strong> 등록됩니다.</div>
 <div class="warn"><strong>⚠ 엑셀 머리글(헤더) 명칭을 바꾸지 마세요.</strong> [양식 다운로드]로 받은 엑셀의 헤더 명칭이 달라지면 항목을 인식하지 못해 등록되지 않습니다. 반드시 헤더 명칭을 그대로 유지하세요.</div>
-<div class="note">고객ID를 직접 입력할 때 같은 본사 안에 <strong>이미 있는 ID</strong>면 중복 오류로 해당 묶음 전체가 저장되지 않습니다. 중복 코드는 미리 정리하세요. 이관 누적값(포인트·매출·방문·가입일)은 <strong>신규 등록 시에만</strong> 반영되며, 기존 고객을 수정할 때는 덮어쓰지 않습니다.</div>
+<div class="note">이관 누적값(포인트, 매출, 방문, 가입일)은 <strong>신규 등록 시에만</strong> 반영되며, 기존 고객을 수정할 때는 덮어쓰지 않습니다. 저장 도중 네트워크 오류 등으로 멈추면 "일부만 저장되었습니다." 안내와 함께 남은 줄이 그리드에 남으니, 점검한 뒤 다시 [저장]하세요.</div>
 
 <!-- ── 13.2 고객 분류(등급) 등록 ── -->
 <h3 id="c-minor"><span class="badge admin">관리</span> 13.2 고객 분류(등급) 등록</h3>
 <p>고객 등급·분류(예: 일반·VIP·임직원)를 등록하는 마스터 화면입니다. 고객 정보관리·발행 화면의 ‘분류(등급)’ 드롭다운이 여기서 만든 값으로 채워집니다.</p>
 <ul>
-  <li>분류ID는 신규 행 저장 시 <strong>자동 채번</strong>(<code>C</code>+5자리)됩니다.</li>
+  <li>분류ID는 신규 행 저장 시 <strong>자동 채번</strong>(<code>C01</code>, <code>C02</code> …)됩니다.</li>
+  <li>분류가 하나도 없는 브랜드에서 고객을 등록하면 <strong>'기본'</strong> 분류가 자동으로 만들어집니다. 이름과 적립율은 여기서 고칠 수 있습니다.</li>
   <li>분류명·기본분류 여부·사용·정렬순서와 함께 <strong>적립율(현금/카드/기타)·가입포인트·유료회원/유료금액·유효기간·기본회원분류</strong> 등을 설정합니다.</li>
   <li>한 셀을 더블클릭하면 그 행부터 아래 끝까지 동일 값으로 <strong>일괄 적용</strong>됩니다. ‘전체조회’를 체크하면 미사용(비활성) 분류도 함께 보입니다.</li>
 </ul>
@@ -2899,7 +3275,182 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
-<h2 id="faq">15. FAQ</h2>
+<h2 id="expense"><span class="badge pc">PC</span> 15. 입출금관리 <span class="badge new">신규</span></h2>
+<p class="lead">매장에서 나가고 들어온 돈(임대료, 전기요금, 인건비, 식자재 구매 등)을 기록하고, POS 매출과 합쳐 <strong>매장 손익계산서</strong>로 보는 메뉴입니다. 좌측 메뉴 <strong>입출금관리</strong> 아래에 있고 매장 계정에도 보입니다. 휴대폰에서는 <a href="#m-expense">12.17 입출금 등록</a>으로 입력합니다.</p>
+
+<div class="tip"><strong>💡 처음 쓸 때 순서</strong>
+  <ol style="margin:6px 0 0;">
+    <li><a href="#x-account">15.4 입출금 계정 등록</a>에서 <strong>[기본마스터 불러오기]</strong> → <strong>[저장]</strong>. 전력비, 임차료, 인건비 같은 기본 계정 19개가 한 번에 생깁니다.</li>
+    <li><a href="#x-entry">15.1 입출금 내역 등록</a>(PC) 또는 <a href="#m-expense">12.17 입출금 등록</a>(휴대폰)에서 지출과 입금을 입력합니다.</li>
+    <li><a href="#x-pnl">15.2 매장 손익계산서</a>와 <a href="#x-trend">15.3 손익 추이 리포트</a>에서 결과를 봅니다.</li>
+  </ol>
+</div>
+
+<!-- ── 15.1 입출금 내역 등록 ── -->
+<h3 id="x-entry">15.1 입출금 내역 등록</h3>
+<p>날짜별로 지출과 입금 내역을 입력하는 화면입니다.</p>
+
+<h4>화면 구성</h4>
+<table>
+  <thead><tr><th>영역</th><th>내용</th></tr></thead>
+  <tbody>
+    <tr><td><strong>툴바 1줄</strong></td><td>브랜드, 지사, 매장 선택과 [신규] [조회] [삭제] [저장] [닫기]. 매장을 <strong>전체</strong>로 두면 조회만 되고 [신규] [삭제] [저장]은 눌리지 않습니다.</td></tr>
+    <tr><td><strong>툴바 2줄</strong></td><td>기간(기본: 이번 달 1일 ~ 오늘, 최대 1년) / 입출금(전체, 지출, 입금) / 검색칸(계정, 거래처, 내역에서 찾기)</td></tr>
+    <tr><td><strong>요약줄</strong></td><td>지출 합계(빨강), 입금 합계(파랑), 건수, 이 매장이 쓰는 계정(매장 전용 또는 브랜드 공통)</td></tr>
+    <tr><td><strong>목록</strong></td><td>일자, 계정, 분류, 입출금, 내역, 합계, 공급가, 부가세, 결제, 증빙, 거래처명, 사업자번호, 등록처 등</td></tr>
+  </tbody>
+</table>
+
+<h4>입력 순서</h4>
+<ol class="step">
+  <li>매장을 고르고 <strong>[조회]</strong>를 누릅니다.</li>
+  <li><strong>[신규]</strong>를 누르면 맨 위에 새 줄이 생깁니다. 일자는 오늘(조회 기간 밖이면 기간 마지막 날), 입출금은 지출, 결제는 현금, 증빙은 영수증이 기본으로 들어갑니다.</li>
+  <li><strong>계정</strong>을 고릅니다(▼ 표시 칸). 분류가 자동으로 채워지고, 입출금이 그 계정의 기본값으로 바뀝니다.</li>
+  <li><strong>내역</strong>에 메모를 적습니다. (예: 8월분 전기요금)</li>
+  <li><strong>합계</strong>에 실제로 낸(받은) 금액을 넣으면 공급가와 부가세가 자동으로 나뉩니다.</li>
+  <li>결제(현금, 카드, 체크카드, 계좌이체, 상품권, 기타)와 증빙(영수증, 세금계산서, 계산서, 지출증빙)을 고릅니다.</li>
+  <li><strong>[저장]</strong> → "저장 완료: 신규 N건 · 수정 N건"</li>
+</ol>
+
+<h4>금액 계산 규칙</h4>
+<table>
+  <thead><tr><th>이렇게 하면</th><th>이렇게 바뀝니다</th></tr></thead>
+  <tbody>
+    <tr><td>합계를 입력</td><td>공급가 = 합계 ÷ 1.1 (반올림), 부가세 = 합계 − 공급가</td></tr>
+    <tr><td>공급가를 고침</td><td>합계는 그대로, 부가세가 맞춰집니다.</td></tr>
+    <tr><td>부가세를 고침</td><td>합계는 그대로, 공급가가 맞춰집니다.</td></tr>
+    <tr><td><strong>면세</strong>(인건비, 보험료, 면세 식자재 등)</td><td>부가세를 <strong>0으로 지우세요.</strong></td></tr>
+  </tbody>
+</table>
+<div class="warn"><strong>⚠ 증빙별 필수 항목</strong> — 세금계산서, 계산서, 지출증빙은 <strong>거래처명</strong>과 <strong>사업자번호 10자리</strong>가 필요합니다. 세금계산서는 <strong>부가세</strong>도 입력해야 합니다. 빠지면 저장할 때 알려 주고 그 줄을 선택해 줍니다.</div>
+<ul>
+  <li><strong>입출금은 줄마다 바꿀 수 있습니다.</strong> 예를 들어 식자재 구매 계정으로 환불받은 돈은 같은 계정에서 입금으로 입력합니다. (계정을 다시 고르면 입출금은 계정의 기본값으로 돌아갑니다.)</li>
+  <li><strong>등록처</strong>는 PC / 모바일 / POS로 표시됩니다. POS에서 올라온 내역은 조회만 되고 고치거나 지울 수 없습니다. PC에서 입력한 내역을 휴대폰에서, 휴대폰에서 입력한 내역을 PC에서 고치는 것은 됩니다.</li>
+  <li>삭제는 행을 고른 뒤 [삭제] → 확인입니다. 한 번에 최대 500건까지 저장할 수 있습니다.</li>
+</ul>
+<div class="note"><strong>💡 목록 아래 합계 줄</strong> — 입금과 지출을 모두 더한 값입니다. 지출과 입금을 나눠 보려면 위쪽 <strong>요약줄</strong>을 보세요.</div>
+
+<!-- ── 15.2 매장 손익계산서 ── -->
+<h3 id="x-pnl">15.2 매장 손익계산서</h3>
+<p>POS 매출과 입출금 내역을 합쳐 <strong>월별 손익계산서</strong>를 만듭니다. 숫자를 맞춰 보거나 엑셀로 내려받을 때 씁니다. (그림으로 보려면 15.3)</p>
+
+<h4>조회 조건</h4>
+<ul>
+  <li><strong>매장</strong> — 특정 매장, 또는 전체(브랜드 전 매장 합계). 지사를 고르면 그 지사 매장만 합칩니다.</li>
+  <li><strong>기준월</strong> — 기본은 지난달입니다.</li>
+  <li><strong>부가세 포함 / 공급가 기준</strong> — 공급가 기준이면 매출에서 부가세를 빼고, 입출금도 공급가로 계산합니다.</li>
+  <li><strong>계정 상세</strong> — 끄면 분류 소계까지만 보입니다.</li>
+</ul>
+<p>브랜드, 매장, 기준월을 바꾸면 자동으로 다시 조회합니다.</p>
+
+<h4>위쪽 요약 카드</h4>
+<p><strong>매출액</strong> / <strong>매출원가</strong>(원가율) / <strong>판관비</strong>(매출 대비 %) / <strong>영업이익</strong>(이익률, 적자면 빨강) / <strong>전월 대비 영업이익</strong>(경상이익)</p>
+
+<h4>표 읽는 법</h4>
+<p>열은 <strong>기준월 포함 최근 6개월</strong>, <strong>전월 대비</strong>, <strong>매출 대비(%)</strong>, <strong>전년 같은 달</strong>입니다. 행은 아래 순서이고, 각 항목 아래에 분류 소계와 계정이 이어집니다.</p>
+<table>
+  <thead><tr><th>행</th><th>계산</th></tr></thead>
+  <tbody>
+    <tr><td><strong>매출액</strong></td><td>POS 마감 순매출 (할인을 뺀 금액)</td></tr>
+    <tr><td>매출원가</td><td>손익 구분이 <strong>매출원가</strong>인 분류(기본: 매입)의 합계. 입고 등록 금액은 아직 들어가지 않습니다.</td></tr>
+    <tr><td><strong>매출총이익</strong></td><td>매출액 − 매출원가</td></tr>
+    <tr><td>판매비와관리비 (판관비)</td><td>손익 구분이 <strong>판관비</strong>인 분류의 합계 (인건비, 임차료, 수도광열비 등)</td></tr>
+    <tr><td><strong>영업이익</strong></td><td>매출총이익 − 판관비</td></tr>
+    <tr><td>영업외수익 / 영업외비용</td><td>손익 구분이 영업외수익, 영업외비용인 분류의 합계</td></tr>
+    <tr><td><strong>경상이익</strong></td><td>영업이익 + 영업외수익 − 영업외비용</td></tr>
+    <tr><td>(참고) 손익 제외 입출금</td><td>준비금처럼 손익과 관계없는 돈. 이익 계산에는 넣지 않고 맨 아래에 참고로만 보여 줍니다.</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 내역이 어디에 들어가나요?</strong>
+  <ul style="margin:6px 0 0;">
+    <li><strong>몇 월?</strong> — 입출금 내역에 입력한 <strong>일자의 달</strong>입니다.</li>
+    <li><strong>어느 줄?</strong> — 계정이 속한 분류의 <strong>손익 구분</strong>으로 정해집니다. (15.4)</li>
+    <li><strong>더하나, 빼나?</strong> — 비용 항목은 지출이면 더하고, 같은 계정으로 입금한 돈(환불 등)은 뺍니다. 영업외수익과 손익 제외는 입금이면 더하고 지출이면 뺍니다.</li>
+    <li>POS에서 등록한 입출금도 함께 들어갑니다.</li>
+  </ul>
+</div>
+
+<!-- ── 15.3 손익 추이 리포트 ── -->
+<h3 id="x-trend">15.3 손익 추이 리포트</h3>
+<p>15.2와 같은 숫자를 <strong>그림으로</strong> 보는 리포트입니다. 돈이 어디로 나가는지와 몇 달 사이의 흐름을 한눈에 봅니다. 숫자 상세와 엑셀은 15.2에서 확인하세요. 조건은 기준월과 부가세 포함 / 공급가 기준입니다.</p>
+<table>
+  <thead><tr><th>구성</th><th>보는 법</th></tr></thead>
+  <tbody>
+    <tr><td><strong>주요 비율</strong> (맨 위 한 줄)</td><td>원가율, 금액이 큰 판관비 분류 3개의 비율, 판관비율, 영업이익률 (영업외가 있으면 경상이익률). 아래 줄에 금액과 <strong>전월 대비 %p</strong>가 나옵니다. 비용 비율은 오르면 빨강 ▲, 이익률은 오르면 초록 ▲입니다.</td></tr>
+    <tr><td><strong>① 손익 흐름</strong></td><td>매출에서 비용이 한 칸씩 빠지고 남는 이익을 계단 모양 막대로 보여 줍니다. 적자면 막대가 0 아래로 내려갑니다. 막대에 마우스를 올리면 금액과 매출 대비 비율이 나옵니다.</td></tr>
+    <tr><td><strong>② 매출 1만원의 행방</strong></td><td>매출 1만 원이 어느 비용으로 얼마씩 나갔는지 원 단위로 나눠 보여 주고, "매출 1만원당 N원 남음"을 지난달, 작년 같은 달과 비교합니다.</td></tr>
+    <tr><td><strong>③ 6개월 매출과 영업이익</strong></td><td>월별 막대. 전년 같은 달이 있으면 대비 증감도 표시합니다.</td></tr>
+    <tr><td><strong>④ 6개월 이익률과 비용률</strong></td><td>영업이익률과 큰 비용 분류 3개의 비율 추이. 비용률이 오르면 같은 매출에서 그 비용이 더 많이 나간 것입니다.</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡 색</strong> — 분류 색은 분류 순서로 정해져 있어 달이 바뀌어도 같은 분류는 같은 색입니다. 분류가 많으면 8번째부터는 '기타'로 묶입니다.</div>
+
+<!-- ── 15.4 입출금 계정 등록 ── -->
+<h3 id="x-account">15.4 입출금 계정 등록</h3>
+<p>입출금 내역에서 고를 <strong>계정</strong>(전력비, 임차료 등)과 계정을 묶는 <strong>분류</strong>(수도광열비, 임차·관리비 등)를 등록합니다. 분류의 <strong>손익 구분</strong>이 15.2 손익계산서의 어느 줄에 들어갈지를 정합니다.</p>
+
+<h4>화면 구성</h4>
+<ul>
+  <li><strong>툴바 2줄</strong>: [기본마스터 불러오기], 사용 필터(전체, 사용, 미사용), 입출금 필터</li>
+  <li><strong>왼쪽 분류</strong>: 코드, 분류명, 손익 구분, 사용, 순서, 메모. [+ 추가]로 분류를 만듭니다.</li>
+  <li><strong>오른쪽 계정</strong>: 코드, 계정명, 분류, 기본 입출금, 손익계산서, 사용, 순서, 메모. [+ 추가] 또는 툴바 [신규]로 계정을 만듭니다.</li>
+  <li>왼쪽 분류를 누르면 오른쪽에 그 분류의 계정만 보입니다. 가운데 경계선을 끌어 폭을 조절합니다.</li>
+</ul>
+
+<h4>기본마스터 불러오기</h4>
+<ol class="step">
+  <li>브랜드를 고르고 매장은 <strong>전체</strong>로 둡니다. (매장 전용으로 만들려면 매장을 고릅니다.)</li>
+  <li><strong>[기본마스터 불러오기]</strong> → 확인 → "분류 8건 · 계정 19건을 불러왔습니다."</li>
+  <li>필요 없는 계정은 사용을 끄거나 지우고, <strong>[저장]</strong>을 눌러 확정합니다.</li>
+</ol>
+<table>
+  <thead><tr><th>분류</th><th>손익 구분</th><th>계정</th></tr></thead>
+  <tbody>
+    <tr><td>매입</td><td>매출원가</td><td>식자재 구매</td></tr>
+    <tr><td>인건비</td><td>판관비</td><td>인건비, 4대보험</td></tr>
+    <tr><td>임차·관리비</td><td>판관비</td><td>임차료, 건물관리비</td></tr>
+    <tr><td>수도광열비</td><td>판관비</td><td>전력비, 수도,가스비</td></tr>
+    <tr><td>운영비</td><td>판관비</td><td>통신비, 수선비, 보험료, 운반비, 소모품비, 외주용역비</td></tr>
+    <tr><td>수수료·마케팅</td><td>판관비</td><td>카드,PG 수수료, 지급수수료, 광고선전비</td></tr>
+    <tr><td>기타</td><td>판관비</td><td>감가상각비, 기타 경비</td></tr>
+    <tr><td>입금</td><td>손익 제외</td><td>기타 입금 (준비금 등 매장으로 들어온 돈)</td></tr>
+  </tbody>
+</table>
+<div class="note"><strong>💡</strong> 이미 있는 항목은 건너뛰므로 여러 번 눌러도 중복되지 않습니다("추가할 새로운 항목이 없습니다."). "기본 마스터 데이터가 없습니다."가 나오면 본사 담당자에게 문의하세요.</div>
+
+<h4>손익 구분</h4>
+<table>
+  <thead><tr><th>손익 구분</th><th>손익계산서에서</th><th>예</th></tr></thead>
+  <tbody>
+    <tr><td>매출원가</td><td>매출원가 줄</td><td>식자재, 부자재 구매</td></tr>
+    <tr><td>판관비</td><td>판매비와관리비 줄</td><td>인건비, 임차료, 전기요금, 카드수수료</td></tr>
+    <tr><td>영업외수익</td><td>영업외수익 줄</td><td>이자 수입</td></tr>
+    <tr><td>영업외비용</td><td>영업외비용 줄</td><td>이자 비용</td></tr>
+    <tr><td>손익 제외</td><td>맨 아래 참고 행 (이익 계산에서 뺌)</td><td>준비금, 잔돈 입금</td></tr>
+    <tr><td>자동 (비어 있음)</td><td>지출이면 판관비, 입금이면 손익 제외</td><td>—</td></tr>
+  </tbody>
+</table>
+<p>계정 목록의 <strong>손익계산서</strong> 칸은 그 계정이 어느 줄에 들어갈지 미리 보여 주는 칸입니다(고칠 수 없음). <strong>기본 입출금</strong>은 내역에서 계정을 골랐을 때 먼저 채워지는 값이고, 내역에서 줄마다 바꿀 수 있습니다.</p>
+
+<h4>브랜드 공통 계정과 매장 전용 계정</h4>
+<ul>
+  <li>매장을 <strong>전체</strong>로 두고 등록하면 <strong>브랜드 공통</strong> 계정이 되어 모든 매장이 함께 씁니다.</li>
+  <li>매장을 고르고 등록하면 그 <strong>매장 전용</strong> 계정이 됩니다.</li>
+</ul>
+<div class="warn"><strong>⚠ 매장 전용 계정을 하나라도 만들면</strong> — 그 매장은 브랜드 공통 계정을 더 이상 쓰지 않고 <strong>자기 매장 계정만</strong> 씁니다. (사용 중인 매장 전용 계정이 1건이라도 있을 때) 그러니 매장 전용으로 바꿀 때는 그 매장에서 쓸 계정을 모두 만들어야 합니다. 매장을 고른 상태에서 [기본마스터 불러오기]를 쓰면 편합니다. 분류도 같은 규칙입니다.</div>
+
+<h4>삭제</h4>
+<ul>
+  <li>마지막으로 누른 쪽(분류 또는 계정)에서 고른 한 건을 지웁니다.</li>
+  <li>입출금 내역에 <strong>한 번이라도 쓴 계정</strong>은 지우지 않고 <strong>미사용</strong>으로 바뀝니다. (지난 내역과 손익을 보존하기 위해서입니다.)</li>
+  <li>계정이 붙어 있는 분류는 지울 수 없습니다. 계정의 분류를 먼저 바꾸거나, 분류의 사용을 끄세요.</li>
+  <li>🔒 표시가 붙은 시스템 계정은 고치거나 지울 수 없습니다.</li>
+</ul>
+<div class="note"><strong>💡 권한</strong> — 매장 계정은 자기 매장의 매장 전용 계정만 만들고 고칠 수 있습니다. 브랜드 공통 계정은 본사나 브랜드 계정에서 관리합니다.</div>
+
+<hr>
+<!-- ══════════════════════════════════════════ -->
+<h2 id="faq">16. FAQ</h2>
 
 <h4>Q1. 조회 버튼을 눌렀는데 데이터가 나오지 않아요.</h4>
 <ul>
@@ -2982,8 +3533,48 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
-<h2 id="history">16. 변경 이력</h2>
+<h2 id="history">17. 변경 이력</h2>
 <p class="lead">매뉴얼에 반영된 화면 추가·보완 내역입니다. 사용하던 화면이 달라졌거나 새 메뉴가 보일 때 여기서 먼저 확인하세요.</p>
+
+<div class="note">
+  <strong>📌 v1.8에서 새로 추가·변경된 내용</strong> (2026-09-28)
+  <ul style="margin:6px 0 0;">
+    <li><strong>새 화면</strong> —
+      <a href="#g-printer">7.13 프린터상품 등록</a>(매장 프린터 가져오기 포함),
+      <a href="#sh-shopcfg">8.17 매장 POS 설정</a>(프린터, 출력물 양식, 화면 버튼, 스탬프(금액) 적립 포함),
+      <a href="#expense">15. 입출금관리</a>(내역 등록, 매장 손익계산서, 손익 추이 리포트, 계정 등록),
+      모바일 <a href="#m-expense">12.17 입출금 등록</a>
+    </li>
+    <li><strong>화면 공통</strong> —
+      <a href="#login">1.2 로그인 화면이 밝은 색으로 바뀜</a>,
+      <a href="#screen">1.3 탭 줄 오른쪽 끝 [전체 닫기] 휴지통</a>,
+      <a href="#pref-shop">1.5 대시보드 기본 매장</a>(대리점, CC 관리자 계정: 새로 여는 화면에 브랜드와 매장 자동 선택),
+      <a href="#env-ddl">11.4, 11.5 버튼은 CC 아이디 전용</a>
+    </li>
+    <li><strong>기능 보완</strong> —
+      <a href="#g-retail-quick">7.2 [신규] 간편등록 창과 [화면 보임] 체크</a>,
+      <a href="#g-excel">7.3 양식 매장코드에 선택 매장, 신규 상품 화면 보임</a>,
+      <a href="#g-set">7.8 구성 순서 직접 입력, 추가금액 자동 적용</a>,
+      <a href="#sh-pos">8.4 POS ID 직접 입력, [매장 POS 가져오기]</a>,
+      <a href="#c-cret">13.1 고객 일괄등록</a>(기본 컬럼과 추가 컬럼, 저장 전 중복 검사, 분류 자동 지정, 대리점 계정 사용 가능)
+    </li>
+    <li><strong>바로잡음</strong> — 7.8 순서 칸은 직접 입력할 수 있습니다(이전 판에 '입력 불가'로 적혀 있었습니다). 8.4 항목 설명을 실제 화면에 맞춤. 13.1 탭은 세 개입니다. 13.2 분류ID 형식(C01~).</li>
+    <li><strong>장 번호</strong> — 15장에 입출금관리가 들어가면서 FAQ는 16장, 변경 이력은 17장으로 바뀌었습니다.</li>
+  </ul>
+</div>
+
+<div class="note">
+  <strong>📌 v1.7에서 새로 추가·변경된 내용</strong> (2026-09-18)
+  <ul style="margin:6px 0 0;">
+    <li><strong>화면 공통</strong> —
+      <a href="#screen">1.3 좌측 메뉴 맨 아래 [매뉴얼] 링크</a>(이 매뉴얼을 새 창으로 엽니다)
+    </li>
+    <li><strong>기능 보완</strong> —
+      <a href="#sh-giftcoupon">8.15 할인쿠폰 등록</a>: 쿠폰 등록을 <strong>[입력 방식]</strong>(시작·끝 번호만 넣어 한 번에 만들기) / <strong>[엑셀 방식]</strong> 두 가지로 나눔 ·
+      발행·사용 현황을 <strong>권종 목록 + 사용률</strong>로 정리(위쪽 요약 칸 제거)
+    </li>
+  </ul>
+</div>
 
 <div class="note">
   <strong>📌 v1.6에서 새로 추가·변경된 내용</strong> (2026-09-08)
@@ -3030,7 +3621,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <hr>
 <p style="text-align:center;color:#94a3b8;margin-top:60px;font-size:12px;">
-  © webCC 사용자 매뉴얼 · 최종 업데이트: 2026-09-08
+  © webCC 사용자 매뉴얼 · 최종 업데이트: 2026-09-28
 </p>
 </main>
 </div>

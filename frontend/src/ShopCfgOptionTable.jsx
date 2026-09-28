@@ -13,14 +13,21 @@ import InfoTip from './InfoTip';
 import { INPUT_STYLE } from './ClearableInput';
 import './ToggleSwitch.css';
 
-/* 종속 조건 판정 — dep: {key, eq} 또는 {key, ne} */
+/* 종속 조건 판정 — dep: {key, eq} / {key, ne} / {key, in: [값...]} */
 function isDisabled(field, form) {
   const dep = field.dep;
   if (!dep) return false;
   const v = form[dep.key] ?? '';
   if ('eq' in dep) return v !== dep.eq;
   if ('ne' in dep) return v === dep.ne;
+  if ('in' in dep) return !dep.in.includes(v);
   return false;
+}
+
+/* 다른 항목 값에 따라 라벨 교체 — label_by: {key, map: {값: 라벨}} (같은 컬럼이 모드별로 뜻이 다를 때) */
+function labelOfField(field, form) {
+  const lb = field.label_by;
+  return (lb && lb.map[form[lb.key] ?? '']) || field.label;
 }
 
 const CELL = {
@@ -175,7 +182,7 @@ export default function ShopCfgOptionTable({ fields, form, shopForm, diffOnly, o
                 <td rowSpan={list.length} style={CELL.sec}>{sec}</td>
               )}
               <td style={{ ...CELL.label, color: disabled ? '#9ca3af' : '#111827' }}>
-                {f.label}
+                {labelOfField(f, form)}
                 {f.danger && (
                   <span title="잘못 만지면 매장 POS 동작에 영향이 큽니다"
                         style={{ marginLeft: 4, color: '#dc2626' }}>⚠</span>

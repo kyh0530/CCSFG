@@ -7,6 +7,9 @@
  * PageToolbar 의 브랜드·매장 드롭다운은 센터 업무 DB를 보기 때문에 쓸 수 없다.
  * ASP(중앙 매출연동)를 안 쓰는 매장은 거기 없고, 이 흐름의 존재 이유가 그 매장들이다.
  * 그래서 인증 DB(CUBE_ACCDT)의 매장 테이블을 직접 검색한다.
+ *
+ * 목록은 최근 인증 등록순(SHOP_ACCDT_CRET_DT DESC). 조회 범위는 백엔드가 세션으로 정한다
+ * (CCG 등 파트너 전용 서버 계정은 자기 서버 매장만 — cfg_accdt_db.scope_of).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
@@ -200,6 +203,8 @@ export default function ShopCfgShopDialog({ show, selectedId, onSelect, onClose 
                 </div>
                 <div style={{ fontSize: 10, color: '#6b7280', marginTop: 2 }}>
                   {r.biz_no}{r.split_no > 1 ? `-${r.split_no}` : ''}
+                  {/* 목록 정렬 기준 (최근 인증 등록순) */}
+                  {r.accdt_cret_dt ? ` · 인증등록 ${String(r.accdt_cret_dt).slice(0, 10)}` : ''}
                   {r.p_id ? ` · ${r.p_id}` : ''}
                   {r.tool_ver ? ` · v${r.tool_ver}` : ''}
                   {r.dn_dt ? ` · 받아감 ${String(r.dn_dt).replace('T', ' ').slice(0, 16)}` : ''}

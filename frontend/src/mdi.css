@@ -333,13 +333,42 @@
      display: flex;
      background: #e8eaef;
      padding: 6px 8px 0;
-     gap: 2px;
      min-height: 38px;
      border-bottom: 1px solid #dcdfe5;
+   }
+   /* 탭 목록만 가로 스크롤 (전체닫기 버튼은 스크롤 밖 우측 고정) */
+   .webcc-tab-list {
+     flex: 1;
+     min-width: 0;
+     display: flex;
+     gap: 2px;
      overflow-x: auto;
    }
-   .webcc-tab-bar::-webkit-scrollbar {
+   .webcc-tab-list::-webkit-scrollbar {
      height: 0;
+   }
+
+   /* 탭 바 우측 끝: 열린 화면 전체 닫기(휴지통) */
+   .tab-close-all-btn {
+     flex-shrink: 0;
+     align-self: center;
+     margin-left: 8px;
+     width: 28px;
+     height: 24px;
+     display: flex;
+     align-items: center;
+     justify-content: center;
+     padding: 0;
+     border: none;
+     border-radius: 4px;
+     background: transparent;
+     color: #ef4444;
+     cursor: pointer;
+     transition: all 0.1s;
+   }
+   .tab-close-all-btn:hover {
+     color: #dc2626;
+     background: rgba(239,68,68,0.12);
    }
    
    .tab-item {
@@ -403,6 +432,96 @@
      background: rgba(239,68,68,0.1);
    }
    
+   /* ── 대시보드 상단 기본 매장 바 (PrefShopBar.jsx · 대리점/admin 전용) ──
+      좌우 여백은 아래 대시보드(.dash-wrap padding 24px)와 맞춤 */
+   .pref-shop-bar {
+     flex-shrink: 0;
+     margin: 0 24px;
+     padding: 12px 16px 10px;
+     background: #f0fdf9;
+     border: 1px solid #a7f3d0;
+     border-radius: 10px;
+   }
+   .pref-shop-main {
+     display: flex;
+     align-items: center;
+     gap: 12px;
+     flex-wrap: wrap;
+   }
+   .pref-shop-title {
+     font-size: 18px;
+     font-weight: 800;
+     letter-spacing: -0.3px;
+     color: #065f46;
+     white-space: nowrap;
+   }
+   /* 바 안의 PageToolbar: 업무 화면용 여백/밑줄 제거 */
+   .pref-shop-bar .page-toolbar {
+     padding: 0;
+     margin: 0;
+     border-bottom: none;
+   }
+   /* 브랜드·지사·매장 셀렉트를 크고 굵게 (바 안에서만 덮어씀) */
+   .pref-shop-bar .toolbar-filters .filter-select {
+     width: 200px;
+     height: 36px;
+     padding: 4px 28px 4px 12px;
+     font-size: 15px;
+     font-weight: 700;
+     color: #111827;
+     background-color: #fff;
+     border-color: #6ee7b7;
+     background-position: right 10px center;
+   }
+   .pref-shop-bar .toolbar-filters .filter-select:hover {
+     background-color: #ecfdf5;
+   }
+   .pref-shop-bar .toolbar-filters .filter-select:disabled {
+     color: #6b7280;
+     background-color: #f3f4f6;
+     cursor: default;
+   }
+   .pref-shop-clear {
+     height: 32px;
+     padding: 0 12px;
+     border: 1px solid #d1d5db;
+     border-radius: 6px;
+     background: #fff;
+     color: #4b5563;
+     font-size: 13px;
+     font-weight: 600;
+     cursor: pointer;
+     white-space: nowrap;
+   }
+   .pref-shop-clear:hover:not(:disabled) {
+     border-color: #ef4444;
+     color: #ef4444;
+   }
+   .pref-shop-clear:disabled {
+     opacity: 0.45;
+     cursor: default;
+   }
+   .pref-shop-right {
+     margin-left: auto;
+     display: flex;
+     align-items: center;
+     gap: 6px;
+   }
+   .pref-shop-help {
+     margin-top: 6px;
+     font-size: 12px;
+     font-weight: 600;
+     color: #047857;
+   }
+   .pref-shop-help.empty {
+     font-weight: 500;
+     color: #6b7280;
+   }
+   @media (max-width: 640px) {
+     .pref-shop-bar { margin: 0 12px; }
+     .pref-shop-bar .toolbar-filters .filter-select { width: 140px; }
+   }
+
    /* ── 컨텐츠 ── */
    .webcc-container {
      flex: 1;
@@ -550,6 +669,19 @@
 /* ── 접힌 상태: 섹션 라벨 숨기기 ── */
 .webcc-sidebar.collapsed .sidebar-section-label {
   display: none;
+}
+
+/* ── 사이드바 하단: 사용자 매뉴얼 링크 ── */
+.sidebar-footer {
+  flex-shrink: 0;   /* 메뉴가 길어져도 하단 링크는 항상 보이게 */
+  padding: 6px 8px 10px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+.sidebar-manual-link {
+  text-decoration: none;
+}
+.webcc-sidebar.collapsed .sidebar-footer {
+  padding: 6px 0 10px;
 }
 
 /* ── 메인 영역 트랜지션 ── */

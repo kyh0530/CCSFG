@@ -12,6 +12,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { apiFetchRaw } from './fetchUtils';
 
+/* 템플릿 업종 코드 → 화면 이름 (ShopCfgToolsDialog 의 선택지와 같은 값) */
+const BSN_TYPE_LABEL = { FOOD: '외식형', RETAIL: '유통형', KIOSK: '키오스크형' };
+
 export default function ShopCfgCopyDialog({ show, group, onClose, onApply }) {
   const [mode, setMode] = useState('tpl');      // tpl | shop
   const [templates, setTemplates] = useState([]);
@@ -29,10 +32,11 @@ export default function ShopCfgCopyDialog({ show, group, onClose, onApply }) {
     if (!show) return;
     setErr(''); setSrcId(''); setTplId(''); setKw(''); setShops([]);
     (async () => {
-      const d = await apiFetchRaw('/api/shop-cfg-cret/templates', null, {});
+      // 지금 설정 종류가 들어 있는 템플릿만 (템플릿은 저장한 종류만 담는다)
+      const d = await apiFetchRaw('/api/shop-cfg-cret/templates', { group }, {});
       setTemplates(d?.rows || []);
     })();
-  }, [show]);
+  }, [show, group]);
 
   const searchShops = useCallback(async () => {
     ctrlRef.current?.abort();
@@ -42,7 +46,8 @@ export default function ShopCfgCopyDialog({ show, group, onClose, onApply }) {
     try {
       const d = await apiFetchRaw('/api/shop-cfg-cret/shops',
         { shop_nm: kw, include_stopped: 'Y' }, { signal: ctrl.signal });
-      setShops((d?.rows || []).filter(r => r.cfg_st !== 'NONE'));
+      // 가져올 설정이 있는 매장 — webCC 에서 저장했거나(cfg_st) 매장 POS 가 설정을 올린(has_snap) 매장
+      setShops((d?.rows || []).filter(r => r.cfg_st !== 'NONE' || r.has_snap === 'Y'));
     } catch (e) {
       if (e.name !== 'AbortError') setErr('매장 조회에 실패했습니다.');
     } finally { setBusy(false); }
@@ -95,8 +100,8 @@ export default function ShopCfgCopyDialog({ show, group, onClose, onApply }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {!templates.length && (
                 <div style={{ fontSize: 12, color: '#9ca3af', padding: 12, textAlign: 'center' }}>
-                  아직 만들어진 표준 템플릿이 없습니다.
-                  <br />잘 돌아가는 매장에서 [템플릿으로 저장]을 먼저 하세요.
+                  이 설정 종류로 만든 표준 템플릿이 없습니다.
+                  <br />잘 돌아가는 매장에서 이 종류를 고른 채 [템플릿으로 저장]을 먼저 하세요.
                 </div>
               )}
               {templates.map(t => (
@@ -110,7 +115,7 @@ export default function ShopCfgCopyDialog({ show, group, onClose, onApply }) {
                          onChange={() => setTplId(t.TPL_ID)} />
                   <span style={{ fontWeight: 600 }}>{t.TPL_NM}</span>
                   {t.BSN_TYPE && (
-                    <span style={{ fontSize: 10, color: '#6b7280' }}>{t.BSN_TYPE}</span>
+                    <span style={{ fontSize: 10, color: '#6b7280' }}>{BSN_TYPE_LABEL[t.BSN_TYPE] || t.BSN_TYPE}</span>
                   )}
                 </label>
               ))}
@@ -131,7 +136,7 @@ export default function ShopCfgCopyDialog({ show, group, onClose, onApply }) {
                             maxHeight: 280, overflow: 'auto' }}>
                 {!shops.length && (
                   <div style={{ padding: 16, textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>
-                    설정이 있는 매장만 나옵니다.
+                    매장 POS가 설정을 올렸거나 webCC에서 저장한 매장만 나옵니다.
                   </div>
                 )}
                 {shops.map(s => (

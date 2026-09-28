@@ -8,7 +8,7 @@ import AlertDialog from './AlertDialog';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { useAbort, apiFetchRaw } from './fetchUtils';
-import { numFmt, fmtW } from './formatUtils';
+import { numFmt, fmtPct } from './formatUtils';
 
 const MENU_ID = 'm_gift_coupon_cret';
 
@@ -20,6 +20,14 @@ const CHUNK = 1000;
 const MAX_ROWS = 20000;
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
+
+/* 툴바 2열 — 공간이 모자라면 '묶음 단위'로 줄을 넘긴다.
+   공용 .toolbar-extra 는 flex-wrap 이 없어 넘칠 때 항목이 줄어드는데, 한글 라벨은
+   글자 단위로 끊길 수 있어 POS 해상도(약 1,000px)에서 "발/행/묶/음" 처럼 세로로
+   쪼개지고 날짜 선택은 오른쪽으로 잘려 나갔다. 라벨+입력을 한 묶음(nowrap)으로
+   묶고 묶음 사이에서만 줄바꿈되게 한다. */
+const TB_ROW = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 16px', flex: '1 1 auto', minWidth: 0 };
+const TB_GROUP = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 };
 const pad2 = (n) => String(n).padStart(2, '0');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -111,12 +119,31 @@ const STATUS_COLS = [
   { key: 'cret_dt',        label: '등록일',       width: 130 },
 ];
 
+/* 권종별 요약 그리드 높이 — 행 수에 맞추되 **최소 1행은 반드시 다 보이게** 한다.
+   고정 150px 이면 권종이 1~2개일 때도 자리를 크게 차지해 작은 화면(POS)에서 상세 목록이
+   밀려 사라졌고, 반대로 너무 딱 맞추면 가로 스크롤바가 1행을 가렸다. 이 그리드는 열이
+   POS 폭보다 넓어 가로 스크롤바가 항상 생기므로 그 두께(Windows 기본 최대 17px)를 반드시
+   잡아 둔다. 3행에서 멈추고 권종이 더 많으면 요약 안에서 스크롤(합계줄은 항상 보임). */
+const SUM_HEAD = 36;      // 머릿줄
+const SUM_ROW = 29;       // DataGrid 기본 rowHeight
+const SUM_HSCROLL = 17;   // 가로 스크롤바
+const SUM_FOOT = 38;      // 합계줄(위 테두리 2px 포함)
+const SUM_PAD = 8;        // 바깥 테두리 + 여유
+const summaryHeight = (n) =>
+  SUM_HEAD + Math.min(Math.max(n, 1), 3) * SUM_ROW + SUM_HSCROLL + SUM_FOOT + SUM_PAD;
+
 const SUMMARY_COLS = [
   { key: 'dst_nm',      label: '권종',      width: 170 },
   { key: 'dst_amt',     label: '금액',      width: 90,  type: 'num', noSum: true },
   { key: 'issued_cnt',  label: '발행 수량',  width: 90,  type: 'num' },
   { key: 'used_cnt',    label: '사용 수량',  width: 90,  type: 'num' },
   { key: 'unused_cnt',  label: '미사용 수량', width: 95, type: 'num' },
+  {
+    key: 'use_rate', label: '사용률', width: 80, align: 'right',
+    format: (v) => fmtPct(v),
+    // 합계 줄은 행별 % 의 합·평균이 아니라 전체 사용 ÷ 전체 발행
+    footerValue: (t) => fmtPct(t.issued_cnt ? (t.used_cnt / t.issued_cnt) * 100 : 0),
+  },
   { key: 'issued_amt',  label: '발행 금액',  width: 120, type: 'num' },
   { key: 'used_amt',    label: '사용 금액',  width: 120, type: 'num' },
   { key: 'unused_amt',  label: '미사용 금액', width: 120, type: 'num' },
@@ -276,7 +303,11 @@ export default function GiftCouponCret({ user, onClose }) {
         const res = await apiFetch('/api/gift-coupon-cret/coupon-list', params);
         if (res) {
           setStatus({
-            kpi: res.kpi, summary: res.summary || [],
+            kpi: res.kpi,
+            summary: (res.summary || []).map(r => ({
+              ...r,
+              use_rate: r.issued_cnt ? (r.used_cnt / r.issued_cnt) * 100 : 0,
+            })),
             rows: (res.rows || []).map(r => ({ ...r, _chk: false })),
             truncated: !!res.truncated,
           });
@@ -1012,7 +1043,7 @@ export default function GiftCouponCret({ user, onClose }) {
             </button>
             {!wide && (
               <span style={{ fontSize: 11.5, color: '#9ca3af' }}>
-                빈 줄이 아래 목록 맨 끝에 추가됩니다. 다른 번호 범위를 만들려면 [목록 비우기] 후 다시 입력하세요.
+                빈 줄이 아래 목록 맨 끝에 추가됩니다. 다른 번호 범위는 [저장]하면 입력칸이 다시 나타납니다.
               </span>
             )}
           </div>
@@ -1092,14 +1123,6 @@ export default function GiftCouponCret({ user, onClose }) {
     );
   };
 
-  const kpi = status.kpi;
-  const kpiCards = kpi ? [
-    { label: '발행',   value: numFmt(kpi.issued),   sub: fmtW(kpi.issued_amt),  color: '#3b82f6' },
-    { label: '사용',   value: numFmt(kpi.used),     sub: fmtW(kpi.used_amt),    color: '#ef4444' },
-    { label: '미사용', value: numFmt(kpi.unused),   sub: fmtW(kpi.unused_amt),  color: '#10b981' },
-    { label: '사용률', value: `${kpi.use_rate}%`,   sub: '사용 ÷ 발행',          color: '#f59e0b' },
-    { label: '기간만료', value: numFmt(kpi.expired), sub: '미사용 + 종료일 경과', color: '#6b7280' },
-  ] : [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
@@ -1125,77 +1148,87 @@ export default function GiftCouponCret({ user, onClose }) {
           )}
 
           {activeTab === 1 && (
-            <>
-              <span className="filter-label" title="엑셀·표에 사용기간을 넣지 않은 행에만 적용됩니다.">기본 사용기간</span>
-              <ClearableInput
-                type="date" value={avbDates.fromDate}
-                onChange={e => setAvbDates(p => ({ ...p, fromDate: e.target.value }))}
-                onClear={() => setAvbDates(p => ({ ...p, fromDate: '' }))}
-                style={{ ...INPUT_STYLE, width: 130 }}
-              />
-              <span style={{ fontSize: 12, color: '#6b7280' }}>~</span>
-              <ClearableInput
-                type="date" value={avbDates.toDate}
-                onChange={e => setAvbDates(p => ({ ...p, toDate: e.target.value }))}
-                onClear={() => setAvbDates(p => ({ ...p, toDate: '' }))}
-                style={{ ...INPUT_STYLE, width: 130 }}
-              />
-              <span style={{ fontSize: 11, color: '#9ca3af' }}>행에 값이 있으면 그 값 우선 · 둘 다 비면 권종 기간</span>
-              <span className="filter-label" style={{ marginLeft: 10 }}>번호 자릿수</span>
-              <ClearableInput
-                value={noLen} onChange={e => setNoLen(e.target.value.replace(/\D/g, ''))}
-                onClear={() => setNoLen('')} placeholder="선택"
-                className="placeholder-faint" style={{ ...INPUT_STYLE, width: 60 }}
-              />
-            </>
+            <div style={TB_ROW}>
+              <span style={TB_GROUP} title="행에 사용기간이 없을 때만 적용됩니다. 둘 다 비우면 권종 기간이 쓰입니다.">
+                <span className="filter-label">기본 사용기간</span>
+                <ClearableInput
+                  type="date" value={avbDates.fromDate}
+                  onChange={e => setAvbDates(p => ({ ...p, fromDate: e.target.value }))}
+                  onClear={() => setAvbDates(p => ({ ...p, fromDate: '' }))}
+                  style={{ ...INPUT_STYLE, width: 130 }}
+                />
+                <span style={{ fontSize: 12, color: '#6b7280' }}>~</span>
+                <ClearableInput
+                  type="date" value={avbDates.toDate}
+                  onChange={e => setAvbDates(p => ({ ...p, toDate: e.target.value }))}
+                  onClear={() => setAvbDates(p => ({ ...p, toDate: '' }))}
+                  style={{ ...INPUT_STYLE, width: 130 }}
+                />
+              </span>
+              <span style={TB_GROUP}>
+                <span className="filter-label">번호 자릿수</span>
+                <ClearableInput
+                  value={noLen} onChange={e => setNoLen(e.target.value.replace(/\D/g, ''))}
+                  onClear={() => setNoLen('')} placeholder="선택"
+                  className="placeholder-faint" style={{ ...INPUT_STYLE, width: 60 }}
+                />
+              </span>
+            </div>
           )}
 
           {activeTab === 2 && (
-            <>
-              <span className="toolbar-radio-group">
+            <div style={TB_ROW}>
+              <span className="toolbar-radio-group" style={TB_GROUP}>
                 <label><input type="radio" name="gcUse" checked={useFilter === 'ALL'} onChange={() => setUseFilter('ALL')} /> 전체</label>
                 <label><input type="radio" name="gcUse" checked={useFilter === 'N'} onChange={() => setUseFilter('N')} /> 미사용</label>
                 <label><input type="radio" name="gcUse" checked={useFilter === 'Y'} onChange={() => setUseFilter('Y')} /> 사용</label>
                 <label><input type="radio" name="gcUse" checked={useFilter === 'V'} onChange={() => setUseFilter('V')} /> 등록취소</label>
               </span>
-              <span className="filter-label" style={{ marginLeft: 10 }}>권종</span>
-              <select value={selDstId} onChange={e => setSelDstId(e.target.value)}
-                style={{ ...INPUT_STYLE, width: 170 }}>
-                <option value="">전체</option>
-                {Object.values(amtMap)
-                  .sort((a, b) => a.dst_amt - b.dst_amt)
-                  .map(m => <option key={m.dst_id} value={m.dst_id}>{m.dst_nm}</option>)}
-              </select>
-              <span className="filter-label" style={{ marginLeft: 10 }}>발행묶음</span>
-              <select value={batchKey} onChange={e => setBatchKey(e.target.value)}
-                style={{ ...INPUT_STYLE, width: 190 }}>
-                <option value="">전체</option>
-                {batches.filter(b => b.batch_key).map(b => (
-                  <option key={b.batch_key} value={b.batch_key}>
-                    {b.batch_key} ({numFmt(b.cnt)}건)
-                  </option>
-                ))}
-              </select>
-              <label style={{ fontSize: 12, marginLeft: 10, cursor: 'pointer' }}
-                title="체크하면 등록일 기간으로 걸러서 조회합니다.">
-                <input type="checkbox" checked={useDateFilter}
-                  onChange={e => setUseDateFilter(e.target.checked)} /> 등록일
-              </label>
-              {/* 체크 여부와 무관하게 항상 자리를 차지하게 둔다.
-                  조건부 렌더링하면 체크할 때마다 툴바 폭이 흔들린다. */}
-              <span
-                aria-disabled={!useDateFilter}
-                style={{
-                  display: 'inline-flex', alignItems: 'center',
-                  opacity: useDateFilter ? 1 : 0.4,
-                  pointerEvents: useDateFilter ? 'auto' : 'none',
-                  userSelect: useDateFilter ? 'auto' : 'none',
-                }}
-              >
-                <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate}
-                  onChange={setDates} />
+              <span style={TB_GROUP}>
+                <span className="filter-label">권종</span>
+                <select value={selDstId} onChange={e => setSelDstId(e.target.value)}
+                  style={{ ...INPUT_STYLE, width: 150 }}>
+                  <option value="">전체</option>
+                  {Object.values(amtMap)
+                    .sort((a, b) => a.dst_amt - b.dst_amt)
+                    .map(m => <option key={m.dst_id} value={m.dst_id}>{m.dst_nm}</option>)}
+                </select>
               </span>
-            </>
+              <span style={TB_GROUP}>
+                <span className="filter-label">발행묶음</span>
+                <select value={batchKey} onChange={e => setBatchKey(e.target.value)}
+                  style={{ ...INPUT_STYLE, width: 170 }}>
+                  <option value="">전체</option>
+                  {batches.filter(b => b.batch_key).map(b => (
+                    <option key={b.batch_key} value={b.batch_key}>
+                      {b.batch_key} ({numFmt(b.cnt)}건)
+                    </option>
+                  ))}
+                </select>
+              </span>
+              {/* 등록일 체크 + 기간선택은 한 묶음. 체크 여부와 무관하게 항상 자리를 차지하게
+                  둔다(조건부 렌더링하면 체크할 때마다 툴바 폭이 흔들린다). */}
+              <span style={TB_GROUP}>
+                <label style={{ fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                  title="체크하면 등록일 기간으로 걸러서 조회합니다.">
+                  <input type="checkbox" checked={useDateFilter}
+                    onChange={e => setUseDateFilter(e.target.checked)} />
+                  등록일
+                </label>
+                <span
+                  aria-disabled={!useDateFilter}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center',
+                    opacity: useDateFilter ? 1 : 0.4,
+                    pointerEvents: useDateFilter ? 'auto' : 'none',
+                    userSelect: useDateFilter ? 'auto' : 'none',
+                  }}
+                >
+                  <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate}
+                    onChange={setDates} />
+                </span>
+              </span>
+            </div>
           )}
         </PageToolbar>
       </div>
@@ -1299,26 +1332,12 @@ export default function GiftCouponCret({ user, onClose }) {
 
         {/* ── 탭3: 발행·사용 현황 ── */}
         {activeTab === 2 && (
-          <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-            {kpi && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, padding: '8px 12px', background: '#f3f4f6' }}>
-                {kpiCards.map(c => (
-                  <div key={c.label} style={{
-                    background: '#fff', border: '1px solid rgba(0,0,0,.04)', borderRadius: 12,
-                    padding: '13px 12px 11px', boxShadow: '0 1px 3px rgba(0,0,0,.05)',
-                    position: 'relative', overflow: 'visible',
-                  }}>
-                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, borderRadius: '12px 12px 0 0', background: c.color }} />
-                    <div style={{ fontSize: 10, color: '#9ca3af', fontWeight: 500, marginBottom: 3 }}>{c.label}</div>
-                    <div style={{ fontFamily: "'DM Sans','Noto Sans KR',sans-serif", fontSize: 20, fontWeight: 700, letterSpacing: -0.5, lineHeight: 1 }}>{c.value}</div>
-                    <div style={{ fontSize: 10, marginTop: 3, fontWeight: 500, color: '#4b5563' }}>{c.sub}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
+          /* 작은 화면(POS 약 1,000×650)에서는 탭 전체가 세로로 스크롤된다.
+             각 영역은 flexShrink:0 으로 제 높이를 지키고, 상세 목록만 minHeight 를 두어
+             남는 공간이 적어도 일정 높이는 보장한다. 큰 화면에서는 종전처럼 꽉 찬다. */
+          <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
             {status.summary.length > 0 && (
-              <div style={{ height: 150, flexShrink: 0, borderBottom: '1px solid #e5e7eb' }}>
+              <div style={{ height: summaryHeight(status.summary.length), flexShrink: 0, borderBottom: '1px solid #e5e7eb' }}>
                 <DataGrid
                   menuId={MENU_ID} gridId="dw_3_sum"
                   columns={SUMMARY_COLS}
@@ -1330,7 +1349,7 @@ export default function GiftCouponCret({ user, onClose }) {
               </div>
             )}
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', borderBottom: '1px solid #e5e7eb', background: '#f9fafb', flexWrap: 'wrap', flexShrink: 0 }}>
               <button type="button" onClick={toggleSelectAll}
                 style={{ padding: '3px 10px', fontSize: 12, background: '#6b7280', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer' }}>전체선택/해제</button>
               <button type="button" onClick={doVoidSelected}
@@ -1340,7 +1359,7 @@ export default function GiftCouponCret({ user, onClose }) {
               <span style={{ fontSize: 11, color: '#9ca3af' }}>이미 사용된 쿠폰은 선택되지 않습니다.</span>
             </div>
 
-            <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div style={{ flex: '1 1 0', minHeight: 300, overflow: 'hidden' }}>
               <DataGrid
                 menuId={MENU_ID} gridId="dw_3"
                 columns={STATUS_COLS}

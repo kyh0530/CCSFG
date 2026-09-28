@@ -1,0 +1,108 @@
+/* ShopCfgPrinterPanel - 프린터 설정 (목록 ↔ 상세)
+   CubeStation PosConfig.css 의 pprt-* 규칙 이식 */
+
+.pprt-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f0f2f5;
+}
+
+/* ── 목록 상단 바 ── */
+.pprt-list-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+.pprt-bar-label { font-size: 12px; font-weight: 600; color: #374151; }
+.pprt-bar-hint { font-size: 11px; color: #9ca3af; }
+.pprt-bar-cnt { margin-left: auto; font-size: 11px; color: #6b7280; }
+
+/* 사용/전체 전환 */
+.pprt-seg { display: inline-flex; gap: 3px; }
+.pprt-seg button {
+  padding: 3px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  cursor: pointer;
+  background: #f3f4f6;
+  color: #6b7280;
+}
+.pprt-seg button.on { background: #22c55e; border-color: #16a34a; color: #fff; }
+
+.pprt-list-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  overflow: hidden;
+}
+
+/* ── 상세 ── 이 패널 자체가 스크롤 컨테이너 (섹션명 sticky 유지) */
+.pprt-detail-panel {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.pprt-detail-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 12px;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+.pprt-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #1a2e4a 0%, #243b5e 100%);
+  border: 1px solid #14233a;
+  border-radius: 7px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
+.pprt-back-btn:hover { background: linear-gradient(135deg, #22385a 0%, #2c4670 100%); }
+.pprt-back-btn:active { transform: scale(0.97); }
+
+.pprt-detail-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pprt-detail-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: #b45309;
+}
+.pprt-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 8px;
+  color: #6b7280;
+  background: #f3f4f6;
+}
+.pprt-badge.new { color: #1d4ed8; background: #dbeafe; }
+
+/* 섹션명 sticky 가 위 바(48px)에 가리지 않게 */
+.pprt-detail-panel .opt-sec-label-in { top: 48px; }

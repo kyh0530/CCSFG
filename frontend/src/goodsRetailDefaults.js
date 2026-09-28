@@ -77,7 +77,7 @@ export function buildRetailNewRow(overrides = {}) {
     gd_bsn_fm_dt: '2000-01-01 00:00:00', gd_bsn_to_dt: '2099-12-31 00:00:00',
     tablet_use_yn: 'N',
     // 화면·커팅·팝업
-    gd_dp_yn: 'N', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',  // 유통형은 화면보임 기본 N
+    gd_dp_yn: 'Y', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',
     gd_nm_mod_yn: 'N', gd_qty_mod_yn: 'N', gd_uc_mod_yn: 'Y', gd_uc_input_yn: 'N',
     // 할인·사용방식
     gd_dst_yn: 'Y', gd_st: 'N', gd_spl_st: 'N', gd_upp_st: 'N',

@@ -92,6 +92,7 @@ const TRACKED = [
   { key: 'gd_safety_stk_qty', label: '안전재고 수량', cols: ['gd_safety_stk_qty'], num: true },
   { key: 'gd_prs_yn',         label: '매입 사용',     cols: ['gd_prs_yn', 'gd_sorder_yn'], yn: true },
   { key: 'live_yn',           label: '판매 사용',     cols: ['live_yn'], yn: true },
+  { key: 'gd_dp_yn',          label: '화면보임',      cols: ['gd_dp_yn'], yn: true, on: '보임', off: '안 보임' },
 ];
 
 /* 이름으로 꺼내 쓰기 (TRACKED 순서가 바뀌어도 안전) */
@@ -100,7 +101,7 @@ const T = Object.fromEntries(TRACKED.map(f => [f.key, f]));
 const EMPTY_FORM = {
   gd_barcode: '', gd_nm: '', gd_uc: '', gd_prs_uc: '',
   gd_tax_st: 'V', stk_st: 'N', gd_safety_stk_qty: '',
-  gd_prs_yn: 'Y', live_yn: 'Y',
+  gd_prs_yn: 'Y', live_yn: 'Y', gd_dp_yn: 'Y',
 };
 const EMPTY_CAT = { gdh_id: '', gdh_nm: '', gdmj_id: '', gdmj_nm: '', gdmr_id: '', gdmr_nm: '' };
 
@@ -110,6 +111,7 @@ const same = (a, b, isNum) => {
   return String(a ?? '').trim() === String(b ?? '').trim();
 };
 const optLabel = (opts, v) => opts?.find(o => o.value === v)?.label ?? (v ?? '');
+const ynLabel = (f, v) => (v === 'Y' ? (f.on || '사용') : (f.off || '사용 안함'));
 
 const GoodsRetailCretDialog = ({
   show, h_id, s_id, shop_id, shopLabel,
@@ -213,7 +215,7 @@ const GoodsRetailCretDialog = ({
     const v = baseForm[f.key];
     let t;
     if (f.opts) t = optLabel(f.opts, v);
-    else if (f.yn) t = v === 'Y' ? '사용' : '사용 안함';
+    else if (f.yn) t = ynLabel(f, v);
     else if (f.num) t = numFmt(Number(v) || 0);
     else if (f.key === 'gdmr_id') t = gdmrMap?.get(String(v)) || v || '(없음)';
     else t = String(v ?? '') || '(없음)';
@@ -274,6 +276,7 @@ const GoodsRetailCretDialog = ({
         gd_safety_stk_qty: base.gd_safety_stk_qty ?? '',
         gd_prs_yn: base.gd_prs_yn === 'Y' ? 'Y' : 'N',
         live_yn: base.live_yn === 'N' ? 'N' : 'Y',
+        gd_dp_yn: base.gd_dp_yn === 'Y' ? 'Y' : 'N',
       };
       setBaseRow(base);
       setBaseForm({ ...loaded, gdmr_id: base.gdmr_id || '' });
@@ -382,7 +385,7 @@ const GoodsRetailCretDialog = ({
       gd_prs_yn: form.gd_prs_yn, gd_sorder_yn: form.gd_prs_yn,
       gd_tax_st: form.gd_tax_st, stk_st: form.stk_st,
       gd_safety_stk_qty: num(form.gd_safety_stk_qty),
-      live_yn: form.live_yn,
+      live_yn: form.live_yn, gd_dp_yn: form.gd_dp_yn,
     });
     return {
       mode: 'new', row, chg: null, patch: null,
@@ -485,13 +488,13 @@ const GoodsRetailCretDialog = ({
     const lines = changes.map(f => {
       const bv = baseForm[f.key];
       const before = f.opts ? optLabel(f.opts, bv)
-        : f.yn ? (bv === 'Y' ? '사용' : '사용 안함')
+        : f.yn ? ynLabel(f, bv)
           : f.num ? numFmt(Number(bv) || 0)
             : f.key === 'gdmr_id' ? (gdmrMap?.get(String(bv)) || bv || '(없음)')
               : (String(bv ?? '') || '(없음)');
       const cur = f.key === 'gdmr_id' ? (gdmrNm || cat.gdmr_id) : form[f.key];
       const after = f.opts ? optLabel(f.opts, cur)
-        : f.yn ? (cur === 'Y' ? '사용' : '사용 안함')
+        : f.yn ? ynLabel(f, cur)
           : f.num ? numFmt(Number(cur) || 0)
             : (String(cur ?? '') || '(없음)');
       return ` · ${f.label}   ${before} → ${after}`;
@@ -741,6 +744,12 @@ const GoodsRetailCretDialog = ({
                   onChange={e => setF('live_yn', e.target.checked ? 'Y' : 'N')} />
                 판매 사용
                 {isEdit && changedKeys.has('live_yn') && <span style={{ color: '#a16207' }}>*</span>}
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer' }}>
+                <input type="checkbox" checked={form.gd_dp_yn === 'Y'}
+                  onChange={e => setF('gd_dp_yn', e.target.checked ? 'Y' : 'N')} />
+                화면 보임
+                {isEdit && changedKeys.has('gd_dp_yn') && <span style={{ color: '#a16207' }}>*</span>}
               </label>
             </div>
           </div>

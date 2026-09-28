@@ -159,12 +159,13 @@ export default function GoodsExcelCret({ user, onClose }) {
     });
     const exStyle = { font: { italic: true, color: { rgb: '9CA3AF' } }, border: BORDER };
 
-    // 예시값 (유효 코드로 채워 형식 시연)
+    // 예시값 (유효 코드로 채워 형식 시연). 매장코드 = 상단에서 선택한 매장 (전체면 ALL=본사상품)
+    const shop = (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : 'ALL';
     const EX = [
-      { SHOP_ID: 'ALL', GD_NM: '아메리카노', GD_UC: 4500, GDMR_ID: 'C00001', LIVE_YN: 'Y',
+      { SHOP_ID: shop, GD_NM: '아메리카노', GD_UC: 4500, GDMR_ID: 'C00001', LIVE_YN: 'Y',
         GD_TAX_ST: 'V', GD_UC_ST: 'N', STK_ST: 'N', GD_OPT_ST: 'N', GD_OPT_YN: 'N', GD_PGR_YN: 'N',
         UNIT_ID: 'EA', SORT_NO: 1, GD_ORIGIN_NM: '국산' },
-      { SHOP_ID: '001', GD_NM: '카페라떼', GD_UC: 5000, GDMR_ID: 'C00001', LIVE_YN: 'Y',
+      { SHOP_ID: shop, GD_NM: '카페라떼', GD_UC: 5000, GDMR_ID: 'C00001', LIVE_YN: 'Y',
         GD_TAX_ST: 'V', GD_UC_ST: 'N', STK_ST: 'N', GD_OPT_ST: 'N', GD_OPT_YN: 'N', GD_PGR_YN: 'N',
         UNIT_ID: 'EA', SORT_NO: 2, GD_ORIGIN_NM: '국산' },
     ];
@@ -223,7 +224,7 @@ export default function GoodsExcelCret({ user, onClose }) {
     XLSX.utils.book_append_sheet(wb, gws, '입력안내');
 
     XLSX.writeFile(wb, '상품등록_양식.xlsx');
-  }, [activeCols]);
+  }, [activeCols, filters.shop_id]);
 
   /* ── 엑셀 파싱 ── */
   const parseExcel = useCallback((file) => {

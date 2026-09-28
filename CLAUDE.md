@@ -18,8 +18,9 @@ PB의 DataWindow 소스(SRD/SRW)를 던지면 React + FastAPI 코드로 변환�
 4. **DB 세션 점유 최소화** – get_db() Depends 패턴(→§2), conn.timeout=120s 이중 보호(→§10)
 
 ## 핵심 원칙
-1. 모든 코드 설명은 한국어로
-2. PB DataWindow → React(DataGrid) + FastAPI 엔드포인트로 변환
+1. **모든 설명은 한국어로** — 응답, 진행 안내, 계획서, 사고 과정, 서브에이전트 지시·보고 요약까지 전부 포함 (코드·식별자·원문 인용만 예외)
+2. **작업 전 지침·메모리 확인 필수** — 작업 시작 전 이 CLAUDE.md의 관련 절과 MEMORY.md의 관련 항목을 먼저 확인하고, 계획서/완료 보고에 어떤 지침·메모리를 따랐는지 명시한다
+3. PB DataWindow → React(DataGrid) + FastAPI 엔드포인트로 변환
 
 ---
 
@@ -165,6 +166,15 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 ## 5. React 컴포넌트 (jsx) 규칙
 
 ### 화면 Props: `{ user, onClose }`
+### filters 초기값은 반드시 `user`에서
+```jsx
+const [filters, setFilters] = useState({
+  h_id: user?.h_id || '', s_id: user?.s_id || '',
+  b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
+});
+```
+대리점·admin 계정은 대시보드 상단 **기본 매장**에서 고른 값이 `Mdi.jsx`에서 `user`(h_id/s_id/b_id/shop_id)에 덮어써져 화면에 전달된다(`pageUser`). 이 패턴을 지켜야 새 화면에서도 기본 매장이 자동 선택된다. 하드코딩(`shop_id: 'ALL'` 고정 등) 금지.
+
 ### 브랜드·매장 유효성 검사
 ```jsx
 if (!filters.s_id) { alert('브랜드를 선택하세요.'); return; }

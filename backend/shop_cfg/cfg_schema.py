@@ -25,6 +25,9 @@
   dflt  기본값
   tab   탭 키 / sec 섹션명 / sort 정렬
   copy  False 면 '다른 매장에서 가져오기' 대상에서 제외 (매장 고유값)
+  dep   다른 항목 값에 따라 활성 — {key, eq} / {key, ne} / {key, in: [값...]}
+  label_by  다른 항목 값에 따라 라벨 교체 — {key, map: {값: 라벨}} (없으면 label)
+  unit / ph / tip  입력 단위 / placeholder / 툴팁
 """
 
 SCHEMA_VER = 1
@@ -451,10 +454,17 @@ SHOP_OPT_FIELDS = [
      "tab": "customer", "sec": "기본 설정", "sort": 120},
 
     # ── 탭5 : 적립 ────────────────────────────────────────
+    # 'K' 는 webCC 신설 코드(2026-09-27) — PB·옛 CubeStation 은 모르는 코드를 결제금액('A')처럼
+    # 기본 적립률로 적립한다(PB f_make_customer_entry.srf case else). CubeStation 이 K 를 지원한 뒤에만 배포.
     {"key": "CBS_CS_BSN_PNT_ST", "tbl": "cube_env", "label": "적립 방식",
      "ctl": "radio", "type": "code", "len": 1, "dflt": "A",
-     "opts": _o(("A", "결제금액"), ("T", "결제방식"), ("M", "상품별"), ("S", "스탬프")),
+     "opts": _o(("A", "결제금액"), ("T", "결제방식"), ("M", "상품별"),
+                ("S", "스탬프(수량)"), ("K", "스탬프(금액)")),
      "dep": {"key": "CBE_CS_LIVE_YN", "eq": "Y"},
+     "tip": "[스탬프(수량)] 적립 대상 상품 1개마다 스탬프를 줍니다\n"
+            "[스탬프(금액)] 한 주문의 결제금액(할인 후)이 정한 금액을 넘을 때마다 스탬프 1장을 줍니다\n"
+            "예) 3만원마다 1장 → 65,000원 결제 시 2장. 남은 금액은 다음 주문으로 넘어가지 않습니다\n"
+            "스탬프를 사용한 주문에는 스탬프를 주지 않습니다",
      "tab": "customer", "sec": "적립 설정", "sort": 210},
     {"key": "CBS_CS_BS_ADD_PER", "tbl": "cube_env", "label": "기본 적립률 (%)",
      "ctl": "input", "type": "dec", "min": 0, "max": 999.99, "dflt": "0",
@@ -481,13 +491,20 @@ SHOP_OPT_FIELDS = [
      "ctl": "input", "type": "dec", "min": 0, "max": 999.99, "dflt": "0",
      "dep": {"key": "CBS_CS_BSN_PNT_ST", "eq": "T"},
      "tab": "customer", "sec": "적립 설정", "sort": 280},
-    {"key": "CBE_CS_STR_MEM_STAMP_USE_CNT", "tbl": "cube_env", "label": "스탬프 사용 횟수",
-     "ctl": "input", "type": "int", "min": 0, "max": 32767, "dflt": "0",
-     "dep": {"key": "CBS_CS_BSN_PNT_ST", "eq": "S"},
+    # PB 라벨은 '스탬프 사용 횟수'지만 '몇 번 쓰는지'로 읽혀 '사용 기준'으로 바꿈(2026-09-28 사용자 요청)
+    {"key": "CBE_CS_STR_MEM_STAMP_USE_CNT", "tbl": "cube_env", "label": "스탬프 사용 기준",
+     "ctl": "input", "type": "int", "min": 0, "max": 32767, "dflt": "0", "unit": "장 모이면 1회 사용",
+     "dep": {"key": "CBS_CS_BSN_PNT_ST", "in": ["S", "K"]},
+     "tip": "스탬프가 이 장수만큼 모여야 한 번 쓸 수 있습니다\n"
+            "한 번 쓸 때마다 이 장수만큼 차감됩니다. 예) 10",
      "tab": "customer", "sec": "적립 설정", "sort": 290},
+    # 같은 컬럼이 적립 방식에 따라 뜻이 다르다 — S: 사용 시 할인금액 / K: 스탬프 1장당 결제금액(적립 기준)
     {"key": "CBE_CS_STR_MEM_STAMP_USE_AMT", "tbl": "cube_env", "label": "스탬프 할인금액",
-     "ctl": "input", "type": "dec", "min": 0, "max": 99999999, "dflt": "0",
-     "dep": {"key": "CBS_CS_BSN_PNT_ST", "eq": "S"},
+     "ctl": "input", "type": "dec", "min": 0, "max": 99999999, "dflt": "0", "unit": "원",
+     "dep": {"key": "CBS_CS_BSN_PNT_ST", "in": ["S", "K"]},
+     "label_by": {"key": "CBS_CS_BSN_PNT_ST", "map": {"K": "스탬프 발급 금액"}},
+     "tip": "[스탬프(수량)] 스탬프를 사용할 때 할인해 주는 금액입니다\n"
+            "[스탬프(금액)] 이 금액마다 스탬프 1장을 줍니다. 예) 30000",
      "tab": "customer", "sec": "적립 설정", "sort": 300},
 
     # ── 탭5 : 카드·사용 ───────────────────────────────────
@@ -498,6 +515,10 @@ SHOP_OPT_FIELDS = [
     {"key": "CBS_CS_USE_PNT_ST", "tbl": "cube_env", "label": "사용 포인트 방식",
      "ctl": "radio", "type": "code", "len": 1, "dflt": "D",
      "opts": _o(("D", "할인"), ("P", "결제"), ("N", "선물")),
+     "tip": "[스탬프(금액) 매장]\n"
+            "**할인** 스탬프로 장바구니 상품 1개를 가격 상관없이 무료로 줍니다\n"
+            "**선물** 주문과 상관없이 스탬프만 차감합니다\n"
+            "**결제**는 스탬프 매장에서 쓰지 않습니다",
      "tab": "customer", "sec": "카드·사용", "sort": 320},
     {"key": "CBS_CS_USE_MIN_PNT", "tbl": "cube_env", "label": "최소 사용 포인트",
      "ctl": "input", "type": "dec", "min": 0, "max": 9999999999, "dflt": "0",
@@ -962,12 +983,11 @@ def validate_rows(rows: list, gid: str) -> list:
                     errors.append(f"{i}행 {col['label']}: 반드시 입력해야 합니다")
                 continue
             text = str(val).strip()
-            if col.get("opts"):
-                if text not in {o["v"] for o in col["opts"]}:
-                    errors.append(f"{i}행 {col['label']}: 선택할 수 없는 값입니다 ({text})")
-                    continue
+            if col.get("opts") and text in {o["v"] for o in col["opts"]}:
                 row[key] = text
                 continue
+            # 선택지 밖 값은 매장에 남아 있는 옛 코드일 수 있다. 막으면 그 매장은 표를
+            # 아예 저장하지 못하므로 아래 길이 검사만 거쳐 그대로 둔다.
             if col.get("type") == "num":
                 try:
                     row[key] = int(float(text))

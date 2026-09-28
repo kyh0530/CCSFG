@@ -19,6 +19,8 @@ import { apiFetchRaw } from './fetchUtils';
  *       · filters.shop_id는 문자열 유지: 'ALL' / 'S001' / 'S001,S002'
  *       · 백엔드가 build_shop_filter로 전환된(콤마 IN 처리) 화면에서만 켤 것 (게이팅)
  *       · 매장 권한(ccu_st S/U)은 잠금이 우선 → 멀티선택 무시하고 단일 고정 표시
+ *   - hideButtons: true면 우측 5개 고정 버튼(신규/조회/삭제/저장/닫기) 영역을 그리지 않음 (기본 false)
+ *       · 업무 화면이 아닌 곳(대시보드 기본 매장 바 PrefShopBar)에서 브랜드·매장 선택만 재사용할 때
  */
 
 const PageToolbar = ({
@@ -29,6 +31,7 @@ const PageToolbar = ({
   onButton,
   children,
   multiShop = false,
+  hideButtons = false,
 }) => {
   // ★ 각 드롭다운별 독립 AbortController (서로 취소 방지)
   const subCtrlRef = useRef(null);
@@ -319,7 +322,7 @@ const PageToolbar = ({
       </div>
 
       {/* 우측: 버튼 영역 */}
-      <div className="toolbar-right">
+      {!hideButtons && <div className="toolbar-right">
         {btnConfig.map(({ key, label, icon }) => {
           const enabled = buttons[key] === true;
           return (
@@ -339,7 +342,7 @@ const PageToolbar = ({
             </button>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 };

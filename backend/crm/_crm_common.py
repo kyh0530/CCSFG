@@ -39,9 +39,10 @@ def require_access(session: dict):
 
 
 def can_unmask(session: dict) -> bool:
-    """원본(언마스킹) 열람 권한: CC마스터 / 전체관리자(A)·본사(H) / 매장관리자(shop_admin) / 고객관리권한(dpte_admin)"""
+    """원본(언마스킹) 열람 권한: CC마스터 / 전체관리자(A)·본사(H)·파트너(P) / 매장관리자(shop_admin) / 고객관리권한(dpte_admin)
+    파트너(P)는 관리자와 동일하게 전체 권한 (2026-09-23 사용자 규정)."""
     return (_is_cc_master(session)
-            or session.get("ccu_st") in ("A", "H")
+            or session.get("ccu_st") in ("A", "H", "P")
             or session.get("shop_admin_yn") == "Y"
             or session.get("dpte_admin_yn") == "Y")
 

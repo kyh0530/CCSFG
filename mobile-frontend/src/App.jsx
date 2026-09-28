@@ -43,6 +43,7 @@ const NotifySettingMobile = lazy(() => import('./NotifySettingMobile'));
 const KioskCtrlMobile = lazy(() => import('./KioskCtrlMobile'));
 const GoodsTabletCretMobile = lazy(() => import('./GoodsTabletCretMobile'));
 const StableQrCretMobile = lazy(() => import('./StableQrCretMobile'));
+const ExpenseEntryCretMobile = lazy(() => import('./ExpenseEntryCretMobile'));
 
 /**
  * App.jsx – webCC 모바일 앱 루트
@@ -90,6 +91,7 @@ const PAGE_MAP = {
   m_kiosk_hw_mng: KioskCtrlMobile,
   m_good_tablet_cret: GoodsTabletCretMobile,
   m_stable_qr_cret: StableQrCretMobile,
+  m_expense_entry_cret: ExpenseEntryCretMobile,
   _notify_setting: NotifySettingMobile,
 };
 

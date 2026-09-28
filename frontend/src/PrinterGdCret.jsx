@@ -13,6 +13,8 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import ProductSelectDialog from './ProductSelectDialog';
+import ShopPrinterImportDialog from './ShopPrinterImportDialog';
+import { ShopImportButton } from './ShopSnapshotImportDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 
 const MENU_ID = 'm_pos_printer_gd_cret';
@@ -56,7 +58,8 @@ const PrinterGdCret = ({ user, onClose }) => {
   /* 프린터 드롭다운 */
   const [printers, setPrinters] = useState([]);
   const [pprtId, setPprtId] = useState('');
-  const [liveYn, setLiveYn] = useState(true); // cbx_live: 사용조회 (기본 체크)
+  // cbx_live (PB '사용조회'). 체크 = 사용 안 함까지 전체, 해제 = 사용 중만 (기본 체크)
+  const [liveYn, setLiveYn] = useState(true);
 
   /* 프린터상품 데이터 */
   const [prtGdData, setPrtGdData] = useState([]);
@@ -67,6 +70,10 @@ const PrinterGdCret = ({ user, onClose }) => {
 
   /* 상품 추가 팝업 */
   const [productDlgOpen, setProductDlgOpen] = useState(false);
+
+  /* 매장 프린터 가져오기 팝업 (매장이 올린 프린터 목록 → 본사 프린터) */
+  const [importDlg, setImportDlg] = useState(false);
+  const shopPicked = !!filters.s_id && !!filters.shop_id && filters.shop_id !== 'ALL';
 
   /* ── 프린터ID별 필터 ── */
   const filteredPrtGd = useMemo(() => {
@@ -185,24 +192,13 @@ const PrinterGdCret = ({ user, onClose }) => {
     }
   }, [pprtId, prtGdData, filters]);
 
-  /* ── 신규 빈 행 추가 ── */
+  /* ── [신규] = [+ 상품 추가] ──
+     상품 ID 칸은 직접 입력할 수 없어 빈 행으로는 상품을 넣을 방법이 없다.
+     빈 행을 만들지 않고 상품 조회 창을 연다. */
   const doNew = useCallback(() => {
     if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
-    const { h_id, s_id, shop_id } = filters;
-    const newRow = {
-      _uid: ++uidRef.current,
-      _dirty: true,
-      _isNew: true,
-      h_id, s_id, shop_id,
-      pprt_id: pprtId,
-      ppg_no: 0,
-      gd_id: '', goods_gd_nm: '', ppg_gd_nm: '',
-      live_yn: 'Y',
-      stbmr_id: '', if_id: '', memo: '', info: '',
-      sort_no: 0, cret_usrid: '', cret_dt: '', mod_usrid: '', mod_dt: '',
-    };
-    setPrtGdData(prev => [...prev, newRow]);
-  }, [pprtId, filters]);
+    setProductDlgOpen(true);
+  }, [pprtId]);
 
   /* ── 저장 ── */
   const doSave = useCallback(() => {
@@ -216,11 +212,15 @@ const PrinterGdCret = ({ user, onClose }) => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading('저장 중입니다. 잠시만 기다려주세요...');
         try {
-          const res = await apiFetch('/api/printer-gd-cret/save', {
-            h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-            pprt_id: pprtId,
-            rows: dirtyRows,
-          }, { method: 'POST' });
+          // 2번째 인자(params)는 쿼리스트링용 — rows 배열은 반드시 body(JSON)로 보낸다
+          const res = await apiFetch('/api/printer-gd-cret/save', null, {
+            method: 'POST',
+            body: JSON.stringify({
+              h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+              pprt_id: pprtId,
+              rows: dirtyRows,
+            }),
+          });
           if (res) {
             showMsg(`저장 완료: ${res.saved}건`, 'success');
             doSearch();
@@ -255,10 +255,13 @@ const PrinterGdCret = ({ user, onClose }) => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading('삭제 중입니다. 잠시만 기다려주세요...');
         try {
-          const res = await apiFetch('/api/printer-gd-cret/delete', {
-            h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-            rows: [{ pprt_id: target.pprt_id, ppg_no: target.ppg_no }],
-          }, { method: 'POST' });
+          const res = await apiFetch('/api/printer-gd-cret/delete', null, {
+            method: 'POST',
+            body: JSON.stringify({
+              h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
+              rows: [{ pprt_id: target.pprt_id, ppg_no: target.ppg_no }],
+            }),
+          });
           if (res) {
             showMsg(`삭제 완료: ${res.deleted}건`, 'success');
             doSearch();
@@ -298,7 +301,9 @@ const PrinterGdCret = ({ user, onClose }) => {
             value={pprtId}
             onChange={e => setPprtId(e.target.value)}
           >
-            <option value="">-- 선택 --</option>
+            <option value="">
+              {shopPicked && !printers.length ? '등록된 프린터 없음' : '-- 선택 --'}
+            </option>
             {printers.map(p => (
               <option key={p.pprt_id} value={p.pprt_id}>
                 {p.pprt_nm} ({p.pprt_id})
@@ -306,14 +311,15 @@ const PrinterGdCret = ({ user, onClose }) => {
             ))}
           </select>
 
-          {/* 사용조회 */}
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, marginLeft: 8 }}>
+          {/* 사용 안 함 포함 (PB 사용조회) — 체크하면 사용 안 함으로 바꾼 상품까지 모두 조회 */}
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, marginLeft: 8 }}
+                 title="체크하면 사용 안 함으로 바꾼 상품까지 모두 보여 줍니다. [조회]를 눌러야 반영됩니다.">
             <input
               type="checkbox"
               checked={liveYn}
               onChange={e => setLiveYn(e.target.checked)}
             />
-            사용조회
+            사용안함 포함
           </label>
 
           {/* + 상품 추가 */}
@@ -331,6 +337,12 @@ const PrinterGdCret = ({ user, onClose }) => {
           >
             + 상품 추가
           </button>
+
+          {/* 매장이 올린 프린터를 본사 프린터로 옮겨 적는다 (프린터 코드를 매장과 맞추기 위함) */}
+          <ShopImportButton disabled={!shopPicked} onClick={() => setImportDlg(true)}
+            style={{ marginLeft: 8 }}>
+            매장 프린터 가져오기
+          </ShopImportButton>
         </PageToolbar>
       </div>
 
@@ -359,7 +371,16 @@ const PrinterGdCret = ({ user, onClose }) => {
         onClose={() => setProductDlgOpen(false)}
       />
 
-      <LoadingOverlay show={loading} />
+      {/* 가져온 뒤 프린터 드롭다운을 다시 읽어 바로 상품을 연결할 수 있게 한다 */}
+      <ShopPrinterImportDialog
+        show={importDlg}
+        h_id={filters.h_id} s_id={filters.s_id} shop_id={filters.shop_id}
+        onClose={() => setImportDlg(false)}
+        onDone={() => loadPrinters(filters.h_id, filters.s_id, filters.shop_id)}
+      />
+
+      {/* loading 에 문구를 넣은 경우(저장 중 등) 그 문구를, true 면 기본 문구 */}
+      <LoadingOverlay show={!!loading} message={typeof loading === 'string' ? loading : undefined} />
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}

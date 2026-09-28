@@ -5,6 +5,7 @@ import AlertDialog from './AlertDialog'
 import Login from './Login'
 import ServerSelect from './ServerSelect'
 import Mdi from './Mdi'
+import { clearPrefShop } from './prefShop'
 const API_BASE = '/api'
 
 /* 모바일 기기 감지 */
@@ -46,6 +47,7 @@ function App() {
         if (!me) return; // aborted
         setUser(me);
       } catch {
+        clearPrefShop();   // 세션 없음 → 다음 로그인은 새 로그인이므로 기본 매장 초기화
         setUser(null);
       } finally {
         setAuthLoading(false);
@@ -83,6 +85,7 @@ function App() {
           } catch {
             // 로그아웃 실패해도 클라이언트에서는 세션 해제
           } finally {
+            clearPrefShop();   // 대시보드 기본 매장은 이번 로그인 동안만
             setUser(null);
           }
         })();
@@ -106,6 +109,7 @@ function App() {
       type="warning"
       onClose={() => {
         setSessionExpired(false);
+        clearPrefShop();
         setUser(null);
       }}
     />
@@ -136,6 +140,7 @@ function App() {
           try {
             await apiFetch(`${API_BASE}/auth/logout`, null, { method: 'POST' });
           } catch { /* ignore */ }
+          clearPrefShop();
           setUser(null);
         }}
       />

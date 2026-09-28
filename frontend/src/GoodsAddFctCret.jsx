@@ -21,6 +21,18 @@ const MENU_ID = 'm_goods_add_fct_cret';
 const API = '/api/goods-add-fct';
 
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
+
+/* ── 값에 따라 자동으로 정해지는 숨은 플래그 (PB dw_1_1·dw_1_bookmark ue_autodata 이식) ──
+   · 추가금액 ≠ 0      → gds_uc_reapl_yn 'Y'. 포스는 이 값이 'Y'일 때만 추가금을 받는다.
+                         화면에 없는 컬럼이라 사용자가 직접 켤 방법이 없다.
+   · 자동주문수량 ≠ 0  → gds_bs_sub_yn 'Y'
+   PB 기준이 "<> 0" 이라 음수(할인 옵션)도 'Y'. */
+const isNonZero = (v) => (Number(v) || 0) !== 0;
+const autoFlags = (key, value) => {
+  if (key === 'gds_uc') return { gds_uc_reapl_yn: isNonZero(value) ? 'Y' : 'N' };
+  if (key === 'gds_bs_sub_qty') return { gds_bs_sub_yn: isNonZero(value) ? 'Y' : 'N' };
+  return {};
+};
 const grayStyle = () => ({ color: '#999' });
 
 /* ── 좌측 상품 목록 컬럼 ── */
@@ -702,18 +714,10 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     // 순서를 직접 입력하는 칸 — 빈 값·문자는 0으로 맞춰야 정렬이 흔들리지 않는다
     const value = (key === 'sort_no') ? (Number(rawValue) || 0) : rawValue;
     if (target[key] === value) return;
-    const extra = {};
+    const extra = autoFlags(key, value);
     // 자동주문 체크 시 자동주문수량 1 설정, 해제 시 0
     if (key === 'gds_bs_sub_yn') {
       extra.gds_bs_sub_qty = (value === 'Y') ? 1 : 0;
-    }
-    // 자동주문수량 변경 시 자동주문 자동 설정
-    if (key === 'gds_bs_sub_qty') {
-      extra.gds_bs_sub_yn = (Number(value) > 0) ? 'Y' : 'N';
-    }
-    // gds_uc 변경 시 gds_uc_reapl_yn 자동 설정
-    if (key === 'gds_uc') {
-      extra.gds_uc_reapl_yn = (Number(value) > 0) ? 'Y' : 'N';
     }
     setSplDetail(prev => prev.map(r =>
       r._uid === target._uid ? { ...r, [key]: value, ...extra, _dirty: true } : r
@@ -735,8 +739,11 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   const handleBookmarkChange = useCallback((rowIdx, key, value) => {
     const target = bookmarkRef.current?.[rowIdx];
     if (!target || target[key] === value) return;
+    // 구성 그리드와 같은 규칙. 빠져 있으면 추가금액을 넣어도 적용 플래그가 'N'으로 저장되고,
+    // [적용]으로 구성에 옮기면 포스에서 추가금이 안 붙는다.
+    const extra = autoFlags(key, value);
     setBookmarkData(prev => prev.map(r =>
-      r._uid === target._uid ? { ...r, [key]: value, _dirty: true } : r
+      r._uid === target._uid ? { ...r, [key]: value, ...extra, _dirty: true } : r
     ));
   }, []);
 
@@ -857,9 +864,10 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         gd_id: selectedSplMaster.gd_id, gds_id: r.gds_id, gds_nm: r.gds_nm,
         gdsmr_id: r.gdsmr_id || '', gds_st: selectedSplMaster.gd_spl_st || 'S',
         gds_prt_nm: r.gds_prt_nm || '', gds_bs_yn: r.gds_bs_yn || 'N',
-        gds_uc_reapl_yn: r.gds_uc_reapl_yn || 'N', gds_kd_qty: r.gds_kd_qty || 1,
+        // 적용 플래그는 즐겨찾기 값을 믿지 않고 금액에서 다시 정한다 (예전에 잘못 저장된 즐겨찾기 대비)
+        gds_uc_reapl_yn: isNonZero(r.gds_uc) ? 'Y' : 'N', gds_kd_qty: r.gds_kd_qty || 1,
         gds_uc: r.gds_uc || 0, gds_ovp_yn: r.gds_ovp_yn || 'Y',
-        gds_bs_sub_yn: r.gds_bs_sub_yn || 'N', gds_bs_sub_qty: r.gds_bs_sub_qty || 0,
+        gds_bs_sub_yn: isNonZero(r.gds_bs_sub_qty) ? 'Y' : 'N', gds_bs_sub_qty: r.gds_bs_sub_qty || 0,
         live_yn: 'Y', sort_no: maxSort,
       };
     });

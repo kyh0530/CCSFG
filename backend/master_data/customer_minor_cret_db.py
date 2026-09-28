@@ -134,6 +134,55 @@ def _gen_next_id(conn: pyodbc.Connection, h_id: str):
     return f'C{num:02d}'
 
 
+# ────────────────── 고객 등록용 기본 분류 ──────────────────
+
+# 브랜드에 분류가 하나도 없을 때 자동으로 만드는 분류 이름
+AUTO_MINOR_NM = '기본'
+
+
+def get_or_create_default_minor(conn: pyodbc.Connection, h_id: str, s_id: str,
+                                username: str) -> str:
+    """
+    고객 등록에서 분류를 비워 둔 신규 고객에 넣을 csmr_id 를 돌려준다.
+      ① 기본분류(csmr_bs_yn='Y') 중 사용 중인 것
+      ② 없으면 사용 중인 분류 중 첫 번째 (순서 → ID 순)
+      ③ 브랜드에 사용 중인 분류가 하나도 없으면 기본분류 1행을 만든다 (shop_id='ALL')
+    분류 목록은 브랜드 단위(고객 분류 등록 화면과 동일)라 매장은 보지 않는다.
+    커밋은 호출자(고객 저장) 트랜잭션에 맡긴다.
+    """
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT TOP 1 csmr_id
+        FROM customer_minor WITH(NOLOCK)
+        WHERE h_id = ? AND s_id = ?
+            AND live_yn = 'Y'
+        ORDER BY CASE WHEN csmr_bs_yn = 'Y' THEN 0 ELSE 1 END,
+                 ISNULL(sort_no, 888), csmr_id
+    """, (h_id, s_id))
+    row = cur.fetchone()
+    if row and row[0]:
+        return str(row[0]).strip()
+
+    new_id = _gen_next_id(conn, h_id)
+    cur.execute("""
+        INSERT INTO customer_minor
+            (h_id, s_id, shop_id, csmr_id, csmr_nm,
+             csmr_bs_yn, csmr_bs_add_per, csmr_cash_add_per,
+             csmr_crt_add_per, csmr_etc_add_per, csmr_join_bs_add_pnt,
+             csmr_auto_dst_id, live_yn, if_id, memo, info, sort_no,
+             csmr_dp_yn, csmr_pay_yn, csmr_pay_amt, csmr_bs_id, csmr_exp_yy,
+             cret_usrid, cret_dt, mod_usrid, mod_dt)
+        VALUES (?, ?, 'ALL', ?, ?,
+                'Y', 0, 0,
+                0, 0, 0,
+                '', 'Y', '', ?, '', 0,
+                'Y', 'N', 0, '', 1,
+                ?, GETDATE(), ?, GETDATE())
+    """, (h_id, s_id, new_id, AUTO_MINOR_NM,
+          '고객 등록 시 분류가 없어 자동 생성', username, username))
+    return new_id
+
+
 # ────────────────── 저장 (upsert) ──────────────────
 
 def save_customer_minor(conn: pyodbc.Connection, h_id: str, s_id: str,

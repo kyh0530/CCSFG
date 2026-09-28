@@ -26,6 +26,17 @@ SHOP_LIST_LIMIT = 300
 # CC 마스터 계정 판정 (PageToolbar.jsx:69 와 동일 목록)
 _CC_AUTH_TYPES = {"master", "date_pw", "admin", "bixdev"}
 
+# 특정 파트너 전용 서버 계정 — CC 마스터여도 자기 서버 매장만 본다 (로그인 아이디 → 서버 코드).
+# 서버 코드는 인증 등록 때 고르는 큐브센터(SHOP.SVR_KD) 값이다
+#   (accdt/includes/webcc.php ACCDT_SVR_KD_LIST: CC1/CC2/CCG/CCHM).
+# CC·CC2 등은 여기 없으므로 기존처럼 전 매장을 본다.
+_SERVER_SCOPED_IDS = {"CCG": "CCG"}
+
+# 서버 범위 판정 (? 에 서버 코드를 2번 바인딩)
+#   SVR_KD     : 인증 등록 때 고른 큐브센터
+#   SHOP_CC_ID : ASP 자동등록된 센터 (SVR_KD 가 비어 있는 옛 매장 보완)
+_SVR_SCOPE_SQL = "(s.SVR_KD = ? OR s.SHOP_CC_ID = ?)"
+
 # 매장이 올린 매장본 SHOP 스냅샷. 소속(H_ID/S_ID)을 인증 등록 대신 여기서도 본다.
 #
 # 인증 등록(CUBE_ACCDT.dbo.SHOP)의 H_ID/S_ID/SHOP_CC_ID 는 "소속" 이 아니라
@@ -45,6 +56,17 @@ _SNAP_JOIN = """
 
 # 인증 등록에 소속이 없으면 매장이 올린 값으로 판정한다 (? 에 h_id 를 2번 바인딩)
 _HQ_SCOPE_SQL = "(s.H_ID = ? OR (ISNULL(s.H_ID, '') = '' AND snap.H_ID = ?))"
+# 브랜드도 같은 규칙 (? 에 s_id 를 2번 바인딩)
+_BRAND_SCOPE_SQL = "(s.S_ID = ? OR (ISNULL(s.S_ID, '') = '' AND snap.S_ID = ?))"
+# 인증 DB 의 매장 키는 사업자번호(SHOP.SHOP_ID). 구분자를 빼고 숫자만 비교한다
+# (master_data/accdt_snapshot_db._find_accdt_candidates 와 같은 비교).
+_BIZ_SCOPE_SQL = "REPLACE(REPLACE(REPLACE(ISNULL(s.SHOP_ID, ''), '-', ''), ' ', ''), '.', '') = ?"
+
+# 계정 종류별 잠금 — 화면 PageToolbar.jsx 의 locked 와 같은 규칙
+#   B(브랜드)·R(지사) : 자기 브랜드 매장만 (인증 DB 에 지사 정보가 없어 지사 계정도 브랜드까지)
+#   S(매장)·U(업로드) : 자기 매장만 (사업자번호가 같은 매장 — 분할번호가 다른 같은 사업자 매장 포함)
+_BRAND_LOCKED_ST = ("B", "R")
+_SHOP_LOCKED_ST = ("S", "U")
 
 
 def accdt_conn() -> pyodbc.Connection:
@@ -86,23 +108,83 @@ def is_cc_master(session: dict) -> bool:
     return (session or {}).get("auth_type") in _CC_AUTH_TYPES
 
 
+def _digits(v) -> str:
+    return "".join(ch for ch in str(v or "") if ch.isdigit())
+
+
+def _login_shop_biz(session: dict) -> str:
+    """매장 계정이 로그인한 매장의 사업자번호(숫자만). 못 찾으면 ''.
+
+    세션에는 센터 매장코드만 있고 인증 DB 는 사업자번호로 매장을 가리키므로,
+    로그인한 센터 DB 의 매장 등록(shop)에서 한 번 읽어 세션에 담아 둔다.
+    읽기에 실패하면 담지 않는다 (다음 요청에서 다시 읽는다).
+    """
+    if "_shop_cfg_biz" in session:
+        return session["_shop_cfg_biz"]
+    h_id = (session.get("h_id") or "").strip()
+    s_id = (session.get("s_id") or "").strip()
+    shop_id = (session.get("shop_id") or "").strip()
+    if not (h_id and s_id and shop_id) or shop_id == "ALL":
+        return ""
+    try:
+        from common_db import get_pool_conn   # 센터 DB (세션 cc_id 기준 풀)
+        with get_pool_conn(session.get("cc_id") or "") as center:
+            cur = center.cursor()
+            cur.execute(
+                "SELECT TOP 1 shop_biz_no FROM shop WITH(NOLOCK) "
+                " WHERE h_id = ? AND s_id = ? AND shop_id = ?",
+                (h_id, s_id, shop_id),
+            )
+            row = cur.fetchone()
+    except Exception:
+        return ""
+    biz = _digits(row[0]) if row else ""
+    session["_shop_cfg_biz"] = biz
+    return biz
+
+
 def scope_of(session: dict) -> dict:
     """세션에서 매장 조회 범위를 뽑는다.
 
-    - CC 마스터        : 제한 없음
-    - 파트너(대리점)    : 자기 p_id 매장만
+    - CC 마스터        : 제한 없음 (CC, CC2 등)
+      · 단, 파트너 전용 서버 계정(CCG)은 자기 서버 매장만 (_SERVER_SCOPED_IDS)
+    - 파트너(대리점)    : 로그인 때 선택한 서버에 자기 p_id 로 설치한 매장만
+      · 서버 선택 전(cc_id='PARTNER'/빈값)이면 p_id 만으로 제한
+    - 매장 계정(S·U)    : 자기 h_id·s_id 이면서 로그인 매장과 사업자번호가 같은 매장만
+    - 브랜드·지사(B·R)  : 자기 h_id·s_id 매장만
     - 그 외(본사 관리자): 자기 h_id 매장만
 
     반환 dict 를 fetch_shop_list 에 그대로 넘긴다.
     """
     session = session or {}
     if is_cc_master(session):
+        svr_kd = _SERVER_SCOPED_IDS.get((session.get("username") or "").strip().upper(), "")
+        if svr_kd:
+            return {"all": False, "p_id": "", "h_id": "", "svr_kd": svr_kd, "kind": "server"}
         return {"all": True, "p_id": "", "h_id": "", "kind": "all"}
     if session.get("auth_type") == "partner" or session.get("ccu_st") == "P":
         p_id = (session.get("p_id") or "").strip()
-        return {"all": False, "p_id": p_id, "h_id": "",
+        # 파트너가 고른 서버 코드(CC1/CC2/CCG/CCHM)는 인증 등록의 큐브센터(SVR_KD)와 같은 값
+        # (accdt/config_webcc.php ACCDT_SVR_KD_LIST 주석 "WEBCC_CENTER_IDS 와 일치")
+        cc_id = (session.get("cc_id") or "").strip().upper()
+        svr_kd = cc_id if cc_id and cc_id != "PARTNER" else ""
+        return {"all": False, "p_id": p_id, "h_id": "", "svr_kd": svr_kd,
                 "kind": "partner" if p_id else "none"}
     h_id = (session.get("h_id") or "").strip()
+    s_id = (session.get("s_id") or "").strip()
+    ccu_st = (session.get("ccu_st") or "").strip().upper()
+    if ccu_st in _SHOP_LOCKED_ST:
+        biz = _login_shop_biz(session)
+        if not (h_id and s_id):
+            kind = "none"
+        elif not biz:
+            kind = "shop_nobiz"          # 로그인 매장에 사업자번호가 없어 찾을 수 없음
+        else:
+            kind = "shop"
+        return {"all": False, "p_id": "", "h_id": h_id, "s_id": s_id, "biz": biz, "kind": kind}
+    if ccu_st in _BRAND_LOCKED_ST:
+        return {"all": False, "p_id": "", "h_id": h_id, "s_id": s_id,
+                "kind": "brand" if (h_id and s_id) else "none"}
     return {"all": False, "p_id": "", "h_id": h_id,
             "kind": "hq" if h_id else "none"}
 
@@ -115,10 +197,21 @@ def scope_notice(scope: dict) -> str:
     kind = (scope or {}).get("kind")
     if kind == "all":
         return ""
+    if kind == "server":
+        return f'{scope["svr_kd"]} 서버에 등록된 매장만 보입니다.'
     if kind == "partner":
+        if scope.get("svr_kd"):
+            return f'{scope["svr_kd"]} 서버에 설치 대리점 {scope["p_id"]} 이(가) 설치한 매장만 보입니다.'
         return f'설치 대리점 {scope["p_id"]} 이(가) 설치한 매장만 보입니다.'
     if kind == "hq":
         return f'본사 {scope["h_id"]} 소속으로 등록된 매장만 보입니다.'
+    if kind == "brand":
+        return f'브랜드 {scope["s_id"]} 소속으로 등록된 매장만 보입니다.'
+    if kind == "shop":
+        return "로그인한 매장(사업자번호가 같은 매장)만 보입니다."
+    if kind == "shop_nobiz":
+        return ("로그인한 매장의 사업자번호가 매장 등록에 없어 매장을 찾을 수 없습니다. "
+                "본사에 매장 사업자번호 등록을 요청하세요.")
     return ("이 계정에는 조회 범위가 지정되어 있지 않아 매장이 보이지 않습니다. "
             "본사 또는 설치 대리점 정보가 있는 계정으로 로그인하세요.")
 
@@ -140,7 +233,16 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
         where.append("ISNULL(s.LIVE_YN, 'N') = 'Y'")
 
     # 권한 범위 — 세션 기준이므로 화면 입력보다 우선한다.
+    #   서버(svr_kd)와 대리점(p_id)은 함께 걸릴 수 있다 (파트너 = 선택 서버 AND 자기 p_id)
     if not scope.get("all"):
+        if (scope.get("kind") in ("none", "shop_nobiz")
+                or not (scope.get("svr_kd") or scope.get("p_id") or scope.get("h_id"))):
+            # 범위를 특정할 수 없는 계정은 아무것도 보지 못한다.
+            return []
+        if scope.get("svr_kd"):
+            where.append(_SVR_SCOPE_SQL)
+            params.append(scope["svr_kd"])
+            params.append(scope["svr_kd"])
         if scope.get("p_id"):
             where.append("s.P_ID = ?")
             params.append(scope["p_id"])
@@ -148,9 +250,13 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
             where.append(_HQ_SCOPE_SQL)
             params.append(scope["h_id"])
             params.append(scope["h_id"])
-        else:
-            # 범위를 특정할 수 없는 계정은 아무것도 보지 못한다.
-            return []
+            if scope.get("s_id"):              # 브랜드·매장 계정
+                where.append(_BRAND_SCOPE_SQL)
+                params.append(scope["s_id"])
+                params.append(scope["s_id"])
+            if scope.get("kind") == "shop":    # 매장 계정 — 로그인 매장과 같은 사업자번호
+                where.append(_BIZ_SCOPE_SQL)
+                params.append(scope["biz"])
 
     biz_no = (biz_no or "").strip()
     if biz_no:
@@ -162,8 +268,9 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
         where.append("s.SHOP_NM LIKE '%' + ? + '%'")
         params.append(shop_nm)
 
+    # 설치 대리점 필터 — CC 마스터(전용 서버 계정은 자기 서버 안에서)만 지정 가능
     p_id = (p_id or "").strip()
-    if p_id and scope.get("all"):
+    if p_id and (scope.get("all") or scope.get("kind") == "server"):
         where.append("s.P_ID = ?")
         params.append(p_id)
 
@@ -178,11 +285,14 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
                s.H_ID             AS h_id,
                s.S_ID             AS s_id,
                snap.H_ID          AS snap_h_id,
+               -- 매장 POS 가 설정(매장본)을 올렸는지 — 가져오기 원본 후보 판정용
+               CASE WHEN snap.SHOP_ACCDT_ID IS NULL THEN 'N' ELSE 'Y' END AS has_snap,
                s.SHOP_KIOSK_YN    AS kiosk_yn,
                s.TABLET_YN        AS tablet_yn,
                s.TOOL_VERSION     AS tool_ver,
                s.LIVE_YN          AS live_yn,
                s.SHOP_STOP_YN     AS stop_yn,
+               s.SHOP_ACCDT_CRET_DT AS accdt_cret_dt,
                t.CFG_SEQ          AS cfg_seq,
                t.DN_SEQ           AS dn_seq,
                t.DN_DT            AS dn_dt,
@@ -194,7 +304,8 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
                  ON t.SHOP_ACCDT_ID = s.SHOP_ACCDT_ID
           {_SNAP_JOIN}
          WHERE {' AND '.join(where)}
-         ORDER BY s.SHOP_NM, s.SHOP_ID, s.SHOP_ID_SPLIT_NO
+         -- 인증 등록일(인증 사이트에서 등록한 시각, accdt/auth_list.php INSERT 의 GETDATE()) 최신순
+         ORDER BY s.SHOP_ACCDT_CRET_DT DESC, s.SHOP_NM, s.SHOP_ID, s.SHOP_ID_SPLIT_NO
     """
     cur = conn.cursor()
     cur.execute(sql, params)
@@ -274,6 +385,8 @@ def fetch_shop_one(conn: pyodbc.Connection, accdt_id: str) -> dict:
                s.SHOP_BIZ_NO AS shop_biz_no,
                s.SHOP_KIOSK_YN AS kiosk_yn, s.TABLET_YN AS tablet_yn,
                s.TOOL_VERSION AS tool_ver, s.LIVE_YN AS live_yn, s.SHOP_STOP_YN AS stop_yn,
+               -- 서버 범위(전용 서버 계정) 권한 판정용
+               s.SVR_KD AS svr_kd, s.SHOP_CC_ID AS shop_cc_id,
                -- 매장이 올린 소속. 인증 등록이 비어 있을 때 권한 판정에 쓴다.
                snap.H_ID AS snap_h_id, snap.S_ID AS snap_s_id
           FROM SHOP s WITH(NOLOCK)
@@ -298,7 +411,17 @@ def assert_shop_allowed(conn: pyodbc.Connection, session: dict, accdt_id: str) -
     scope = scope_of(session)
     if scope.get("all"):
         return shop
+    if scope.get("kind") in ("none", "shop_nobiz"):
+        raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
+    if scope.get("svr_kd"):
+        # fetch_shop_list 의 _SVR_SCOPE_SQL 과 같은 규칙 (어긋나면 목록엔 보이는데 저장이 막힌다)
+        svr = scope["svr_kd"]
+        if (shop.get("svr_kd") or "").strip() != svr and (shop.get("shop_cc_id") or "").strip() != svr:
+            raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
+        if not scope.get("p_id"):
+            return shop          # 전용 서버 계정(CCG) — 서버만 맞으면 됨
     if scope.get("p_id"):
+        # 파트너는 위 서버 조건까지 통과한 뒤 자기 p_id 인지 확인
         if (shop.get("p_id") or "") != scope["p_id"]:
             raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
         return shop
@@ -307,6 +430,13 @@ def assert_shop_allowed(conn: pyodbc.Connection, session: dict, accdt_id: str) -
         # 두 판정이 어긋나면 목록에는 보이는데 저장이 막힌다.
         owner = (shop.get("h_id") or "") or (shop.get("snap_h_id") or "")
         if owner != scope["h_id"]:
+            raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
+        # 브랜드·매장 계정 — fetch_shop_list 의 _BRAND_SCOPE_SQL / _BIZ_SCOPE_SQL 과 같은 규칙
+        if scope.get("s_id"):
+            brand = (shop.get("s_id") or "") or (shop.get("snap_s_id") or "")
+            if brand != scope["s_id"]:
+                raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
+        if scope.get("kind") == "shop" and _digits(shop.get("biz_no")) != scope.get("biz"):
             raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")
         return shop
     raise ValueError("이 매장을 볼 수 있는 권한이 없습니다.")

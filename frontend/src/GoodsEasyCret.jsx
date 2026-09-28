@@ -17,6 +17,7 @@ import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
 import DataGrid from './DataGrid';
 import PluShopCopyDialog from './PluShopCopyDialog';
 import PosGoodsMinorDialog, { posDeviceLabel } from './PosGoodsMinorDialog';
+import ShopPosImportDialog from './ShopPosImportDialog';
 import HelpPopover from './HelpPopover';
 import './GoodsEasyCret.css';
 
@@ -57,6 +58,7 @@ const POS_HELP = (
     <div style={HelpPopover.H}>POS별 분류 설정</div>
     <ul style={HelpPopover.UL}>
       <li>표에서 POS마다 보일 분류를 체크하고 <b>저장</b>합니다. 일반 소분류와 PLU(가상)분류 모두 정할 수 있습니다.</li>
+      <li>표에 없는 POS는 설정 창의 <b>[매장 POS 가져오기]</b>로 매장 기기의 POS를 불러온 뒤 설정합니다.</li>
     </ul>
   </>
 );
@@ -122,7 +124,9 @@ const GoodsEasyCret = ({ user, onClose }) => {
   const [posGdmr, setPosGdmr] = useState([]);      // POS별 노출 분류 (live 행, 매장 전체)
   const [posFilter, setPosFilter] = useState('');  // 툴바 POS 조회조건 ('' = 전체 POS)
   const [posDlg, setPosDlg] = useState(false);
+  const [posImportDlg, setPosImportDlg] = useState(false);   // 매장 POS 가져오기 (POS 등록 화면과 같은 팝업)
   const posCtrlRef = useRef(null);
+  const posListCtrlRef = useRef(null);
 
   /* ── 소분류 ── */
   const [minors, setMinors] = useState([]);
@@ -177,6 +181,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
     gdmjCtrlRef.current?.abort();
     gdmrCtrlRef.current?.abort();
     posCtrlRef.current?.abort();
+    posListCtrlRef.current?.abort();
   }, []);
 
   /* ── 대/중/소 분류 캐스케이딩 로더 (GoodsAddFctCret 동일 패턴) ── */
@@ -305,6 +310,24 @@ const GoodsEasyCret = ({ user, onClose }) => {
       if (e.name !== 'AbortError') showToast('POS별 분류 정보를 다시 불러오지 못했습니다.');
     }
   }, [filters, showToast]);
+
+  /* ── 사용중 POS 목록만 다시 읽기 (매장 POS 가져오기 후 — 설정 창의 체크 상태는 유지) ──
+     설정 창이 떠 있어 토스트는 가려지므로 실패는 알림창으로 띄운다. */
+  const reloadPosList = useCallback(async () => {
+    posListCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    posListCtrlRef.current = ctrl;
+    try {
+      const plist = await apiFetchRaw('/api/pos-cret/list', {
+        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id, live_yn: 'N',
+      }, { signal: ctrl.signal });
+      if (!plist) return;
+      setPosList(plist);
+      setPosFilter(f => (f && !plist.some(p => p.pos_id === f) ? '' : f));
+    } catch (e) {
+      if (e.name !== 'AbortError') showMsg(`POS 목록을 다시 불러오지 못했습니다: ${e.message}`);
+    }
+  }, [filters]);
 
   /* ── 브랜드/매장 변경 시 자동 조회 ── */
   const prevFiltersRef = useRef(filters);
@@ -978,7 +1001,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
           ))}
         </select>
         <HelpPopover title="POS별 분류 노출 도움말" width={460}>{POS_HELP}</HelpPopover>
-        <button type="button" className="plu-copy-btn" disabled={!searched || !posList.length}
+        {/* POS 가 0대여도 연다 — 설정 창에서 [매장 POS 가져오기]로 불러올 수 있다 */}
+        <button type="button" className="plu-copy-btn" disabled={!searched}
           onClick={() => setPosDlg(true)}>
           POS별 분류 설정
         </button>
@@ -1496,6 +1520,15 @@ const GoodsEasyCret = ({ user, onClose }) => {
         minors={minors} posList={posList}
         onClose={() => setPosDlg(false)}
         onDone={reloadPosGdmr}
+        onImportPos={() => setPosImportDlg(true)}
+      />
+      {/* 설정 창 위에 뜬다 (같은 z-index, 뒤에 그려짐). 형제로 두어 배경 클릭이 설정 창까지 번지지 않게 한다 */}
+      <ShopPosImportDialog
+        show={posImportDlg}
+        h_id={filters.h_id} s_id={filters.s_id} b_id={filters.b_id}
+        shop_id={filters.shop_id}
+        onClose={() => setPosImportDlg(false)}
+        onDone={reloadPosList}
       />
       <LoadingOverlay show={loading} />
       <ConfirmDialog

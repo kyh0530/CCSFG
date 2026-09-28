@@ -225,7 +225,7 @@ const GoodsRetailCretMobile = ({
       gd_bsn_to_dt: '2099-12-31 00:00:00',
       // 나머지 기본값 (외식형과 동일 — goods 테이블 NOT NULL 대응)
       gd_uc_st: 'N', gd_tax_st: 'V', gd_tax_per: 10, unit_id: 'EA', stk_st: 'Y',
-      gd_dp_yn: 'N', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',  // 유통형은 화면보임 기본 N
+      gd_dp_yn: 'Y', gd_dp_spc_yn: 'N', gd_cut_yn: 'N', gd_ea_cut_yn: 'N',
       gd_nm_mod_yn: 'N', gd_qty_mod_yn: 'N', gd_uc_mod_yn: 'N', gd_uc_input_yn: 'N',
       gd_dst_yn: 'Y', gd_st: 'N', gd_spl_st: 'N', gd_upp_st: 'N',
       gd_cook_yn: 'N', gd_opt_st: 'N', gd_pgr_yn: 'N',

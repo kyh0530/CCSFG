@@ -234,6 +234,24 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
     }
     const _selOpt = col.options.find(o => o.value === value);
   const selectedLabel = _selOpt?.displayLabel ?? _selOpt?.label ?? (value ?? '');
+    // col.selectArrow: 고르는 칸임을 보여 주는 ▼ 표시 (빈 값이면 흐린 '선택'). 켠 컬럼만 적용
+    if (col.selectArrow) {
+      const empty = selectedLabel === '' || selectedLabel === null || selectedLabel === undefined;
+      return (
+        <span onClick={(e) => {
+          e.stopPropagation();
+          onCellClick?.(realIdx, colIdx);
+          setEditing(true);
+        }} style={{ display: 'flex', alignItems: 'center', width: '100%', height: '100%', cursor: 'pointer' }}>
+          <span style={{
+            flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            textAlign: col.align === 'right' ? 'right' : col.align === 'center' ? 'center' : 'left',
+            color: empty ? '#cbd5e1' : undefined,
+          }}>{empty ? '선택' : selectedLabel}</span>
+          <span style={{ flexShrink: 0, marginLeft: 4, fontSize: 9, color: '#9ca3af' }}>▼</span>
+        </span>
+      );
+    }
     return (
       <span onClick={(e) => {
         e.stopPropagation();
@@ -679,6 +697,7 @@ const DataGrid = ({
     if (showFooter) {
       rows.push(cols.map((col, i) => {
         if (i === 0) return `합계 (${liveCount}건)`;
+        if (col.footerValue) return col.footerValue(totals, liveCount);
         if (col.type === 'num') return totals[col.key] || 0;
         return '';
       }));
@@ -780,6 +799,15 @@ const DataGrid = ({
                       {sortConfig.key === col.key && (
                         <span className="sort-indicator active">{sortConfig.dir === 'asc' ? '▲' : '▼'}</span>
                       )}
+                      {/* 라벨 아래 줄에 붙는 헤더 전용 조작(열 일괄 체크 버튼 등). 헤더 높이가 그만큼 늘어난다.
+                          label 은 문자열로 둬야 엑셀 헤더·숨김 컬럼 메뉴가 깨지지 않으므로 따로 받는다.
+                          클릭이 정렬로 번지지 않게 막는다. */}
+                      {col.headerExtra && (
+                        <div onClick={(e) => e.stopPropagation()}
+                          style={{ marginTop: 3, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 4, cursor: 'default' }}>
+                          {col.headerExtra}
+                        </div>
+                      )}
                       <div className="col-resize-handle"
                         onMouseDown={(e) => grid.onResizeStart(e, col.key)}
                         onClick={(e) => e.stopPropagation()} />
@@ -851,7 +879,11 @@ const DataGrid = ({
                           ...(freezeS || {}),
                           ...(col.headerStyle || {}),
                         }}>
-                        {(col.type === 'num' && !col.noSum) ? numFmt(totals[col.key]) : ''}
+                        {col.footerValue
+                          /* 비율처럼 합산·단순평균이 틀리는 열은 화면이 합계값을 직접 준다.
+                             예) 사용률 = 사용 합계 ÷ 발행 합계 (행별 % 를 더하거나 평균 내면 틀림) */
+                          ? col.footerValue(totals, liveCount)
+                          : (col.type === 'num' && !col.noSum) ? numFmt(totals[col.key]) : ''}
                       </td>
                     );
                   })}

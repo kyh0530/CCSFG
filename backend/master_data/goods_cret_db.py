@@ -151,7 +151,7 @@ def fetch_goods_by_barcode(conn: pyodbc.Connection, h_id: str, s_id: str,
         ISNULL(goods.stk_st, 'N') as stk_st,
         ISNULL(goods.gd_tax_st, 'V') as gd_tax_st,
         ISNULL(goods.gd_tax_per, 10) as gd_tax_per,
-        goods.live_yn, goods.sort_no,
+        goods.live_yn, goods.sort_no, goods.gd_dp_yn,
         ISNULL(goods.gd_safety_stk_qty, 0) AS gd_safety_stk_qty
     FROM goods WITH(NOLOCK)
     WHERE goods.h_id = ?

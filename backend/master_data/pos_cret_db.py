@@ -3,6 +3,10 @@ from decimal import Decimal
 import re
 import pyodbc
 
+from master_data.accdt_snapshot_db import (
+    load_checked_snapshot_rows, resolve_shop_snapshot,
+)
+
 
 def _convert_value(val):
     if val is None:
@@ -99,6 +103,21 @@ def _col_value(col: str, v):
     if col in _INT_COLS:
         return int(v) if v is not None and str(v).strip() != '' else None
     return v if v is not None else ''
+
+
+def _cmp_value(col: str, v):
+    """미리보기 비교용 값 — 가져오기 저장 변환(_col_value)과 같게 맞추고 앞뒤 공백을 무시한다.
+
+    DB 의 char 컬럼 공백 채움·Decimal·None 차이로 같은 값을 '변경' 으로 보지 않게 한다.
+    """
+    if col in _INT_COLS:
+        try:
+            return int(v) if v is not None and str(v).strip() != '' else None
+        except (TypeError, ValueError):
+            return str(v).strip()
+    if isinstance(v, Decimal):
+        v = int(v) if v == int(v) else float(v)
+    return '' if v is None else str(v).strip()
 
 
 def _norm_pos_id(v) -> str:
@@ -266,81 +285,9 @@ def delete_pos(conn: pyodbc.Connection, h_id: str, s_id: str,
 #   본사 pos 는 매장으로 내려가지 않으므로(master_sync 수신 대상 아님) 이 작업이
 #   매장 POS 설정을 건드리지는 않는다. 포스별 분류 설정의 POS 목록으로 쓰인다.
 #
-#   매장 키가 서로 다르다: 본사는 (h_id, s_id, shop_id), 인증 DB 는 인증 아이디다.
-#   사업자번호로 후보를 찾되, 같은 사업자번호에 분할번호로 여러 매장이 있을 수 있어
-#   그것만으로는 매장이 갈리지 않는다. 본사 매장 테이블에는 분할번호가 없으므로
-#   매장이 올린 SHOP 스냅샷 안의 로컬 shop.shop_cc_id(= 본사 매장코드) 로 정확히 맞춘다.
-#   (CubeStation master_sync 가 본사 조회 때 SHOP_ID 로 쓰는 값이 이것이다)
+#   매장 찾기·매장코드 확인은 프린터상품 등록 [매장 프린터 가져오기] 와 공용이다
+#   (master_data/accdt_snapshot_db.py).
 # ══════════════════════════════════════════════════════════════════════
-
-def _digits(v) -> str:
-    return re.sub(r'\D', '', str(v or ''))
-
-
-def _snapshot_shop_key(acc, accdt_id: str) -> dict:
-    """매장본 SHOP 스냅샷에서 매장 식별값을 꺼낸다.
-
-    shop_cc_id 가 본사 매장코드다. 매장이 아직 설정을 올리지 않았으면 빈 값이 나온다.
-    """
-    from shop_cfg import cfg_store
-    try:
-        snap = cfg_store.load_kind(acc, accdt_id, 'SHOP', 'SHOP')
-    except Exception:
-        return {}
-    if not snap:
-        return {}
-    rows = (snap.get('payload') or {}).get('shop') or []
-    if not rows:
-        return {}
-    r = rows[0]
-    return {
-        'shop_cc_id': str(r.get('shop_cc_id') or '').strip(),
-        'shop_biz_no': str(r.get('shop_biz_no') or '').strip(),
-        'local_shop_id': str(r.get('shop_id') or '').strip(),
-    }
-
-
-def _find_accdt_candidates(acc_cur, h_id: str, s_id: str, biz_digits: str) -> list:
-    """인증 DB 에서 사업자번호가 같은 매장 후보 (분할번호 순). 같은 본사/브랜드를 위로 올린다."""
-    acc_cur.execute("""
-        SELECT SHOP_ACCDT_ID, SHOP_NM, SHOP_ID, ISNULL(SHOP_ID_SPLIT_NO, 0),
-               ISNULL(H_ID, ''), ISNULL(S_ID, ''), ISNULL(LIVE_YN, 'N')
-          FROM SHOP WITH(NOLOCK)
-         WHERE ISNULL(SHOP_ACCDT_ID, '') <> ''
-           AND REPLACE(REPLACE(REPLACE(ISNULL(SHOP_ID, ''), '-', ''), ' ', ''), '.', '') = ?
-         ORDER BY SHOP_ID_SPLIT_NO
-    """, (biz_digits,))
-    out = []
-    for r in acc_cur.fetchall():
-        same = (str(r[4]).strip() == h_id and str(r[5]).strip() == s_id)
-        out.append({
-            'accdt_id': str(r[0]).strip(),
-            'shop_nm': r[1],
-            'biz_no': r[2],
-            'split_no': int(r[3] or 0),
-            'same_brand': 'Y' if same else 'N',
-            'live_yn': r[6],
-        })
-    out.sort(key=lambda x: (x['same_brand'] != 'Y', x['split_no']))
-    return out
-
-
-def _find_accdt_one(acc_cur, accdt_id: str) -> list:
-    """인증 아이디로 매장 1건 (화면에서 직접 고른 경우)"""
-    acc_cur.execute("""
-        SELECT SHOP_ACCDT_ID, SHOP_NM, SHOP_ID, ISNULL(SHOP_ID_SPLIT_NO, 0),
-               ISNULL(H_ID, ''), ISNULL(S_ID, ''), ISNULL(LIVE_YN, 'N')
-          FROM SHOP WITH(NOLOCK)
-         WHERE SHOP_ACCDT_ID = ?
-    """, (accdt_id,))
-    r = acc_cur.fetchone()
-    if not r:
-        return []
-    return [{
-        'accdt_id': str(r[0]).strip(), 'shop_nm': r[1], 'biz_no': r[2],
-        'split_no': int(r[3] or 0), 'same_brand': 'Y', 'live_yn': r[6],
-    }]
-
 
 def fetch_shop_pos_preview(conn: pyodbc.Connection, h_id: str, s_id: str,
                            shop_id: str, accdt_id: str = ''):
@@ -348,106 +295,25 @@ def fetch_shop_pos_preview(conn: pyodbc.Connection, h_id: str, s_id: str,
 
     accdt_id 를 주면 그 인증 매장으로 고정, 없으면 사업자번호로 찾는다.
     """
-    from shop_cfg.cfg_accdt_db import accdt_conn   # 순환 참조 없음. 무거워서 함수 안에서
-    from shop_cfg import cfg_store
-
-    cur = conn.cursor()
-    cur.execute("""
-        SELECT shop_nm, ISNULL(shop_biz_no, '')
-          FROM shop WITH(NOLOCK)
-         WHERE h_id = ? AND s_id = ? AND shop_id = ?
-    """, (h_id, s_id, shop_id))
-    row = cur.fetchone()
-    if not row:
-        raise ValueError("본사에 등록된 매장이 아닙니다.")
-    shop_nm = row[0]
-    biz_digits = _digits(row[1])
-
-    result = {
-        'shop_nm': shop_nm, 'biz_no': row[1],
-        'candidates': [], 'accdt_id': '', 'rows': [], 'message': '',
-    }
-    if not accdt_id and not biz_digits:
-        result['message'] = (f"[{shop_nm}] 에 사업자번호가 없어 매장을 찾을 수 없습니다. "
-                             "매장 등록에서 사업자번호를 먼저 입력하세요.")
+    result, shop_rows = resolve_shop_snapshot(conn, h_id, s_id, shop_id, accdt_id,
+                                              kind='POS', table='pos', noun='POS')
+    if shop_rows is None:
         return result
 
-    acc = accdt_conn()
-    try:
-        acc_cur = acc.cursor()
-        # 후보 목록은 항상 사업자번호로 만든다. 화면에서 하나를 고른 뒤에도 목록이 남아야
-        # 다른 매장으로 다시 바꿀 수 있다.
-        cands = _find_accdt_candidates(acc_cur, h_id, s_id, biz_digits) if biz_digits else []
-        if accdt_id and not any(c['accdt_id'] == accdt_id for c in cands):
-            cands = _find_accdt_one(acc_cur, accdt_id) + cands
-        if accdt_id and not cands:
-            result['message'] = f"인증 아이디 {accdt_id} 를 찾지 못했습니다."
-            return result
-        if not cands:
-            result['message'] = (f"사업자번호 {row[1]} 로 등록된 매장을 찾지 못했습니다. "
-                                 "매장이 아직 설정을 올리지 않았거나 사업자번호가 다릅니다.")
-            return result
+    cur = conn.cursor()
 
-        # 후보마다 매장이 올린 매장코드를 확인한다. 사업자번호가 겹쳐도 이걸로 갈린다.
-        for c in cands:
-            key = _snapshot_shop_key(acc, c['accdt_id'])
-            c['shop_cc_id'] = key.get('shop_cc_id', '')
-            if not c['shop_cc_id']:
-                c['match_st'] = 'unknown'      # 매장이 아직 설정을 안 올림
-            elif c['shop_cc_id'] == shop_id:
-                c['match_st'] = 'match'        # 매장코드까지 일치
-            else:
-                c['match_st'] = 'other'        # 같은 사업자번호의 다른 매장
-        cands.sort(key=lambda x: ({'match': 0, 'unknown': 1, 'other': 2}[x['match_st']],
-                                  x['same_brand'] != 'Y', x['split_no']))
-        result['candidates'] = cands
-
-        exact = [c for c in cands if c['match_st'] == 'match']
-        if accdt_id:
-            picked = accdt_id
-        elif len(exact) == 1:
-            picked = exact[0]['accdt_id']       # 매장코드까지 맞는 곳이 하나면 자동 선택
-        elif len(cands) == 1 and cands[0]['match_st'] == 'unknown':
-            picked = cands[0]['accdt_id']       # 후보가 하나뿐이고 확인할 근거가 없을 때
-        else:
-            picked = ''
-        if not picked:
-            result['message'] = ("사업자번호가 같은 매장이 여러 곳입니다. "
-                                 "분할번호와 매장코드를 보고 가져올 매장을 고르세요.")
-            return result
-        result['accdt_id'] = picked
-        cur_cand = next((c for c in cands if c['accdt_id'] == picked), {})
-        result['match_st'] = cur_cand.get('match_st', 'unknown')
-        result['pick_shop_cc_id'] = cur_cand.get('shop_cc_id', '')
-        if result['match_st'] == 'other':
-            result['message'] = (f"고른 매장의 매장코드가 [{result['pick_shop_cc_id']}] 라 "
-                                 f"지금 보고 있는 매장 [{shop_id}] 과 다릅니다. "
-                                 "그래도 가져오려면 한 번 더 확인합니다.")
-        elif result['match_st'] == 'unknown':
-            result['message'] = ("이 매장이 아직 매장 정보를 올리지 않아 매장코드를 확인할 수 없습니다. "
-                                 "POS 목록이 맞는지 직접 확인하고 가져오세요.")
-
-        snap = cfg_store.load_kind(acc, picked, 'POS', 'SHOP')
-        if not snap:
-            result['message'] = ("매장이 올린 POS 정보가 아직 없습니다. "
-                                 "매장에서 개점 또는 마감을 한 번 거치면 올라옵니다.")
-            return result
-        shop_rows = (snap.get('payload') or {}).get('pos') or []
-        result['cfg_ver'] = snap.get('CFG_VER')
-        result['mod_dt'] = _convert_value(snap.get('MOD_DT') or snap.get('CRET_DT'))
-    finally:
-        try:
-            acc.close()
-        except Exception:
-            pass
-
-    # 본사 등록분과 비교
-    cur.execute("""
-        SELECT pos_id, pos_nm, live_yn
+    # 본사 등록분과 비교 — 가져오기가 덮어쓰는 칸(UPDATE_COLS) 전부를 같은 변환으로 비교한다.
+    # 이름만 보면 기기 설정이 달라도 '동일' 로 기본 제외돼 본사 설정이 매장과 어긋난 채 남는다.
+    cur.execute(f"""
+        SELECT pos_id, {', '.join(UPDATE_COLS)}
           FROM pos WITH(NOLOCK)
          WHERE h_id = ? AND s_id = ? AND shop_id = ?
     """, (h_id, s_id, shop_id))
-    hq = {str(r[0]).strip(): (r[1], r[2]) for r in cur.fetchall()}
+    columns = [desc[0].lower() for desc in cur.description]
+    hq = {}
+    for row in cur.fetchall():
+        d = dict(zip(columns, row))
+        hq[str(d['pos_id']).strip()] = d
 
     out = []
     for r in shop_rows:
@@ -455,12 +321,13 @@ def fetch_shop_pos_preview(conn: pyodbc.Connection, h_id: str, s_id: str,
         if not pid:
             continue
         cur_hq = hq.get(pid)
+        diff_cols = []
         if cur_hq is None:
             state = 'new'
-        elif (cur_hq[0] or '') != (r.get('pos_nm') or ''):
-            state = 'diff'
         else:
-            state = 'same'
+            diff_cols = [c for c in UPDATE_COLS
+                         if _cmp_value(c, cur_hq.get(c)) != _cmp_value(c, r.get(c))]
+            state = 'diff' if diff_cols else 'same'
         out.append({
             'pos_id': pid,
             'pos_nm': r.get('pos_nm') or '',
@@ -470,7 +337,8 @@ def fetch_shop_pos_preview(conn: pyodbc.Connection, h_id: str, s_id: str,
             'live_yn': r.get('live_yn') or 'Y',
             'state': state,
             'state_nm': {'new': '신규', 'diff': '변경', 'same': '동일'}[state],
-            'hq_pos_nm': cur_hq[0] if cur_hq else '',
+            'hq_pos_nm': (cur_hq.get('pos_nm') or '') if cur_hq else '',
+            'diff_cnt': len(diff_cols),     # 본사 값과 다른 칸 수 (변경일 때)
         })
     out.sort(key=lambda x: x['pos_id'])
     result['rows'] = out
@@ -486,33 +354,10 @@ def import_shop_pos(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
 
     force=False 이면 매장코드가 다른 매장을 가져오려 할 때 막는다.
     """
-    from shop_cfg.cfg_accdt_db import accdt_conn
-    from shop_cfg import cfg_store
-
     want = {_norm_pos_id(p) for p in (pos_ids or []) if _norm_pos_id(p)}
     if not want:
         raise ValueError("가져올 POS 를 고르세요.")
-    if not accdt_id:
-        raise ValueError("가져올 매장을 고르세요.")
-
-    acc = accdt_conn()
-    try:
-        # 사업자번호가 겹칠 수 있어 매장코드를 다시 확인한다 (화면 값 신뢰 안 함)
-        key = _snapshot_shop_key(acc, accdt_id)
-        cc = key.get('shop_cc_id', '')
-        if cc and cc != shop_id and not force:
-            raise ValueError(
-                f"고른 매장의 매장코드가 [{cc}] 로 지금 매장 [{shop_id}] 과 다릅니다. "
-                "같은 사업자번호의 다른 매장일 수 있습니다.")
-        snap = cfg_store.load_kind(acc, accdt_id, 'POS', 'SHOP')
-    finally:
-        try:
-            acc.close()
-        except Exception:
-            pass
-    if not snap:
-        raise ValueError("매장이 올린 POS 정보가 없습니다.")
-    shop_rows = (snap.get('payload') or {}).get('pos') or []
+    shop_rows = load_checked_snapshot_rows(accdt_id, shop_id, 'POS', 'pos', 'POS', force)
 
     cur = conn.cursor()
     cur.execute("""

@@ -53,6 +53,10 @@
   font-size: 12px;
   color: #4b5563;
   font-weight: 500;
+  /* 좁은 화면(POS 약 1,000px)에서 한글 라벨이 "발/행/묶/음" 처럼 한 글자씩
+     세로로 쪼개지던 문제. 한글은 글자마다 줄을 끊을 수 있어서 flex 항목이
+     줄어들 때 1글자 폭까지 찌그러진다. 라벨 글자는 한 줄로 유지한다. */
+  white-space: nowrap;
 }
 
 .filter-select {
@@ -116,7 +120,11 @@
 .toolbar-extra {
   display: flex;
   align-items: center;
-  gap: 12px;
+  /* 넘치면 항목을 찌그러뜨리지 말고 다음 줄로 넘긴다(.toolbar-left 와 같은 방식).
+     넓은 화면에서는 한 줄에 다 들어가므로 달라지는 것이 없다.
+     줄이 넘어갔을 때의 세로 간격만 6px 로 좁게 둔다. */
+  flex-wrap: wrap;
+  gap: 6px 12px;
   padding-left: 12px;
   border-left: 1px solid #e5e7eb;
 }
@@ -194,6 +202,7 @@
 }
 
 .toolbar-radio-group label {
+  white-space: nowrap;        /* 좁은 화면에서 글자 단위 세로 쪼개짐 방지 */
   padding: 3px 10px;
   border-radius: 4px;
   cursor: pointer;

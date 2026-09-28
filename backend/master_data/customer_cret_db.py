@@ -9,6 +9,8 @@
 import pyodbc
 from decimal import Decimal
 
+from master_data.customer_minor_cret_db import get_or_create_default_minor
+
 # 목록 최대 반환 건수 (초과 시 truncated=True → 검색 조건 좁히도록 유도)
 # 조건 없이 전체 조회 허용에 맞춰 1만 건까지. DataGrid 가상스크롤로 렌더 부담 적음.
 MAX_LIST_ROWS = 10000
@@ -185,19 +187,109 @@ def _split_email(combined: str):
     return s, ''
 
 
+# ────────────────── 일괄등록 중복 검사 (저장 전 1회) ──────────────────
+
+# IN 목록 1회당 개수 (SQL Server 파라미터 한도 2,100 이내)
+_IN_CHUNK = 1000
+
+
+def _tel_key(v) -> str:
+    """전화번호 비교용 — 숫자만 남긴다 (010-1234-5678 == 01012345678)."""
+    return ''.join(ch for ch in str(v or '') if ch.isdigit())
+
+
+def find_bulk_duplicates(conn: pyodbc.Connection, h_id: str, s_id: str,
+                         rows: list, limit: int = 30) -> dict:
+    """
+    고객 일괄등록 저장 전 고객ID·전화번호 중복 검사. 한 건이라도 있으면 프론트가 전체 저장을 막는다.
+    (저장은 1,000건 청크로 나눠 커밋하므로, 전체를 막으려면 저장 시작 전에 한꺼번에 확인해야 한다)
+
+      ① 목록 안 중복: 같은 고객ID / 같은 전화번호가 2행 이상
+      ② 기존 고객과 중복
+         - 고객ID: 본사 전체 (customer PK = h_id + cs_id)
+         - 전화번호: 같은 브랜드의 사용 중 고객 (탈퇴 고객 번호는 재가입 허용)
+    전화번호는 숫자만 비교. customer.cs_mst_tel 에 인덱스가 없어 브랜드 고객 번호를 1회 읽어
+    Python 에서 대조한다 (행마다 조회 금지 — 대량 등록 시 반복 스캔).
+
+    rows: [{'row': 목록 행번호, 'cs_id': ..., 'cs_mst_tel': ...}]
+    반환: {'count': 전체 건수, 'items': [{'row', 'field', 'value', 'reason'}] (행번호 순, 최대 limit건)}
+    """
+    items = []
+
+    def add(row_no, field, value, reason):
+        items.append({'row': row_no, 'field': field, 'value': value, 'reason': reason})
+
+    # ① 목록 안 — 값별 첫 행번호. 고객ID 는 대소문자 구분 없이 (DB 정렬 규칙과 동일)
+    first_id, first_tel = {}, {}
+    for r in rows:
+        no = r.get('row')
+        cid = str(r.get('cs_id') or '').strip()
+        tel_raw = str(r.get('cs_mst_tel') or '').strip()
+        tel = _tel_key(tel_raw)
+        if cid:
+            k = cid.upper()
+            if k in first_id:
+                add(no, '고객ID', cid, f"목록 {first_id[k]}행과 같음")
+            else:
+                first_id[k] = no
+        if tel:
+            if tel in first_tel:
+                add(no, '전화번호', tel_raw, f"목록 {first_tel[tel]}행과 같음")
+            else:
+                first_tel[tel] = no
+
+    cur = conn.cursor()
+
+    # ② 기존 고객 — 고객ID (PK seek)
+    id_keys = list(first_id)
+    for i in range(0, len(id_keys), _IN_CHUNK):
+        chunk = id_keys[i:i + _IN_CHUNK]
+        marks = ','.join('?' * len(chunk))
+        cur.execute(f"""
+            SELECT cs_id, cs_nm
+            FROM customer WITH(NOLOCK)
+            WHERE h_id = ?
+                AND cs_id IN ({marks})
+        """, (h_id, *chunk))
+        for cid, nm in cur.fetchall():
+            cid = str(cid or '').strip()
+            add(first_id.get(cid.upper()), '고객ID', cid, f"이미 등록된 고객 ({(nm or '').strip()})")
+
+    # ② 기존 고객 — 전화번호 (브랜드 사용 중 고객 1회 조회)
+    if first_tel:
+        cur.execute("""
+            SELECT cs_id, cs_nm, cs_mst_tel
+            FROM customer WITH(NOLOCK)
+            WHERE h_id = ?
+                AND s_id = ?
+                AND live_yn = 'Y'
+                AND cs_mst_tel IS NOT NULL AND cs_mst_tel <> ''
+        """, (h_id, s_id))
+        for cid, nm, tel_db in cur:
+            no = first_tel.get(_tel_key(tel_db))
+            if no is not None:
+                add(no, '전화번호', str(tel_db).strip(),
+                    f"이미 등록된 고객 {str(cid).strip()} ({(nm or '').strip()})")
+
+    items.sort(key=lambda x: (x['row'] or 0))
+    return {'count': len(items), 'items': items[:limit]}
+
+
 # ────────────────── 저장 (신규 INSERT / 수정 UPDATE) ──────────────────
 
 def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
-                   rows: list, username: str):
+                   rows: list, username: str, lock_shop: bool = False):
     """
     _isNew 행 → INSERT(현재 매장), 그 외 _dirty 행 → UPDATE(h_id+cs_id 기준).
     cs_rgst_nb·cs_bank_nb 는 절대 SET/INSERT 하지 않음(이식 제외 → 기존 값 보존).
+    lock_shop=True(매장 고정 계정)면 신규 행의 가입매장을 행 값 대신 shop_id 로 고정한다.
     """
     cur = conn.cursor()
     saved = 0
     new_ids = []
     next_num = None  # 채번 베이스: 최초 신규 행에서 1회 산출 후 Python 에서 증가(반복 풀스캔 방지)
     in_batch = 0     # 현재 미커밋 배치 행 수 (SAVE_BATCH 마다 commit)
+    default_minor = None  # 분류 빈 신규 고객에 넣을 분류 — 필요할 때 1회만 조회/생성
 
     for r in rows:
         is_new = bool(r.get('_isNew'))
@@ -206,12 +298,27 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
             conn.rollback()
             raise ValueError("고객명이 입력되지 않은 항목이 있습니다.")
 
+        csmr_id = (r.get('csmr_id') or '').strip()
+        eff_shop = ''
+        if is_new:
+            # 행별 가입매장(일괄등록) 우선, 없으면 파라미터 매장(단건등록).
+            # 매장 고정 계정은 행 값을 무시하고 자기 매장으로 등록한다.
+            eff_shop = shop_id if lock_shop else ((r.get('shop_id') or '').strip() or shop_id)
+            if not eff_shop or eff_shop == 'ALL':
+                conn.rollback()
+                raise ValueError("신규 등록은 특정 가입매장을 선택해야 합니다.")
+            if not csmr_id:
+                # 분류를 비우면 기본분류 → 없으면 첫 분류 → 분류가 아예 없으면 customer_minor 에 1행 생성
+                if default_minor is None:
+                    default_minor = get_or_create_default_minor(conn, h_id, s_id, username)
+                csmr_id = default_minor
+
         mail_id, mail_com = _split_email(r.get('cs_mail_id'))
 
         # 편집 가능 컬럼 공통 바인딩 (cret/mod·키 제외)
         common = (
             cs_nm,
-            r.get('csmr_id', ''),
+            csmr_id,
             r.get('cs_card_nb', ''),
             r.get('cs_mst_tel', ''),
             r.get('cs_1st_tel', ''),
@@ -237,11 +344,6 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
         )
 
         if is_new:
-            # 행별 가입매장(일괄등록) 우선, 없으면 파라미터 매장(단건등록)
-            eff_shop = (r.get('shop_id') or '').strip() or shop_id
-            if not eff_shop or eff_shop == 'ALL':
-                conn.rollback()
-                raise ValueError("신규 등록은 특정 가입매장을 선택해야 합니다.")
             cs_id = (r.get('cs_id') or '').strip()
             if not cs_id:
                 if next_num is None:                       # 루프 전체에서 1회만 DB 조회
@@ -259,6 +361,8 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
             vst_cnt = _to_num(r.get('cs_vst_cnt'))
             # 가입일자: 엑셀값 있으면 사용, 없으면 GETDATE()
             bsn_fm_dt = (r.get('cs_bsn_fm_dt') or '').strip() or None
+            # 최종방문일: 엑셀값 있으면 사용, 없으면 NULL(방문 이력 없음 — 등록일로 채우지 않음)
+            vst_dt = (r.get('cs_vst_dt') or '').strip()
             cur.execute("""
                 INSERT INTO customer (
                     h_id, s_id, shop_id, cs_id,
@@ -270,7 +374,7 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     cs_1st_anr_yr, cs_1st_anr_md,
                     cs_postcode, cs_1st_ads_info, cs_etc_ads_info,
                     cs_note, memo, live_yn, cs_noadd_pnt_yn,
-                    cs_add_pnt, cs_use_pnt, cs_avb_pnt, cs_bsn_amt, cs_vst_cnt,
+                    cs_add_pnt, cs_use_pnt, cs_avb_pnt, cs_bsn_amt, cs_vst_cnt, cs_vst_dt,
                     cs_fm_dt, cs_bsn_fm_dt,
                     cret_usrid, cret_dt, mod_usrid, mod_dt
                 ) VALUES (
@@ -283,12 +387,12 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     ?, ?,
                     ?, ?, ?,
                     ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, NULLIF(?, ''),
                     GETDATE(), ISNULL(?, GETDATE()),
                     ?, GETDATE(), ?, GETDATE()
                 )
             """, (h_id, s_id, eff_shop, cs_id) + common
-                 + (add_pnt, use_pnt, avb_pnt, bsn_amt, vst_cnt, bsn_fm_dt, username, username))
+                 + (add_pnt, use_pnt, avb_pnt, bsn_amt, vst_cnt, vst_dt, bsn_fm_dt, username, username))
             new_ids.append(cs_id)
         else:
             cs_id = (r.get('cs_id') or '').strip()

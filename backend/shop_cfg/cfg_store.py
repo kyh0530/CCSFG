@@ -483,10 +483,66 @@ def base_payloads(conn: pyodbc.Connection, accdt_id: str, kinds=None,
     out = {}
     for kind in kinds:
         rec = load_kind(conn, accdt_id, kind, SRC_WEBCC)
+        if rec and kind == "POS" and is_pos_wildcard((rec.get("payload") or {}).get("pos")):
+            shop_rec = load_kind(conn, accdt_id, kind, SRC_SHOP)
+            if shop_rec:
+                out[kind] = expand_pos_wildcard(rec.get("payload") or {},
+                                                shop_rec.get("payload") or {})
+                continue
         if not rec:
             rec = load_kind(conn, accdt_id, kind, SRC_SHOP)
         if rec:
             out[kind] = rec.get("payload") or {}
+    return out
+
+
+# 새 매장(매장본·배포본이 하나도 없는 매장)의 저장 바탕 — 옵션 칸만 담는 최소 행.
+#   매장은 shop·pos·cube_env 를 '선언된 옵션 컬럼만 UPDATE'(로컬에 행이 없을 때만 INSERT)하고,
+#   kiosk_cfg·tablet_cfg 는 기본키 UPSERT 한다 (CubeStation shop_cfg_recv_db.APPLY_MODE).
+#   그래서 완전한 행이 없어도 옵션 칸만 있으면 적용된다.
+#   가져오기 원본 매장의 행을 바탕으로 쓰지 않는다 — 매장명·사업자번호 같은 고유값과
+#   남의 POS 목록이 딸려 가기 때문이다.
+#   pos 는 여기 없다 — POS 목록을 모르므로 build_payloads 가 pos_id 없는 행 하나를 만든다.
+#   매장은 pos_id 없는 행을 그 매장의 모든 POS 에 UPDATE 한다(_apply_cols 의 WHERE shop_id).
+#   이 '모든 POS 공통' 행은 매장이 POS 목록을 올리면 expand_pos_wildcard 가 단말마다 펼친다.
+FRESH_KEY_ROWS = {
+    "shop":       lambda sid: {"shop_id": sid},     # 매장 적용 전 검증이 shop_id 를 대조한다
+    "cube_env":   lambda sid: {},                   # 매장에 반드시 한 행 — UPDATE 만 한다
+    "kiosk_cfg":  lambda sid: {"pos_id": "ALL"},    # POS_ID='ALL' = 매장 전체 기본값 행
+    "tablet_cfg": lambda sid: {"h_id": "", "s_id": "", "shop_id": "ALL"},  # SHOP_ID='ALL' = 전 매장 기본값 행
+}
+
+
+def fresh_base(gid: str, shop_id: str) -> dict:
+    """새 매장 저장용 base. 키 칸만 있는 행 → build_payloads 가 옵션 칸을 덮는다."""
+    out = {}
+    for kind in S.kinds_of(gid):
+        tables = {tbl: [FRESH_KEY_ROWS[tbl](shop_id)]
+                  for tbl in S.KIND_TABLES.get(kind, []) if tbl in FRESH_KEY_ROWS}
+        if tables:
+            out[kind] = tables
+    return out
+
+
+def is_pos_wildcard(rows: list) -> bool:
+    """POS 행이 전부 pos_id 없는 '모든 POS 공통' 행인지 (새 매장 때 저장한 배포본)"""
+    return bool(rows) and all(not str(r.get("pos_id") or "").strip() for r in rows)
+
+
+def expand_pos_wildcard(webcc_p: dict, shop_p: dict) -> dict:
+    """'모든 POS 공통' 행을 매장이 올린 POS 목록에 펼친다.
+
+    새 매장 때 POS 목록 없이 저장한 배포본이, 매장이 POS 목록을 올린 뒤에도 그대로 남아
+    배포본 우선 규칙 때문에 [POS별 설정]의 단말 목록이 비는 것을 막는다.
+    매장 POS 행(단말 고유값 포함) 위에 공통 행의 옵션 칸만 덮는다.
+    """
+    rows = (webcc_p or {}).get("pos") or []
+    shop_rows = (shop_p or {}).get("pos") or []
+    if not is_pos_wildcard(rows) or not shop_rows:
+        return webcc_p
+    common = {k: v for k, v in rows[0].items() if k not in ("pos_id", "shop_id")}
+    out = dict(webcc_p)
+    out["pos"] = [{**r, **common} for r in shop_rows]
     return out
 
 
@@ -778,14 +834,25 @@ def load_template(conn: pyodbc.Connection, tpl_id: str, gid: str = "") -> dict:
     }
 
 
-def list_templates(conn: pyodbc.Connection) -> list:
+def list_templates(conn: pyodbc.Connection, gid: str = "") -> list:
+    """표준 템플릿 목록. gid 를 주면 그 설정 종류가 들어 있는 템플릿만.
+
+    템플릿은 저장할 때 고른 설정 종류만 담는다(save_as_template). 종류를 가리지 않고
+    보여주면 고른 뒤에야 "템플릿에 가져올 설정이 없습니다." 가 뜬다.
+    """
+    sql = ("SELECT r.TPL_ID, r.TPL_NM, r.BSN_TYPE, r.SORT_NO, r.MEMO "
+           "  FROM SHOP_CFG_TPL r WITH(NOLOCK) "
+           " WHERE r.BACKUP_KIND = '_ROOT' AND r.LIVE_YN = 'Y' ")
+    params: list = []
+    if gid:
+        kinds = list(S.kinds_of(gid))
+        sql += ("   AND EXISTS (SELECT 1 FROM SHOP_CFG_TPL k WITH(NOLOCK) "
+                "                WHERE k.TPL_ID = r.TPL_ID AND k.LIVE_YN = 'Y' "
+                f"                 AND k.BACKUP_KIND IN ({', '.join('?' * len(kinds))})) ")
+        params += kinds
+    sql += " ORDER BY r.SORT_NO, r.TPL_ID"
     cur = conn.cursor()
-    cur.execute(
-        "SELECT TPL_ID, TPL_NM, BSN_TYPE, SORT_NO, MEMO "
-        "  FROM SHOP_CFG_TPL WITH(NOLOCK) "
-        " WHERE BACKUP_KIND = '_ROOT' AND LIVE_YN = 'Y' "
-        " ORDER BY SORT_NO, TPL_ID"
-    )
+    cur.execute(sql, params)
     columns = [desc[0] for desc in cur.description]
     return [dict(zip(columns, row)) for row in cur.fetchall()]
 
@@ -857,5 +924,60 @@ def renumber_component(rows: list) -> list:
     for i, r in enumerate(rows, start=1):
         nr = dict(r)
         nr["cpt_no"] = i
+        out.append(nr)
+    return out
+
+
+def local_shop_id(conn: pyodbc.Connection, accdt_id: str, gid: str = "") -> str:
+    """매장 로컬 DB 의 매장 아이디 (CubeStation config.ini [shop] shop_id).
+
+    표로 다루는 설정은 매장에서 'shop_id 범위 DELETE → INSERT' 로 적용된다
+    (CubeStation shop_cfg_recv_db._apply_replace). 행의 shop_id 가 매장 것과 다르면
+    지운 뒤 다른 매장 행으로 들어가 매장 화면에서 사라진다. 다른 매장에서 가져온
+    행도 그 매장의 아이디를 달고 오므로 반드시 대상 매장 것으로 바꿔야 한다.
+
+    매장이 직접 올린 매장본에서 읽는다. 하나도 없으면 설치 기본값.
+    """
+    gr = S.grid_of(gid) if gid else None
+    cands = [(gr["kind"], gr["table"])] if gr else []
+    cands += [("POS", "pos"), ("SHOP", "shop")]
+    for kind, tbl in cands:
+        rec = load_kind(conn, accdt_id, kind, SRC_SHOP)
+        for r in ((rec or {}).get("payload") or {}).get(tbl) or []:
+            v = str(r.get("shop_id") or "").strip()
+            if v:
+                return v
+    return DEFAULT_LOCAL_SHOP_ID
+
+
+def finalize_grid_rows(rows: list, gid: str, shop_id: str, username: str) -> list:
+    """검증을 마친 표 행을 매장 INSERT 에 맞게 다듬는다.
+
+    - 모든 행이 같은 컬럼을 갖게 한다. 매장은 첫 행의 컬럼 목록으로 전 행을 INSERT 하므로
+      (_apply_replace 의 rows[0].keys()) 첫 행이 새 행이면 다른 행의 좌표·이미지 등이 날아간다.
+    - shop_id 를 대상 매장 것으로 맞춘다 (local_shop_id 참고).
+    - NOT NULL 인데 기본값이 없는 등록자·등록일을 새 행에 채운다. 비어 있으면 매장
+      INSERT 가 실패해 그 종류 전체가 적용되지 않는다.
+    """
+    gr = S.grid_of(gid) or {}
+    fill = gr.get("fill") or {}
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    user = (username or "WEBCC")[:20]
+
+    keys = {"shop_id", "cret_usrid", "cret_dt"} | set(fill)
+    for r in rows:
+        keys.update(r.keys())
+
+    out = []
+    for r in rows:
+        nr = {k: r.get(k) for k in keys}
+        nr["shop_id"] = shop_id
+        if not nr.get("cret_usrid"):
+            nr["cret_usrid"] = user
+        if not nr.get("cret_dt"):
+            nr["cret_dt"] = now
+        for k, v in fill.items():
+            if nr.get(k) is None:
+                nr[k] = v
         out.append(nr)
     return out

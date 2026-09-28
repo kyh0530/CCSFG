@@ -5,7 +5,7 @@
  * 개인정보 보호 설계 적용 (docs/고객관리_개인정보보호_설계.md):
  *  - 화면 접근: ccu_st in('A','P','H') (메뉴 필터 + 백엔드 403 이중 방어)
  *  - 기본 "보기 모드": 백엔드 마스킹된 값을 읽기 전용으로 표시
- *  - "편집 모드"(원본): 권한자(A/H/매장관리자)만 토글 → 원본 재조회 후 편집/저장 가능
+ *  - "편집 모드"(원본): 권한자(A/H/P/매장관리자)만 토글 → 원본 재조회 후 편집/저장 가능
  *    → 마스킹 값을 저장하는 사고를 구조적으로 차단
  *  - 이식 제외: 주민/사업자번호·계좌번호는 화면에 없음
  *  - 마스킹 제외(노출): 멤버십 카드번호, 생년월일, 성별, 결혼, 기념일
@@ -115,40 +115,66 @@ const CLIENT_MASK = {
   cs_note: maskText, memo: maskText,
 };
 
-/* ── 일괄등록 그리드 컬럼 (PB d_customer_cret_excel visible 필드, 주민/계좌 제외) ── */
+/* ── 일괄등록 컬럼 (PB d_customer_cret_excel visible 필드, 주민/계좌 제외) ──
+ * label: 그리드 헤더 / header: 엑셀 양식 머리글 / desc: 양식 메모·입력안내 / ex: 양식 예시값(2행)
+ * base:true = 기본 컬럼(항상 포함). 나머지는 [추가 컬럼]에서 골라 양식·그리드에 포함 (GoodsExcelCret 방식)
+ * 배열 순서 = 양식·그리드 컬럼 순서 (추가 컬럼도 제자리에 끼워짐)
+ */
 const BULK_FIELDS = [
-  { key: 'shop_id',        label: '가입매장',  width: 170, editable: true, type: 'select', _shopdd: true },
-  { key: 'cs_id',          label: '고객ID',    width: 90,  editable: true },   // 비우면 자동생성(C+5자리)
-  { key: 'cs_nm',          label: '고객명',    width: 100, editable: true },
-  { key: 'csmr_id',        label: '분류',      width: 110, editable: true, type: 'select', _dddw: true },
-  { key: 'cs_card_nb',     label: '카드번호',  width: 120, editable: true },
-  { key: 'cs_mst_tel',     label: '전화번호',  width: 120, editable: true },
-  { key: 'cs_sex',         label: '성별',      width: 56,  editable: true, type: 'select',
-    options: [{ value: 'M', label: '남' }, { value: 'F', label: '여' }] },
-  { key: 'cs_mail_id',     label: 'e메일',     width: 160, editable: true },
-  { key: 'cs_mail_rcv_yn', label: '메일',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
-  { key: 'cs_sms_rcv_yn',  label: '문자',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
-  { key: 'cs_info_rcv_yn', label: '개인정보',  width: 58,  editable: true, type: 'checkbox', align: 'center' },
-  { key: 'cs_bir_yr',      label: '생년',      width: 56,  editable: true },
-  { key: 'cs_bir_md',      label: '월일',      width: 50,  editable: true },
-  { key: 'cs_1st_anr_yr',  label: '기념연도',  width: 66,  editable: true },
-  { key: 'cs_1st_anr_md',  label: '기념월일',  width: 66,  editable: true },
-  { key: 'cs_1st_tel',     label: '전화1',     width: 110, editable: true },
-  { key: 'cs_2nd_tel',     label: '전화2',     width: 110, editable: true },
-  { key: 'cs_postcode',    label: '우편번호',  width: 70,  editable: true },
-  { key: 'cs_1st_ads_info', label: '주소',     width: 170, editable: true },
-  { key: 'cs_etc_ads_info', label: '세부주소', width: 140, editable: true },
-  { key: 'cs_add_pnt',     label: '총적립P',   width: 90,  editable: true, type: 'num', noSum: true },
-  { key: 'cs_use_pnt',     label: '총사용P',   width: 90,  editable: true, type: 'num', noSum: true },
-  { key: 'cs_avb_pnt',     label: '가용P',     width: 90,  editable: true, type: 'num', noSum: true },
-  { key: 'cs_bsn_amt',     label: '총매출금액', width: 110, editable: true, type: 'num', noSum: true },
-  { key: 'cs_vst_cnt',     label: '총방문횟수', width: 90,  editable: true, type: 'num', noSum: true },
-  { key: 'cs_bsn_fm_dt',   label: '가입일자',  width: 120, editable: true, type: 'date' },
-  { key: 'cs_note',        label: '특기사항',  width: 130, editable: true },
-  { key: 'memo',           label: 'Memo',      width: 130, editable: true },
-  { key: 'cs_noadd_pnt_yn', label: '적립없음', width: 58,  editable: true, type: 'checkbox', align: 'center' },
-  { key: 'live_yn',        label: '사용',      width: 46,  editable: true, type: 'checkbox', align: 'center' },
+  { key: 'shop_id',        label: '가입매장',  header: '가입매장ID', width: 170, editable: true, type: 'select', _shopdd: true, base: true,
+    desc: '비우면 상단 선택 매장' },
+  { key: 'cs_id',          label: '고객ID',    header: '고객ID',    width: 90,  editable: true, base: true, desc: '비우면 자동생성' },
+  { key: 'cs_nm',          label: '고객명',    header: '고객명',    width: 100, editable: true, base: true, required: true, ex: ['홍길동', '김영희'] },
+  { key: 'csmr_id',        label: '분류',      header: '분류',      width: 110, editable: true, type: 'select', _dddw: true, desc: '비우면 기본분류' },
+  { key: 'cs_card_nb',     label: '카드번호',  header: '카드번호',  width: 120, editable: true },
+  { key: 'cs_mst_tel',     label: '전화번호',  header: '전화번호',  width: 120, editable: true, base: true, ex: ['010-1234-5678', '010-2222-3333'] },
+  { key: 'cs_sex',         label: '성별',      header: '성별',      width: 56,  editable: true, type: 'select',
+    options: [{ value: 'M', label: '남' }, { value: 'F', label: '여' }], desc: '남 / 여 (비우면 미입력)', ex: ['남', '여'] },
+  { key: 'cs_mail_id',     label: 'e메일',     header: 'e메일',     width: 160, editable: true, ex: ['hong@test.com', ''] },
+  { key: 'cs_mail_rcv_yn', label: '메일',      header: '메일동의',  width: 46,  editable: true, type: 'checkbox', align: 'center', base: true, desc: 'Y / N', ex: ['Y', 'N'] },
+  { key: 'cs_sms_rcv_yn',  label: '문자',      header: '문자동의',  width: 46,  editable: true, type: 'checkbox', align: 'center', base: true, desc: 'Y / N', ex: ['Y', 'Y'] },
+  { key: 'cs_info_rcv_yn', label: '개인정보',  header: '개인정보',  width: 58,  editable: true, type: 'checkbox', align: 'center', base: true, desc: 'Y / N', ex: ['Y', 'Y'] },
+  { key: 'cs_bir_yr',      label: '생년',      header: '생년',      width: 56,  editable: true, desc: '4자리 (예: 1990)', ex: ['1990', '1988'] },
+  { key: 'cs_bir_md',      label: '월일',      header: '월일',      width: 50,  editable: true, desc: '4자리 (예: 0101)', ex: ['0101', '0315'] },
+  { key: 'cs_1st_anr_yr',  label: '기념연도',  header: '기념연도',  width: 66,  editable: true, desc: '4자리' },
+  { key: 'cs_1st_anr_md',  label: '기념월일',  header: '기념월일',  width: 66,  editable: true, desc: '4자리 (예: 0520)' },
+  { key: 'cs_1st_tel',     label: '전화1',     header: '전화1',     width: 110, editable: true },
+  { key: 'cs_2nd_tel',     label: '전화2',     header: '전화2',     width: 110, editable: true },
+  { key: 'cs_postcode',    label: '우편번호',  header: '우편번호',  width: 70,  editable: true },
+  { key: 'cs_1st_ads_info', label: '주소',     header: '주소',      width: 170, editable: true },
+  { key: 'cs_etc_ads_info', label: '세부주소', header: '세부주소',  width: 140, editable: true },
+  { key: 'cs_add_pnt',     label: '총적립P',   header: '총적립P',   width: 90,  editable: true, type: 'num', noSum: true, base: true, desc: '숫자', ex: [50000, 10000] },
+  { key: 'cs_use_pnt',     label: '총사용P',   header: '총사용P',   width: 90,  editable: true, type: 'num', noSum: true, base: true, desc: '숫자', ex: [20000, 0] },
+  { key: 'cs_avb_pnt',     label: '가용P',     header: '가용P',     width: 90,  editable: true, type: 'num', noSum: true, base: true, desc: '숫자 (남은 포인트)', ex: [30000, 10000] },
+  { key: 'cs_bsn_amt',     label: '총매출금액', header: '총매출금액', width: 110, editable: true, type: 'num', noSum: true, desc: '숫자', ex: [1500000, 320000] },
+  { key: 'cs_vst_cnt',     label: '총방문횟수', header: '총방문횟수', width: 90,  editable: true, type: 'num', noSum: true, desc: '숫자', ex: [25, 8] },
+  { key: 'cs_vst_dt',      label: '최종방문일', header: '최종방문일', width: 120, editable: true, type: 'date',
+    desc: '날짜 (예: 2026-09-01)', ex: ['2026-09-01', '2026-08-15'] },
+  { key: 'cs_bsn_fm_dt',   label: '가입일자',  header: '가입일자',  width: 120, editable: true, type: 'date',
+    desc: '날짜. 비우면 등록한 날', ex: ['2022-03-15', '2023-07-01'] },
+  { key: 'cs_note',        label: '특기사항',  header: '특기사항',  width: 130, editable: true },
+  { key: 'memo',           label: 'Memo',      header: 'memo',      width: 130, editable: true },
+  { key: 'cs_noadd_pnt_yn', label: '적립없음', header: '적립없음',  width: 58,  editable: true, type: 'checkbox', align: 'center',
+    desc: 'Y=포인트 적립 안 함', ex: ['N', 'N'] },
+  { key: 'live_yn',        label: '사용',      header: '사용여부',  width: 46,  editable: true, type: 'checkbox', align: 'center',
+    desc: 'Y / N (비우면 Y)', ex: ['Y', 'Y'] },
 ];
+const BULK_BASE = BULK_FIELDS.filter(f => f.base);
+const BULK_OPTIONAL = BULK_FIELDS.filter(f => !f.base);
+
+/* 일괄등록 행 기본값 (신규 행 생성 + 추가 컬럼 해제 시 "입력값 있음" 판정 기준) */
+const BULK_ROW_DEFAULTS = {
+  cs_id: '', cs_nm: '', csmr_id: '', cs_card_nb: '',
+  cs_mst_tel: '', cs_1st_tel: '', cs_2nd_tel: '',
+  cs_mail_id: '', cs_mail_rcv_yn: 'N', cs_sms_rcv_yn: 'N', cs_info_rcv_yn: 'N',
+  // 성별은 추가 컬럼이라 안 보일 때가 많다 → 기본 '' (미입력). 'F'로 두면 전원 여성으로 저장된다.
+  cs_sex: '', cs_bir_yr: '', cs_bir_md: '', cs_bir_sl: 'S',
+  cs_1st_anr_yr: '', cs_1st_anr_md: '',
+  cs_postcode: '', cs_1st_ads_info: '', cs_etc_ads_info: '',
+  cs_add_pnt: 0, cs_use_pnt: 0, cs_avb_pnt: 0,
+  cs_bsn_amt: 0, cs_vst_cnt: 0, cs_vst_dt: '', cs_bsn_fm_dt: '',
+  cs_note: '', memo: '', live_yn: 'Y', cs_noadd_pnt_yn: 'N',
+};
 
 /* ── 수동포인트관리 탭: 조정 대상 그리드 컬럼 ── */
 const ADJUST_TYPE_OPTIONS = [{ value: 'ADD', label: '적립' }, { value: 'USE', label: '차감' }];
@@ -197,6 +223,7 @@ const CUSTOMER_HEADER_MAP = {
   '가용p': 'cs_avb_pnt', '가용포인트': 'cs_avb_pnt', '잔여포인트': 'cs_avb_pnt', '포인트잔액': 'cs_avb_pnt', 'cs_avb_pnt': 'cs_avb_pnt',
   '총매출금액': 'cs_bsn_amt', '매출금액': 'cs_bsn_amt', '총매출': 'cs_bsn_amt', '누적매출': 'cs_bsn_amt', 'cs_bsn_amt': 'cs_bsn_amt',
   '총방문횟수': 'cs_vst_cnt', '방문횟수': 'cs_vst_cnt', '방문수': 'cs_vst_cnt', '누적방문': 'cs_vst_cnt', 'cs_vst_cnt': 'cs_vst_cnt',
+  '최종방문일': 'cs_vst_dt', '최종방문일자': 'cs_vst_dt', '최근방문일': 'cs_vst_dt', '마지막방문일': 'cs_vst_dt', '마지막방문': 'cs_vst_dt', 'cs_vst_dt': 'cs_vst_dt',
   '가입일자': 'cs_bsn_fm_dt', '가입일': 'cs_bsn_fm_dt', '등록일자': 'cs_bsn_fm_dt', '가입날짜': 'cs_bsn_fm_dt', 'cs_bsn_fm_dt': 'cs_bsn_fm_dt',
   '특기사항': 'cs_note', 'cs_note': 'cs_note',
   'memo': 'memo', '메모': 'memo',
@@ -207,39 +234,53 @@ const resolveCustomerField = (header) => {
   const raw = String(header || '').trim();
   return CUSTOMER_HEADER_MAP[raw] || CUSTOMER_HEADER_MAP[raw.replace(/\s+/g, '')] || CUSTOMER_HEADER_MAP[raw.toLowerCase()] || null;
 };
-const toYN = (v, def = 'N') => {
-  const s = String(v ?? '').trim().toUpperCase();
-  if (s === '') return def;
-  return /^(Y|예|1|TRUE|동의|O)/.test(s) ? 'Y' : 'N';
+/* Y/N 판정. 못 읽으면 null — 호출부가 기본값을 넣고 사용자에게 알린다.
+ * 부정 표현을 먼저 본다: '동의안함'·'미동의'는 '동의'로 시작하거나 '동의'를 품어도 N 이다. */
+const readYN = (v) => {
+  const s = String(v ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  if (s === '') return null;
+  if (/(안함|않|아니|미동의|비동의|거부|거절|미수신|미사용|FALSE|×)/.test(s) || /^(N|NO|X|0)$/.test(s)) return 'N';
+  if (/^(Y|YES|O|○|1|TRUE|예|네|동의|수신|사용)/.test(s)) return 'Y';
+  return null;
 };
+/* 성별 — 남/여만 받는다. 그 밖의 값은 '' (미입력, 분석 화면은 '기타'로 집계).
+ * 받은 글자를 그대로 두면 성별 칸(1자)을 넘어 1,000건 묶음 저장이 통째로 실패한다. */
 const toSex = (v) => {
   const s = String(v ?? '').trim().toUpperCase();
   if (s.startsWith('남') || s === 'M') return 'M';
   if (s.startsWith('여') || s === 'F') return 'F';
-  return s === '' ? 'F' : s;
+  return '';
 };
 const onlyDigits = (v) => String(v ?? '').replace(/[^0-9]/g, '');
 const toNum = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
 const _pad2 = (n) => String(n).padStart(2, '0');
+/* 실제 있는 날짜만 YYYY-MM-DD 로. 2026-13-45 같은 값은 '' 처리
+ * (그대로 보내면 SQL 날짜 변환 오류로 1,000건 청크 전체가 저장 실패) */
+const _ymd = (y, m, d) => {
+  const Y = Number(y), M = Number(m), D = Number(d);
+  const dt = new Date(Y, M - 1, D);
+  return (Y >= 1900 && dt.getFullYear() === Y && dt.getMonth() === M - 1 && dt.getDate() === D)
+    ? `${Y}-${_pad2(M)}-${_pad2(D)}` : '';
+};
 /* 엑셀 날짜값 → YYYY-MM-DD (Date객체/일련번호/문자열, 못 읽으면 '') */
 const normalizeDate = (v) => {
   if (v === '' || v === null || v === undefined) return '';
   if (v instanceof Date) return isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${_pad2(v.getMonth() + 1)}-${_pad2(v.getDate())}`;
   if (typeof v === 'number' && isFinite(v)) {
     const o = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(v) : null;
-    return (o && o.y) ? `${o.y}-${_pad2(o.m)}-${_pad2(o.d)}` : '';
+    return (o && o.y) ? _ymd(o.y, o.m, o.d) : '';
   }
   const s = String(v).trim(); if (!s) return '';
   const d = s.replace(/[^0-9]/g, '');
-  if (d.length === 8) return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  if (d.length === 8) return _ymd(d.slice(0, 4), d.slice(4, 6), d.slice(6, 8));
   const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
-  return m ? `${m[1]}-${_pad2(m[2])}-${_pad2(m[3])}` : '';
+  return m ? _ymd(m[1], m[2], m[3]) : '';
 };
 
 const CustomerCret = ({ user, onClose }) => {
-  // 원본(언마스킹) 열람·편집 권한: 전체관리자(A)/본사(H)/매장관리자
+  // 원본(언마스킹) 열람·편집 권한: 전체관리자(A)/본사(H)/파트너(P)/매장관리자
   const canUnmask = ['admin', 'bixdev', 'master', 'date_pw'].includes(user?.auth_type)
-    || user?.ccu_st === 'A' || user?.ccu_st === 'H'
+    || ['A', 'H', 'P'].includes(user?.ccu_st)
     || user?.shop_admin_yn === 'Y' || user?.dpte_admin_yn === 'Y';
 
   const searchCtrlRef = useRef(null);
@@ -270,6 +311,7 @@ const CustomerCret = ({ user, onClose }) => {
   /* ── 탭: 고객 목록(list) / 일괄등록(bulk) ── */
   const [activeTab, setActiveTab] = useState('list');
   const [bulkData, setBulkData] = useState([]);
+  const [bulkOptKeys, setBulkOptKeys] = useState([]);   // 일괄등록 추가 컬럼(선택) key 목록
   const [shopOptions, setShopOptions] = useState([]);
   const bulkUidRef = useRef(0);
   const bulkFileRef = useRef(null);
@@ -460,17 +502,41 @@ const CustomerCret = ({ user, onClose }) => {
   const defShop = () => (filters.shop_id && filters.shop_id !== 'ALL') ? filters.shop_id : '';
   const newBulkRow = (over = {}) => ({
     _uid: ++bulkUidRef.current, _isNew: true, _dirty: true,
-    shop_id: defShop(), cs_id: '', cs_nm: '', csmr_id: '', cs_card_nb: '',
-    cs_mst_tel: '', cs_1st_tel: '', cs_2nd_tel: '',
-    cs_mail_id: '', cs_mail_rcv_yn: 'N', cs_sms_rcv_yn: 'N', cs_info_rcv_yn: 'N',
-    cs_sex: 'F', cs_bir_yr: '', cs_bir_md: '', cs_bir_sl: 'S',
-    cs_1st_anr_yr: '', cs_1st_anr_md: '',
-    cs_postcode: '', cs_1st_ads_info: '', cs_etc_ads_info: '',
-    cs_add_pnt: 0, cs_use_pnt: 0, cs_avb_pnt: 0,
-    cs_bsn_amt: 0, cs_vst_cnt: 0, cs_bsn_fm_dt: '',
-    cs_note: '', memo: '', live_yn: 'Y', cs_noadd_pnt_yn: 'N',
+    ...BULK_ROW_DEFAULTS,
+    shop_id: defShop(),
     ...over,
   });
+
+  /* 현재 양식·그리드에 쓰는 컬럼 = 기본 + 선택한 추가 컬럼 (BULK_FIELDS 순서 유지) */
+  const activeBulkFields = useMemo(
+    () => BULK_FIELDS.filter(f => f.base || bulkOptKeys.includes(f.key)),
+    [bulkOptKeys]);
+
+  /* 추가 컬럼 토글. 값이 들어 있는 컬럼을 빼면 안 보이는 채로 저장되므로 막는다 */
+  const toggleBulkOpt = (f) => {
+    if (bulkOptKeys.includes(f.key)) {
+      const def = String(BULK_ROW_DEFAULTS[f.key] ?? '');
+      const filled = bulkDataRef.current.filter(r => String(r[f.key] ?? '') !== def).length;
+      if (filled > 0) {
+        showMsg(`[${f.header}] 컬럼에 입력된 값이 ${numFmt(filled)}건 있어 뺄 수 없습니다.\n값을 지우거나 [초기화] 후 다시 선택하세요.`, 'warning');
+        return;
+      }
+      setBulkOptKeys(prev => prev.filter(k => k !== f.key));
+    } else {
+      setBulkOptKeys(prev => [...prev, f.key]);
+    }
+  };
+
+  const resetBulk = () => {
+    setConfirmDlg({
+      show: true, type: 'warning',
+      message: `입력한 ${numFmt(bulkDataRef.current.length)}건을 모두 지우시겠습니까?\n(아직 저장하지 않은 내용입니다)`,
+      onOk: () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setBulkData([]);
+      },
+    });
+  };
 
   const doNewBulk = () => {
     if (!canUnmask) { showMsg('등록 권한이 없습니다.', 'warning'); return; }
@@ -499,7 +565,19 @@ const CustomerCret = ({ user, onClose }) => {
           showMsg('헤더를 인식하지 못했습니다. [양식 다운로드]의 머리글을 사용하세요.', 'warning'); return;
         }
         const ynKeys = ['cs_mail_rcv_yn', 'cs_sms_rcv_yn', 'cs_info_rcv_yn', 'cs_noadd_pnt_yn'];
-        const rows = aoa.slice(1).map(arr => {
+        const ynLabel = { cs_mail_rcv_yn: '메일동의', cs_sms_rcv_yn: '문자동의', cs_info_rcv_yn: '개인정보',
+                          cs_noadd_pnt_yn: '적립없음', live_yn: '사용여부' };
+        /* 읽지 못한 값 — 조용히 비우거나 N 으로 바꾸지 않고 행·칸·원래 값을 알려 준다 */
+        const unread = [];
+        const rawText = (v) => (v instanceof Date ? String(v) : String(v ?? '')).trim().slice(0, 20);
+        const keep = (excelRow, label, raw, val, shown) => {
+          if (rawText(raw) !== '' && (val === '' || val === null)) {
+            unread.push(`${excelRow}행 ${label} '${rawText(raw)}' → ${shown}`);
+          }
+          return val;
+        };
+        const rows = aoa.slice(1).map((arr, idx) => {
+          const excelRow = idx + 2;     // 1행 = 머리글
           const o = {};
           (arr || []).forEach((val, i) => {
             const k = colMap[i];
@@ -513,7 +591,7 @@ const CustomerCret = ({ user, onClose }) => {
             csmr_id: String(o.csmr_id || '').trim(),
             cs_card_nb: String(o.cs_card_nb || '').trim(),
             cs_mst_tel: String(o.cs_mst_tel || '').trim(),
-            cs_sex: toSex(o.cs_sex),
+            cs_sex: keep(excelRow, '성별', o.cs_sex, toSex(o.cs_sex), '미입력'),
             cs_mail_id: String(o.cs_mail_id || '').trim(),
             cs_bir_yr: onlyDigits(o.cs_bir_yr).slice(0, 4),
             cs_bir_md: onlyDigits(o.cs_bir_md).slice(0, 4),
@@ -529,17 +607,32 @@ const CustomerCret = ({ user, onClose }) => {
             cs_avb_pnt: toNum(o.cs_avb_pnt),
             cs_bsn_amt: toNum(o.cs_bsn_amt),
             cs_vst_cnt: toNum(o.cs_vst_cnt),
-            cs_bsn_fm_dt: normalizeDate(o.cs_bsn_fm_dt),
+            cs_vst_dt: keep(excelRow, '최종방문일', o.cs_vst_dt, normalizeDate(o.cs_vst_dt), '빈칸'),
+            cs_bsn_fm_dt: keep(excelRow, '가입일자', o.cs_bsn_fm_dt, normalizeDate(o.cs_bsn_fm_dt), '빈칸(등록한 날)'),
             cs_note: String(o.cs_note || '').trim(),
             memo: String(o.memo || '').trim(),
-            live_yn: toYN(o.live_yn, 'Y'),
+            live_yn: keep(excelRow, ynLabel.live_yn, o.live_yn, readYN(o.live_yn), 'Y') ?? 'Y',
           });
-          ynKeys.forEach(k => { if (o[k] !== undefined && o[k] !== '') row[k] = toYN(o[k]); });
+          ynKeys.forEach(k => {
+            if (o[k] === undefined || o[k] === '') return;
+            row[k] = keep(excelRow, ynLabel[k], o[k], readYN(o[k]), 'N') ?? 'N';
+          });
           return row;
         }).filter(Boolean);
         if (!rows.length) { showMsg('등록할 데이터가 없습니다(고객명 필수).', 'warning'); return; }
+        // 엑셀에 들어 있는 추가 컬럼은 자동으로 그리드에 표시
+        const inFile = BULK_OPTIONAL.filter(f => colMap.includes(f.key)).map(f => f.key);
+        if (inFile.length) setBulkOptKeys(prev => [...new Set([...prev, ...inFile])]);
         setBulkData(prev => [...prev, ...rows]);
-        showMsg(`엑셀 ${rows.length}건을 불러왔습니다. 내용 확인 후 저장하세요.`, 'success');
+        if (unread.length) {
+          showMsg(`엑셀 ${rows.length}건을 불러왔습니다.\n\n`
+            + `아래 ${unread.length}개 값은 읽지 못해 바꿔 두었습니다. 그리드에서 확인하고 고친 뒤 저장하세요.\n`
+            + unread.slice(0, 15).map(s => `- ${s}`).join('\n')
+            + (unread.length > 15 ? `\n… 외 ${unread.length - 15}건` : '')
+            + '\n\n날짜는 2026-09-01 또는 20260901, 동의 칸은 Y 또는 N, 성별은 남 또는 여로 적어 주세요.', 'warning');
+        } else {
+          showMsg(`엑셀 ${rows.length}건을 불러왔습니다. 내용 확인 후 저장하세요.`, 'success');
+        }
       } catch (err) {
         showMsg('엑셀 파일을 읽을 수 없습니다: ' + err.message, 'error');
       }
@@ -553,31 +646,86 @@ const CustomerCret = ({ user, onClose }) => {
     e.target.value = '';
   };
 
+  /* 양식 엑셀: 머리글(필수=빨강/그 외=파랑, 마우스 올리면 메모) + 예시 2행 + 입력안내 시트 (GoodsExcelCret 동일 형식)
+   * 가입매장ID 예시값 = 상단에서 선택한 매장 (전체면 빈칸) */
+  const writeBulkTemplate = (shop) => {
+    const cols = activeBulkFields;
+    const thin = { style: 'thin', color: { rgb: 'D1D5DB' } };
+    const BORDER = { top: thin, bottom: thin, left: thin, right: thin };
+    const exVal = (f, i) => (f.key === 'shop_id' ? shop : (f.ex ? f.ex[i] : ''));
+
+    // ── 고객 시트 (머리글 + 예시 2행) ──
+    const ws = XLSX.utils.aoa_to_sheet([cols.map(f => f.header), cols.map(f => exVal(f, 0)), cols.map(f => exVal(f, 1))]);
+    ws['!cols'] = cols.map(f => ({ wch: Math.max(10, Math.ceil(f.width / 8)) }));
+    cols.forEach((f, i) => {
+      const h = ws[XLSX.utils.encode_cell({ r: 0, c: i })];
+      if (h) {
+        h.s = {
+          font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+          fill: { fgColor: { rgb: f.required ? 'DC2626' : '2563EB' } },
+          alignment: { horizontal: 'center', vertical: 'center' }, border: BORDER,
+        };
+        h.c = [{ a: 'WebCC', t: `${f.header}${f.required ? ' (필수)' : ''}${f.desc ? '\n' + f.desc : ''}` }];
+        h.c.hidden = true;
+      }
+      [1, 2].forEach(r => {
+        const cell = ws[XLSX.utils.encode_cell({ r, c: i })];
+        if (cell) cell.s = { font: { italic: true, color: { rgb: '9CA3AF' } }, border: BORDER };
+      });
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '고객');
+
+    // ── 입력안내 시트 ──
+    const note = '※ 예시행(2·3행)은 지우고 실제 데이터를 입력하세요. 가입매장ID를 비워두면 업로드할 때 상단에서 선택한 매장으로 들어갑니다.';
+    const guide = [
+      [note, '', '', ''],
+      ['컬럼', '필수', '입력 방법', '예시'],
+      ...cols.map(f => [f.header, f.required ? '필수' : '', f.desc || '', exVal(f, 0)]),
+    ];
+    const gws = XLSX.utils.aoa_to_sheet(guide);
+    gws['!cols'] = [{ wch: 14 }, { wch: 6 }, { wch: 44 }, { wch: 16 }];
+    gws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }];
+    gws['!rows'] = [{ hpt: 30 }];
+    if (gws.A1) gws.A1.s = {
+      font: { bold: true, color: { rgb: 'B45309' }, sz: 11 },
+      fill: { fgColor: { rgb: 'FEF3C7' } }, alignment: { wrapText: true, vertical: 'center' },
+    };
+    ['A2', 'B2', 'C2', 'D2'].forEach(a => { if (gws[a]) gws[a].s = {
+      font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '334155' } },
+      alignment: { horizontal: 'center' }, border: BORDER,
+    }; });
+    for (let r = 2; r < guide.length; r++) {
+      const req = guide[r][1] === '필수';
+      ['A', 'B', 'C', 'D'].forEach(col => {
+        const cell = gws[`${col}${r + 1}`];
+        if (!cell) return;
+        cell.s = { border: BORDER, alignment: { vertical: 'center', wrapText: col === 'C' } };
+        if (req && col === 'B') cell.s.font = { bold: true, color: { rgb: 'DC2626' } };
+      });
+    }
+    XLSX.utils.book_append_sheet(wb, gws, '입력안내');
+    XLSX.writeFile(wb, '고객일괄등록_양식.xlsx');
+  };
+
   const downloadBulkSample = () => {
+    const shop = defShop();
+    const shopLabel = shopOptions.find(o => o.value === shop)?.label || shop;
     setConfirmDlg({
-      show: true, message: '고객 일괄등록 양식(엑셀)을 다운로드하시겠습니까?\n\n⚠ 양식의 머리글(헤더) 명칭을 변경하면 등록이 되지 않습니다. 반드시 헤더 명칭을 그대로 유지하세요.',
+      show: true,
+      message: '고객 일괄등록 양식(엑셀)을 다운로드하시겠습니까?\n\n'
+        + (shop
+          ? `가입매장ID에 선택한 매장 ${shopLabel}이(가) 들어갑니다.\n`
+          : '상단에서 매장을 선택하고 받으면 가입매장ID가 채워집니다.\n')
+        + '\n⚠ 양식의 머리글(헤더) 명칭을 변경하면 등록이 되지 않습니다. 반드시 헤더 명칭을 그대로 유지하세요.',
       onOk: () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
-        const headers = ['가입매장', '고객ID', '고객명', '분류', '카드번호', '전화번호', '성별', 'e메일',
-          '메일동의', '문자동의', '개인정보', '생년', '월일', '기념연도', '기념월일',
-          '전화1', '전화2', '우편번호', '주소', '세부주소', '총적립P', '총사용P', '가용P',
-          '총매출금액', '총방문횟수', '가입일자',
-          '특기사항', 'memo', '적립없음', '사용여부'];
-        const shop = defShop() || '001';
-        const sample = [
-          [shop, '', '홍길동', '', '', '010-1234-5678', '남', 'hong@test.com', 'Y', 'Y', 'Y', '1990', '0101', '', '', '', '', '', '', '', 50000, 20000, 30000, 1500000, 25, '2022-03-15', '', '', 'N', 'Y'],
-          [shop, '', '김영희', '', '', '010-2222-3333', '여', '', 'N', 'Y', 'Y', '1988', '0315', '', '', '', '', '', '', '', 10000, 0, 10000, 320000, 8, '2023-07-01', '', '', 'N', 'Y'],
-        ];
-        const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
-        ws['!cols'] = headers.map(() => ({ wch: 12 }));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, '고객');
-        XLSX.writeFile(wb, '고객일괄등록_양식.xlsx');
+        writeBulkTemplate(shop);
       },
     });
   };
 
-  const doSaveBulk = () => {
+  const doSaveBulk = async () => {
     if (!canUnmask) { showMsg('등록 권한이 없습니다.', 'warning'); return; }
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
     const rows = bulkData;
@@ -588,6 +736,37 @@ const CustomerCret = ({ user, onClose }) => {
       else if (!String(r.cs_nm || '').trim()) bad.push(`${i + 1}행: 고객명`);
     });
     if (bad.length) { showMsg('필수값을 입력하세요.\n' + bad.slice(0, 10).join('\n'), 'warning'); return; }
+
+    /* 고객ID·전화번호 중복 검사 — 저장은 1,000건씩 나눠 커밋되므로 시작 전에 전체를 확인해
+       한 건이라도 중복이면 아무것도 저장하지 않는다 (목록 안 중복 + 기존 고객과 중복) */
+    saveCtrlRef.current?.abort();
+    const chkCtrl = new AbortController();
+    saveCtrlRef.current = chkCtrl;
+    setLoadingMsg('중복 확인 중...');
+    setLoading(true);
+    let dup;
+    try {
+      const chkQs = `h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}`;
+      dup = await apiFetchRaw(`/api/customer-cret/bulk-check?${chkQs}`, null, {
+        method: 'POST', signal: chkCtrl.signal,
+        body: JSON.stringify({ rows: rows.map((r, i) => ({ row: i + 1, cs_id: r.cs_id, cs_mst_tel: r.cs_mst_tel })) }),
+      });
+    } catch (e) {
+      if (e.name !== 'AbortError') showMsg('중복 확인 오류: ' + e.message, 'error');
+      return;
+    } finally {
+      setLoading(false);
+    }
+    if (dup?.count > 0) {
+      const shown = dup.items.slice(0, 15);   // 알림창 높이 제한 없음 → 줄 수 제한
+      const lines = shown.map(d => `· ${d.row}행 ${d.field} ${d.value} — ${d.reason}`);
+      const more = dup.count > shown.length ? `\n… 외 ${numFmt(dup.count - shown.length)}건` : '';
+      showMsg(
+        `고객ID·전화번호 중복 ${numFmt(dup.count)}건이 있어 저장하지 않았습니다.\n\n${lines.join('\n')}${more}\n\n`
+        + '중복을 고친 뒤 다시 [저장]하세요. (한 건도 저장되지 않았습니다)',
+        'error');
+      return;
+    }
 
     setConfirmDlg({
       show: true, message: `${numFmt(rows.length)}건을 등록하시겠습니까?`,
@@ -843,15 +1022,47 @@ const CustomerCret = ({ user, onClose }) => {
     });
   }, [canUnmask, minorOptions]);
 
-  /* ── 일괄등록 컬럼: 가입매장/분류 옵션 주입 ── */
+  /* ── 일괄등록 컬럼: 기본 + 추가 컬럼, 가입매장/분류 옵션 주입 ── */
   const bulkColumns = useMemo(() => {
     const minorOpts = minorOptions.map(m => ({ value: m.csmr_id, label: m.csmr_nm }));
-    return BULK_FIELDS.map(col => {
+    return activeBulkFields.map(col => {
       if (col._shopdd) return { ...col, options: shopOptions };
       if (col._dddw && col.key === 'csmr_id') return { ...col, options: minorOpts };
       return col;
     });
-  }, [shopOptions, minorOptions]);
+  }, [activeBulkFields, shopOptions, minorOptions]);
+
+  /* 추가 컬럼 선택 칩 (compact=그리드 위 한 줄용, 설명 생략) */
+  const renderOptChip = (f, compact = false) => {
+    const active = bulkOptKeys.includes(f.key);
+    return (
+      <button type="button" key={f.key} onClick={() => toggleBulkOpt(f)}
+        title={f.desc ? `${f.header} — ${f.desc}` : f.header}
+        style={{
+          display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1,
+          padding: compact ? '2px 8px' : '4px 10px', borderRadius: 4,
+          border: active ? '1px solid #3b82f6' : '1px solid #cbd5e1',
+          background: active ? '#eff6ff' : '#fff',
+          color: active ? '#1d4ed8' : '#64748b',
+          cursor: 'pointer', transition: 'all 0.15s',
+        }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600 }}>
+          {active && <span style={{ fontSize: compact ? 11 : 13 }}>✓</span>}
+          {f.header}
+        </span>
+        {!compact && f.desc && (
+          <span style={{ fontSize: 10, fontWeight: 400, color: active ? '#3b82f6' : '#94a3b8' }}>{f.desc}</span>
+        )}
+      </button>
+    );
+  };
+
+  const onBulkDrop = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const file = e.dataTransfer.files?.[0];
+    if (file && /\.(xlsx?|csv)$/i.test(file.name)) parseBulkExcel(file);
+    else showMsg('엑셀 파일(.xlsx, .xls)만 가능합니다.', 'warning');
+  };
 
   const onEnter = (e) => { if (e.key === 'Enter') doSearch(); };
 
@@ -972,13 +1183,84 @@ const CustomerCret = ({ user, onClose }) => {
             emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
           />
         ) : activeTab === 'bulk' ? (
-          <DataGrid
-            menuId={MENU_ID} gridId="dw_bulk" columns={bulkColumns}
-            data={bulkData}
-            onCellChange={canUnmask ? handleBulkCellChange : undefined}
-            excelName="고객일괄등록"
-            emptyMessage="[신규] 또는 [엑셀 불러오기]로 행을 추가하세요."
-          />
+          bulkData.length === 0 ? (
+            /* ── 입력 전: 기본/추가 컬럼 선택 + 파일 끌어놓기 (GoodsExcelCret 동일 구성) ── */
+            <div style={{ height: '100%', overflow: 'auto', padding: '16px 24px', boxSizing: 'border-box',
+                          display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 8 }}>기본 컬럼</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8,
+                              background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+                  {BULK_BASE.map(f => (
+                    <div key={f.key} style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 6,
+                                              padding: '8px 10px', textAlign: 'center' }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
+                        {f.header}
+                        {f.required && <span style={{ color: '#dc2626', marginLeft: 2 }}>*</span>}
+                      </div>
+                      {f.desc && <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>{f.desc}</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
+                  추가 컬럼 <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: 11 }}>클릭하여 양식·입력칸에 포함</span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6,
+                              background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+                  {BULK_OPTIONAL.map(f => renderOptChip(f))}
+                </div>
+              </div>
+
+              <div onDragOver={e => e.preventDefault()} onDrop={onBulkDrop}
+                onClick={() => bulkFileRef.current?.click()}
+                style={{ flex: 1, minHeight: 120, display: 'flex', flexDirection: 'column',
+                         alignItems: 'center', justifyContent: 'center', gap: 8,
+                         border: '2px dashed #cbd5e1', borderRadius: 10, background: '#fafbfc', cursor: 'pointer' }}>
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6" /><path d="M12 18v-6" /><path d="M9 15l3-3 3 3" />
+                </svg>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>엑셀 파일을 드래그하거나 클릭하여 선택</div>
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>또는 상단 [신규]로 한 줄씩 입력</div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 4 }}>
+                <button type="button" onClick={downloadBulkSample}
+                  style={{ padding: '8px 24px', fontSize: 12, fontWeight: 600, border: '1px solid #22c55e',
+                           borderRadius: 6, background: '#f0fdf4', color: '#15803d', cursor: 'pointer' }}>
+                  양식 다운로드
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              {/* ── 입력 후: 건수 + 추가 컬럼 토글 + 초기화 ── */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', padding: '6px 12px',
+                            background: '#f8fafc', borderBottom: '1px solid #e2e8f0', flexShrink: 0 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#334155', marginRight: 6 }}>총 {numFmt(bulkData.length)}건</span>
+                <span style={{ fontSize: 11, color: '#64748b' }}>추가 컬럼</span>
+                {BULK_OPTIONAL.map(f => renderOptChip(f, true))}
+                <div style={{ flex: 1 }} />
+                <button type="button" onClick={resetBulk}
+                  style={{ padding: '4px 12px', fontSize: 11, fontWeight: 600, border: '1px solid #fca5a5',
+                           borderRadius: 4, background: '#fff', color: '#dc2626', cursor: 'pointer' }}>
+                  초기화
+                </button>
+              </div>
+              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                <DataGrid
+                  menuId={MENU_ID} gridId="dw_bulk" columns={bulkColumns}
+                  data={bulkData}
+                  onCellChange={canUnmask ? handleBulkCellChange : undefined}
+                  excelName="고객일괄등록"
+                  emptyMessage="[신규] 또는 [엑셀 불러오기]로 행을 추가하세요."
+                />
+              </div>
+            </div>
+          )
         ) : (
           <DataGrid
             menuId={MENU_ID} gridId="dw_points" columns={POINTS_COLUMNS}
@@ -995,6 +1277,7 @@ const CustomerCret = ({ user, onClose }) => {
       <ConfirmDialog
         show={confirmDlg.show}
         message={confirmDlg.message}
+        type={confirmDlg.type}
         onConfirm={confirmDlg.onOk}
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />

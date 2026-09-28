@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import ConfirmDialog from './ConfirmDialog';
+import PrefShopBar from './PrefShopBar';
+import { loadPrefShop, savePrefShop } from './prefShop';
 import './mdi.css';
 import './weather_widget.css';  // 날씨
 
@@ -114,6 +117,11 @@ const SuserEnvCret = lazy(() => import('./SuserEnvCret'));
 const SuserWorkSkdCret = lazy(() => import('./SuserWorkSkdCret'));
 const SuserWorkSchedule = lazy(() => import('./SuserWorkSchedule'));
 const SuserWorkCret = lazy(() => import('./SuserWorkCret'));
+/*경상비관리*/
+const ExpenseEntryCret = lazy(() => import('./ExpenseEntryCret'));
+const ExpenseCret = lazy(() => import('./ExpenseCret'));
+const ExpensePnlRtv = lazy(() => import('./ExpensePnlRtv'));
+const ExpensePnlTrend = lazy(() => import('./ExpensePnlTrend'));
 /*재고관리*/
 const StockRtv = lazy(() => import('./StockRtv'));
 const StockTermRtv = lazy(() => import('./StockTermRtv'));
@@ -234,6 +242,10 @@ const PAGE_MAP = {
   m_suser_work_skd_cret: SuserWorkSkdCret,
   m_suser_work_mon: SuserWorkSchedule,
   m_suser_work_cret: SuserWorkCret,
+  m_expense_entry_cret: ExpenseEntryCret,
+  m_expense_cret: ExpenseCret,
+  m_expense_pnl_rtv: ExpensePnlRtv,
+  m_expense_pnl_trend: ExpensePnlTrend,
   m_stock_rtv: StockRtv,
   m_stock_term_rtv: StockTermRtv,
   m_prs_sorder_rtv: PrsSorderRtv,
@@ -328,6 +340,14 @@ const defaultIcon = (
   </svg>
 );
 
+/* 사이드바 하단 사용자 매뉴얼 링크 */
+const MANUAL_URL = 'https://www.cube-tech.co.kr/manual/webcc';
+const manualIcon = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
+  </svg>
+);
+
 /* CC 마스터(개발자) 전용 버튼 — 대시보드 우상단의 DDL 관리 / QR 발행이 함께 쓴다 */
 const CC_MASTER_BTN_STYLE = {
   display: 'flex', alignItems: 'center', gap: 6,
@@ -383,6 +403,9 @@ const MDI = ({ user, onLogout }) => {
   const [expandedMenu, setExpandedMenu] = useState(null);
   const [weather, setWeather] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [closeAllConfirm, setCloseAllConfirm] = useState(false);
+  // 대시보드 "기본 매장" (대리점·admin 전용) — 새로 여는 화면의 브랜드·매장 초기값으로 사용
+  const [prefShop, setPrefShop] = useState(() => loadPrefShop(user));
 
   /* ── 메뉴 스크롤 영역 / 현재 펼쳐진 대분류 DOM 참조 ── */
   const menuNavRef = useRef(null);
@@ -420,6 +443,9 @@ const MDI = ({ user, onLogout }) => {
       else sessionStorage.removeItem(SS_ACTIVE);
     } catch {}
   }, [activeTabId]);
+
+  /* ── 기본 매장 → sessionStorage 동기화 (이번 로그인 동안만 유지) ── */
+  useEffect(() => { savePrefShop(user, prefShop); }, [prefShop]);
 
   /* ── 날씨 API 호출 (로그인 시 1회) ── */
   useEffect(() => {
@@ -476,6 +502,13 @@ const MDI = ({ user, onLogout }) => {
     }
   };
 
+  /* ── 열린 화면 전체 닫기 (탭 바 우측 휴지통) → 대시보드로 복귀 ── */
+  const closeAllSheets = () => {
+    setCloseAllConfirm(false);
+    setOpenTabs([]);
+    setActiveTabId(null);
+  };
+
   // ★ [최적화] 대시보드 컴포넌트 판별 (파트너 vs 매장 vs 본사)
   //   파트너는 담당 본사가 여러 개(headquarters.p_id) → 매출 대신 매장 개점 현황을 본다.
   //   auth_type='partner'(ca_security 인증)가 우선, 하위호환으로 ccu_st='P'도 인정.
@@ -484,6 +517,50 @@ const MDI = ({ user, onLogout }) => {
   // CC 마스터(개발자) 로그인 계정 — 규칙 기반 로그인(CC/CC2/CCAK 등). main.py의 _auth_rule_based와 동일 기준.
   // 매장 고정 계정(ccu_st S/U)이어도 DashboardShop이 뜰 수 있어, 대시보드 종류와 무관하게 판정한다.
   const isCcMaster = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+
+  /* ── 대시보드 "기본 매장" (대리점·admin 계정 전용) ──
+     여기서 고른 브랜드·지사·매장으로 user 를 덮어써(pageUser) 업무 화면에 넘긴다.
+     화면들은 filters 초기값을 user.h_id/s_id/b_id/shop_id 에서 가져오므로 화면 수정 없이 자동 선택된다.
+     · 권한 판단은 ccu_st 기준이라 shop_id 를 덮어써도 권한에 영향 없음
+     · 대시보드 선택(isShopDashboard)·메뉴·날씨는 원본 user 그대로 사용
+     · 매장이 잠긴 계정(ccu_st S/U)은 고를 수 없으므로 제외 (PageToolbar 잠금 규칙과 동일) */
+  const canPrefShop = (isPartnerDashboard || isCcMaster) && !['S', 'U'].includes(user?.ccu_st || '');
+  const prefActive = canPrefShop && !!prefShop?.s_id;   // 브랜드까지 골라야 적용
+  const pageUser = useMemo(() => (
+    prefActive
+      ? { ...user, h_id: prefShop.h_id, s_id: prefShop.s_id, b_id: prefShop.b_id || '', shop_id: prefShop.shop_id || 'ALL' }
+      : user
+  ), [user, prefActive, prefShop]);
+
+  const handlePrefShopChange = (f) => setPrefShop({
+    h_id: f.h_id || '', s_id: f.s_id || '', b_id: f.b_id || '', shop_id: f.shop_id || 'ALL',
+  });
+
+  // DDL 관리·QR 발행 버튼은 CC 아이디 전용 — CC2·CCAK·CCG 등 다른 CC 마스터 계정에는 숨김
+  // (세션 username 은 입력 그대로 저장되므로 대소문자 무시 비교)
+  const isCcOwner = isCcMaster && (user?.username || '').trim().toUpperCase() === 'CC';
+
+  // CC 아이디 전용 버튼 — 기본 매장 바가 있으면 바 우측, 없으면 대시보드 우상단
+  const ccMasterButtons = isCcOwner && (
+    <>
+      <button
+        type="button"
+        onClick={() => openSheet({ id: 'm_ddl_change_mng', name: 'DB 변경관리(DDL)' })}
+        title="DB 변경관리(DDL) 등록/승인/적용 — CC 전용"
+        style={CC_MASTER_BTN_STYLE}
+      >
+        🛠️ DDL 관리
+      </button>
+      <button
+        type="button"
+        onClick={() => openSheet({ id: 'm_qr_card_issue', name: 'QR 카드 발행' })}
+        title="사전제작 테이블 QR 카드 발행 (인쇄소 발주용) — CC 전용"
+        style={CC_MASTER_BTN_STYLE}
+      >
+        🔳 QR 발행
+      </button>
+    </>
+  );
 
   return (
     <div className="webcc-mdi-layout">
@@ -607,19 +684,51 @@ const MDI = ({ user, onLogout }) => {
             </div>
           ))}
         </nav>
+
+        {/* ── 사이드바 하단: 사용자 매뉴얼 (새 창) ── */}
+        <div className="sidebar-footer">
+          <a
+            href={MANUAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`menu-parent sidebar-manual-link${sidebarCollapsed ? ' collapsed-parent' : ''}`}
+            title="webCC 사용자 매뉴얼 (새 창)"
+          >
+            <div className="menu-parent-left">
+              <span className="menu-icon">{manualIcon}</span>
+              {!sidebarCollapsed && <span className="menu-label">매뉴얼</span>}
+            </div>
+          </a>
+        </div>
       </aside>
 
       {/* ── 메인 영역 ── */}
       <main className="webcc-main">
         <div className="webcc-tab-bar">
-          {openTabs.map(tab => (
-            <div key={tab.id}
-                 className={`tab-item ${activeTabId === tab.id ? 'active' : ''}`}
-                 onClick={() => setActiveTabId(tab.id)}>
-              <span className="tab-label">{tab.name}</span>
-              <span className="tab-close-x" onClick={(e) => closeSheet(e, tab.id)}>×</span>
-            </div>
-          ))}
+          {/* 탭 목록만 가로 스크롤 — 전체닫기 버튼은 탭이 많아도 우측 끝에 고정 */}
+          <div className="webcc-tab-list">
+            {openTabs.map(tab => (
+              <div key={tab.id}
+                   className={`tab-item ${activeTabId === tab.id ? 'active' : ''}`}
+                   onClick={() => setActiveTabId(tab.id)}>
+                <span className="tab-label">{tab.name}</span>
+                <span className="tab-close-x" onClick={(e) => closeSheet(e, tab.id)}>×</span>
+              </div>
+            ))}
+          </div>
+          {openTabs.length > 0 && (
+            <button
+              type="button"
+              className="tab-close-all-btn"
+              onClick={() => setCloseAllConfirm(true)}
+              title="열린 화면 전체 닫기"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M8 7V3.5A1.5 1.5 0 019.5 2h5A1.5 1.5 0 0116 3.5V7" />
+              </svg>
+            </button>
+          )}
         </div>
 
         <div className="webcc-container">
@@ -638,36 +747,35 @@ const MDI = ({ user, onLogout }) => {
             height: '100%',
             position: 'relative',
           }}>
-            {/* CC 마스터(개발자) 전용 — 대시보드 종류(HQ/매장/파트너)와 무관하게 항상 우상단에 노출 */}
-            {isCcMaster && (
+            {/* 기본 매장 선택 바 (대리점·admin 전용) — CC 마스터 버튼은 바 우측에 */}
+            {canPrefShop && (
+              <PrefShopBar
+                user={user}
+                pref={prefShop}
+                active={prefActive}
+                onChange={handlePrefShopChange}
+                onClear={() => setPrefShop(null)}
+                rightSlot={ccMasterButtons}
+              />
+            )}
+            {/* CC 아이디 전용 — 기본 매장 바가 없으면 대시보드 종류와 무관하게 우상단에 노출 */}
+            {isCcOwner && !canPrefShop && (
               <div style={{
                 position: 'absolute', top: 10, right: 16, zIndex: 20,
                 display: 'flex', alignItems: 'center', gap: 6,
               }}>
-                <button
-                  type="button"
-                  onClick={() => openSheet({ id: 'm_ddl_change_mng', name: 'DB 변경관리(DDL)' })}
-                  title="DB 변경관리(DDL) 등록/승인/적용 — CC 전용"
-                  style={CC_MASTER_BTN_STYLE}
-                >
-                  🛠️ DDL 관리
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openSheet({ id: 'm_qr_card_issue', name: 'QR 카드 발행' })}
-                  title="사전제작 테이블 QR 카드 발행 (인쇄소 발주용) — CC 전용"
-                  style={CC_MASTER_BTN_STYLE}
-                >
-                  🔳 QR 발행
-                </button>
+                {ccMasterButtons}
               </div>
             )}
-            {isPartnerDashboard
-              ? <DashboardPartner user={user} />
-              : isShopDashboard
-                ? <DashboardShop user={user} />
-                : <DashboardHQ user={user} />
-            }
+            {/* 바 아래 남은 높이만 대시보드에 할당 (dash-wrap height:100% 넘침 방지) */}
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              {isPartnerDashboard
+                ? <DashboardPartner user={user} />
+                : isShopDashboard
+                  ? <DashboardShop user={user} />
+                  : <DashboardHQ user={user} />
+              }
+            </div>
           </div>
 
           {/* 업무 탭 컨텐츠 */}
@@ -690,7 +798,7 @@ const MDI = ({ user, onLogout }) => {
                         화면 로딩 중...
                       </div>
                     }>
-                      <PageComponent user={user} onClose={() => closeSheet(null, tab.id)} />
+                      <PageComponent user={pageUser} onClose={() => closeSheet(null, tab.id)} />
                     </Suspense>
                   ) : (
                     <div style={{
@@ -721,6 +829,15 @@ const MDI = ({ user, onLogout }) => {
           })}
         </div>
       </main>
+
+      <ConfirmDialog
+        show={closeAllConfirm}
+        type="warning"
+        message={`열린 화면 ${openTabs.length}개를 모두 닫으시겠습니까?\n저장하지 않은 내용은 사라집니다.`}
+        confirmLabel="모두 닫기"
+        onConfirm={closeAllSheets}
+        onCancel={() => setCloseAllConfirm(false)}
+      />
     </div>
   );
 };

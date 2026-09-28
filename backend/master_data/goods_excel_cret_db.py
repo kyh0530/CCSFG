@@ -125,18 +125,6 @@ def validate_shop_ids(conn: pyodbc.Connection, h_id: str, s_id: str, shop_ids: s
     return invalid
 
 
-def fetch_bsn_type(conn: pyodbc.Connection, h_id: str, s_id: str) -> str:
-    """브랜드 업종 조회 ('FOOD'=외식 / 'RETAIL'=유통). 미등록·NULL이면 'FOOD'."""
-    cur = conn.cursor()
-    cur.execute(
-        "SELECT TOP 1 ISNULL(BSN_TYPE, 'FOOD') FROM SUBSIDIARY WITH(NOLOCK) "
-        "WHERE H_ID = ? AND S_ID = ?",
-        h_id, s_id,
-    )
-    row = cur.fetchone()
-    return (str(row[0]).strip().upper() if row and row[0] else 'FOOD')
-
-
 def _next_gd_id_num(conn: pyodbc.Connection, h_id: str, s_id: str) -> int:
     """다음 GD_ID 채번 기준값 (C00001~C99999)"""
     cur = conn.cursor()
@@ -154,12 +142,10 @@ def _next_gd_id_num(conn: pyodbc.Connection, h_id: str, s_id: str) -> int:
     return int(max_id[1:]) + 1
 
 
-def _apply_defaults(row: dict, bsn_type: str = 'FOOD') -> dict:
+def _apply_defaults(row: dict) -> dict:
     """신규 등록 시 기본값 적용 (상품등록 doNew 기준).
 
-    bsn_type: 브랜드 업종. 'RETAIL'(유통)이면 GD_DP_YN 기본값을 'N'으로 낮춘다.
-    유통형은 POS 화면에 상품 버튼을 띄우지 않고 바코드 스캔으로 판매하므로
-    화면보임 기본 해제가 맞다 (GoodsRetailCret.jsx / GoodsRetailCretMobile.jsx와 동일).
+    GD_DP_YN(화면보임)은 외식·유통 모두 기본 Y (유통형 PC·모바일 등록 화면과 동일).
     엑셀 시트에 GD_DP_YN 값이 들어 있으면 아래 병합 단계에서 그 값이 우선한다.
     """
     defaults = {
@@ -178,8 +164,6 @@ def _apply_defaults(row: dict, bsn_type: str = 'FOOD') -> dict:
         "GD_SVC_CRG_ST": "N", "GD_SVC_CRG_DVAL": 0,
         "GD_BSN_YN": "Y",
     }
-    if str(bsn_type or '').strip().upper() == 'RETAIL':
-        defaults["GD_DP_YN"] = "N"
     merged = dict(defaults)
     for k, v in row.items():
         if v is not None and v != "":
@@ -218,9 +202,6 @@ def bulk_save_goods(conn: pyodbc.Connection, h_id: str, s_id: str,
     valid_gdmr = fetch_valid_gdmr_ids_grouped(conn, h_id, s_id)
 
     next_id = _next_gd_id_num(conn, h_id, s_id)
-
-    # 브랜드 업종 (INSERT 기본값 분기용) — 루프 밖에서 1회만 조회
-    bsn_type = fetch_bsn_type(conn, h_id, s_id)
 
     inserted = 0
     updated = 0
@@ -284,7 +265,7 @@ def bulk_save_goods(conn: pyodbc.Connection, h_id: str, s_id: str,
                 pending = 0
         else:
             # ── INSERT ──
-            merged = _apply_defaults(row, bsn_type)
+            merged = _apply_defaults(row)
             updates = {k: v for k, v in merged.items() if k in ALLOWED}
             if not gd_id:
                 if next_id > 99999:

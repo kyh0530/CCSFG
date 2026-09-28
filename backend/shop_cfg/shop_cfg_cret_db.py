@@ -30,6 +30,10 @@ def fetch_detail(conn: pyodbc.Connection, shop: dict, gid: str = "",
         rec = C.load_kind(conn, accdt_id, kind, C.SRC_WEBCC)
         if rec:
             webcc_payloads[kind] = rec.get("payload") or {}
+    # 새 매장 때 저장한 '모든 POS 공통' 행은 매장이 올린 POS 목록에 펼쳐 보여준다
+    if "POS" in webcc_payloads:
+        webcc_payloads["POS"] = C.expand_pos_wildcard(webcc_payloads["POS"],
+                                                      shop_payloads.get("POS"))
 
     has_webcc = bool(webcc_payloads)
     meta = C.load_kinds_meta(conn, accdt_id)
@@ -43,6 +47,7 @@ def fetch_detail(conn: pyodbc.Connection, shop: dict, gid: str = "",
             "group": S.group(gid)["id"],
             "rows": C.rows_from_payloads(src, gid),
             "shop_rows": C.rows_from_payloads(shop_payloads, gid),
+            "refs": fetch_grid_refs(conn, shop, gid),
             "meta": meta,
             "token": fetch_token_state(conn, accdt_id),
             "has_shop_base": bool(shop_payloads),
@@ -59,6 +64,11 @@ def fetch_detail(conn: pyodbc.Connection, shop: dict, gid: str = "",
     webcc_form = (C.form_from_payloads(webcc_payloads, gid, row_id)
                   if has_webcc else dict(shop_form))
 
+    # 매장본·배포본이 하나도 없는 새 매장. 옵션 칸만 담은 행으로 저장할 수 있다(save_detail).
+    # 단, 단말을 골라 고치는 그룹(POS별 설정)은 매장이 올린 POS 목록(고를 단말)이 있어야 한다.
+    fresh = not (shop_payloads or webcc_payloads)
+    need_pos_list = bool(S.row_select_of(gid)) and not sel_rows
+
     return {
         "mode": "form",
         "select_rows": sel_rows,
@@ -74,10 +84,82 @@ def fetch_detail(conn: pyodbc.Connection, shop: dict, gid: str = "",
         "meta": meta,
         "has_shop_base": bool(shop_payloads),
         "has_webcc": has_webcc,
-        # base 가 하나도 없으면 완전한 행을 만들 수 없어 배포본을 만들지 못한다.
-        # 화면은 이 값을 보고 "표준 템플릿에서 시작" 을 먼저 하도록 안내한다.
-        "can_save": bool(shop_payloads or webcc_payloads),
+        # 새 매장이면 화면이 "화면 값이 그대로 매장에 적용된다" 고 한 번 더 확인한다
+        "fresh": fresh,
+        "can_save": not need_pos_list,
     }
+
+
+def _payload_of(conn: pyodbc.Connection, accdt_id: str, kind: str) -> dict:
+    """한 종류의 본문. 배포본 > 매장본 순 (내려갈 값 기준으로 보여준다)."""
+    # POS 는 '모든 POS 공통' 행을 매장 POS 목록에 펼친 것 (base_payloads 와 같은 규칙)
+    return C.base_payloads(conn, accdt_id, kinds=[kind]).get(kind) or {}
+
+
+def _fmt_biz_no(v) -> str:
+    """사업자번호 10자리 → 123-45-67890 (CubeStation fmt_biz_no 와 같은 모양)"""
+    s = "".join(ch for ch in str(v or "") if ch.isdigit())
+    return f"{s[:3]}-{s[3:5]}-{s[5:]}" if len(s) == 10 else str(v or "")
+
+
+def fetch_grid_refs(conn: pyodbc.Connection, shop: dict, gid: str = "") -> dict:
+    """표 화면이 목록·드롭다운·미리보기에 쓰는 참조 자료.
+
+    매장 로컬 DB 에 직접 붙을 수 없으므로 매장이 올린 설정본과 POS 공용 마스터에서 읽는다.
+      PRINTER     POS 목록(연결 POS) + 프린터 기종(공용 마스터 PRINTER)
+      PRINT_FORM  미리보기 치환용 매장 정보 (CubeStation fetch_shop_info_for_preview 와 같은 키)
+      COMPONENT   POS 목록(화면 유형) + 기능 카탈로그(공용 마스터 COMPONENT_ENTRY)
+    """
+    g = S.group(gid)["id"]
+    accdt_id = shop["accdt_id"]
+    refs = {}
+
+    pos_rows = []
+    if g in ("PRINTER", "PRINT_FORM", "COMPONENT"):
+        pos_rows = _payload_of(conn, accdt_id, "POS").get("pos") or []
+    if g in ("PRINTER", "COMPONENT"):
+        refs["pos_list"] = sorted(
+            ({"pos_id": str(p.get("pos_id") or ""), "pos_nm": p.get("pos_nm") or "",
+              "pos_run_st": p.get("pos_run_st") or "", "pos_st": p.get("pos_st") or "",
+              "pos_mst_yn": p.get("pos_mst_yn") or "N", "live_yn": p.get("live_yn") or "Y"}
+             for p in pos_rows if p.get("pos_id")),
+            key=lambda p: p["pos_id"])
+
+    if g == "PRINTER":
+        rec = C.load_common(conn, "PRINTER")
+        prt = ((rec or {}).get("payload") or {}).get("printer") or []
+        refs["prt_list"] = [
+            {"prt_id": str(p.get("prt_id") or ""), "prt_nm": p.get("prt_nm") or ""}
+            for p in sorted(prt, key=lambda p: (p.get("sort_no") or 0, str(p.get("prt_id") or "")))
+            if p.get("prt_id")
+        ]
+
+    if g == "COMPONENT":
+        rec = C.load_common(conn, "COMPONENT_ENTRY")
+        ce = ((rec or {}).get("payload") or {}).get("component_entry") or []
+        refs["entries"] = [
+            {"cmnp_id": e.get("cmnp_id") or "", "cmn_id": str(e.get("cmn_id") or ""),
+             "ce_name": e.get("ce_name") or "", "ce_image": e.get("ce_image") or "",
+             "ce_image_on": e.get("ce_image_on") or "", "if_id": e.get("if_id") or "",
+             "sort_no": e.get("sort_no") or 0, "live_yn": e.get("live_yn") or "Y"}
+            for e in ce if e.get("cmn_id")
+        ]
+
+    if g == "PRINT_FORM":
+        s = (_payload_of(conn, accdt_id, "SHOP").get("shop") or [{}])[0]
+        mst = next((p for p in pos_rows if p.get("pos_mst_yn") == "Y"),
+                   pos_rows[0] if pos_rows else {})
+        refs["shop_info"] = {
+            "SHOP_NM": s.get("shop_nm") or shop.get("shop_nm") or "",
+            "SHOP_ONR_NM": s.get("shop_onr_nm") or "",
+            "SHOP_KEY_TEL": s.get("shop_key_tel") or "",
+            "SHOP_ADS_INFO": s.get("shop_ads_info") or "",
+            "BIZ_NO": _fmt_biz_no(s.get("shop_biz_no") or shop.get("biz_no")),
+            "SHOP_BCDT": s.get("shop_bcdt") or "",
+            "SHOP_BCTR": s.get("shop_bctr") or "",
+            "POS_ID": mst.get("pos_nm") or "",
+        }
+    return refs
 
 
 def save_rows(conn: pyodbc.Connection, shop: dict, rows: list,
@@ -85,10 +167,13 @@ def save_rows(conn: pyodbc.Connection, shop: dict, rows: list,
     """표로 다루는 설정을 저장한다 (배포본, DRAFT).
 
     행 전체를 다시 쓴다. 표에 없는 컬럼은 검증 단계에서 원본을 살려 두었다.
+    매장 INSERT 가 깨지지 않게 shop_id·등록자·컬럼 모양을 맞춘다 (finalize_grid_rows).
     """
     clean = S.validate_rows(rows, gid)
     if gid.upper() == "COMPONENT":
         clean = C.renumber_component(clean)
+    clean = C.finalize_grid_rows(clean, gid, C.local_shop_id(conn, shop["accdt_id"], gid),
+                                 username)
 
     payloads = C.build_rows_payload(clean, gid)
     saved, unchanged = [], []
@@ -106,18 +191,52 @@ def save_detail(conn: pyodbc.Connection, shop: dict, form: dict,
     """폼을 검증해 배포본으로 저장한다 (아직 내려가지는 않는다 = DRAFT).
 
     base(기존 배포본 → 매장본) 위에 편집분을 덮어 완전한 행을 만든다.
-    이래야 매장에서 DELETE→INSERT 복원해도 컬럼이 날아가지 않는다.
+
+    새 매장(base 없음)은 옵션 칸만 담은 최소 행으로 저장한다(cfg_store.fresh_base).
+    [가져오기]로 채운 값이든 기본값이든 화면 값이 그대로 들어간다 — 화면이 저장 전에 확인한다.
     """
     values = S.validate(form, gid)
+    accdt_id = shop["accdt_id"]
+    local_sid = C.local_shop_id(conn, accdt_id)
 
-    base = C.base_payloads(conn, shop["accdt_id"], gid=gid)
-    if not base:
-        raise ValueError(
-            "이 매장은 아직 기준이 될 설정이 없습니다. "
-            "표준 템플릿에서 시작하거나 다른 매장 설정을 먼저 가져오세요."
-        )
+    base = C.base_payloads(conn, accdt_id, gid=gid)
+    fresh = not base
 
+    sel = S.row_select_of(gid)
+    if sel:
+        # 단말을 골라 고치는 그룹은 고른 단말 행이 실제로 있어야 한다.
+        # 없으면 '모든 POS 공통' 행에 덮여 마스터 POS 같은 단말 값이 전 POS 에 걸린다.
+        pos_rows = [r for kind in S.kinds_of(gid)
+                    for tbl in S.KIND_TABLES.get(kind, [])
+                    for r in ((base.get(kind) or {}).get(tbl) or [])]
+        if not row_id or not any(str(r.get(sel["key"]) or "") == str(row_id) for r in pos_rows):
+            raise ValueError(
+                "POS별 설정은 매장 POS가 POS 목록을 올린 뒤에 만들 수 있습니다. "
+                "매장에서 개점이나 마감을 한 번 하면 올라옵니다."
+            )
+    if fresh:
+        base = C.fresh_base(gid, local_sid)
+
+    pos_known = bool((base.get("POS") or {}).get("pos"))
     payloads = C.build_payloads(values, base, gid, row_id)
+
+    skipped = []
+    pos_p = payloads.get("POS") or {}
+    if pos_p.get("pos") and not pos_known:
+        # POS 목록을 몰라 만든 '모든 POS 공통' 행 — 매장은 모든 POS 에 옵션 칸을 UPDATE 한다.
+        # 핸드폰 자동검색(POS_SCN_VALUE)은 자리마다 다른 기능(할인바코드·고객카드)이 있어
+        # 전체 문자열을 모르면 다른 자리를 지우므로 쓰지 않고 알린다.
+        for r in pos_p["pos"]:
+            r.pop("pos_scn_value", None)
+        skipped = [f.get("label") or f["key"] for f in S.fields_of(gid)
+                   if f.get("virt") == "phone_scn"]
+
+    # 새 매장 때 설치 기본값(SHOP1)으로 저장해 둔 매장 아이디를, 매장이 설정을 올린 뒤
+    # 실제 값으로 바로잡는다. 매장은 적용 전에 shop_id 가 자기 것인지 대조한다.
+    if local_sid != C.DEFAULT_LOCAL_SHOP_ID:
+        for r in (payloads.get("SHOP") or {}).get("shop") or []:
+            if str(r.get("shop_id") or "") in ("", C.DEFAULT_LOCAL_SHOP_ID):
+                r["shop_id"] = local_sid
 
     saved, unchanged = [], []
     for kind in S.kinds_of(gid):
@@ -128,7 +247,7 @@ def save_detail(conn: pyodbc.Connection, shop: dict, form: dict,
 
     C.refresh_state(conn, shop)
     conn.commit()
-    return {"saved": saved, "unchanged": unchanged}
+    return {"saved": saved, "unchanged": unchanged, "fresh": fresh, "skipped": skipped}
 
 
 def publish_detail(conn: pyodbc.Connection, shop: dict, username: str,

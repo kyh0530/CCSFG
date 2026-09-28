@@ -23,6 +23,7 @@ from crm import routers as crm_routers # CRM (고객 매출믹스·마케팅 등
 from stock import routers as stock_routers # 재고관리
 from product import routers as product_routers # 생산관리
 from suser_work import routers as suser_work_routers # 직원 근태/급여
+from expense import routers as expense_routers # 경상비관리 (분류·계정·내역)
 from label_print import routers as label_print_routers # 라벨 인쇄
 from shop_cfg import routers as shop_cfg_routers # 매장 POS 설정 배포 (CUBE_ACCDT)
 from shop_direct import routers as shop_direct_routers  # 매장 직접호출(키오스크/태블릿) — 토큰 인증
@@ -84,6 +85,8 @@ for r in stock_routers:
 for r in product_routers:
     app.include_router(r)
 for r in suser_work_routers:
+    app.include_router(r)
+for r in expense_routers:  # 경상비관리
     app.include_router(r)
 for r in label_print_routers:
     app.include_router(r)

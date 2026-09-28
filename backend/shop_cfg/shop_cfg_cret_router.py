@@ -178,11 +178,14 @@ def post_publish(
 
 # ── 표준 템플릿 목록 ─────────────────────────────────
 @router.get("/templates")
-def get_templates(request: Request):
+def get_templates(
+    request: Request,
+    group: str = Query("", description="설정 그룹 — 주면 그 종류가 든 템플릿만"),
+):
     _session(request)
     conn = accdt_conn()
     try:
-        return {"rows": C.list_templates(conn)}
+        return {"rows": C.list_templates(conn, group)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
     finally:
@@ -289,6 +292,10 @@ def post_token(
     여기서는 이미 있는 것을 바꾸거나 지우기만 한다.
     """
     session = _session(request)
+    # 화면(도구 > 다운로드 토큰 탭)은 CC 마스터에게만 보이지만 API 도 같은 규칙으로 막는다.
+    # 토큰을 거둬들이면 그 매장은 설정을 더는 받아가지 못한다.
+    if not is_cc_master(session):
+        raise HTTPException(status_code=403, detail="다운로드 토큰은 CC 마스터만 다룰 수 있습니다.")
     accdt_id = (payload.get("accdt_id") or "").strip()
     action = (payload.get("action") or "").strip().lower()
     if not accdt_id:

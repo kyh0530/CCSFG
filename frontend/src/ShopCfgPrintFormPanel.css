@@ -1,0 +1,225 @@
+/* ShopCfgPrintFormPanel - 출력물 양식
+   CubeStation PrintFormSetting.css 이식 (항목 | 속성 | 미리보기) */
+
+.pf-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  background: #fff;
+}
+
+/* ══ 상단 바 ══ */
+.pf-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+  flex-wrap: wrap;
+}
+.pf-tabs { display: flex; gap: 2px; align-items: center; }
+.pf-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+}
+.pf-tab:hover { background: #f1f5f9; }
+.pf-tab.active { background: #2bc4a0; color: #fff; border-color: #2bc4a0; }
+.pf-cnt {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: rgba(0,0,0,0.08);
+}
+
+.pf-types { display: flex; gap: 1px; flex-wrap: wrap; }
+.pf-type-grp {
+  display: flex; gap: 1px;
+  padding-right: 6px; margin-right: 4px;
+  border-right: 1px solid #e2e8f0;
+}
+.pf-type-grp:last-child { border: none; margin: 0; padding: 0; }
+.pf-type-btn {
+  padding: 3px 8px; border: 1px solid transparent; border-radius: 3px;
+  background: none; font-size: 11px; color: #475569; cursor: pointer;
+}
+.pf-type-btn:hover { background: #f1f5f9; }
+.pf-type-btn.empty { color: #cbd5e1; }
+.pf-type-btn.active { background: #ecfdf5; color: #059669; border-color: #a7f3d0; font-weight: 600; }
+
+/* ══ 3-패널 ══ */
+.pf-body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+.pf-panel { display: flex; flex-direction: column; overflow: hidden; }
+.pf-panel-head {
+  flex-shrink: 0; display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+  min-height: 32px;
+}
+.pf-panel-title { font-size: 11px; font-weight: 700; color: #334155; letter-spacing: 0.3px; }
+
+/* ── 미리보기 ── */
+.pf-preview-panel {
+  width: 368px;
+  min-width: 368px;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.pf-pw-label {
+  margin-left: auto; font-size: 11px; color: #64748b;
+  display: flex; align-items: center; gap: 3px;
+}
+.pf-preview-scroll {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  padding: 16px 12px; display: flex; justify-content: center;
+}
+.pf-receipt {
+  background: #fff; border: 1px solid #d1d5db; border-radius: 6px;
+  padding: 14px 16px;
+  font-family: 'D2Coding', 'Consolas', 'Courier New', monospace;
+  font-size: 12px; line-height: 1.6; color: #1e293b;
+  min-height: 300px; width: 100%;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  align-self: flex-start;
+  white-space: pre;
+}
+.pf-ruler {
+  white-space: pre; color: #64748b;
+  font-family: 'D2Coding', 'Consolas', 'Courier New', monospace;
+  font-size: 12px; line-height: 1.4;
+  background: #f1f5f9; border-radius: 3px;
+  padding: 2px 3px; margin-bottom: 8px;
+  user-select: none;
+}
+.pf-receipt-empty { color: #94a3b8; text-align: center; padding: 60px 0; font-size: 12px; white-space: normal; }
+.pf-rline {
+  white-space: pre; min-height: 17px;
+  padding: 1px 3px; border-radius: 3px; cursor: pointer;
+  transition: background 0.1s;
+}
+.pf-rline:hover { background: #f0fdf4; }
+.pf-rline.hl { background: #bbf7d0; outline: 2px solid #4ade80; outline-offset: -1px; }
+.pf-rline.lg { font-size: 18px; font-weight: 700; line-height: 1.5; }
+.pf-rline.tall { transform: scaleY(2); transform-origin: left center; margin: 8px 0; }
+
+/* ── 항목 리스트 ── */
+.pf-list-panel {
+  width: 230px;
+  min-width: 200px;
+  border-right: 1px solid #e2e8f0;
+  background: #fff;
+}
+.pf-move-btns { margin-left: auto; display: flex; gap: 2px; }
+.pf-mv {
+  min-width: 24px; height: 22px; border: 1px solid #cbd5e1; border-radius: 3px;
+  background: #fff; font-size: 9px; cursor: pointer; padding: 0 4px;
+  display: flex; align-items: center; justify-content: center; color: #64748b;
+}
+.pf-mv.wide { font-size: 11px; font-weight: 700; }
+.pf-mv.del { color: #dc2626; border-color: #fca5a5; }
+.pf-mv:disabled { opacity: 0.4; cursor: not-allowed; }
+.pf-mv:hover:not(:disabled) { background: #f1f5f9; }
+
+.pf-item-list { flex: 1; overflow-y: auto; padding: 3px; }
+.pf-empty { padding: 30px 8px; text-align: center; color: #94a3b8; font-size: 12px; line-height: 1.6; }
+
+.pf-card {
+  display: flex; align-items: center; gap: 5px;
+  padding: 5px 6px; margin-bottom: 1px;
+  border: 1px solid transparent; border-radius: 5px;
+  cursor: pointer; user-select: none;
+  transition: all 0.12s;
+}
+.pf-card:hover { background: #f1f5f9; border-color: #e2e8f0; }
+.pf-card.sel { background: #dcfce7; border-color: #4ade80; box-shadow: 0 0 0 1px rgba(74,222,128,0.3); }
+.pf-card.off { opacity: 0.35; }
+.pf-card.sys .pf-card-name { color: #6d28d9; font-weight: 600; }
+.pf-card.dirty .pf-card-name::after { content: ' •'; color: #f59e0b; font-weight: 700; }
+.pf-card-drag {
+  cursor: grab; color: #94a3b8; font-size: 12px; flex-shrink: 0;
+  width: 14px; text-align: center; letter-spacing: -1px;
+}
+.pf-card-drag:active { cursor: grabbing; color: #64748b; }
+.pf-card-name {
+  flex: 1; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; color: #1e293b; font-weight: 500;
+}
+.pf-card.off .pf-card-name { text-decoration: line-through; color: #94a3b8; font-weight: 400; }
+.pf-card-no {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-family: monospace;
+  color: #a78bfa;
+}
+
+/* ── 속성 패널 ── */
+.pf-prop-panel { flex: 1; min-width: 220px; background: #fff; }
+.pf-props { flex: 1; overflow-y: auto; padding: 8px 10px; }
+.pf-prop-empty { padding: 50px 0; text-align: center; color: #94a3b8; font-size: 12px; }
+
+.pf-prop-section { margin-bottom: 14px; max-width: 420px; }
+.pf-prop-section-title {
+  font-size: 10.5px; font-weight: 700; color: #0f766e;
+  letter-spacing: 0.5px;
+  padding: 4px 0 5px; border-bottom: 2px solid #99f6e4;
+  margin-bottom: 6px;
+}
+.pf-prop-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 0; gap: 8px;
+}
+.pf-prop-label { font-size: 11.5px; color: #334155; flex-shrink: 0; min-width: 55px; font-weight: 500; }
+.pf-prop-hint { font-size: 10.5px; color: #94a3b8; padding: 0 0 4px; line-height: 1.4; }
+/* 입력·드롭다운은 공용 INPUT_STYLE 을 쓴다 (컴포넌트에서 style 로 준다) */
+.pf-prop-row--off .pf-prop-label { color: #94a3b8; }
+
+/* 정렬(3버튼)·확대(4버튼) — 그룹 폭을 같게 맞춘다 */
+.pf-aln-group { display: flex; gap: 0; width: 168px; flex: none; }
+.pf-aln-btn {
+  flex: 1; min-width: 0; padding: 6px 0; text-align: center;
+  border: 1px solid #cbd5e1;
+  background: #fff; font-size: 10.5px; cursor: pointer; color: #64748b;
+  margin-left: -1px; font-weight: 500;
+}
+.pf-aln-btn:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.pf-aln-btn:last-child { border-radius: 0 4px 4px 0; }
+.pf-aln-btn.active {
+  background: #2563eb; color: #fff; border-color: #2563eb;
+  font-weight: 700; z-index: 1; position: relative;
+}
+
+/* ── 마감지 ── */
+.pf-stt-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pf-stt-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+.pf-stt-hint { font-size: 11px; color: #9ca3af; margin-right: auto; }
+
+/* 카드 안 토글 — 줄 높이가 카드 높이를 키우지 않게 */
+.pf-card-sw { display: flex; flex-shrink: 0; }

@@ -24,6 +24,20 @@ def _rows_to_dicts(cur):
     ]
 
 
+def _uc_reapl_yn(gds_uc) -> str:
+    """추가금액 적용 여부(gds_uc_reapl_yn) — 추가금액이 0 이 아니면 'Y'.
+
+    PB w_goods_add_fct_cret 의 dw_1_1·dw_1_bookmark ue_autodata 와 같은 규칙(gds_uc <> 0).
+    두 DataWindow 모두 이 컬럼이 visible=0 이라 사용자가 직접 정하는 값이 아니다.
+    CubeStation 포스는 이 값이 'Y' 일 때만 구성품 추가금을 받으므로(cd_pos_order_router),
+    클라이언트가 보낸 값을 믿지 않고 저장할 때마다 금액으로 다시 정한다.
+    """
+    try:
+        return 'Y' if float(gds_uc or 0) != 0 else 'N'
+    except (TypeError, ValueError):
+        return 'N'
+
+
 # ═══════════════════════════════════════════
 # 좌측 상품 목록 (d_goods_rtv 기반)
 # ═══════════════════════════════════════════
@@ -201,7 +215,7 @@ def save_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
             # UPDATE values
             r.get('gds_nm', ''), r.get('gdsmr_id', ''), r.get('gds_st', 'S'),
             r.get('gds_prt_nm', ''), r.get('gds_bs_yn', 'N'),
-            r.get('gds_uc_reapl_yn', 'N'), r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
+            _uc_reapl_yn(r.get('gds_uc')), r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
             r.get('gds_ovp_yn', 'Y'), r.get('gds_bs_sub_yn', 'N'), r.get('gds_bs_sub_qty', 0),
             r.get('live_yn', 'Y'), r.get('sort_no', 0),
             username,
@@ -209,7 +223,7 @@ def save_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
             h_id, s_id, shop_id, gd_id, gds_id,
             r.get('gds_nm', ''), r.get('gdsmr_id', ''), r.get('gds_st', 'S'),
             r.get('gds_prt_nm', ''), r.get('gds_bs_yn', 'N'),
-            r.get('gds_uc_reapl_yn', 'N'), r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
+            _uc_reapl_yn(r.get('gds_uc')), r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
             r.get('gds_ovp_yn', 'Y'),
             r.get('gds_bs_sub_yn', 'N'), r.get('gds_bs_sub_qty', 0),
             r.get('live_yn', 'Y'), r.get('sort_no', 0),
@@ -478,7 +492,7 @@ def save_spl_bookmark(conn: pyodbc.Connection, h_id: str, s_id: str,
             h_id, s_id, shop_id, gdsb_no,
             gds_id, r.get('gds_nm', ''), r.get('gdsmr_id', ''),
             r.get('gds_st', 'S'), r.get('gds_prt_nm', ''),
-            r.get('gds_bs_yn', 'N'), r.get('gds_uc_reapl_yn', 'N'),
+            r.get('gds_bs_yn', 'N'), _uc_reapl_yn(r.get('gds_uc')),
             r.get('gds_kd_qty', 1), r.get('gds_uc', 0),
             r.get('gds_ovp_yn', 'Y'), r.get('gds_bs_sub_yn', 'N'),
             r.get('gds_bs_sub_qty', 0), r.get('live_yn', 'Y'),
@@ -539,13 +553,13 @@ def apply_bookmark_to_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
             h_id, s_id, shop_id, gd_id, gds_id,
             r['gds_nm'], r['gdsmr_id'], r['gds_st'],
             r['gds_prt_nm'], r['gds_bs_yn'],
-            r['gds_uc_reapl_yn'], r['gds_kd_qty'], r['gds_uc'],
+            _uc_reapl_yn(r['gds_uc']), r['gds_kd_qty'], r['gds_uc'],
             r['gds_ovp_yn'], r['gds_bs_sub_yn'], r['gds_bs_sub_qty'],
             r['sort_no'], username,
             h_id, s_id, shop_id, gd_id, gds_id,
             r['gds_nm'], r['gdsmr_id'], r['gds_st'],
             r['gds_prt_nm'], r['gds_bs_yn'],
-            r['gds_uc_reapl_yn'], r['gds_kd_qty'], r['gds_uc'],
+            _uc_reapl_yn(r['gds_uc']), r['gds_kd_qty'], r['gds_uc'],
             r['gds_ovp_yn'],
             r['gds_bs_sub_yn'], r['gds_bs_sub_qty'],
             r['sort_no'], username,

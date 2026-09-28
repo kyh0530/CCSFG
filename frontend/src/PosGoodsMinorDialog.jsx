@@ -8,13 +8,18 @@
  * 저장은 본사 POS_GOODS_MINOR 에 기록되고 매장 마스터 업데이트로 내려간다.
  * 해제한 분류는 삭제하지 않고 '미사용'(LIVE_YN='N')으로 남긴다 — 매장 수신이 증분 upsert 방식이라
  * 삭제는 전파되지 않기 때문(서버에서 처리, 화면은 체크된 셀만 보낸다).
+ *
+ * 열은 본사 POS 등록의 사용중 POS 다. 본사에 없는 POS 는 [매장 POS 가져오기](onImportPos)로
+ * 매장 기기가 올린 POS 를 옮겨 적은 뒤 설정한다. 팝업은 POS 등록 화면과 같은 ShopPosImportDialog 를
+ * 부모(GoodsEasyCret)가 띄우고, 가져온 뒤 posList 만 다시 읽어 넘긴다 — 이미 고친 체크는 유지된다.
  */
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
+import { ShopImportButton } from './ShopSnapshotImportDialog';
 import { apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 
@@ -47,8 +52,28 @@ const BASE_COLS = [
   { key: 'plu_cnt', label: '상품수', width: 60,  type: 'num', noSum: true },
 ];
 
-const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList, onClose, onDone }) => {
+/* ── POS 열 헤더 둘째 줄: [전체][해제] + 체크 수 ──
+   체크 수는 context 로 받는다. 헤더 조각은 columns 안에 한 번 만들어 두는 요소라
+   props 로는 다시 그려지지 않기 때문 (columns 를 매번 새로 만들면 그리드 너비가 초기화된다). */
+const PosHeadCtx = createContext({ counts: {}, total: 0, setAllForPos: () => {} });
+
+function PosHeadCtl({ posId }) {
+  const { counts, total, setAllForPos } = useContext(PosHeadCtx);
+  const n = counts[posId] || 0;
+  return (
+    <>
+      <button type="button" style={st.headBtn} onClick={() => setAllForPos(posId, 'Y')}>전체</button>
+      <button type="button" style={st.headBtn} onClick={() => setAllForPos(posId, 'N')}>해제</button>
+      <span style={{ fontSize: 10.5, fontWeight: 600, color: n ? '#2563eb' : '#9ca3af' }}>
+        {n ? `${numFmt(n)}/${numFmt(total)}` : '전체노출'}
+      </span>
+    </>
+  );
+}
+
+const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList, onClose, onDone, onImportPos }) => {
   const [rows, setRows]       = useState([]);
+  const [onKeys, setOnKeys]   = useState(null);   // 저장된 노출 설정 ('POS|분류' 집합). 열 때 한 번 읽는다
   const [kw, setKw]           = useState('');
   /* 상단 분류 검색조건 (대 → 중 → 소 캐스케이딩). 빈값 = 전체 */
   const [fGdh, setFGdh]   = useState('');
@@ -69,41 +94,49 @@ const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList,
 
   const posIds = useMemo(() => (posList || []).map(p => p.pos_id), [posList]);
 
-  /* ── 열릴 때: 현재 설정 조회 → 매트릭스 행 구성 ── */
+  /* ── 열릴 때: 현재 설정 조회 ── */
   useEffect(() => {
+    setRows([]); setOnKeys(null);   // 닫힐 때도 비운다 — 다시 열 때 지난 체크가 섞이지 않게
     if (!show) return;
     setKw(''); setFGdh(''); setFGdmj(''); setFGdmr('');
-    setDirty(false); setRows([]); setCloseAfterAlert(false);
+    setDirty(false); setCloseAfterAlert(false);
     if (!h_id || !s_id || !shop_id) return;
     ctrlRef.current?.abort();
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
     setLoading(true);
     apiFetchRaw(`${API}/pos-goods-minor`, { h_id, s_id, shop_id }, { signal: ctrl.signal })
-      .then(list => {
-        if (!list) return;
-        const on = new Set(list.map(r => `${r.pos_id}|${r.gdmr_id}`));
-        setRows((minors || []).map((m, i) => {
-          const row = {
-            _uid: i + 1,
-            flag: m.flag,
-            flag_nm: m.flag === 'gdtmr' ? '가상' : '일반',
-            gdmr_id: m.gdmr_id,
-            gdmr_nm: m.gdmr_nm,
-            gdh_id: m.gdh_id || '',    // 대분류 (가상분류는 빈 값)
-            gdh_nm: m.gdh_nm || '',
-            gdmj_id: m.gdmj_id || '',  // 중분류
-            gdmj_nm: m.gdmj_nm || '',
-            plu_cnt: m.plu_cnt || 0,
-            sort_no: Number(m.sort_no) || 0,   // 분류 자체의 순번을 그대로 기록 (매장 표시순서는 분류 순번을 따른다)
-          };
-          posIds.forEach(p => { row[p] = on.has(`${p}|${m.gdmr_id}`) ? 'Y' : 'N'; });
-          return row;
-        }));
-      })
+      .then(list => { if (list) setOnKeys(new Set(list.map(r => `${r.pos_id}|${r.gdmr_id}`))); })
       .catch(e => { if (e.name !== 'AbortError') showMsg(`POS별 분류 조회 오류: ${e.message}`, 'error'); })
       .finally(() => setLoading(false));
-  }, [show, h_id, s_id, shop_id, minors, posIds, showMsg]);
+  }, [show, h_id, s_id, shop_id, showMsg]);
+
+  /* ── 매트릭스 행 구성 ──
+     [매장 POS 가져오기]로 POS 가 늘면 다시 돈다. 이미 고친 체크는 그대로 두고 새 POS 열만 저장된 값으로 채운다. */
+  useEffect(() => {
+    if (!onKeys) return;
+    setRows(prev => {
+      const old = new Map(prev.map(r => [`${r.flag}|${r.gdmr_id}`, r]));
+      return (minors || []).map((m, i) => {
+        const o = old.get(`${m.flag}|${m.gdmr_id}`);
+        const row = {
+          _uid: i + 1,
+          flag: m.flag,
+          flag_nm: m.flag === 'gdtmr' ? '가상' : '일반',
+          gdmr_id: m.gdmr_id,
+          gdmr_nm: m.gdmr_nm,
+          gdh_id: m.gdh_id || '',    // 대분류 (가상분류는 빈 값)
+          gdh_nm: m.gdh_nm || '',
+          gdmj_id: m.gdmj_id || '',  // 중분류
+          gdmj_nm: m.gdmj_nm || '',
+          plu_cnt: m.plu_cnt || 0,
+          sort_no: Number(m.sort_no) || 0,   // 분류 자체의 순번을 그대로 기록 (매장 표시순서는 분류 순번을 따른다)
+        };
+        posIds.forEach(p => { row[p] = o?.[p] ?? (onKeys.has(`${p}|${m.gdmr_id}`) ? 'Y' : 'N'); });
+        return row;
+      });
+    });
+  }, [onKeys, minors, posIds]);
 
   /* ── 대/중/소분류 드롭다운 목록 ──
      조회된 분류 행에서 직접 만든다. 실제로 쓰이는 분류만 나오고 API 를 더 부르지 않는다.
@@ -162,10 +195,16 @@ const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList,
     return c;
   }, [rows, posIds]);
 
+  /* POS 열 헤더 둘째 줄([전체][해제] + 체크 수)이 읽는 값 */
+  const headCtx = useMemo(() => ({ counts, total: rows.length, setAllForPos }), [counts, rows.length, setAllForPos]);
+
+  /* columns 는 POS 목록이 바뀔 때만 새로 만든다 — 바뀌면 DataGrid 가 너비를 초기화하고 그리드 설정을 다시 읽는다 */
   const columns = useMemo(() => [
     ...BASE_COLS,
     ...(posList || []).map(p => ({
-      key: p.pos_id, label: `${p.pos_nm || p.pos_id} (${p.pos_id})`, width: 120, type: 'checkbox',
+      key: p.pos_id, label: `${p.pos_nm || p.pos_id} (${p.pos_id})`, width: 150, type: 'checkbox',
+      headerTitle: `${posDeviceLabel(p.pos_run_st)} · [전체]/[해제]는 지금 화면에 보이는(검색된) 분류에만 적용됩니다`,
+      headerExtra: <PosHeadCtl posId={p.pos_id} />,
     })),
   ], [posList]);
 
@@ -189,7 +228,7 @@ const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList,
         }),
       });
       const added = (res?.inserted || 0) + (res?.revived || 0);
-      showMsg(`저장 완료\n새로 노출 ${numFmt(added)}건 · 노출 해제 ${numFmt(res?.deactivated || 0)}건\n\n매장에서 마스터 업데이트를 하면 반영됩니다.`, 'success');
+      showMsg(`저장 완료\n새로 노출 ${numFmt(added)}건 · 노출 해제 ${numFmt(res?.deactivated || 0)}건\n\nPOS에서 마스터 수신 시 매장 POS에 반영됩니다.`, 'success');
       setDirty(false);
       setCloseAfterAlert(true);
       onDone?.();
@@ -242,10 +281,8 @@ const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList,
         </div>
 
         <div style={st.notice}>
-          POS(포스·태블릿·키오스크)마다 화면에 보일 분류를 체크합니다.
-          체크가 하나도 없는 POS는 <b>전체 분류가 노출</b>됩니다(기기 기본 동작).<br />
-          저장한 설정은 매장에서 <b>마스터 업데이트</b>를 하면 반영됩니다.
-          해제한 분류는 삭제되지 않고 '미사용'으로 남아 함께 내려갑니다.
+          POS별로 체크가 하나도 없으면 <b>전체 분류가 보입니다.</b><br />
+          POS에서 <b>마스터 수신</b> 시 매장 POS에 반영됩니다.
         </div>
 
         {/* 분류 검색조건 (대 → 중 → 소) */}
@@ -284,31 +321,28 @@ const PosGoodsMinorDialog = ({ show, h_id, s_id, b_id, shop_id, minors, posList,
               </span>
             </>
           )}
+          {onImportPos && (
+            <ShopImportButton style={{ marginLeft: 'auto' }} disabled={!!loading}
+              title="매장 기기에 있는 POS를 불러와 본사 POS 등록에 추가합니다. 표에 없는 POS가 있을 때 누르세요."
+              onClick={onImportPos}>
+              매장 POS 가져오기
+            </ShopImportButton>
+          )}
         </div>
 
-        {/* POS별 일괄 선택 */}
-        <div style={st.posBar}>
-          {(posList || []).map(p => {
-            const n = counts[p.pos_id] || 0;
-            return (
-              <div key={p.pos_id} style={st.posChip}
-                title="[전체]/[해제]는 지금 화면에 보이는(검색된) 분류에만 적용됩니다">
-                <span style={st.posTag}>{posDeviceLabel(p.pos_run_st)}</span>
-                <b>{p.pos_nm || p.pos_id}</b>
-                <span style={{ color: n ? '#2563eb' : '#9ca3af', minWidth: 46, textAlign: 'right' }}>
-                  {n ? `${numFmt(n)}/${numFmt(rows.length)}` : '전체노출'}
-                </span>
-                <button type="button" style={st.miniBtn} onClick={() => setAllForPos(p.pos_id, 'Y')}>전체</button>
-                <button type="button" style={st.miniBtn} onClick={() => setAllForPos(p.pos_id, 'N')}>해제</button>
-              </div>
-            );
-          })}
-        </div>
+        {/* POS 가 없을 때만 안내 (POS별 [전체]/[해제]는 표 헤더의 POS 이름 아래에 있다) */}
+        {!posIds.length && (
+          <div style={st.noPos}>
+            등록된 POS가 없습니다. 오른쪽 위 [매장 POS 가져오기]로 매장 기기의 POS를 불러오면 바로 설정할 수 있습니다.
+          </div>
+        )}
 
-        <div style={{ flex: 1, minHeight: 260, overflow: 'hidden', padding: '0 8px 6px' }}>
-          <DataGrid menuId={MENU_ID} gridId="dw_pos_gdmr" columns={columns} data={filtered}
-            onCellChange={handleCellChange} showFooter={false} excelName="POS별분류노출"
-            emptyMessage={rows.length ? '검색 결과가 없습니다.' : (posIds.length ? '분류가 없습니다.' : '사용중인 POS 가 없습니다. POS 등록을 먼저 하세요.')} />
+        <div style={{ flex: 1, minHeight: 260, overflow: 'hidden', padding: '4px 8px 6px' }}>
+          <PosHeadCtx.Provider value={headCtx}>
+            <DataGrid menuId={MENU_ID} gridId="dw_pos_gdmr" columns={columns} data={filtered}
+              onCellChange={handleCellChange} showFooter={false} excelName="POS별분류노출"
+              emptyMessage={rows.length ? '검색 결과가 없습니다.' : (posIds.length ? '분류가 없습니다.' : '등록된 POS가 없습니다. [매장 POS 가져오기]로 먼저 불러오세요.')} />
+          </PosHeadCtx.Provider>
         </div>
 
         {/* 하단 버튼 */}
@@ -364,20 +398,18 @@ const st = {
     padding: '2px 16px 4px', flexShrink: 0,
   },
   fLabel: { fontSize: 12, color: '#374151', fontWeight: 600 },
-  posBar: {
-    display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px',
-    padding: '4px 16px 8px', flexShrink: 0,
-  },
-  posChip: {
-    display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#374151',
-    border: '1px solid #e5e7eb', borderRadius: 6, padding: '3px 6px 3px 4px', background: '#fff',
-  },
-  posTag: {
-    fontSize: 10, fontWeight: 600, color: '#6b7280', background: '#f3f4f6',
-    borderRadius: 4, padding: '1px 5px',
+  noPos: {
+    margin: '2px 16px 0', padding: '6px 10px', borderRadius: 6, flexShrink: 0,
+    background: '#fffbeb', border: '1px solid #fde68a',
+    fontSize: 12, color: '#92400e', fontWeight: 600,
   },
   miniBtn: {
     height: 20, padding: '0 7px', fontSize: 11, borderRadius: 4, cursor: 'pointer',
+    border: '1px solid #d1d5db', background: '#fff', color: '#374151',
+  },
+  /* 표 헤더 안 [전체]/[해제] — 150px 열에 체크 수까지 한 줄로 들어가도록 좁게 */
+  headBtn: {
+    height: 20, padding: '0 5px', fontSize: 11, fontWeight: 500, borderRadius: 4, cursor: 'pointer',
     border: '1px solid #d1d5db', background: '#fff', color: '#374151',
   },
   footer: {

@@ -12,6 +12,12 @@
 
 표에 보이지 않는 컬럼은 저장할 때 원본 값을 그대로 살린다(_KEEP). 매장 복원이
 지우고 다시 넣는 방식이라 빠뜨리면 그 컬럼이 날아간다.
+
+화면은 CubeStation 과 같은 구성으로 그린다 (ShopCfgPrinterPanel / ShopCfgPrintFormPanel /
+ShopCfgComponentPanel). 여기 columns 는 저장 검증용 정의다.
+
+선택지(opts) 밖 값은 막지 않는다 — 매장에 옛 코드가 남아 있으면 그 매장은 표를 아예
+저장하지 못하게 된다 (cfg_schema.validate_rows). 길이만 확인한다.
 """
 
 
@@ -22,7 +28,9 @@ def _o(*pairs):
 YN = _o(("Y", "사용"), ("N", "사용안함"))
 
 # 표에 없어도 반드시 보존할 공통 컬럼
-_KEEP_COMMON = ["if_id", "info", "cret_usrid", "cret_dt", "mod_usrid", "mod_dt"]
+#   shop_id 는 저장할 때 대상 매장의 로컬 매장 아이디로 다시 채운다 (cfg_store.finalize_grid_rows).
+#   매장은 'shop_id 범위 DELETE → INSERT' 로 적용하므로 빠지면 행이 매장에 붙지 않는다.
+_KEEP_COMMON = ["shop_id", "if_id", "info", "cret_usrid", "cret_dt", "mod_usrid", "mod_dt"]
 
 
 # ══════════════════════════════════════════════════════════
@@ -37,34 +45,44 @@ POS_PRINTER_GRID = {
     "tip": "매장에 달린 프린터 목록입니다. 기종은 POS 공용 마스터의 프린터 기종에서 고른 값을 씁니다. "
            "연결 포트는 장비마다 다르므로 다른 매장에서 가져올 때 복사하지 않습니다.",
     "new_row": {"shop_id": "SHOP1", "live_yn": "Y", "pprt_st": "Y", "pprt_port_st": "C"},
+    "fill": {"live_yn": "Y"},
+    # 선택지 값은 CubeStation PosPrinterCret.jsx 와 같아야 한다 (매장이 실제로 쓰는 코드)
     "columns": [
-        {"key": "pprt_id",       "label": "프린터 코드", "len": 10, "width": 90, "required": True},
-        {"key": "pprt_nm",       "label": "프린터 이름", "len": 50, "width": 140},
+        {"key": "pprt_id",       "label": "프린터 ID",   "len": 10, "width": 90, "required": True},
+        {"key": "pprt_nm",       "label": "프린터 명칭", "len": 50, "width": 140},
         {"key": "pos_id",        "label": "연결 POS",    "len": 10, "width": 80},
-        {"key": "prt_id",        "label": "기종",        "len": 10, "width": 90},
-        {"key": "pprt_st",       "label": "유형",        "len": 1,  "width": 80,
-         "opts": _o(("Y", "공용"), ("N", "단일"))},
-        {"key": "pprt_port_st",  "label": "연결 방식",   "len": 1,  "width": 100,
-         "opts": _o(("C", "직렬포트"), ("P", "패러럴"), ("D", "드라이버"), ("N", "네트워크")),
+        {"key": "prt_id",        "label": "프린터기종",  "len": 10, "width": 90},
+        # PB f_pos_prt_get_bsn_gd: Y=어느 POS 주문이든 이 프린터로 / S=연결 POS 주문만
+        {"key": "pprt_st",       "label": "주문서 출력 방법", "len": 1, "width": 80,
+         "opts": _o(("Y", "전체 POS 사용"), ("S", "연결 POS만 사용"))},
+        {"key": "pprt_port_st",  "label": "포트유형",    "len": 1,  "width": 100,
+         "opts": _o(("C", "시리얼(OCX)"), ("P", "패러럴"), ("D", "드라이버"), ("I", "IP(TCP/IP)")),
          "copy": False},
-        {"key": "pprt_port",     "label": "포트 번호",   "type": "num", "width": 80, "copy": False},
-        {"key": "pprt_port_bdt", "label": "통신 속도",   "len": 10, "width": 90,  "copy": False},
-        {"key": "pprt_driver_nm", "label": "드라이버 이름", "len": 50, "width": 130, "copy": False},
-        {"key": "pprt_csx_yn",   "label": "돈통",        "len": 1, "width": 70, "opts": YN},
-        {"key": "pprt_svr_yn",   "label": "프린터 서버", "len": 1, "width": 90, "opts": YN},
+        {"key": "pprt_port",     "label": "포트번호",    "type": "num", "width": 80, "copy": False},
+        {"key": "pprt_port_bdt", "label": "전송속도",    "len": 10, "width": 90,  "copy": False},
+        # 포트유형이 드라이버면 Windows 프린터 이름, IP 면 IP 주소
+        {"key": "pprt_driver_nm", "label": "드라이버명·IP", "len": 50, "width": 130, "copy": False},
+        {"key": "pprt_csx_yn",   "label": "돈통 열기",   "len": 1, "width": 70, "opts": YN},
+        {"key": "pprt_svr_yn",   "label": "프린터서버",  "len": 1, "width": 90, "opts": YN},
 
         {"key": "pprt_odr_yn",   "label": "주문서 출력", "len": 1, "width": 90, "opts": YN},
         {"key": "pprt_odr_qty",  "label": "주문서 매수", "type": "num", "width": 90},
-        {"key": "pprt_odr_shop_yn", "label": "매장 주문", "len": 1, "width": 80, "opts": YN},
-        {"key": "pprt_odr_pkg_yn",  "label": "포장 주문", "len": 1, "width": 80, "opts": YN},
-        {"key": "pprt_odr_dlr_yn",  "label": "배달 주문", "len": 1, "width": 80, "opts": YN},
+        # 출력 유형은 ON 값이 Y 가 아니라 판매유형 코드다 (매장 H / 포장 P / 배달 D)
+        {"key": "pprt_odr_shop_yn", "label": "출력 유형(매장)", "len": 1, "width": 80,
+         "opts": _o(("H", "사용"), ("N", "사용안함"))},
+        {"key": "pprt_odr_pkg_yn",  "label": "출력 유형(포장)", "len": 1, "width": 80,
+         "opts": _o(("P", "사용"), ("N", "사용안함"))},
+        {"key": "pprt_odr_dlr_yn",  "label": "출력 유형(배달)", "len": 1, "width": 80,
+         "opts": _o(("D", "사용"), ("N", "사용안함"))},
         {"key": "pprt_odr_spl_gds_yn", "label": "세트 전체 출력", "len": 1, "width": 110, "opts": YN},
-        {"key": "pprt_odr_beep_yn",  "label": "주문 알림음", "len": 1, "width": 100, "opts": YN},
-        {"key": "pprt_odr_beep_sec", "label": "알림음 초",   "type": "num", "width": 90},
+        {"key": "pprt_odr_beep_yn",  "label": "외부벨 사용", "len": 1, "width": 100, "opts": YN},
+        {"key": "pprt_odr_beep_sec", "label": "벨 시간(초)", "type": "num", "width": 90},
 
         {"key": "pprt_bill_yn",  "label": "계산서 출력", "len": 1, "width": 90, "opts": YN},
         {"key": "pprt_bill_qty", "label": "계산서 매수", "type": "num", "width": 90},
-        {"key": "pprt_bill_auto_st", "label": "계산서 자동", "len": 1, "width": 100},
+        {"key": "pprt_bill_auto_st", "label": "계산서 출력 방법", "len": 1, "width": 100,
+         "opts": _o(("N", "POS 설정사용"), ("O", "주방 출력시 무조건 출력"),
+                    ("Y", "주문시 무조건 출력"), ("Q", "주문시 출력여부 확인"))},
         {"key": "pprt_bill_beep_yn",  "label": "계산 알림음", "len": 1, "width": 100, "opts": YN},
         {"key": "pprt_bill_beep_sec", "label": "알림음 초",   "type": "num", "width": 90},
 
@@ -108,6 +126,7 @@ PRINT_FORM_GRID = {
            "음수 순번은 시스템이 쓰는 예약 줄이므로 건드리지 마세요.",
     "new_row": {"shop_id": "SHOP1", "live_yn": "Y", "prtf_shop_yn": "Y",
                 "prtf_pkg_yn": "Y", "prtf_dlr_yn": "Y"},
+    "fill": {"live_yn": "Y"},
     "columns": [
         {"key": "prtf_id",   "label": "양식",   "len": 10, "width": 130, "required": True,
          "opts": PRTF_ID_OPTS},
@@ -132,13 +151,14 @@ PRINT_FORM_GRID = {
         {"key": "prtf_goods_num_yn",   "label": "상품 번호",   "len": 1, "width": 90, "opts": YN},
         {"key": "prtf_gd_sec_prt_yn",  "label": "시간제 시각", "len": 1, "width": 100, "opts": YN},
         {"key": "prtf_bg_bill_msg_yn", "label": "주방 메시지", "len": 1, "width": 100, "opts": YN},
+        # 고객정보 고객명·전화번호 마스킹, 계산서 상품내역 금액 제외에 쓴다 (화면 속성 패널)
+        {"key": "prtf_sct_st", "label": "보안 표시", "len": 1, "width": 80},
         {"key": "sort_no",  "label": "정렬순번", "type": "num", "width": 80},
         {"key": "live_yn",  "label": "사용", "len": 1, "width": 70, "opts": YN},
         {"key": "memo",     "label": "메모", "len": 200, "width": 150},
     ],
     "keep": _KEEP_COMMON + [
         "prtf_fm_dt", "prtf_to_dt", "prtf_barcode_fm_val", "prtf_barcode_to_val",
-        "prtf_sct_st",
     ],
 }
 
@@ -183,30 +203,37 @@ COMPONENT_GRID = {
     # 영역을 골라 걸러 보는 열 (화면에서 드롭다운으로 쓴다)
     "group_col": {"key": "cpt_id", "label": "화면 영역", "labels": CPT_ID_LABELS},
     "new_row": {"shop_id": "SHOP1", "live_yn": "Y", "cpt_dp_yn": "Y"},
+    # component.POS_RUN_ST 는 NOT NULL 이다 — 비어 있으면 매장 INSERT 가 실패한다
+    "fill": {"live_yn": "Y", "pos_run_st": ""},
     "columns": [
         # 코드가 아니라 사람이 읽는 이름으로 고른다
         {"key": "cpt_id",  "label": "화면 영역", "len": 30, "width": 190, "required": True,
          "opts": [{"v": k, "l": v} for k, v in CPT_ID_LABELS.items()]},
         {"key": "pos_id",  "label": "POS",     "len": 10, "width": 80, "required": True},
+        {"key": "pos_run_st", "label": "POS 화면 유형", "len": 10, "width": 90},
         {"key": "cpt_no",  "label": "번호",    "type": "num", "width": 70, "readonly": True},
         {"key": "sort_no", "label": "순서",    "type": "num", "width": 70},
-        {"key": "cpt_fct", "label": "기능",    "len": 50, "width": 160, "required": True},
-        {"key": "cpt_nm",  "label": "표시명",  "len": 50, "width": 150},
+        # 기능이 빈 행이 실제로 있다 (마감화면 타이틀·결제화면 출력 영역 등) — 필수로 두면
+        # 그런 매장은 표를 저장하지 못한다
+        {"key": "cpt_fct", "label": "기능",    "len": 50, "width": 160},
+        {"key": "cpt_nm",  "label": "명칭",    "len": 50, "width": 150},
         {"key": "cpt_dp_yn",  "label": "보임", "len": 1, "width": 70, "opts": YN},
         {"key": "live_yn",    "label": "사용", "len": 1, "width": 70, "opts": YN},
+        {"key": "sct_id",     "label": "보안", "len": 10, "width": 80},
+        {"key": "cpt_1st_img_file", "label": "이미지1", "len": 100, "width": 200},
+        {"key": "cpt_2nd_img_file", "label": "이미지2", "len": 100, "width": 200},
         {"key": "cpt_text_size", "label": "글자 크기", "type": "num", "width": 90},
         {"key": "cpt_text_bold_yn", "label": "굵게", "len": 1, "width": 70, "opts": YN},
         {"key": "cpt_nl_cnt", "label": "줄 수", "type": "num", "width": 70},
         {"key": "memo",    "label": "메모",   "len": 200, "width": 150},
     ],
-    # 좌표·이미지·보안은 표에 두지 않고 원본을 보존한다
+    # 좌표·색상 등 화면 배치 값은 편집하지 않고 원본을 보존한다
     "keep": _KEEP_COMMON + [
-        "pos_run_st", "cpt_fct_dfn", "cpt_sys_yn", "cpt_main_yn",
-        "cpt_1st_img_file", "cpt_2nd_img_file", "cpt_ssd_img_file",
+        "cpt_fct_dfn", "cpt_sys_yn", "cpt_main_yn", "cpt_ssd_img_file",
         "cpt_dp_color", "cpt_dp_color_text", "cpt_fixed_yn",
         "cpt_otd_fct_st", "cpt_otd_fct_run", "cpt_otd_fct_run_arg",
         "cpt_psr", "cpt_dp_x", "cpt_dp_y", "cpt_dp_wdt", "cpt_dp_hgt",
-        "cpt_dp_aln", "cpt_dp_pst", "cpt_tag", "sct_id", "cpt_sct_st",
+        "cpt_dp_aln", "cpt_dp_pst", "cpt_tag", "cpt_sct_st",
     ],
 }
 

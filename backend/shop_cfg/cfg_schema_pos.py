@@ -51,10 +51,14 @@ POS_FIELDS = [
     {"key": "POS_NM", "tbl": "pos", "label": "POS 이름",
      "ctl": "input", "type": "str", "len": 50, "dflt": "", "copy": False,
      "tab": "basic", "sec": "기본", "sort": 110},
+    # 코드는 CubeStation PosConfig.jsx POS_ST_OPTIONS 와 같게. B/F 만 두면 R·K·I 인 POS 는
+    # "선택할 수 없는 값" 으로 [POS별 설정] 저장이 막혔다.
     {"key": "POS_ST", "tbl": "pos", "label": "판매 방식",
      "ctl": "radio", "type": "code", "len": 1, "dflt": "B",
-     "opts": _o(("B", "후불제"), ("F", "선불제")),
-     "tip": "후불제는 주문을 먼저 받고 나중에 계산합니다. 선불제는 주문과 동시에 계산합니다.",
+     "opts": _o(("F", "선불제"), ("B", "후불제(하단)"), ("R", "후불제(우측)"),
+                ("K", "KDS"), ("I", "DID")),
+     "tip": "후불제는 주문을 먼저 받고 나중에 계산합니다. 선불제는 주문과 동시에 계산합니다.\n"
+            "후불제는 메인화면 버튼이 아래쪽(하단)인지 오른쪽(우측)인지로 나뉩니다.",
      "tab": "basic", "sec": "기본", "sort": 120},
     {"key": "POS_RUN_ST", "tbl": "pos", "label": "화면 유형",
      "ctl": "input", "type": "str", "len": 10, "dflt": "", "copy": False,
@@ -71,7 +75,7 @@ POS_FIELDS = [
     {"key": "POS_CLUB_YN", "tbl": "pos", "label": "클럽 버전",
      "ctl": "toggle", "type": "yn", "dflt": "N",
      "tab": "basic", "sec": "기본", "sort": 160},
-    {"key": "LIVE_YN", "tbl": "pos", "label": "이 POS 사용",
+    {"key": "LIVE_YN", "tbl": "pos", "label": "사용",
      "ctl": "toggle", "type": "yn", "dflt": "Y",
      "tab": "basic", "sec": "기본", "sort": 170},
     {"key": "SORT_NO", "tbl": "pos", "label": "순번",

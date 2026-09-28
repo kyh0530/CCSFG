@@ -56,7 +56,14 @@ export async function apiFetchRaw(url, params = null, options = {}) {
       try { window.dispatchEvent(new CustomEvent('webcc:session-expired')); } catch {}
     }
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `HTTP ${res.status}`);
+    // FastAPI 422(요청 형식 오류)는 detail 이 배열 → 그대로 넣으면 "[object Object]" 로 보인다
+    let detail = err.detail;
+    if (Array.isArray(detail)) {
+      detail = detail.map(d => (d?.loc ? `${d.loc.join('.')}: ` : '') + (d?.msg ?? JSON.stringify(d))).join('\n');
+    } else if (detail && typeof detail === 'object') {
+      detail = JSON.stringify(detail);
+    }
+    throw new Error(detail || `HTTP ${res.status}`);
   }
 
   return res.json();

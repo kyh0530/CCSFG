@@ -41,7 +41,7 @@ def _owner_from_shop_payload(body: dict) -> dict:
     """매장본 SHOP 본문에서 소속 정보를 꺼낸다 (로컬 shop 행).
 
     인증 등록에는 본사·브랜드가 비어 있는 매장이 많지만, 매장 POS 가 실제로 쓰는
-    값은 여기 들어 있다. pos_cret_db._snapshot_shop_key 와 같은 자리를 읽는다.
+    값은 여기 들어 있다. master_data/accdt_snapshot_db.snapshot_shop_key 와 같은 자리를 읽는다.
     """
     rows = (body or {}).get("shop") or []
     if not rows:

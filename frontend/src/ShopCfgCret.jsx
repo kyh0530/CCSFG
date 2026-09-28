@@ -17,6 +17,11 @@
  *   화면에 항목을 하드코딩하지 않고 /schema 로 받아 그린다.
  * ⚠ 탭이 설정 종류 셋을 공유하므로 폼 데이터는 이 컴포넌트가 단독 소유한다.
  *   탭마다 상태를 따로 두면 나중 저장이 앞 저장을 덮는다.
+ *
+ * 표로 다루는 설정(프린터 / 출력물 양식 / 화면 버튼)은 CubeStation 과 같은 화면 구성으로 그린다.
+ *   ShopCfgPrinterPanel · ShopCfgPrintFormPanel · ShopCfgComponentPanel
+ *   행 데이터(rows)는 여기서 단독 소유하고 패널은 고친 결과를 onRowsChange 로 돌려준다.
+ *   패널이 쓰는 표시용 키(_uid, _dirty, _new …)는 저장·변경 비교 때 걷어낸다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AlertDialog from './AlertDialog';
@@ -26,10 +31,27 @@ import ShopCfgCopyDialog from './ShopCfgCopyDialog';
 import ShopCfgOptionTable from './ShopCfgOptionTable';
 import ShopCfgShopDialog from './ShopCfgShopDialog';
 import ShopCfgToolsDialog from './ShopCfgToolsDialog';
-import DataGrid from './DataGrid';
+import ShopCfgPrinterPanel, { checkPrinterRows } from './ShopCfgPrinterPanel';
+import ShopCfgPrintFormPanel from './ShopCfgPrintFormPanel';
+import ShopCfgComponentPanel from './ShopCfgComponentPanel';
 import { apiFetchRaw } from './fetchUtils';
 
 const SEL_KEY = 'webcc.shopCfg.accdtId';   // 설정 화면끼리 고른 매장을 공유한다
+
+/* 표로 다루는 설정 → 화면 패널 / 저장 전 확인 */
+const GRID_PANELS = {
+  PRINTER: ShopCfgPrinterPanel,
+  PRINT_FORM: ShopCfgPrintFormPanel,
+  COMPONENT: ShopCfgComponentPanel,
+};
+const GRID_CHECKS = { PRINTER: checkPrinterRows };
+
+/* 화면 표시용 키(_ 로 시작)를 뺀 저장용 행 */
+const stripRow = (r) => {
+  const o = {};
+  Object.keys(r).forEach(k => { if (!k.startsWith('_')) o[k] = r[k]; });
+  return o;
+};
 
 export default function ShopCfgCret({ user, onClose }) {
   const [schema, setSchema] = useState(null);
@@ -46,7 +68,6 @@ export default function ShopCfgCret({ user, onClose }) {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [rows, setRows] = useState([]);            // 표 모드 (프린터·양식·버튼)
   const [baseRows, setBaseRows] = useState([]);
-  const [areaFilter, setAreaFilter] = useState(''); // 화면 버튼: 영역 골라 보기
   const [rowId, setRowId] = useState('');           // POS별 설정: 고른 단말
   const uidRef = useRef(0);
 
@@ -65,7 +86,7 @@ export default function ShopCfgCret({ user, onClose }) {
 
   const dirty = useMemo(
     () => (isGrid
-      ? JSON.stringify(rows.map(({ _uid, ...r }) => r)) !== JSON.stringify(baseRows)  // eslint-disable-line no-unused-vars
+      ? JSON.stringify(rows.map(stripRow)) !== JSON.stringify(baseRows)
       : Object.keys(form).some(k => (form[k] ?? '') !== (baseForm[k] ?? ''))),
     [isGrid, rows, baseRows, form, baseForm],
   );
@@ -100,7 +121,6 @@ export default function ShopCfgCret({ user, onClose }) {
         const list = (d.rows || []).map(r => ({ ...r, _uid: ++uidRef.current }));
         setRows(list);
         setBaseRows(d.rows || []);
-        setAreaFilter('');
       } else {
         setForm(d.form || {});
         setBaseForm(d.form || {});
@@ -191,26 +211,40 @@ export default function ShopCfgCret({ user, onClose }) {
   const doSave = () => {
     if (!shop) { showMsg('매장을 선택하세요.', 'warning'); return; }
     if (!detail?.can_save) {
-      showMsg('이 매장은 아직 기준이 될 설정이 없습니다. 먼저 [가져오기]로 표준 템플릿이나 다른 매장 설정을 불러오세요.', 'warning');
+      showMsg('POS별 설정은 매장 POS가 POS 목록을 올린 뒤에 만들 수 있습니다.\n매장에서 개점이나 마감을 한 번 하면 올라옵니다.', 'warning');
       return;
     }
+    const problem = isGrid ? (GRID_CHECKS[group]?.(rows) || '') : '';
+    if (problem) { showMsg(problem, 'warning'); return; }
+
+    const confirmThen = (message, next) => setConfirmDlg({
+      show: true, type: 'warning', message,
+      onOk: () => { setConfirmDlg(p => ({ ...p, show: false })); next(); },
+    });
     const risky = changedDangerLabels();
-    if (risky.length) {
-      setConfirmDlg({
-        show: true, type: 'warning',
-        message: `주의가 필요한 항목이 바뀌었습니다.\n\n${risky.join('\n')}\n\n이대로 저장할까요?`,
-        onOk: () => { setConfirmDlg(p => ({ ...p, show: false })); runSave(); },
-      });
+    const afterRisky = () => (risky.length
+      ? confirmThen(`주의가 필요한 항목이 바뀌었습니다.\n\n${risky.join('\n')}\n\n이대로 저장할까요?`, runSave)
+      : runSave());
+
+    // 매장이 올린 설정이 없는 새 매장 — 매장 현재 값과 비교할 수 없으니 한 번 더 확인한다
+    if (!isGrid && detail?.fresh) {
+      confirmThen(
+        '이 매장은 매장 POS가 올린 설정이 없습니다.\n'
+        + '지금 화면의 값(가져온 값과 기본값)이 배포하면 매장에 그대로 적용됩니다.\n\n'
+        + '새로 설치하는 매장이 맞으면 저장하세요.\n'
+        + '이미 쓰고 있는 매장이면 취소하고, 매장에서 개점이나 마감을 한 번 한 뒤 다시 여세요.',
+        afterRisky,
+      );
       return;
     }
-    runSave();
+    afterRisky();
   };
 
   const runSave = async () => {
     setLoading(true);
     try {
       const body = isGrid
-        ? { accdt_id: shop.accdt_id, group, rows: rows.map(({ _uid, ...r }) => r) }  // eslint-disable-line no-unused-vars
+        ? { accdt_id: shop.accdt_id, group, rows: rows.map(stripRow) }
         : { accdt_id: shop.accdt_id, group, form, row_id: rowId };
       const d = await apiFetchRaw('/api/shop-cfg-cret/save', null, {
         method: 'POST', body: JSON.stringify(body),
@@ -218,8 +252,15 @@ export default function ShopCfgCret({ user, onClose }) {
       if (!isGrid) setBaseForm(form);
       await loadDetail(shop.accdt_id);
       const n = (d?.saved || []).length;
-      showMsg(n ? `저장했습니다. 매장에 내려보내려면 [배포]를 누르세요.`
-                : '바뀐 내용이 없습니다.', n ? 'success' : 'info');
+      // 새 매장은 POS 목록을 몰라 POS에 걸리는 항목을 저장하지 않는다 (백엔드 save_detail)
+      const skipped = d?.skipped || [];
+      const skipNote = skipped.length
+        ? `\n\n매장의 POS 목록을 아직 몰라 아래 ${skipped.length}개 항목은 저장하지 않았습니다.\n`
+          + `${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ' 등' : ''}\n`
+          + '매장 POS가 설정을 올린 뒤 다시 저장하세요.'
+        : '';
+      showMsg((n ? `저장했습니다. 매장에 내려보내려면 [배포]를 누르세요.`
+                 : '바뀐 내용이 없습니다.') + skipNote, n ? 'success' : 'info');
     } catch (e) {
       showMsg(`저장 오류: ${e.message}`, 'error');
     } finally {
@@ -238,11 +279,17 @@ export default function ShopCfgCret({ user, onClose }) {
         setConfirmDlg(p => ({ ...p, show: false }));
         setLoading(true);
         try {
-          await apiFetchRaw('/api/shop-cfg-cret/publish', null, {
+          const d = await apiFetchRaw('/api/shop-cfg-cret/publish', null, {
             method: 'POST', body: JSON.stringify({ accdt_id: shop.accdt_id, group }),
           });
           await loadDetail(shop.accdt_id);
-          showMsg('배포했습니다. 매장이 받아가면 목록에 적용됨으로 바뀝니다.', 'success');
+          // published = 이번에 새로 '배포 대기'로 올린 건수 (cfg_store.publish)
+          if (d?.published > 0) {
+            showMsg('배포했습니다. 매장이 받아가면 목록에 적용됨으로 바뀝니다.', 'success');
+          } else {
+            showMsg('새로 내려보낼 설정이 없습니다.\n'
+              + '이미 배포해서 매장이 받아가길 기다리는 중이거나, 이 설정 종류에 저장한 내용이 없습니다.', 'info');
+          }
         } catch (e) {
           showMsg(`배포 오류: ${e.message}`, 'error');
         } finally { setLoading(false); }
@@ -263,60 +310,8 @@ export default function ShopCfgCret({ user, onClose }) {
     showMsg(`${d.source_label || '원본'}에서 불러왔습니다. 확인 후 저장하세요.`, 'info');
   };
 
-  /* ── 표 편집 ── */
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
-
-  const gridColumns = useMemo(() => {
-    const cols = schema?.grid?.columns || [];
-    return cols.map(c => ({
-      key: c.key,
-      label: c.label,
-      width: c.width || 110,
-      type: c.type === 'num' ? 'num' : (c.opts ? 'select' : undefined),
-      options: c.opts ? c.opts.map(o => ({ value: o.v, label: o.l })) : undefined,
-      noSum: true,
-      editable: !c.readonly,
-    }));
-  }, [schema]);
-
-  /* 화면 버튼은 영역이 많아 한 번에 보면 읽기 어렵다. 영역을 골라 걸러 본다. */
-  const areaCol = schema?.grid?.group_col;
-  const areaOptions = useMemo(() => {
-    if (!areaCol) return [];
-    const labels = areaCol.labels || {};
-    const seen = new Map();
-    rows.forEach(r => {
-      const v = r[areaCol.key];
-      if (v && !seen.has(v)) seen.set(v, labels[v] || v);
-    });
-    return [...seen.entries()];
-  }, [rows, areaCol]);
-
-  const viewRows = useMemo(() => {
-    if (!areaCol || !areaFilter) return rows;
-    return rows.filter(r => r[areaCol.key] === areaFilter);
-  }, [rows, areaCol, areaFilter]);
-
-  const viewRef = useRef(viewRows);
-  viewRef.current = viewRows;
-
-  /* 걸러 보는 중이면 화면 인덱스와 원본이 어긋난다 — _uid 로 원본을 찾는다 */
-  const handleCellChange = useCallback((rowIdx, key, value) => {
-    const target = viewRef.current?.[rowIdx];
-    if (!target || target[key] === value) return;
-    setRows(prev => prev.map(r => (r._uid === target._uid ? { ...r, [key]: value } : r)));
-  }, []);
-
-  const addRow = () => {
-    const base = { ...(schema?.grid?.new_row || {}), _uid: ++uidRef.current };
-    if (areaCol && areaFilter) base[areaCol.key] = areaFilter;
-    (schema?.grid?.columns || []).forEach(c => {
-      if (!(c.key in base)) base[c.key] = '';
-    });
-    setRows(prev => [...prev, base]);
-  };
-
+  /* 표로 다루는 설정의 화면 패널 (프린터 / 출력물 양식 / 화면 버튼) */
+  const GridPanel = isGrid ? GRID_PANELS[group] : null;
 
   /* POS별 설정 — 단말을 바꾸면 그 행을 다시 읽는다 */
   const switchRow = (rid) => {
@@ -424,57 +419,37 @@ export default function ShopCfgCret({ user, onClose }) {
             </div>
           )}
 
-          {shop && detail && !detail.can_save && (
+          {shop && detail && detail.mode === 'form' && (detail.fresh || !detail.can_save) && (
             <div style={{ margin: 10, padding: '10px 12px', borderRadius: 4,
                           background: '#fffbeb', border: '1px solid #fde68a',
                           fontSize: 12, color: '#92400e', lineHeight: 1.6 }}>
-              이 매장은 아직 기준이 될 설정이 없습니다. 매장 POS가 한 번도 설정을 올리지 않았거나
-              새로 설치하는 매장입니다.
-              <br />[가져오기]로 표준 템플릿이나 잘 돌아가는 다른 매장 설정을 먼저 불러오세요.
+              {detail.can_save ? (
+                <>
+                  이 매장은 매장 POS가 올린 설정이 아직 없습니다. (새로 설치하는 매장)
+                  <br />[가져오기]로 표준 템플릿이나 잘 돌아가는 다른 매장 설정을 불러온 뒤 저장하고 배포하세요.
+                  화면의 값이 그대로 매장에 적용되니, 이미 쓰고 있는 매장이면 매장에서 개점이나 마감을 한 번 한 뒤 다시 여세요.
+                </>
+              ) : (
+                <>
+                  POS별 설정은 매장 POS가 POS 목록을 올린 뒤에 만들 수 있습니다.
+                  <br />매장에서 개점이나 마감을 한 번 하면 올라옵니다. 매장 전체에 걸리는 항목은 [매장 옵션]에서 먼저 저장할 수 있습니다.
+                </>
+              )}
             </div>
           )}
 
-          {/* 표로 다루는 설정 — 프린터 / 출력물 양식 / 화면 버튼 */}
-          {shop && schema && isGrid && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
-                            padding: '6px 12px', background: '#f9fafb',
-                            borderBottom: '1px solid #e5e7eb' }}>
-                {areaCol && (
-                  <>
-                    <span style={{ fontSize: 12, color: '#374151' }}>{areaCol.label}</span>
-                    <select value={areaFilter} onChange={e => setAreaFilter(e.target.value)}
-                            style={{ height: 26, fontSize: 12, border: '1px solid #ccc',
-                                     borderRadius: 3, padding: '0 6px', minWidth: 200 }}>
-                      <option value="">전체</option>
-                      {areaOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </>
-                )}
-                <button type="button" className="toolbar-btn new" onClick={addRow}>행 추가</button>
-                <span style={{ fontSize: 11, color: '#6b7280', marginLeft: 'auto' }}>
-                  {viewRows.length}행{areaFilter ? ` (전체 ${rows.length})` : ''}
-                </span>
-              </div>
-              {schema?.grid?.tip && (
-                <div style={{ padding: '6px 12px', fontSize: 11, color: '#4b5563',
-                              background: '#fff', borderBottom: '1px solid #e5e7eb',
-                              flexShrink: 0 }}>
-                  {schema.grid.tip}
-                </div>
-              )}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid
-                  menuId="m_shop_cfg_cret"
-                  gridId={group}
-                  columns={gridColumns}
-                  data={viewRows}
-                  onCellChange={handleCellChange}
-                  excelName={schema?.grid?.label || '설정'}
-                  emptyMessage="등록된 내용이 없습니다. [행 추가]로 만들거나 [가져오기]로 불러오세요."
-                />
-              </div>
-            </>
+          {/* 표로 다루는 설정 — CubeStation 과 같은 화면 구성 (프린터 / 출력물 양식 / 화면 버튼) */}
+          {shop && schema && isGrid && detail?.mode === 'grid' && detail?.group === group && GridPanel && (
+            <GridPanel
+              key={`${group}:${shop.accdt_id}`}
+              rows={rows}
+              shopRows={detail?.shop_rows || []}
+              refs={detail?.refs || {}}
+              onRowsChange={setRows}
+              uidRef={uidRef}
+              showMsg={showMsg}
+              setConfirmDlg={setConfirmDlg}
+            />
           )}
 
           {shop && schema && !isGrid && (

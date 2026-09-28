@@ -3,14 +3,18 @@
  * PB w_pos_cret 변환
  *
  * 구조: 좌측 POS 목록(dw_1) + 우측 선택 POS 설정 폼(dw_2: d_pos_cret_option1)
- * - 신규: POS ID 자동채번 (서버 처리), 기본값 설정
+ * - 신규: POS ID 직접 입력 (비우면 서버가 자동채번), 기본값 설정
+ * - Y/N 로 두었던 pos 표 칸은 매장 POS 설정 정의(/api/shop-cfg-cret/schema)대로 토글·선택·입력으로 그린다
  * - 저장: 신규/수정 행 일괄 저장
  * - 삭제: 선택 POS 즉시 삭제 후 목록 갱신
  * - pos_mst_yn='Y' 설정 시 동일 매장 다른 POS 자동 'N' 처리
  */
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
+import ToggleSwitch from './ToggleSwitch';
+import './ToggleSwitch.css';
 import ShopPosImportDialog from './ShopPosImportDialog';
+import { ShopImportButton } from './ShopSnapshotImportDialog';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
@@ -20,15 +24,31 @@ import { useAbort, apiFetchRaw } from './fetchUtils';
 const MENU_ID = 'm_pos_cret';
 
 /* ── 드롭다운 옵션 ── */
+/* POS 유형·화면 유형 — CubeStation PosConfig.jsx POS_ST_OPTIONS / POS_RUN_ST_OPTIONS 와 같은 코드·이름.
+   후불제는 메인화면 버튼 위치로 B(하단)·R(우측)이 갈린다(화면 버튼 설정 ShopCfgComponentPanel 도 같은 구분).
+   P(프린터 서버)는 PB 시절 코드라 기존 자료를 위해 남긴다. 목록에 없는 값은 폼에서 '(기존값)' 으로 보존된다. */
 const OPT_POS_ST = [
-  { value: 'R', label: '후불제' },
   { value: 'F', label: '선불제' },
-  { value: 'K', label: '주방 관리(KDS)' },
+  { value: 'B', label: '후불제(하단)' },
+  { value: 'R', label: '후불제(우측)' },
+  { value: 'K', label: 'KDS' },
+  { value: 'I', label: 'DID' },
   { value: 'P', label: '프린터 서버' },
 ];
 const OPT_RUN_ST = [
-  { value: 'F_ST_1', label: '후불제 메인' },
-  { value: 'F_ST_2', label: '선불제 메인' },
+  { value: 'F_ST_3', label: '일체형2' },
+  { value: 'CDPOS', label: 'CDPOS' },
+  { value: 'R_ST_3', label: 'CRPOS(유통형)' },
+  { value: 'F_ST_1', label: '분리형(주문,결제)' },
+  { value: 'F_ST_2', label: '일체형1' },
+  { value: 'R_ST_1', label: '유통형1' },
+  { value: 'R_ST_2', label: '유통형2' },
+  { value: 'D_ST_1', label: '배달형' },
+  { value: 'K_ST_2', label: '키오스크(1080*1920)' },
+  { value: 'K_ST_3', label: '키오스크(768*1024)' },
+  { value: 'K_ST_R1', label: '유통키오스크(1080*1920)' },
+  { value: 'K_ST_R2', label: '유통키오스크(768*1024)' },
+  { value: 'T_ST_1', label: '태블릿(안드로이드)' },
 ];
 const OPT_KDS_ID = [
   { value: '', label: '-' },
@@ -54,16 +74,60 @@ const OPT_YN = [
   { value: 'Y', label: 'Y' },
   { value: 'N', label: 'N' },
 ];
-
-/* ── 좌측 목록 컬럼 ── */
-const LIST_COLS = [
-  { key: 'pos_id', label: 'POS ID', width: 70 },
-  { key: 'pos_nm', label: 'POS명', width: 150 },
-  { key: 'pos_st', label: '상태', width: 90,
-    format: v => OPT_POS_ST.find(o => o.value === v)?.label || v },
-  { key: 'live_yn', label: '사용', width: 45, align: 'center' },
-  { key: 'sort_no', label: '순번', width: 45, type: 'num', noSum: true },
+/* 주변장치 — CubeStation PosConfig.jsx 연결 장비 탭(PORT_OPTIONS·BAUD_OPTIONS·제조사·수신유형)과 같은 값.
+   pos 표에서 포트는 숫자(1=COM1), 속도는 숫자(저울만 문자) — 값은 문자열로 주고받고 서버가 형 변환한다. */
+const OPT_PORT = [
+  { value: '', label: '(선택)' },
+  ...Array.from({ length: 20 }, (_, i) => ({ value: String(i + 1), label: `COM${i + 1}` })),
 ];
+const OPT_BAUD = [
+  { value: '', label: '(선택)' },
+  ...['4800', '9600', '19200', '38400', '57600', '115200'].map(v => ({ value: v, label: v })),
+];
+const OPT_CID_MKR = [
+  { value: '', label: '(선택)' },
+  { value: 'B1', label: '배달정보(1PORT)' }, { value: 'BD', label: '배달정보(2~4)' },
+  { value: 'BT', label: '부르미' },
+];
+const OPT_CID_ST = [
+  { value: '', label: '(선택)' },
+  { value: '2', label: '수신시 무조건 신규주문' }, { value: '3', label: '테이블화면에서만 신규주문' },
+];
+const OPT_PGR_MKR = [
+  { value: '', label: '(선택)' },
+  { value: 'LM', label: '링크맨(푸드코트)' }, { value: 'L1', label: '링크맨(일반)' },
+  { value: 'BT', label: '벨텍,NE콜' }, { value: 'LD', label: '리텍디스펜서' }, { value: 'LT', label: '리텍' },
+];
+
+/* ── 좌측 목록 컬럼 — POS 화면(1024×768)에서 우측 설정 폼 자리를 남기도록 좁게.
+   순번·사용은 폼에 있고, 사용 안 함인 POS 는 목록에 빨간 취소선으로 보인다(cancelField) ── */
+const LIST_COLS = [
+  { key: 'pos_id', label: 'POS ID', width: 58 },
+  { key: 'pos_nm', label: 'POS명', width: 96 },
+  { key: 'pos_st', label: '상태', width: 78,            // '후불제(하단)' 이 들어가는 폭
+    format: v => OPT_POS_ST.find(o => o.value === v)?.label || v },
+];
+const LIST_W_DEFAULT = 284;             // 좌측 목록 기본 폭 (드래그로 조절) — 1024 화면에서 우측 2열 유지
+const LIST_W_MIN = 200;
+const LIST_W_MAX = 560;
+
+/* ── Y/N 선택으로 두었던 칸의 실제 입력 방식 ──
+   매장 POS 설정(/api/shop-cfg-cret/schema, POS별 설정·매장 옵션)의 pos 표 정의를 그대로 쓴다.
+   이 화면은 pos 표를 다루는데 Y/N 로만 그려 두어, 실제로는 여러 값(A·P·S…)이거나 매수 입력인 칸이
+   잘못 보이고 이름도 틀린 칸이 있었다(예: pos_fgt_yn = 지문인식기 사용).
+     type 'yn'           → on/off 토글
+     선택지(opts)가 있음 → 그 선택지로 고르는 칸
+     그 밖               → 입력칸
+   정의를 못 받으면 이름이 _yn 으로 끝나는 칸만 토글, 나머지는 원래대로 Y/N 선택. */
+const resolveYnField = (f, def) => {
+  if (!def) return { ...f, kind: f.key.endsWith('_yn') ? 'toggle' : 'select' };
+  const base = { ...f, label: f.keepLabel ? f.label : (def.label || f.label), tip: def.tip || '' };
+  if (def.type === 'yn') return { ...base, kind: 'toggle' };
+  if (def.opts?.length) {
+    return { ...base, kind: 'select', options: def.opts.map(o => ({ value: o.v, label: o.l })) };
+  }
+  return { ...base, kind: 'input', options: undefined, type: undefined, maxLength: def.len };
+};
 
 /* ── 폼 섹션 정의 ── */
 const FORM_SECTIONS = [
@@ -127,31 +191,53 @@ const FORM_SECTIONS = [
       { key: 'pos_odr_gd_yn',           label: '주문상품 표시',  type: 'select', options: OPT_YN },
     ],
   },
+  /* 주변장치 — 장치마다 소제목, [사용 | 종류] 한 줄, [포트 | 속도] 한 줄 (newRow = 새 줄 왼쪽에서 시작).
+     keepLabel: 소제목이 장치 이름을 말해 주므로 짧은 이름을 그대로 쓴다(정의 이름으로 바꾸지 않음). */
   {
-    title: 'CDD / 스캐너 / 라벨',
+    title: '주변장치',
     fields: [
-      { key: 'pos_cdd_yn',       label: 'CDD 사용',    type: 'select', options: OPT_YN },
-      { key: 'cdd_id',           label: 'CDD ID' },
-      { key: 'pos_cdd_port',     label: 'CDD 포트',    type: 'num' },
-      { key: 'pos_cdd_bdt',      label: 'CDD 속도',    type: 'num' },
-      { key: 'pos_cdd_close_st', label: 'CDD 마감',    type: 'select', options: OPT_YN },
-      { key: 'pos_scn_yn',       label: '스캐너 사용', type: 'select', options: OPT_YN },
-      { key: 'pos_scn_port',     label: '스캐너 포트', type: 'num' },
-      { key: 'pos_scn_bdt',      label: '스캐너 속도', type: 'num' },
-      { key: 'pos_scn_value',    label: '스캐너 값' },
-      { key: 'pos_lbt_st',       label: '라벨 바코드', type: 'select', options: OPT_YN },
-      { key: 'pos_lbt_prt_st',   label: '라벨 출력',   type: 'select', options: OPT_YN },
+      { header: '카드리더' },
+      { key: 'pos_cdd_yn',       label: '사용',      type: 'select', options: OPT_YN, keepLabel: true },
+      { key: 'cdd_id',           label: '장비 ID' },
+      { key: 'pos_cdd_port',     label: '포트',      type: 'select', options: OPT_PORT, newRow: true },
+      { key: 'pos_cdd_bdt',      label: '속도',      type: 'select', options: OPT_BAUD },
+      { key: 'pos_cdd_close_st', label: '종료 방식', type: 'select', options: OPT_YN, keepLabel: true },
+
+      { header: '바코드 스캐너' },
+      { key: 'pos_scn_yn',       label: '사용',      type: 'select', options: OPT_YN, keepLabel: true },
+      { key: 'pos_scn_value',    label: '자릿수값' },
+      { key: 'pos_scn_port',     label: '포트',      type: 'select', options: OPT_PORT, newRow: true },
+      { key: 'pos_scn_bdt',      label: '속도',      type: 'select', options: OPT_BAUD },
+
+      { header: '전화 수신기 (CID)' },
+      { key: 'pos_cid_yn',       label: '사용',      type: 'select', options: OPT_YN, keepLabel: true },
+      { key: 'pos_cid_mkr',      label: '제조사',    type: 'select', options: OPT_CID_MKR },
+      { key: 'pos_cid_port',     label: '포트',      type: 'select', options: OPT_PORT, newRow: true },
+      { key: 'pos_cid_bdt',      label: '속도',      type: 'select', options: OPT_BAUD },
+      { key: 'pos_cid_st',       label: '수신유형',  type: 'select', options: OPT_CID_ST },
+
+      { header: '진동벨 (호출벨)' },
+      { key: 'pos_pgr_yn',       label: '사용',      type: 'select', options: OPT_YN, keepLabel: true },
+      { key: 'pos_pgr_mkr',      label: '제조사',    type: 'select', options: OPT_PGR_MKR },
+      { key: 'pos_pgr_port',     label: '포트',      type: 'select', options: OPT_PORT, newRow: true },
+      { key: 'pos_pgr_bdt',      label: '속도',      type: 'select', options: OPT_BAUD },
+      { key: 'pos_pgr_bs_id',    label: '기지국 ID', type: 'num' },
+      { key: 'pos_pgr_clt_yn',   label: '회수 기능', type: 'select', options: OPT_YN, keepLabel: true },
+
+      { header: '저울' },
+      { key: 'pos_scale_yn',     label: '사용',      type: 'select', options: OPT_YN, keepLabel: true },
+      { key: 'pos_scale_port',   label: '포트',      type: 'select', options: OPT_PORT, newRow: true },
+      { key: 'pos_scale_baud',   label: '속도',      type: 'select', options: OPT_BAUD },
     ],
   },
   {
-    title: '저울 / 재고',
+    title: '라벨 / 재고',
     fields: [
-      { key: 'pos_scale_yn',       label: '저울 사용',  type: 'select', options: OPT_YN },
-      { key: 'pos_scale_port',     label: '저울 포트',  type: 'num' },
-      { key: 'pos_scale_baud',     label: '저울 속도' },
-      { key: 'pos_gd_ea_yn',       label: '상품 수량',  type: 'select', options: OPT_YN },
-      { key: 'pos_stk_dp_yn',      label: '재고 표시',  type: 'select', options: OPT_YN },
-      { key: 'pos_sold_out_dp_yn', label: '품절 표시',  type: 'select', options: OPT_YN },
+      { key: 'pos_lbt_st',         label: '라벨 바코드', type: 'select', options: OPT_YN },
+      { key: 'pos_lbt_prt_st',     label: '라벨 출력',   type: 'select', options: OPT_YN },
+      { key: 'pos_gd_ea_yn',       label: '상품 수량',   type: 'select', options: OPT_YN },
+      { key: 'pos_stk_dp_yn',      label: '재고 표시',   type: 'select', options: OPT_YN },
+      { key: 'pos_sold_out_dp_yn', label: '품절 표시',   type: 'select', options: OPT_YN },
     ],
   },
   {
@@ -199,9 +285,10 @@ const fldStyle = {
   padding: '0 6px', width: '100%', boxSizing: 'border-box', background: '#fff',
 };
 const fldStyleRo = { ...fldStyle, background: '#f3f4f6', color: '#6b7280' };
+// 라벨은 좁은 화면에서 두 줄까지 넘어가게 둔다 (한 줄 고정 130px 이면 1024 화면에서 입력칸이 60px 로 찌그러짐)
 const lblStyle = {
-  fontSize: 11, color: '#6b7280', whiteSpace: 'nowrap',
-  width: 130, flexShrink: 0, paddingTop: 5,
+  fontSize: 11, color: '#6b7280', whiteSpace: 'normal', wordBreak: 'keep-all', lineHeight: 1.25,
+  width: 100, flexShrink: 0, paddingTop: 4,
 };
 
 export default function PosCret({ user, onClose }) {
@@ -225,6 +312,52 @@ export default function PosCret({ user, onClose }) {
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', type: 'confirm', onOk: null });
   const [importDlg, setImportDlg] = useState(false);   // 매장 POS 설정 가져오기
+
+  /* ── pos 표 항목 정의 (매장 POS 설정과 같은 원본) — Y/N 로 두었던 칸을 제대로 그리기 위함 ── */
+  const [posDefs, setPosDefs] = useState({});
+  useEffect(() => {
+    const ctrl = new AbortController();
+    (async () => {
+      try {
+        const opts = { signal: ctrl.signal };
+        const [dev, shopOpt] = await Promise.all([
+          apiFetchRaw('/api/shop-cfg-cret/schema', { group: 'POS_DEV' }, opts),
+          apiFetchRaw('/api/shop-cfg-cret/schema', { group: 'SHOP_OPT' }, opts),
+        ]);
+        const m = {};
+        [dev, shopOpt].forEach(d => (d?.fields || []).forEach(f => {
+          const k = String(f.key || '').toLowerCase();
+          if (f.tbl === 'pos' && k && !m[k]) m[k] = f;   // POS별 설정 정의 우선
+        }));
+        setPosDefs(m);
+      } catch (e) {
+        if (e.name !== 'AbortError') console.warn('POS 항목 정의를 불러오지 못해 기본 방식으로 표시합니다:', e.message);
+      }
+    })();
+    return () => ctrl.abort();
+  }, []);
+
+  /* ── 좌측 목록 폭 (드래그로 조절) ── */
+  const [listW, setListW] = useState(LIST_W_DEFAULT);
+  const dragRef = useRef({ x: 0, w: LIST_W_DEFAULT });
+  const onResizeStart = useCallback((e) => {
+    e.preventDefault();
+    dragRef.current = { x: e.clientX, w: listW };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    const onMove = (ev) => {
+      const next = dragRef.current.w + (ev.clientX - dragRef.current.x);
+      setListW(Math.min(LIST_W_MAX, Math.max(LIST_W_MIN, next)));
+    };
+    const onUp = () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }, [listW]);
 
   /* ── 선택된 행 ── */
   const selectedRow = data.find(r => r._uid === selectedUid) || null;
@@ -415,7 +548,8 @@ export default function PosCret({ user, onClose }) {
     }
 
     return (
-      <div style={{ padding: '8px 12px', overflowY: 'auto', height: '100%', boxSizing: 'border-box' }}>
+      <div style={{ padding: '8px 12px', overflowY: 'auto', height: '100%', boxSizing: 'border-box',
+        maxWidth: 900 }}>
         {selectedRow._isNew && (
           <div style={{ marginBottom: 8, padding: '4px 10px', background: '#eff6ff',
             border: '1px solid #bfdbfe', borderRadius: 4, fontSize: 12, color: '#1d4ed8' }}>
@@ -429,21 +563,45 @@ export default function PosCret({ user, onClose }) {
               borderBottom: '1px solid #e5e7eb', paddingBottom: 4, marginBottom: 8 }}>
               {section.title}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px' }}>
-              {section.fields.map(f => {
+            {/* 1행 2열 고정 — 주변장치의 [포트 | 속도] 처럼 짝인 항목이 화면 폭과 관계없이 한 줄에 놓인다 */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+              gap: '4px 14px' }}>
+              {section.fields.map((f0, i) => {
+                if (f0.header) {
+                  // 장치 소제목 (한 줄 전체)
+                  return (
+                    <div key={`h-${i}`} style={{ gridColumn: '1 / -1', fontSize: 11, fontWeight: 700,
+                      color: '#2563eb', marginTop: i ? 6 : 0, paddingBottom: 2,
+                      borderBottom: '1px dashed #e5e7eb' }}>{f0.header}</div>
+                  );
+                }
+                // Y/N 로 두었던 칸은 실제 정의대로 (토글 / 선택지 / 입력)
+                const f = f0.options === OPT_YN ? resolveYnField(f0, posDefs[f0.key])
+                  : { ...f0, kind: f0.type === 'select' ? 'select' : 'input' };
                 const val = selectedRow[f.key] ?? '';
                 const isRo = f.readOnly;
-                const isWide = f.wide;
+                // 토글은 값이 Y/N(빈 값)일 때만. 다른 값이면 지워지지 않게 선택칸으로 보여준다
+                const kind = f.kind === 'toggle' && !['Y', 'N', ''].includes(String(val)) ? 'select' : f.kind;
+                const opts = kind === 'select' ? (f.options || OPT_YN) : [];
+                // 포트·속도 0 은 '지정 안 함' — 화면에서만 (선택)으로 보인다(값은 건드리기 전까지 그대로)
+                const selVal = (opts === OPT_PORT || opts === OPT_BAUD) && String(val) === '0' ? '' : String(val ?? '');
+                const unknown = kind === 'select' && selVal !== '' && !opts.some(o => o.value === selVal);
                 return (
-                  <div key={f.key}
-                    style={{ display: 'flex', alignItems: 'flex-start', gap: 6,
-                      gridColumn: isWide ? 'span 2' : undefined }}>
+                  <div key={f.key} title={f.tip || undefined}
+                    style={{ display: 'flex', alignItems: 'flex-start', gap: 6, minHeight: 28,
+                      gridColumn: f.wide ? '1 / -1' : (f.newRow ? '1 / 2' : undefined) }}>
                     <span style={lblStyle}>{f.label}</span>
-                    {f.type === 'select' ? (
-                      <select value={val ?? ''}
+                    {kind === 'toggle' ? (
+                      <div style={{ paddingTop: 3 }}>
+                        <ToggleSwitch checked={val === 'Y'}
+                          onChange={on => handleFormChange(f.key, on ? 'Y' : 'N')} />
+                      </div>
+                    ) : kind === 'select' ? (
+                      <select value={selVal}
                         onChange={e => handleFormChange(f.key, e.target.value)}
                         style={fldStyle}>
-                        {f.options.map(o => (
+                        {unknown && <option value={selVal}>{selVal} (기존값)</option>}
+                        {opts.map(o => (
                           <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </select>
@@ -453,6 +611,7 @@ export default function PosCret({ user, onClose }) {
                           type={f.type === 'num' ? 'number' : 'text'}
                           value={val ?? ''}
                           readOnly={isRo}
+                          maxLength={f.maxLength || undefined}
                           onChange={e => !isRo && handleFormChange(f.key, e.target.value)}
                           style={{ ...(isRo ? fldStyleRo : fldStyle), width: '100%' }}
                         />
@@ -497,16 +656,16 @@ export default function PosCret({ user, onClose }) {
             onChange={e => setLiveAll(e.target.checked)} />
           전체조회
         </label>
-        <button type="button" className="pos-import-btn"
+        <ShopImportButton
           disabled={!filters.s_id || !filters.shop_id || filters.shop_id === 'ALL'}
           onClick={() => setImportDlg(true)}>
           매장 POS 가져오기
-        </button>
+        </ShopImportButton>
       </PageToolbar>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
         {/* 좌측: POS 목록 */}
-        <div style={{ width: 370, flexShrink: 0, borderRight: '1px solid #e5e7eb',
+        <div style={{ width: listW, flexShrink: 0,
           display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <DataGrid
             menuId={MENU_ID}
@@ -522,6 +681,14 @@ export default function PosCret({ user, onClose }) {
               row._isNew ? 'pos-row-new' : ''
             }
           />
+        </div>
+
+        {/* 목록 폭 조절 핸들 */}
+        <div onMouseDown={onResizeStart} title="드래그하여 너비 조절"
+          style={{ width: 6, cursor: 'col-resize', flexShrink: 0, position: 'relative',
+            background: '#f9fafb', borderLeft: '1px solid #e5e7eb' }}>
+          <div style={{ position: 'absolute', top: '50%', left: 1, width: 3, height: 32,
+            marginTop: -16, borderRadius: 2, background: '#cbd5e1' }} />
         </div>
 
         {/* 우측: 설정 폼 */}
@@ -552,11 +719,6 @@ export default function PosCret({ user, onClose }) {
       <style>{`
         .pos-row-selected td { background: #eff6ff !important; }
         .pos-row-new td { background: #f0fdf4 !important; }
-        .pos-import-btn { height: 26px; padding: 0 10px; font-size: 12px; font-weight: 600;
-          color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px;
-          cursor: pointer; white-space: nowrap; }
-        .pos-import-btn:hover:not(:disabled) { background: #dbeafe; border-color: #60a5fa; }
-        .pos-import-btn:disabled { opacity: .45; cursor: not-allowed; }
       `}</style>
     </div>
   );
