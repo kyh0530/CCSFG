@@ -289,6 +289,8 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
                CASE WHEN snap.SHOP_ACCDT_ID IS NULL THEN 'N' ELSE 'Y' END AS has_snap,
                s.SHOP_KIOSK_YN    AS kiosk_yn,
                s.TABLET_YN        AS tablet_yn,
+               -- AI 기능 사용 (webCC AI 전 기능 공통 스위치, db_scripts/cube_accdt_shop_ai_yn_alter.sql)
+               ISNULL(s.SHOP_AI_YN, 'N') AS ai_yn,
                s.TOOL_VERSION     AS tool_ver,
                s.LIVE_YN          AS live_yn,
                s.SHOP_STOP_YN     AS stop_yn,
@@ -384,6 +386,7 @@ def fetch_shop_one(conn: pyodbc.Connection, accdt_id: str) -> dict:
                s.SHOP_ONR_NM AS onr_nm, s.P_ID AS p_id, s.H_ID AS h_id, s.S_ID AS s_id,
                s.SHOP_BIZ_NO AS shop_biz_no,
                s.SHOP_KIOSK_YN AS kiosk_yn, s.TABLET_YN AS tablet_yn,
+               ISNULL(s.SHOP_AI_YN, 'N') AS ai_yn,
                s.TOOL_VERSION AS tool_ver, s.LIVE_YN AS live_yn, s.SHOP_STOP_YN AS stop_yn,
                -- 서버 범위(전용 서버 계정) 권한 판정용
                s.SVR_KD AS svr_kd, s.SHOP_CC_ID AS shop_cc_id,
@@ -486,3 +489,40 @@ def revoke_token(conn: pyodbc.Connection, accdt_id: str) -> dict:
     n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
     conn.commit()
     return {"changed": n}
+
+
+# ── AI 기능 사용 (SHOP_AI_YN) ──────────────────────────
+# webCC AI 기능(상품 다국어 번역 등) 전체의 매장별 공통 스위치.
+# 인증 사이트(accdt/auth_detail.php) 와 여기 두 곳에서 켜고 끈다. 둘 다 본사(CC 마스터) 전용.
+
+def fetch_ai_yn(conn: pyodbc.Connection, accdt_id: str) -> dict:
+    """현재 AI 기능 사용 여부. 화면이 들고 있는 매장 행은 오래됐을 수 있어 매번 새로 읽는다."""
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT TOP 1 ISNULL(SHOP_AI_YN, 'N') AS ai_yn FROM SHOP WITH(NOLOCK) "
+        " WHERE SHOP_ACCDT_ID = ?",
+        accdt_id,
+    )
+    rows = rows_to_dicts(cur)
+    return rows[0] if rows else {"ai_yn": "N"}
+
+
+def set_ai_yn(conn: pyodbc.Connection, accdt_id: str, ai_yn: str, username: str) -> dict:
+    """AI 기능 사용을 켜거나 끈다. 누가 바꿨는지 설정 이력(SHOP_CFG_LOG)에 남긴다.
+
+    MOD_USRID/MOD_DT 는 건드리지 않는다 — 인증 정보 수정 시각과 섞이지 않게
+    (reissue_token 과 같은 원칙).
+    """
+    from shop_cfg.cfg_store import write_log   # 순환 참조 방지
+    yn = "Y" if ai_yn == "Y" else "N"
+    cur = conn.cursor()
+    cur.execute(
+        "UPDATE SHOP SET SHOP_AI_YN = ? WHERE SHOP_ACCDT_ID = ?",
+        (yn, accdt_id),
+    )
+    n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+    if n:
+        write_log(cur, accdt_id, "AI", "AI", username=username,
+                  msg="AI 기능 사용 켬" if yn == "Y" else "AI 기능 사용 끔")
+    conn.commit()
+    return {"changed": n, "ai_yn": yn}

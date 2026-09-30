@@ -4,7 +4,7 @@
 분류 캐스케이딩: /gdh → /gdmj → /gdmr
 """
 import pyodbc
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from typing import List
 
@@ -179,10 +179,41 @@ class GoodsSaveRequest(BaseModel):
     target_shop_ids: List[str]
     goods_rows: List[dict]
 
+# AI 다국어 번역 컬럼 — 사용자가 손으로 고쳐 저장하면 AI 수정 피드백으로 남긴다
+_AI_TRANS_COLS = {'gd_eng_nm', 'gd_chn_nm', 'gd_jpn_nm', 'gd_desc_eng', 'gd_desc_chn', 'gd_desc_jpn'}
+
+
+def _queue_ai_feedback(request: Request, background: BackgroundTasks, h_id: str, s_id: str, rows: list):
+    """번역 컬럼을 고친 행(_chg)이 있으면 저장 응답을 보낸 뒤 AI 수정 피드백을 기록한다.
+
+    · 그 브랜드는 다음 번역부터 고친 값을 재사용하고(브랜드 캐시), 프롬프트 버전별 수정률 통계에 쓰인다.
+    · 공통 DB(MariaDB) 장애·미설치여도 저장에는 아무 영향이 없다 (응답 뒤 실행 + 예외 무시).
+    """
+    edited = [r for r in rows if set(r.get('_chg') or []) & _AI_TRANS_COLS]
+    if not edited:
+        return
+    try:
+        from main import _get_current_session   # 순환 참조 방지
+        session = dict(_get_current_session(request) or {})
+    except Exception:
+        return
+
+    def run():
+        try:
+            from ai.core.ai_scope import resolve_center
+            from ai.translate.ai_translate_core import capture_goods_edits
+            capture_goods_edits(session, resolve_center(session), h_id, s_id, edited)
+        except Exception:
+            pass
+
+    background.add_task(run)
+
+
 @router.post("/save")
 def save_goods(
     request: Request,
     body: GoodsSaveRequest,
+    background: BackgroundTasks,
     conn: pyodbc.Connection = Depends(get_db),
 ):
     username = _get_username(request)
@@ -197,7 +228,9 @@ def save_goods(
         raise HTTPException(status_code=400, detail="저장할 상품이 없습니다.")
 
     try:
-        return save_goods_to_shops(conn, h_id, s_id, body.target_shop_ids, body.goods_rows, username)
+        result = save_goods_to_shops(conn, h_id, s_id, body.target_shop_ids, body.goods_rows, username)
+        _queue_ai_feedback(request, background, h_id, s_id, body.goods_rows)
+        return result
     except ValueError as ve:
         # 바코드 중복 등 검증 실패는 400으로 사용자에게 그대로 전달 (저장 전에 걸러짐)
         raise HTTPException(status_code=400, detail=str(ve)) from ve

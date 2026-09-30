@@ -525,7 +525,9 @@
    /* ── 컨텐츠 ── */
    .webcc-container {
      flex: 1;
-     padding: 20px 24px;
+     /* 위 8px: 업무 화면 제목을 탭 바에 가깝게 (20→8, 2026-09-30).
+        대시보드는 Mdi.jsx 대시보드 영역에 paddingTop 12 를 줘서 예전 위치(20px) 그대로 */
+     padding: 8px 24px 20px;
      overflow: auto;
      background: #fff;
    }
@@ -543,12 +545,13 @@
    
    .page-header {
      border-bottom: 2px solid #00c896;
-     margin-bottom: 20px;
-     padding-bottom: 10px;
+     margin-bottom: 4px;       /* 라인 ↔ 툴바(매장선택·공통버튼) 간격 = 4 + 툴바 padding-top 10 = 14px (20→4, 2026-09-30) */
+     padding-bottom: 6px;      /* 제목 ↔ 라인 (10→6, 2026-09-30) */
    }
    .page-header h2 {
      font-size: 16px;
      font-weight: 600;
+     line-height: 1.3;
      color: #1a1d23;
      margin: 0;
    }

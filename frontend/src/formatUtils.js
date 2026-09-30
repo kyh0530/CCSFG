@@ -91,3 +91,15 @@ export const pbColorToCss = (c) => {
   const hex = (v) => v.toString(16).padStart(2, '0');
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 };
+
+/**
+ * 달러 금액 (AI 사용 비용 등, 소수 자릿수 지정)
+ * @example fmtUsd(0.012345) → '$0.0123'
+ */
+export const fmtUsd = (v, digits = 4) => `$${(Number(v) || 0).toFixed(digits)}`;
+
+/**
+ * 달러 → 원 환산 표시 (추정치, 기본 1달러 = 1,400원)
+ * @example usdToWon(0.5) → '700원'
+ */
+export const usdToWon = (v, rate = 1400) => fmtW(Math.round((Number(v) || 0) * rate));

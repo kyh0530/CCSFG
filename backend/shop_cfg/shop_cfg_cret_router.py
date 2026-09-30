@@ -13,8 +13,9 @@ from shop_cfg import cfg_schema as S
 from shop_cfg import cfg_store as C
 from shop_cfg import shop_cfg_cret_db as db
 from shop_cfg.cfg_accdt_db import (accdt_conn, assert_shop_allowed, count_unassigned,
-                                   fetch_shop_list, is_cc_master, reissue_token,
-                                   revoke_token, scope_notice, scope_of)
+                                   fetch_ai_yn, fetch_shop_list, is_cc_master,
+                                   reissue_token, revoke_token, scope_notice, scope_of,
+                                   set_ai_yn)
 
 router = APIRouter(prefix="/api/shop-cfg-cret", tags=["매장 POS 설정 등록"])
 
@@ -324,3 +325,68 @@ def post_token(
     finally:
         conn.close()
 
+
+# ── AI 기능 사용 (SHOP_AI_YN) ─────────────────────────
+# webCC AI 기능(상품 다국어 번역 등) 전체의 매장별 공통 스위치.
+# 본사가 무료로 켜 주는 기능이라 CC 마스터만 보고 바꾼다 (인증 사이트도 본사 관리자만).
+@router.get("/ai-yn")
+def get_ai_yn(
+    request: Request,
+    accdt_id: str = Query(..., description="인증 아이디 (매장 키)"),
+):
+    session = _session(request)
+    if not is_cc_master(session):
+        raise HTTPException(status_code=403, detail="AI 기능 사용 설정은 CC 마스터만 볼 수 있습니다.")
+    conn = accdt_conn()
+    try:
+        assert_shop_allowed(conn, session, accdt_id)
+        return fetch_ai_yn(conn, accdt_id)
+    except ValueError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
+    finally:
+        conn.close()
+
+
+@router.post("/ai-yn")
+def post_ai_yn(
+    request: Request,
+    payload: Dict[str, Any] = Body(...),
+):
+    session = _session(request)
+    if not is_cc_master(session):
+        raise HTTPException(status_code=403, detail="AI 기능 사용 설정은 CC 마스터만 바꿀 수 있습니다.")
+    accdt_id = (payload.get("accdt_id") or "").strip()
+    ai_yn = (payload.get("ai_yn") or "").strip().upper()
+    if not accdt_id:
+        raise HTTPException(status_code=400, detail="매장을 선택하세요.")
+    if ai_yn not in ("Y", "N"):
+        raise HTTPException(status_code=400, detail="켜기 또는 끄기만 할 수 있습니다.")
+
+    conn = accdt_conn()
+    try:
+        assert_shop_allowed(conn, session, accdt_id)
+        r = set_ai_yn(conn, accdt_id, ai_yn, _username(session))
+        # AI 사용 허용 판정 캐시를 즉시 끊는다 (10분 캐시를 기다리지 않게).
+        # AI 모듈이 없거나 실패해도 설정 저장은 이미 끝났으므로 무시한다.
+        try:
+            from ai.core.ai_allow import invalidate_all
+            invalidate_all()
+        except Exception:
+            pass
+        return {"ok": True, **r}
+    except ValueError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail=f"AI 기능 사용 설정 오류: {e}") from e
+    finally:
+        conn.close()

@@ -1,7 +1,7 @@
 /**
  * ShopCfgCdposPreview - 화면 버튼(CDPOS 유형)의 실제 배치 미리보기
  *
- * CubeStation ComponentDesignCret.jsx 의 CDPOS 부분을 옮겼다 (H:\CDPos 실제 소스 기준 규칙).
+ * CubeStation ComponentDesignCret.jsx 의 CDPOS 부분을 옮겼다 (H:\a.dev\CDPos 실제 소스 기준 규칙).
  *   - 기능버튼 / 결제버튼 / 메인버튼: 버튼 개수만큼 전체 폭을 균등분할.
  *     사용=Y·보임=N 행은 자리를 공란으로 남기고 다음 버튼이 이어서 배치된다.
  *   - 상품기능버튼: 수량±/취소 4개는 화면에 항상 고정 → 그 외 최대 4개만 보인다.

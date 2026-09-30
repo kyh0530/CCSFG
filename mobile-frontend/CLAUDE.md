@@ -8,7 +8,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 경로 | `H:\webCC\mobile-frontend\` |
+| 경로 | `H:\a.dev\webCC\mobile-frontend\` |
 | 서버 배포 | `D:\webCC\mobile-frontend\dist\` |
 | 접속 URL | `https://www.cube-tech.co.kr/webcc-mobile/` |
 | 개발 포트 | 5174 (PC 프론트 5173과 충돌 방지) |
@@ -322,7 +322,7 @@ KPI 카드나 차트가 있는 화면은 모든 헤더에 InfoTip 추가 필수.
 ## 10. 빌드 및 배포
 
 ```bash
-cd H:\webCC\mobile-frontend
+cd H:\a.dev\webCC\mobile-frontend
 npm run build
 # dist/ 폴더를 서버 D:\webCC\mobile-frontend\dist\ 로 복사
 ```

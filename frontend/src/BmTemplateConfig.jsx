@@ -1,8 +1,9 @@
 /**
  * BmTemplateConfig - 배달영수증 템플릿 설정
  * 좌측: 템플릿 목록
- * 우측: 탭 (기본정보 / 파싱규칙)
- * - 테스트탭 제외
+ * 우측: 탭 (기본정보 / 파싱규칙 / 테스트)
+ * - 테스트: 매장 CubeStation 이 [webCC 전송]으로 올린 영수증 원문(BM_TEMPLATE_SAMPLE)을
+ *   저장 전 편집 내용으로 파싱 (저장된 다른 템플릿과 함께 매장과 같은 순서로 매칭)
  * - h_id, s_id, shop_id 없음 (CUBE_ACCDT 공통)
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -14,6 +15,7 @@ import ToggleSwitch from './ToggleSwitch';
 import './ToggleSwitch.css';
 import InfoTip from './InfoTip';
 import { useAbort } from './fetchUtils';
+import { numFmt } from './formatUtils';
 import './BmTemplateConfig.css';
 
 const MENU_ID = 'm_delivery_templete';
@@ -71,10 +73,18 @@ const RULE_COLUMNS = [
   { key: 'field_id',      label: '필드ID',     width: 80 },
 ];
 
-/* ── 탭 정의 (테스트 제외) ── */
+/* ── 탭 정의 ── */
 const TABS = [
   { key: 'basic', label: '기본정보' },
   { key: 'rules', label: '파싱규칙' },
+  { key: 'test',  label: '테스트' },
+];
+
+/* ── 테스트 탭: 매장 전송 샘플 목록 컬럼 ── */
+const SAMPLE_COLUMNS = [
+  { key: 'sample_no', label: '번호',     width: 50, type: 'num', noSum: true },
+  { key: 'cret_dt',   label: '전송일시', width: 110, dateFmt: 'YYYY-MM-DD HH:mm' },
+  { key: 'shop_nm',   label: '매장',     width: 120 },
 ];
 
 /* ── 신규 템플릿 기본값 ── */
@@ -83,6 +93,30 @@ const NEW_TPL = {
   detect_keywords: [], detect_skip_keywords: [], item_option_json: {},
   live_yn: 'Y', rules: [],
 };
+
+/* ── 저장/테스트 공용 payload — 테스트는 "저장하면 매장에 내려갈 내용" 그대로 파싱해야 하므로 같은 함수 사용 ── */
+function buildPayload(editData, rules) {
+  return {
+    tpl_id: editData._new ? '' : editData.tpl_id,
+    tpl_nm: editData.tpl_nm,
+    ib_bm_st: editData.ib_bm_st,
+    detect_keywords: editData.detect_keywords || [],
+    detect_skip_keywords: editData.detect_skip_keywords || [],
+    detect_priority: editData.detect_priority || 10,
+    item_option_json: editData.item_option_json || {},
+    live_yn: editData.live_yn || 'Y',
+    rules: rules.map(r => ({
+      field_id: r.field_id,
+      field_nm: r.field_nm,
+      skip_keywords: r.skip_keywords || '',
+      extract_type: r.extract_type || 'SAME_LINE',
+      start_marker: r.start_marker || '',
+      end_marker: r.end_marker || '',
+      option_json: r.option_json || {},
+      sort_no: r.sort_no || 0,
+    })),
+  };
+}
 
 // eslint-disable-next-line react/prop-types
 export default function BmTemplateConfig({ user, onClose }) {
@@ -232,26 +266,7 @@ export default function BmTemplateConfig({ user, onClose }) {
 
     setLoading('저장 중입니다. 잠시만 기다려주세요...');
     try {
-      const payload = {
-        tpl_id: editData._new ? '' : editData.tpl_id,
-        tpl_nm: editData.tpl_nm,
-        ib_bm_st: editData.ib_bm_st,
-        detect_keywords: editData.detect_keywords || [],
-        detect_skip_keywords: editData.detect_skip_keywords || [],
-        detect_priority: editData.detect_priority || 10,
-        item_option_json: editData.item_option_json || {},
-        live_yn: editData.live_yn || 'Y',
-        rules: rules.map(r => ({
-          field_id: r.field_id,
-          field_nm: r.field_nm,
-          skip_keywords: r.skip_keywords || '',
-          extract_type: r.extract_type || 'SAME_LINE',
-          start_marker: r.start_marker || '',
-          end_marker: r.end_marker || '',
-          option_json: r.option_json || {},
-          sort_no: r.sort_no || 0,
-        })),
-      };
+      const payload = buildPayload(editData, rules);
       const result = await apiFetch('/api/bm-template/save', null, { method: 'POST', body: JSON.stringify(payload) });
       if (!result) return;
       showMsg('저장되었습니다.', 'success');
@@ -356,6 +371,119 @@ export default function BmTemplateConfig({ user, onClose }) {
     ));
     dirty.current = true;
   }, []);
+
+  /* ══════════════════════════════════════
+     테스트 탭 — 매장 전송 샘플 × 편집 중 템플릿
+     ══════════════════════════════════════ */
+  const [samples, setSamples] = useState([]);
+  const [samplesLoaded, setSamplesLoaded] = useState(false);
+  const [selectedSampleNo, setSelectedSampleNo] = useState(null);
+  const [sampleInfo, setSampleInfo] = useState(null);   // 선택 샘플 (매장·영업일·실패사유)
+  const [cleanedText, setCleanedText] = useState('');
+  const [parseResult, setParseResult] = useState(null);
+  const [resultOpen, setResultOpen] = useState(true);
+  const [cleanOpen, setCleanOpen] = useState(true);
+
+  const loadSamples = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await apiFetch('/api/bm-template/samples');
+      if (!result) return;
+      setSamples((result || []).map(r => ({ ...r, _uid: ++uidRef.current })));
+      setSamplesLoaded(true);
+    } catch (e) {
+      showMsg(`샘플 조회 오류: ${e.message}`, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [apiFetch]);
+
+  /* 테스트 탭 첫 진입 시 1회만 자동 조회 (이후는 [샘플 조회] 버튼) */
+  useEffect(() => {
+    if (activeTab === 'test' && !samplesLoaded) loadSamples();
+  }, [activeTab, samplesLoaded, loadSamples]);
+
+  /* 템플릿을 바꾸면 이전 템플릿으로 얻은 결과는 지운다 (샘플 선택은 유지) */
+  useEffect(() => { setParseResult(null); }, [selectedId]);
+
+  const loadSample = useCallback(async (sampleNo) => {
+    setSelectedSampleNo(sampleNo);
+    // 이전 샘플의 결과가 남아 있으면 다른 샘플을 골라도 화면이 안 바뀐 것처럼 보인다
+    setParseResult(null);
+    try {
+      const result = await apiFetch('/api/bm-template/sample', { sample_no: sampleNo });
+      if (!result) return;
+      setSampleInfo(result);
+      setCleanedText(result.cleaned_text || '');
+    } catch (e) {
+      showMsg(`원문 조회 오류: ${e.message}`, 'error');
+    }
+  }, [apiFetch]);
+
+  const doTestParse = useCallback(async () => {
+    if (!selectedSampleNo) {
+      showMsg('테스트할 샘플을 선택하세요.', 'warning');
+      return;
+    }
+    setLoading(true);
+    try {
+      const body = { sample_no: selectedSampleNo, template: buildPayload(editData, rules) };
+      const result = await apiFetch('/api/bm-template/test-parse', null, { method: 'POST', body: JSON.stringify(body) });
+      if (!result) return;
+      setParseResult(result);
+      setResultOpen(true);
+    } catch (e) {
+      showMsg(`파싱 오류: ${e.message}`, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [apiFetch, selectedSampleNo, editData, rules]);
+
+  const doBatchTest = useCallback(async () => {
+    setLoading(true);
+    try {
+      const body = { template: buildPayload(editData, rules), limit: 50 };
+      const result = await apiFetch('/api/bm-template/batch-test', null, { method: 'POST', body: JSON.stringify(body) });
+      if (!result) return;
+      setParseResult(result);
+      setResultOpen(true);
+    } catch (e) {
+      showMsg(`일괄 테스트 오류: ${e.message}`, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [apiFetch, editData, rules]);
+
+  const doDeleteSample = useCallback(() => {
+    if (!selectedSampleNo) {
+      showMsg('삭제할 샘플을 선택하세요.', 'warning');
+      return;
+    }
+    const target = selectedSampleNo;
+    setConfirmDlg({
+      show: true,
+      type: 'error',
+      message: `샘플 #${target} 원문을 삭제하시겠습니까?\n(고객 주소·전화번호가 포함된 원문으로, 삭제하면 되돌릴 수 없습니다)`,
+      onOk: async () => {
+        setConfirmDlg(prev => ({ ...prev, show: false }));
+        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
+        try {
+          const result = await apiFetch('/api/bm-template/sample/delete', null, { method: 'POST', body: JSON.stringify({ sample_no: target }) });
+          if (!result) return;
+          setSamples(prev => prev.filter(r => r.sample_no !== target));
+          setSelectedSampleNo(null);
+          setSampleInfo(null);
+          setCleanedText('');
+          setParseResult(null);
+          showMsg('삭제되었습니다.', 'success');
+        } catch (e) {
+          showMsg(`삭제 오류: ${e.message}`, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [apiFetch, selectedSampleNo]);
 
   /* ── 폼 입력 헬퍼 ── */
   const renderInput = (key, label, opts = {}) => (
@@ -714,6 +842,246 @@ export default function BmTemplateConfig({ user, onClose }) {
   );
 
   /* ══════════════════════════════════════
+     테스트 탭
+     ══════════════════════════════════════ */
+  const renderParseResult = () => (
+    <div className="bmt-test-section">
+      <div
+        className="bmt-test-section-title bmt-collapsible"
+        onClick={() => setResultOpen(o => !o)}
+        role="button"
+        title={resultOpen ? '접기' : '펼치기'}
+      >
+        <span className="bmt-collapse-caret">{resultOpen ? '▾' : '▸'}</span>
+        파싱 결과
+        {parseResult.results === undefined && (
+          <span className={`bmt-result-badge ${parseResult.success ? 'ok' : 'fail'}`}>
+            {parseResult.success ? 'SUCCESS' : 'FAIL'}
+          </span>
+        )}
+        {parseResult.total !== undefined && (
+          <span className="bmt-result-summary">
+            {parseResult.success}/{parseResult.total} 성공
+          </span>
+        )}
+      </div>
+
+      {resultOpen && (
+        <>
+          {/* 편집 중 템플릿이 사용여부 OFF → 매장처럼 매칭 대상에서 빠짐 */}
+          {parseResult.edit_excluded && (
+            <div className="bmt-test-warn">
+              편집 중 템플릿의 사용여부가 OFF라 매칭 대상에서 빠졌습니다. (저장된 다른 템플릿으로만 매칭)
+            </div>
+          )}
+
+          {/* 단건 결과 */}
+          {parseResult.template && (
+            <div className="bmt-parse-result">
+              <div className="bmt-result-row">
+                <span className="bmt-result-label">매칭 템플릿</span>
+                <span>
+                  {parseResult.template.tpl_nm} ({parseResult.template.ib_bm_st})
+                  {parseResult.matched_edit
+                    ? <span className="bmt-edit-tag">편집 중</span>
+                    : <span className="bmt-edit-tag other">저장된 다른 템플릿</span>}
+                </span>
+              </div>
+              {parseResult.fields && Object.entries(parseResult.fields).map(([k, v]) => (
+                <div key={k} className="bmt-result-row">
+                  <span className="bmt-result-label">{k}</span>
+                  <span>{v}</span>
+                </div>
+              ))}
+              {parseResult.items && parseResult.items.length > 0 && (
+                <>
+                  <div className="bmt-result-row" style={{ borderTop: '1px solid #e2e8f0', paddingTop: 8, marginTop: 4 }}>
+                    <span className="bmt-result-label" style={{ fontWeight: 700 }}>상품 ({parseResult.items.length}건)</span>
+                  </div>
+                  {parseResult.items.map((item, i) => (
+                    <div key={i}>
+                      <div className="bmt-result-row bmt-item-row">
+                        <span className="bmt-item-name">{item.name}</span>
+                        <span className="bmt-item-qty">{item.qty}</span>
+                        <span className="bmt-item-amt">{numFmt(item.amt || 0)}</span>
+                      </div>
+                      {(item.options || []).map((opt, oi) => (
+                        <div key={`o${oi}`} className="bmt-result-row bmt-item-row" style={{ paddingLeft: 16, color: '#2563eb', fontSize: 11 }}>
+                          <span className="bmt-item-name">+ {opt.name}</span>
+                          <span className="bmt-item-qty">{opt.qty || ''}</span>
+                          <span className="bmt-item-amt">{numFmt(opt.amt || 0)}</span>
+                        </div>
+                      ))}
+                      {(item.set_items || []).map((si, si2) => (
+                        <div key={`s${si2}`} className="bmt-result-row bmt-item-row" style={{ paddingLeft: 16, color: '#16a34a', fontSize: 11 }}>
+                          <span className="bmt-item-name">└ {si.name}</span>
+                          <span className="bmt-item-qty">{si.qty || ''}</span>
+                          <span className="bmt-item-amt">{numFmt(si.amt || 0)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  <div className="bmt-result-row" style={{ borderTop: '1px solid #e2e8f0', paddingTop: 6, marginTop: 6 }}>
+                    <span className="bmt-item-name" style={{ fontWeight: 700 }}>합계</span>
+                    <span className="bmt-item-qty" style={{ fontWeight: 700 }}>
+                      {parseResult.items.reduce((s, it) => s + (it.qty || 0), 0)}
+                    </span>
+                    <span className="bmt-item-amt" style={{ fontWeight: 700 }}>
+                      {numFmt(parseResult.items.reduce((s, it) => {
+                        let amt = it.amt || 0;
+                        (it.options || []).forEach(o => { if (o.amt_include !== false) amt += (o.amt || 0); });
+                        (it.set_items || []).forEach(si => { if (si.amt_include) amt += (si.amt || 0); });
+                        return s + amt;
+                      }, 0))}
+                    </span>
+                  </div>
+                  {parseResult.fields?.TOTAL_AMT && (
+                    <div className="bmt-result-row" style={{ fontSize: 11, color: '#64748b' }}>
+                      <span className="bmt-item-name">영수증 합계금액</span>
+                      <span className="bmt-item-qty" />
+                      <span className="bmt-item-amt">{numFmt(parseResult.fields.TOTAL_AMT || 0)}</span>
+                    </div>
+                  )}
+                  {parseResult._amt_mismatch && (
+                    <div className="bmt-result-row" style={{ fontSize: 11, color: '#dc2626', fontWeight: 700 }}>
+                      <span className="bmt-item-name">{parseResult._amt_mismatch}</span>
+                    </div>
+                  )}
+                </>
+              )}
+              {parseResult.items_raw && (
+                <details className="bmt-items-raw-detail">
+                  <summary>상품영역 원문</summary>
+                  <pre className="bmt-receipt-text" style={{ maxHeight: 150 }}>{parseResult.items_raw}</pre>
+                </details>
+              )}
+              {parseResult._debug_codepoints && (
+                <details className="bmt-items-raw-detail">
+                  <summary>코드포인트</summary>
+                  <pre className="bmt-receipt-text" style={{ maxHeight: 150, fontSize: 10, color: '#64748b' }}>
+                    {parseResult._debug_codepoints.join('\n')}
+                  </pre>
+                </details>
+              )}
+              {parseResult._parse_debug && parseResult._parse_debug.length > 0 && (
+                <details className="bmt-items-raw-detail">
+                  <summary>파싱 판별 로그</summary>
+                  <pre className="bmt-receipt-text" style={{ maxHeight: 150, fontSize: 10, color: '#64748b' }}>
+                    {parseResult._parse_debug.join('\n')}
+                  </pre>
+                </details>
+              )}
+            </div>
+          )}
+
+          {/* 일괄 결과 */}
+          {parseResult.results && (
+            <div className="bmt-batch-results">
+              {parseResult.results.length === 0 && (
+                <div className="bmt-batch-row">매장에서 전송된 샘플이 없습니다.</div>
+              )}
+              {parseResult.results.map((r) => (
+                <div key={r.sample_no} className={`bmt-batch-row ${r.success && !r.amt_mismatch ? 'ok' : 'fail'}`}>
+                  <span className="bmt-batch-pk">#{r.sample_no}</span>
+                  <span className={`bmt-result-badge ${r.success ? 'ok' : 'fail'}`}>
+                    {r.success ? 'OK' : 'FAIL'}
+                  </span>
+                  {r.template && (
+                    <span className="bmt-batch-tpl">
+                      {r.template}{r.matched_edit ? ' (편집 중)' : ''}
+                    </span>
+                  )}
+                  <span className="bmt-batch-shop">{r.shop_nm}</span>
+                  {r.amt_mismatch && <span className="bmt-batch-mismatch">{r.amt_mismatch}</span>}
+                  <span className="bmt-batch-info">{r.item_count}건 / {numFmt(r.total_amt || 0)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 실패 메시지 */}
+          {parseResult.message && !parseResult.success && (
+            <div className="bmt-parse-fail-msg">{parseResult.message}</div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  const renderTestTab = () => (
+    <div className="bmt-test-tab">
+      {/* 상단: 버튼 */}
+      <div className="bmt-test-toolbar">
+        <button type="button" className="bmt-btn primary" onClick={loadSamples}>샘플 조회</button>
+        <span className="bmt-test-toolbar-tip">
+          저장 전 편집 내용으로 테스트합니다
+          <InfoTip text={`[테스트 방식]\n매장 CubeStation 배달영수증 템플릿 화면 **[테스트] 탭 → [webCC 전송]** 으로 올라온 영수증 원문으로 파싱합니다.\n\n**저장하지 않은 편집 내용**으로 바로 테스트하며, 서버에 저장된 다른 템플릿과 함께 **매장과 같은 순서**(우선순위)로 매칭합니다.\n{#fbbf24}다른 템플릿이 먼저 잡히면 결과에 "저장된 다른 템플릿"으로 표시됩니다.{/}\n\n매장 반영은 **[저장]** 후 매장 게이트 **[영업시작]** 때 자동 수신됩니다.`} />
+        </span>
+        <div style={{ flex: 1 }} />
+        <button type="button" className="bmt-btn accent" onClick={doTestParse} disabled={!selectedSampleNo}>
+          테스트 파싱
+        </button>
+        <button type="button" className="bmt-btn" onClick={doBatchTest}>일괄 테스트</button>
+        <button type="button" className="bmt-btn danger" onClick={doDeleteSample} disabled={!selectedSampleNo}>
+          샘플 삭제
+        </button>
+      </div>
+
+      {/* 본문: 샘플 목록 + 원문/결과 */}
+      <div className="bmt-test-body">
+        <div className="bmt-test-list">
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <DataGrid
+              menuId={MENU_ID}
+              gridId="dw_sample_list"
+              columns={SAMPLE_COLUMNS}
+              data={samples}
+              onRowClick={(row) => loadSample(row.sample_no)}
+              emptyMessage={samplesLoaded ? '매장에서 전송된 샘플이 없습니다.' : '[샘플 조회] 버튼을 눌러주세요.'}
+              showFooter={false}
+            />
+          </div>
+          {samples.length > 0 && (
+            <div className="bmt-test-list-count">총 {samples.length}건</div>
+          )}
+        </div>
+
+        <div className="bmt-test-detail">
+          {/* 선택 샘플 정보 (매장·영업일·매장 실패사유) */}
+          {sampleInfo && (
+            <div className="bmt-sample-info">
+              <span>#{sampleInfo.sample_no}</span>
+              <span>{sampleInfo.shop_nm || '(매장명 없음)'}</span>
+              {sampleInfo.bsn_dt && <span>영업일 {String(sampleInfo.bsn_dt).slice(0, 10)}</span>}
+              {sampleInfo.bm_fail_reason && (
+                <span className="bmt-sample-fail">매장 실패사유: {sampleInfo.bm_fail_reason}</span>
+              )}
+            </div>
+          )}
+
+          {parseResult && renderParseResult()}
+
+          {/* 원문 (클린 텍스트) */}
+          <div className="bmt-test-section">
+            <div
+              className="bmt-test-section-title bmt-collapsible"
+              onClick={() => setCleanOpen(o => !o)}
+              role="button"
+              title={cleanOpen ? '접기' : '펼치기'}
+            >
+              <span className="bmt-collapse-caret">{cleanOpen ? '▾' : '▸'}</span>
+              클린 텍스트
+            </div>
+            {cleanOpen && (
+              <pre className="bmt-receipt-text">{cleanedText || '(샘플을 선택하세요)'}</pre>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ══════════════════════════════════════
      메인 렌더
      ══════════════════════════════════════ */
   const hasSelection = selectedId && (editData.tpl_id || editData._new);
@@ -789,6 +1157,7 @@ export default function BmTemplateConfig({ user, onClose }) {
               <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 {activeTab === 'basic' && renderBasicTab()}
                 {activeTab === 'rules' && renderRulesTab()}
+                {activeTab === 'test' && renderTestTab()}
               </div>
             </>
           )}

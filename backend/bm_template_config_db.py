@@ -185,3 +185,92 @@ def delete_template(conn: pyodbc.Connection, tpl_id: str, username: str):
          WHERE tpl_id = ?
     """, username, datetime.now(), tpl_id)
     conn.commit()
+
+
+# ── 테스트 파싱용: 활성 템플릿 전체 + 규칙 ─────────
+# 매장(CubeStation)이 실제로 쓰는 것과 같은 목록 — live_yn='Y' 템플릿과 live_yn='Y' 규칙만.
+
+def fetch_templates_with_rules(conn: pyodbc.Connection):
+    """활성 템플릿 전체 + 각 템플릿의 규칙 (쿼리 2회)"""
+    templates = fetch_templates(conn)
+    by_id = {t['tpl_id']: t for t in templates}
+    for t in templates:
+        t['rules'] = []
+
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT r.tpl_id, r.field_id, r.field_nm, r.start_marker, r.end_marker,
+               r.extract_type, r.option_json, r.sort_no, r.live_yn
+          FROM bm_template_rule r WITH(NOLOCK)
+          JOIN bm_template t WITH(NOLOCK) ON t.tpl_id = r.tpl_id
+         WHERE t.live_yn = 'Y' AND r.live_yn = 'Y'
+         ORDER BY r.tpl_id, r.sort_no, r.field_id
+    """)
+    rule_cols = [desc[0] for desc in cur.description]
+    for rrow in cur.fetchall():
+        r = _convert_row(rule_cols, rrow)
+        r['option_json'] = _parse_json(r.get('option_json'), {})
+        r['skip_keywords'] = r['option_json'].pop('skip_keywords', '')
+        tpl = by_id.get(r.pop('tpl_id'))
+        if tpl is not None:
+            tpl['rules'].append(r)
+    return templates
+
+
+# ── 파싱 샘플 (BM_TEMPLATE_SAMPLE) ──────────────
+# 매장 CubeStation 이 [webCC 전송] 으로 올린 bm_if 영수증 원문.
+# 원문에 고객 주소·전화번호가 들어 있어 삭제는 물리 삭제.
+
+def fetch_samples(conn: pyodbc.Connection, limit: int = 200):
+    """샘플 목록 (최근순, 원문 제외)"""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT TOP (?) SAMPLE_NO AS sample_no, SHOP_NM AS shop_nm, BSN_DT AS bsn_dt,
+               BM_FAIL_REASON AS bm_fail_reason, CRET_DT AS cret_dt,
+               LEN(BM_CONTENTS) AS content_len
+          FROM BM_TEMPLATE_SAMPLE WITH(NOLOCK)
+         ORDER BY SAMPLE_NO DESC
+    """, limit)
+    columns = [desc[0] for desc in cur.description]
+    return [_convert_row(columns, row) for row in cur.fetchall()]
+
+
+def fetch_sample(conn: pyodbc.Connection, sample_no: int):
+    """샘플 1건 (원문 포함)"""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT SAMPLE_NO AS sample_no, SHOP_ACCDT_ID AS shop_accdt_id, SHOP_BIZ_NO AS shop_biz_no,
+               SHOP_NM AS shop_nm, BM_PK AS bm_pk, BSN_DT AS bsn_dt,
+               BM_CONTENTS AS bm_contents, BM_FAIL_REASON AS bm_fail_reason,
+               CRET_USRID AS cret_usrid, CRET_DT AS cret_dt
+          FROM BM_TEMPLATE_SAMPLE WITH(NOLOCK)
+         WHERE SAMPLE_NO = ?
+    """, sample_no)
+    columns = [desc[0] for desc in cur.description]
+    row = cur.fetchone()
+    return _convert_row(columns, row) if row else None
+
+
+def fetch_sample_contents(conn: pyodbc.Connection, limit: int = 50):
+    """일괄 테스트용 — 최근 N건 원문"""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT TOP (?) SAMPLE_NO AS sample_no, SHOP_NM AS shop_nm, BM_CONTENTS AS bm_contents
+          FROM BM_TEMPLATE_SAMPLE WITH(NOLOCK)
+         ORDER BY SAMPLE_NO DESC
+    """, limit)
+    columns = [desc[0] for desc in cur.description]
+    return [_convert_row(columns, row) for row in cur.fetchall()]
+
+
+def delete_sample(conn: pyodbc.Connection, sample_no: int) -> int:
+    """샘플 물리 삭제 — 삭제 행 수 반환"""
+    cur = conn.cursor()
+    try:
+        cur.execute("DELETE FROM BM_TEMPLATE_SAMPLE WHERE SAMPLE_NO = ?", sample_no)
+        affected = cur.rowcount
+        conn.commit()
+        return affected
+    except Exception:
+        conn.rollback()
+        raise

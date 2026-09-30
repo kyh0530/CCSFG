@@ -74,6 +74,7 @@ const GoodsCret = lazy(() => import('./GoodsCret'));
 const GoodsRetailCret = lazy(() => import('./GoodsRetailCret'));
 const GoodsKindCret = lazy(() => import('./GoodsKindCret'));
 const GoodsEasyCret = lazy(() => import('./GoodsEasyCret'));
+const GoodsAiTrans = lazy(() => import('./GoodsAiTrans'));  // 상품 다국어 자동전환 (AI)
 const GoodsVrf = lazy(() => import('./GoodsVrf'));
 const GoodsSoldoutMng = lazy(() => import('./GoodsSoldoutMng'));
 const PrinterGdCret = lazy(() => import('./PrinterGdCret'));
@@ -139,13 +140,15 @@ const ProductEntryCret = lazy(() => import('./ProductEntryCret'));
 const ProductEntryRtv = lazy(() => import('./ProductEntryRtv'));
 const ShopCfgCret = lazy(() => import('./ShopCfgCret'));  // 매장 옵션 설정 (CUBE_ACCDT)
 const PosCommonCret = lazy(() => import('./PosCommonCret'));  // POS 공용 마스터 (CUBE_ACCDT)
+const AiMng = lazy(() => import('./AiMng'));  // AI 관리 (CC 전용, 공통 DB MariaDB)
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
-const CC_ONLY_MENUS = new Set(['m_delivery_templete', 'm_pos_common_cret']);
+const CC_ONLY_MENUS = new Set(['m_delivery_templete', 'm_pos_common_cret', 'm_ai_mng']);
 
 const PAGE_MAP = {
   m_shop_cfg_cret: ShopCfgCret,
   m_pos_common_cret: PosCommonCret,
+  m_ai_mng: AiMng,
   m_day_bsn_rtv: DayBsnRtv,
   m_bsn_dtl_day: BsnDtlDay,
   m_bm_bg_bc_bd_day: bmBgBcBdDay,
@@ -202,6 +205,7 @@ const PAGE_MAP = {
   m_customer_cret: CustomerCret,
   m_customer_minor_cret: CustomerMinorCret,
   m_goods_easy_cret: GoodsEasyCret,
+  m_goods_ai_trans: GoodsAiTrans,
   m_goods_vrf: GoodsVrf,
   m_goods_soldout_mng: GoodsSoldoutMng,
   m_pos_printer_gd_cret: PrinterGdCret,
@@ -746,6 +750,9 @@ const MDI = ({ user, onLogout }) => {
             flexDirection: 'column',
             height: '100%',
             position: 'relative',
+            // .webcc-container 위 여백을 업무 화면용으로 8px 로 줄였으므로 대시보드는 12px 더해 예전(20px) 위치 유지
+            paddingTop: 12,
+            boxSizing: 'border-box',
           }}>
             {/* 기본 매장 선택 바 (대리점·admin 전용) — CC 마스터 버튼은 바 우측에 */}
             {canPrefShop && (
@@ -761,7 +768,7 @@ const MDI = ({ user, onLogout }) => {
             {/* CC 아이디 전용 — 기본 매장 바가 없으면 대시보드 종류와 무관하게 우상단에 노출 */}
             {isCcOwner && !canPrefShop && (
               <div style={{
-                position: 'absolute', top: 10, right: 16, zIndex: 20,
+                position: 'absolute', top: 22, right: 16, zIndex: 20,   // 대시보드 paddingTop 12 반영 (예전 10)
                 display: 'flex', alignItems: 'center', gap: 6,
               }}>
                 {ccMasterButtons}

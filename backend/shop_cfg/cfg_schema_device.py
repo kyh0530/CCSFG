@@ -5,7 +5,7 @@
 파일을 나눈 이유는 하나가 지나치게 커지지 않게 하기 위함이다.
 
 이식 원본
-  키/타입/길이/기본값 : H:\\CubeStation\\참조\\posdb\\전체table.sql
+  키/타입/길이/기본값 : H:\\a.dev\\CubeStation\\참조\\posdb\\전체table.sql
                         (kiosk_cfg 55컬럼 / tablet_cfg 46컬럼)
   라벨/선택지         : CubeStation frontend/src/pages/KioskCfgForm.jsx,
                         TabletCfgCret.jsx
@@ -390,13 +390,19 @@ TABLET_FIELDS = [
      "dep": {"key": "HEAD_COUNT_YN", "eq": "Y"},
      "tab": "op", "sec": "인원수", "sort": 220},
 
+    # CALL_REASON_YN: Y=단순호출(CALL_TYPES) / G=상품등록호출 / N=사유 없이 바로 호출.
+    #   G 의 호출 사유·출력 프린터는 매장 CubeStation 태블릿 설정에서 등록한다(매장 goods GD_ST='C').
+    #   CubeStation 이 5분마다 이 값을 받아 덮어쓰므로 여기서도 G 를 고를 수 있어야 한다.
     {"key": "CALL_REASON_YN", "tbl": "tablet_cfg", "label": "직원 호출 사유 고르기",
-     "ctl": "toggle", "type": "yn", "dflt": "Y",
+     "ctl": "radio", "type": "code", "len": 1, "dflt": "Y",
+     "opts": _o(("Y", "단순호출"), ("G", "상품등록호출"), ("N", "사용안함")),
+     "tip": "상품등록호출은 매장 CubeStation 태블릿 설정에서 호출 사유와 사유별 출력 프린터를 등록합니다.",
      "tab": "op", "sec": "직원 호출", "sort": 310},
     {"key": "CALL_TYPES", "tbl": "tablet_cfg", "label": "호출 버튼 종류",
      "ctl": "input", "type": "str", "len": 500, "dflt": "call,water,bill",
      "ph": "call,water,bill",
      "tip": "쉼표로 구분합니다. call 은 직원 호출, water 는 물, bill 은 계산서입니다.",
+     "dep": {"key": "CALL_REASON_YN", "ne": "G"},
      "tab": "op", "sec": "직원 호출", "sort": 320},
 
     # ── 주문·장바구니 ───────────────────────────────────

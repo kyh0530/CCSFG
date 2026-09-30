@@ -223,6 +223,8 @@ def fetch_goods_plu_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
            ISNULL(gd_dp_yn, 'Y') AS gd_dp_yn,
            ISNULL(gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
            ISNULL(gd_text_size, 0) AS gd_text_size,
+           ISNULL(gd_bsn_h_yn, 'Y') AS gd_bsn_h_yn,   -- 매장 판매 (화면 매장/포장 조회조건, POS 와 같이 NULL=판매)
+           ISNULL(gd_bsn_p_yn, 'Y') AS gd_bsn_p_yn,   -- 포장 판매
            live_yn AS goods_live_yn
     FROM goods WITH(NOLOCK)
     WHERE h_id = ? AND s_id = ? AND shop_id = ?
@@ -372,6 +374,8 @@ def fetch_transform_plu_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop
            ISNULL(g.gd_dp_yn, 'Y') AS gd_dp_yn,
            ISNULL(gt.gd_text_bold_yn, 'Y') AS gd_text_bold_yn,
            ISNULL(gt.gd_text_size, 0) AS gd_text_size,
+           ISNULL(g.gd_bsn_h_yn, 'Y') AS gd_bsn_h_yn,   -- 매장 판매 (화면 매장/포장 조회조건)
+           ISNULL(g.gd_bsn_p_yn, 'Y') AS gd_bsn_p_yn,   -- 포장 판매
            gt.live_yn AS goods_transform_live_yn
     FROM goods_transform gt WITH(NOLOCK)
     LEFT JOIN goods g WITH(NOLOCK)
@@ -475,6 +479,8 @@ def fetch_goods_master_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
            g.gdmr_id, gm.gdmj_id, gj.gdh_id,
            g.gd_uc,
            ISNULL(g.gd_dp_color, 0) AS goods_gd_dp_color,
+           ISNULL(g.gd_bsn_h_yn, 'Y') AS gd_bsn_h_yn,   -- PLU 에 끌어다 놓은 새 행도 매장/포장 조건에 맞게 보이도록
+           ISNULL(g.gd_bsn_p_yn, 'Y') AS gd_bsn_p_yn,
            g.live_yn
     FROM goods g WITH(NOLOCK)
     LEFT JOIN goods_minor gm WITH(NOLOCK)

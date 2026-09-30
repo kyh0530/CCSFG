@@ -5,7 +5,7 @@ kiosk_ctrl_db.py – 키오스크 원격 제어 DB 함수
 조회한다. CubeStation 측은 5분 주기로 CSTATION_CMD 테이블을 폴링하여
 PENDING 명령을 SENT → DONE/FAIL로 전환한다.
 
-테이블: CSTATION_CMD (참조: h:/CubeStation/참조/CSTATION_CMD.sql)
+테이블: CSTATION_CMD (참조: h:/a.dev/CubeStation/참조/CSTATION_CMD.sql)
 """
 import json
 import pyodbc

@@ -6,7 +6,7 @@
 여기 있는 것은 그 단말에만 해당하는 값이다 — 화면 유형, 연결 장비, 좌표, 인수번호.
 
 이식 원본
-  키/타입/길이/기본값 : H:\\CubeStation\\참조\\posdb\\전체table.sql (pos 126컬럼)
+  키/타입/길이/기본값 : H:\\a.dev\\CubeStation\\참조\\posdb\\전체table.sql (pos 126컬럼)
   라벨                : 같은 파일의 컬럼 주석 + CubeStation PosConfig.jsx
 
 제외한 컬럼

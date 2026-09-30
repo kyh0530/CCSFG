@@ -800,7 +800,7 @@ if (d?.gd_barcode) setField('gd_barcode', d.gd_barcode);
 
 ## 19. 수정 이력 기록 (update_list.md) — 필수
 
-실제 코드 수정/기능 추가를 한 작업은 **반드시 `H:\webCC\update_list.md`에 이력을 기록**한다. (모든 세션 공통. 참고 형식: `H:\CubeStation\update_list.md`)
+실제 코드 수정/기능 추가를 한 작업은 **반드시 `H:\a.dev\webCC\update_list.md`에 이력을 기록**한다. (모든 세션 공통. 참고 형식: `H:\a.dev\CubeStation\update_list.md`)
 
 ### 형식
 ```markdown
@@ -820,3 +820,40 @@ if (d?.gd_barcode) setField('gd_barcode', d.gd_barcode);
 - **코드 수정/기능 추가/버그 수정이 있는 작업 턴마다** 항목 추가. 단순 조회·질문·설명만 한 경우는 제외.
 - `**내용**`에는 변경 사실 + 이유 + (있으면) 근거(PB SRW/SRD 위치, 스키마 파일, 컬럼명)를 간결히. 빌드 산출물 버전이 있으면 함께 표기.
 - 파일이 없으면 위 헤더로 새로 생성.
+
+---
+
+## 20. AI 기능 공통 규칙 (backend/ai)
+
+AI 기능(상품 다국어 번역, 추후 메뉴판 사진·음성·영수증 등록 등)은 **공통 기반 위에만** 만든다. 설계: `docs/AI_공통기반_설계.md`
+
+### 구조
+- `backend/ai/core/` = 공통 기반. **기능 코드는 SDK(openai·anthropic)·MariaDB·인증 DB 를 직접 부르지 않는다.**
+  - 관문: `ai_guard.AiJob` (범위 → 기능 on/off → AI 사용 허용 → 한도 예약/환불 → 사용량 기록)
+  - 엔진: `ai_engine.call_json(feature_cd, prompt_kd, variables, schema)` (모델·파라미터·프롬프트는 DB 에서)
+  - **프롬프트는 기능당 하나** (`prompt_kd='MAIN'`). 기능 안의 세부 대상(상품명·분류명·설명 등)은 프롬프트를 나누지 말고 `{{target}}` 같은 변수로 알려준다 — 버전·사용중·저장본 기준이 모두 기능 단위라 어긋나지 않는다.
+  - 캐시·피드백: `ai_cache`, `ai_feedback`
+- 기능은 `backend/ai/<기능>/` 에 router·db·core 3파일, `backend/ai/__init__.py` 의 `routers` 에 등록.
+- 무료 체험: `ai_feature` 에 `<기능코드>_TRIAL` 행(allow_kd NONE, quota_period ONCE)을 두고 `AiJob.open(conn, allow_trial=True)`. 체험을 다 쓰면 설치 대리점 연락 안내만 (구독은 오프라인 관리).
+- 사용 한도는 **금액(원)**: 새 기능은 `quota_unit='AMT'` 로 등록 → 모든 AI 기능이 매장당 한 통장(`ai_feature` `AI_AMT` 행, 월 3,000원)을 같이 쓴다. 요금(토큰 × 단가 × 환율)은 `job.log(cost_usd=...)` 가 기록할 때 빠지므로 **AI 호출마다 cost_usd 를 넣어 log() 를 꼭 호출**한다.
+- 프론트는 `aiUtils.js`(나눠서 순서대로 보내기) · `AiTranslateDialog.jsx` 패턴 재사용.
+
+### 공통 DB · 허용 스위치
+- 공통 DB = **웹서버 MariaDB `webcc_ai`** (`db_scripts/ai_common_mariadb_create.sql`). 새 기능 = `ai_feature` 1행 추가 (DDL 없음).
+- AI 사용 허용 = **인증 DB `CUBE_ACCDT.SHOP.SHOP_AI_YN='Y'` 매장** (전 AI 기능 공통). 켜고 끄기는 인증 사이트 매장 상세 · webCC 매장 POS 설정 > 도구 (둘 다 본사 전용).
+- AI 호출 중에는 센터 DB 풀 연결을 잡지 않는다 → AI 라우터는 `Depends(get_db)` 대신 `get_pool_conn(cc_id)` 를 짧게 나눠 쓴다 (예외 사유 주석 필수).
+
+### 코드와 DB 의 역할 분리
+- **DB 에서 관리**: 프롬프트(버전·되돌리기), 모델 선택(주/보조), 파라미터, 단가, 한도, 긴급 차단. (일부 요청에만 적용하는 A/B 는 2026-09-30 뺐다)
+- **코드에 고정**: 출력 JSON 스키마, 결과 검증(한글 잔존·URL·길이·인코딩), 기본 프롬프트(v0, DB 장애 시 폴백).
+- **API 키는 서버 `backend/.env` 에만** (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). DB·프론트·로그에 두지 않는다.
+- 환경변수는 요청 시점에 읽는다 (`ai_config`) — main.py 가 load_dotenv 보다 라우터를 먼저 import 한다.
+- 패키지는 함수 안에서 import → 미설치여도 webCC 는 기동하고 AI 만 "설정 필요". 새 패키지는 `backend/requirements_ai.txt` 에 적고 서버 venv 에 사용자가 설치.
+
+### 금지
+- ❌ 기능 코드에서 `from openai import ...` / `import pymysql` 직접 사용 → ✅ `ai_engine` / `ai_common_db`
+- ❌ 프롬프트 문자열을 기능 코드에 하드코딩해 바로 호출 → ✅ `ai_prompt.register_default()` 로 v0 등록, 실제 사용은 DB 버전
+- ❌ 한 기능의 프롬프트를 세부 종류별로 여러 개 등록 → ✅ 기능당 `MAIN` 하나 + 대상 변수(`{{target}}`)
+- ❌ 번역 결과를 검증 없이 DB 저장 → ✅ 컬럼 타입·길이(sys.columns) 기준 검증 후 PK UPDATE
+- ❌ 사용량 기록 실패로 사용자 작업 실패 처리 → ✅ `ai_common_db.insert_usage_log` (실패 시 JSONL 대체)
+- ❌ Claude 모델에 `temperature` 를 SDK 인자로 전달 (anthropic 1.x 에서 제거) → ✅ `extra_body` (provider_anthropic 이 처리)

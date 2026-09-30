@@ -5,7 +5,7 @@
 화면은 같은 드롭다운에서 고르고, 저장·배포·가져오기 경로는 옵션과 똑같다.
 
 이식 원본
-  컬럼/타입/길이 : H:\\CubeStation\\참조\\posdb\\전체table.sql
+  컬럼/타입/길이 : H:\\a.dev\\CubeStation\\참조\\posdb\\전체table.sql
                    (pos_printer 50 / print_form 36 / component 42 컬럼)
   화면 구성      : CubeStation PosPrinterCret.jsx, PrintFormSetting.jsx,
                    ComponentDesignCret.jsx, cd_pos_buttons_db.py

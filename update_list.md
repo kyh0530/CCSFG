@@ -6,7 +6,305 @@
 
 ---
 
+## 2026-09-30
+
+### [2026-09-30.32] 배달영수증 템플릿 — [테스트] 탭 추가 (매장 전송 영수증으로 편집 중 템플릿 파싱 테스트)
+- **파일**: `backend/bm_template_config_router.py`, `backend/bm_template_config_db.py`, `backend/receipt_parser.py`(신규, CubeStation 복사본), `backend/receipt_cleaner.py`(신규, CubeStation 복사본), `frontend/src/BmTemplateConfig.jsx`, `frontend/src/BmTemplateConfig.css`, `db_scripts/bm_template_sample_create.sql`(신규)
+- **내용**: 사용자 요청 — 배민 영수증 양식이 바뀌면 매장 DB 를 받아 CubeStation 에서 고쳐 테스트한 뒤 webCC 에 다시 입력하던 작업을 없앰. 매장 CubeStation 템플릿 화면 [테스트] 탭의 [webCC 전송]으로 올라온 영수증 원문(`CUBE_ACCDT.BM_TEMPLATE_SAMPLE`)을 webCC 에서 바로 파싱 테스트 (CubeStation 쪽은 `H:\a.dev\CubeStation\update_list.md [2026-09-30.02]`).
+  - 신규 테이블 `BM_TEMPLATE_SAMPLE`(원문 NVARCHAR(MAX)·매장 인증ID/사업자번호/매장명·BM_PK·실패사유) — `db_scripts/bm_template_sample_create.sql` 사용자 실행 필요.
+  - API: `GET /api/bm-template/samples`(목록 TOP 200, 원문 제외) · `GET /sample`(원문 → 클린 텍스트) · `POST /sample/delete`(물리 삭제 — 고객 주소·전화번호 포함 원문) · `POST /test-parse` · `POST /batch-test`(최근 50건).
+  - 테스트는 **저장 전 편집 내용** 기준: 서버에 저장된 활성 템플릿 전체에서 편집 중 템플릿만 화면 내용으로 바꿔 끼우고 매장과 같은 순서(detect_priority, sort_no, tpl_id)로 자동 매칭 → 다른 템플릿이 먼저 잡히면 "저장된 다른 템플릿"으로 표시. 사용여부 OFF 면 매장처럼 매칭 대상에서 제외하고 안내. 테스트 payload 는 저장과 같은 `buildPayload()` 사용(저장하면 매장에 내려갈 내용 그대로 파싱).
+  - 파서 `receipt_parser.py`·`receipt_cleaner.py` 는 CubeStation 원본 그대로 복사(상단 주석 2줄만 추가) — 파서 수정은 CubeStation 에서 하고 다시 복사.
+  - 결과 화면(필드·상품·합계 불일치·상품영역 원문·코드포인트·판별 로그)은 CubeStation 테스트 탭과 같은 구성, 일괄 테스트에 매장명·합계 불일치 표시 추가.
+  - 검증: 로컬 CubeStation DB 템플릿 5개 × 영수증 100건을 매장 경로(CubeStation 파서)와 이 경로(편집 중 템플릿 끼워넣기)로 각각 파싱 → 500건 결과 전부 일치. 감지 키워드를 비우면 해당 템플릿 매칭 0건(편집 반영)·사용여부 OFF 제외 확인. py_compile·esbuild 통과. 운영 DB 는 조회·실행하지 않음.
+
+### [2026-09-30.31] AI 한도 — 매장 화면에는 원 대신 사용 비율(%)로 표시
+- **파일**: `backend/ai/translate/ai_translate_router.py`, `frontend/src/aiUtils.js`, `frontend/src/AiTranslateDialog.jsx`, `docs/AI_공통기반_설계.md`
+- **내용**: 사용자 요청 — 매장 화면에 "0원 / 3,000원" 이 보이면 구독료를 더 낸 매장이 "왜 3천원밖에 못 쓰냐"고 문의할 것. 내부 계산은 원 그대로 두고 화면 수치만 바꿈.
+  - 라우터 `_client_quota`: 금액 한도(AMT)를 매장 계정에게는 `unit='PCT'`, used/remain = 사용·남은 비율(%)로만 내보냄(원 금액은 응답에도 넣지 않음). 예외로 무제한인 매장은 "(한도 없음)" 만. 본사(CC) 계정은 원 그대로("이 매장 이번 달 ○원 / 3,000원"), 건수(ITEM) 한도·무료 체험은 그대로.
+  - 화면: "이번 달 AI 사용량 4.4% · 남은 95.6%"(조금이라도 썼으면 "0.1% 미만"), 소진 문구 "이번 달 AI 사용량을 모두 썼습니다".
+  - 검증: 변환 시험(132원→4.42%, 0.4원→0.01%, 초과→100%, 무제한, 본사 원 그대로, 건수 그대로), esbuild·py_compile.
+
+### [2026-09-30.30] AI 한도 표시 — 본사(CC) 계정은 "이 매장 사용량 / 매장 한도"를 함께 표시
+- **파일**: `backend/ai/core/ai_guard.py`, `backend/ai/translate/ai_translate_router.py`, `frontend/src/aiUtils.js`
+- **내용**: 사용자 질문 — 자동전환 화면에 "이번 달 AI 사용 0원 (한도 없음)" 이 보여 매장이 악용할 수 있지 않나. 확인 결과 CC2(본사 마스터) 계정이라 한도 면제로 나온 것이고, 매장·브랜드 계정은 매장 한도(현재 월 3,000건 → 금액 한도 SQL 후 월 3,000원)가 적용된다(예외 한도 설정도 CC 마스터만).
+  - 다만 "0원 (한도 없음)" 이 오해를 부르므로, 본사 계정일 때 "본사 계정이라 한도 없이 사용 · 이 매장 이번 달 ○원 / 3,000원 (본사 사용분은 매장 한도에서 빠지지 않음)" 으로 표시. `AiJob` 이 CC 에게도 매장 한도(`store_limit`)를 계산해 두고 `quota()` 가 `cc`·`store_limit` 을 돌려준다. 차감 규칙은 그대로(CC 는 기록만).
+  - 검증: 가짜 DB 로 매장 계정(140원/3,000원)·본사 계정(한도 없음, 매장 사용량 140원 표시, 매장 한도에서 안 빠짐)·매장 한도 초과 시 차단 확인, 기존 시험 45·11건.
+
+### [2026-09-30.29] AI 번역 창 — 결과를 "번역 성공 N건 / 변경 M건" 으로 표시
+- **파일**: `frontend/src/AiTranslateDialog.jsx`
+- **내용**: 안내 문구 "매장 POS·키오스크로 내려갑니다" → "매장 POS 에서 마스터 수신 시 반영됩니다"(사용자 요청 — 실제로는 POS 마스터 수신 때 반영). 안내 문구에서 "마음에 들지 않는 번역은 상품등록(분류등록) 화면에서 칸을 직접 고쳐 저장하면 다음부터 같은 메뉴는 고친 번역을 씁니다." 문장 제거(사용자 요청). 사용자 요청. 번역 창 요약 첫 줄과 완료 알림을 "번역 성공 {바뀐 행 + 지금과 같아 그대로 둔 행}건 / 변경 {실제로 저장한 행}건" 으로 바꿈(같은 행이 있으면 "(지금과 같은 N건은 그대로 둠)" 덧붙임). 재사용·AI 번역·제외·한도 부족·실패는 둘째 줄에 그대로. 알림창은 줄바꿈(pre-wrap) 표시.
+
+### [2026-09-30.28] AI 다국어 — 다시 번역해도 결과가 같으면 저장하지 않음
+- **파일**: `backend/ai/translate/ai_translate_router.py`, `frontend/src/AiTranslateDialog.jsx`, `docs/AI_공통기반_설계.md`
+- **내용**: 사용자 요청 — 프롬프트를 바꿔 "이미 있는 번역도 다시 번역해서 바꾸기"를 할 때 새 번역이 저장된 번역과 같으면 DB 를 고치지 않기.
+  - 지금은 결과가 같아도 행을 다시 쓰고 `mod_dt` 를 바꿔, 바뀐 것 없는 상품까지 매장 POS·키오스크로 다시 내려갈 수 있었다.
+  - 번역 직전에 원문과 함께 읽어 둔 현재 번역값과 칸별로 비교(앞뒤 공백 무시)해 **다른 칸만** UPDATE, 모든 칸이 같은 행은 UPDATE 하지 않음. 추가 조회 없음(메모리 비교), UPDATE 가 줄어 오히려 빠름.
+  - 응답 `stats.same`(그대로 둔 행 수) → 번역 창 "지금과 같아 그대로 둔 N개". 사용량 기록 `upd_cnt`·무료 체험 행 차감은 원래대로 실제로 바뀐 행 기준(같은 행은 체험 개수에서 빠짐). AI 요금은 번역을 했으므로 그대로 든다.
+
+### [2026-09-30.27] AI 다국어 — 생과일(주스)·용어 보정 프롬프트 버전
+- **파일**: `backend/ai/translate/ai_translate_core.py`, `db_scripts/ai_prompt_goods_trans_main_fix2.sql`(신규, 웹서버 MariaDB 에서 사용자 실행)
+- **내용**: [2026-09-30.26] 버전으로 강남점 재번역 → 지난번 오역(샤인봉봉·초코에빠진딸기·자몽톡·생귤탱귤·보냉·아이스팩·HOT/ICE·생크림 등)은 모두 교정. 새 문제만 보정.
+  - "鲜榨는 주스에만" 규칙의 부작용으로 끝에 붙은 '생과일'(=생과일주스)을 과일로 봄 → 딸기생과일 `Fresh Strawberry`/鲜草莓. 규칙 11 을 "메뉴명 끝의 생과일은 생과일주스 → Juice·鲜榨…汁·フレッシュ…ジュース" 로 보정.
+  - 사르르 `Sareur` → 용어 `Silky · 丝滑 · とろける`. 번역마다 바뀌던 표기 고정: 히비스커스 洛神花, 라즈베리 树莓, 멜론 哈密瓜, 벨지안 ベルギー, 메종 梅森.
+  - 코드 기본 프롬프트와 글자 단위로 같은 작성중 버전 + 샘플 6건 SQL. 생성기 출력 경로의 역슬래시가 제어문자(`\a`)로 바뀌어 한 번 실패 → 슬래시 경로로 수정(저장소 파일 영향 없음).
+
+### [2026-09-30.26] AI 다국어 — 합친 프롬프트 오역 보정 + 설명 원문 없음 제외 표시
+- **파일**: `backend/ai/translate/ai_translate_core.py`, `backend/ai/translate/ai_translate_router.py`, `db_scripts/ai_prompt_goods_trans_main_fix.sql`(신규, 웹서버 MariaDB 에서 사용자 실행)
+- **내용**: 강남점 상품 250개를 합친 프롬프트(MAIN)로 재번역한 결과 검토. 크기별 이름 통일·용어표는 의도대로 동작.
+  - 남은 오역: 샤인봉봉 → `Shine Muscat Bingsu`/刨冰/ピンス(봉봉을 빙수로 착각), 초코에빠진딸기 → `Obsessed`/沉溺, 자몽톡얼그레이 → `Talk`/对话, 생귤탱귤 鲜榨(주스 용어), 조각미니보냉 → `Mini Cake Slice`(보냉가방), 아이스팩 ja アイスパック, HOT/ICE 옵션 zh·ja 영어 그대로, 생크림 표기 섞임, 곶감 蜜饯柿子, 토퍼 装饰顶饰, 고깔 尖帽, 크럼블 ラムブル.
+  - 코드 기본 프롬프트 보강: [공통 규칙] 9 뜻 확인·비슷한 소리 금지(샤인봉봉·초코에빠진딸기), 10 소리·느낌 말(톡·팡팡·사르르)은 뜻 지어내지 않기, 11 鲜榨 는 주스에만 / [메뉴명] 영어 옵션(HOT·ICE)도 번역·연하게·소품 쓰임새 / [용어] 생크림 鲜奶油·生クリーム, 살구 杏子, 곶감 柿饼, 보냉 保冷袋, 아이스팩 保冷剤, 토퍼 蛋糕插牌, 고깔 派对帽, 크럼블 クランブル, 누아제트·플뢰르(원두 이름), 깔끔한 清爽·すっきり.
+  - DB 에서 사용중인 버전은 자동으로 안 바뀌므로 같은 내용을 새 작성중 버전으로 넣는 SQL 생성(코드 기본과 글자 단위 일치 확인) + 샘플 14건(상품명 13·설명 1).
+  - 번역 창 "번역하지 않는 상품 243개" — 상품설명 원문(Memo)이 없는 상품이 제외로 세어진 것. 설명 원문 없음은 제외 개수에서 뺌(목록엔 "원문 없음"으로 보임).
+  - 검증: 자리표시자 검사, SQL 따옴표·문장 수, 기존 시험 45·11건.
+
+### [2026-09-30.25] AI 프롬프트 — 기능당 하나로 합침 (상품 다국어 3개 → GOODS_TRANS 하나)
+- **파일**: `backend/ai/translate/ai_translate_core.py`, `backend/ai/core/ai_prompt.py`, `backend/ai/mng/ai_mng_db.py`, `backend/ai/mng/ai_mng_router.py`, `frontend/src/AiMngPrompt.jsx`, `db_scripts/ai_prompt_goods_trans_improve*.sql`(사용 중지 안내), `docs/AI_공통기반_설계.md`, `CLAUDE.md`
+- **내용**: 사용자 결정 — 상품 다국어 프롬프트를 상품명·분류명·상품설명 3개로 나눌 필요 없이 기능당 하나로(앞으로 경상비 OCR·음성 상품등록도 기능마다 하나).
+  - 코드 기본 프롬프트를 `GOODS_TRANS` / `MAIN` 하나로: [번역 대상] + [공통 규칙] + [메뉴명]/[메뉴 분류명]/[메뉴 설명] + [출력] + [용어]. v1~v3 에서 다듬은 규칙·용어표를 모두 옮김. 대상은 코드가 `{{target}}`(메뉴명/메뉴 분류명/메뉴 설명)으로 알려주고 필수 자리표시자로 검사.
+  - 버전 번호를 **기능 단위**로 매김(예전 종류별 v3 보다 크게 → 저장본 기준 버전과 어긋나지 않음), 사용 시작하면 기능의 다른 사용중 버전(예전 NAME/MINOR/DESC 포함) 모두 종료. 종류별 "같은 번호 맞추기" 불필요.
+  - [기본 프롬프트로 v1 만들기] → [기본 프롬프트로 시작]: 새 버전을 사용 시작하면서 이전 버전 번역 저장본을 쓰지 않음(예전 오역 저장본 `Vinyl Bag` 등이 재번역 때 다시 쓰이지 않게).
+  - 샘플은 기능별 한 목록. 세부 종류는 샘플 테이블 `prompt_kd`(NAME/MINOR/DESC)에 두고 화면에선 한 줄 표기(`[분류] 홀케이크`, `[설명] ...`). 샘플 테스트는 종류별로 나눠 50개씩 같은 프롬프트로 호출 후 입력 순서대로 합침(최대 100줄). 테스트용 상품명 영문 길이 30 → 200(센터 컬럼과 같게).
+  - 캐시·사용량 기록·피드백의 종류 구분(`NAME:en` 등)은 그대로.
+  - 예전 종류별 프롬프트 SQL(v1~v3)은 머리말에 "더 이상 쓰지 않음" 표시(샘플 추가 부분만 쓸모).
+  - 검증: 앱 import, 자리표시자 검사(target 빠지면 거부), 줄 해석·만들기, 가짜 엔진으로 종류별 나눠 호출(상품명 62→50+12, 분류 2, 설명 1)·순서 합치기·꼬리표 조합, 기존 시험 45·11건 통과, esbuild.
+
+### [2026-09-30.24] AI 사용 한도 건수 → 금액(원, 모든 AI 기능 공통) · 자동전환 화면 분류 검색조건
+- **파일**: `backend/ai/core/ai_guard.py`, `backend/ai/core/ai_common_db.py`, `backend/ai/core/ai_config.py`, `backend/ai/translate/ai_translate_router.py`, `backend/ai/mng/ai_mng_db.py`, `frontend/src/aiUtils.js`, `frontend/src/AiTranslateDialog.jsx`, `frontend/src/GoodsAiTrans.jsx`, `frontend/src/AiMngEngine.jsx`, `frontend/src/AiMngStat.jsx`, `frontend/src/AiMngGrant.jsx`, `db_scripts/ai_quota_amount_alter.sql`(신규, 웹서버 MariaDB 에서 사용자 실행), `docs/AI_공통기반_설계.md`, `CLAUDE.md`, `외부적용/db스키마/goods.sql`
+- **내용**:
+  - **금액 한도** — 사용자 요청: OCR·음성 등 AI 기능이 늘어나니 건수 대신 토큰 기준으로, 월 3천원 정도. 토큰 수를 그대로 한도로 잡으면 모델마다 요금이 6~8배 달라 금액을 맞출 수 없어, 토큰을 모델 단가로 계산한 **금액(원)** 을 뺀다. `quota_unit='AMT'` 기능은 모두 **매장당 한 통장**(버킷 `ai_usage_month.feature_cd='AI_AMT'`, 새 컬럼 `used_amt`, 한도 = `ai_feature` `AI_AMT` 행 월 3,000원). 호출 전엔 남은 금액만 보고, 요금(cost_usd × `WEBCC_AI_KRW_PER_USD` 기본 1,400)은 `AiJob.log()` 가 기록할 때 더함(마지막 1건만큼 넘을 수 있음, 40개 묶음 ≈ 2~15원). CC 마스터·프롬프트 테스트는 빼지 않음. 무료 체험(반영 행 20개)은 그대로. 화면 문구 "이번 달 AI 사용 132원 / 3,000원 · 남은 2,868원", 관리 화면 기능 목록에 단위 열·AI_AMT 안내, 매장 통계에 이번달 사용(원), 예외 한도 입력 안내.
+  - 전환 SQL `ai_quota_amount_alter.sql`: `used_amt` 컬럼 + `AI_AMT` 행 + `GOODS_TRANS` → AMT. 백엔드 배포 후 실행(그 전엔 건수 한도 그대로). 이번 달 이미 쓴 건수는 금액으로 옮기지 않음(0원부터).
+  - **분류 검색조건** — 상품 탭 조회 때 소분류 목록(`/list?kind=minor`)도 받아 "분류명 (개수)" 드롭다운(목록에 상품이 있는 분류만, 분류 없음 포함). 고른 분류가 번역 대상 범위([지금 목록 N개 번역]). 백엔드 변경 없음.
+  - `GD_ENG_NM` 은 cc2 만 `varchar(30)` → 사용자가 200 으로 늘림(설계 문서·DDL 파일 반영). 컬럼 정보 1시간 캐시.
+  - 검증: 금액 한도 가짜 DB 시험 20건(공용 한도·버킷 공유·차감·넘침·CC·테스트 제외·ITEM 그대로), 기존 시험(45·11건), py_compile·esbuild, 헤드리스 캡처로 분류 드롭다운·금액 문구 확인.
+
+### [2026-09-30.23] AI 다국어 — 크기·조각·포장 꼬리표 분리 + 프롬프트 v3 (용어 통일)
+- **파일**: `backend/ai/translate/ai_translate_core.py`, `frontend/src/AiMngPrompt.jsx`, `db_scripts/ai_prompt_goods_trans_improve_v3.sql`(신규, 웹서버 MariaDB 에서 사용자 실행), `docs/AI_공통기반_설계.md`
+- **내용**: v2 로 비포블루밍 강남점 상품 250여 개를 번역한 결과 검토.
+  - **크기별 이름 불일치** — 같은 케이크가 `(조각)`·`(1호)`·`(3호)`·`(미니)` 로 따로 AI 에 가서 묶음마다 다르게 번역됨(베리머치 → `Berry Murch`/`Berry Much`, `ベリームルチ`/`ベリーマッチ`, 망고맹고 `Mango Mango`/`Mango Mengo`, 조각 → ja `切片`/`カット`/`ケーキ`). 프롬프트로는 못 막으므로 **꼬리표 분리에 추가**: `(조각)`→Slice/切块/カット, `(미니)`·끝 " 미니"→Mini/迷你/ミニ, `(1호~5호)`·끝 " 1호"→No.1/1号/No.1, `(포장)`·`(테이크아웃)`→To Go/外带/テイクアウト. 본체만 AI·캐시로 보내 한 번만 번역 → 모든 크기에서 같은 이름 + 호출 수 감소. 앞에 오는 "1호 홀케이크"·"미니 홀케이크", 붙여 쓴 "딸기미니", `(1개입)`·`(소형)` 등은 떼지 않음. 상품명에만 적용(분류명은 그대로).
+  - **프롬프트 v3** — 세 종류 공통 `[용어]` 표: 딸기 いちご·무화과 いちじく·밤 栗 표기 통일, 보늬밤 渋皮栗, 샤인=샤인머스캣(闪耀 금지), 초당옥수수 超甜玉米(初糖 금지), 호지 ほうじ茶, 그레이=Earl Grey, 수원=Orchard, 빙수 刨冰·ピンス(冰粥 금지), 양쯔깐루 杨枝甘露, 한가위 中秋, 어버이날 父母の日, 비닐봉투 Plastic Bag, 초코레터링판 チョコプレート. 상품명 규칙 추가: 원문에 없는 蛋糕·다른 품종 금지(누아제트에 蛋糕, 천혜향→Ponkan), 영어 말장난 이름 살리기, 옵션 문구(Switch to Oat Milk), ja 切片 금지. 분류명은 v2 + 용어표, 상품설명은 v0 + 용어표(같은 번호). 샘플 16건 추가.
+  - 샘플 테스트 한도 30 → 50개 (샘플이 30개를 넘어 새 샘플이 잘리던 문제, 응답 ≈ 2천 토큰 < max_tokens 4000).
+  - 검증: 꼬리표 분리 24가지 경우 시험, 기존 시험 묶음(45·11·4건) 통과, py_compile·esbuild, SQL 따옴표·문장 수·자리표시자 검사. **백엔드 배포 후** v3 사용 시작 → 덮어쓰기로 재번역해야 꼬리표 분리가 적용됨.
+
+### [2026-09-30.22] AI 관리 > 프롬프트 — "일부 적용(A/B)" 기능 제거
+- **파일**: `frontend/src/AiMngPrompt.jsx`, `frontend/src/AiMng.jsx`, `backend/ai/core/ai_prompt.py`, `backend/ai/core/ai_common_db.py`, `backend/ai/core/__init__.py`, `backend/ai/mng/ai_mng_db.py`, `backend/ai/mng/ai_mng_router.py`, `docs/AI_공통기반_설계.md`, `CLAUDE.md`
+- **내용**: 사용자 요청 — 프롬프트 화면이 복잡해서 실제 요청 n% 에만 새 버전을 쓰던 기능을 뺌. 확인은 샘플 테스트로 충분.
+  - 화면: `% 일부 적용`(비율 입력 포함)·`일부 적용 멈춤` 버튼, 시험중 상태 표시 제거. `종료` 는 사용중 버전에만. 남은 흐름 = 작성 → 샘플 테스트 → 사용 시작 / 되돌리기.
+  - 서버: 상태 변경 API 에서 `test`·`draft` 동작과 `traffic_pct` 인자 제거(activate/retire 만). 요청마다 쓰는 프롬프트는 사용중(ACTIVE) 만 읽고, 없으면 코드 기본(v0) — TEST 확률 선택 코드 삭제.
+  - `ai_prompt.traffic_pct` 컬럼은 DDL 없이 그대로 두고 쓰지 않음. 지금 TEST 상태 행은 없음(작성중·사용중만).
+  - 검증: py_compile·라우터 import, esbuild 문법, 프롬프트 선택(사용중 있음 → 그 버전 / 없음·DB 장애 → v0) 시험. 서버 반영은 백엔드·프론트 배포 필요.
+
+### [2026-09-30.21] AI 다국어 — 프롬프트 v2 (직역 완화) SQL
+- **파일**: `db_scripts/ai_prompt_goods_trans_improve_v2.sql` (신규, 웹서버 MariaDB `webcc_ai` 에서 사용자 실행)
+- **내용**: v1([2026-09-30.19]) 로 강남점 분류 18개를 다시 번역한 결과 목표 5건은 모두 교정됐지만, "원문 단어를 빠뜨리지 않는다" 규칙 때문에 직역이 생김 — 생과일주스 `鲜果果汁`(果 겹침)·`生フルーツジュース`, 옵션내용 `选项内容`·`オプション内容`, 조각케이크 `ケーキスライス`. 사용자 결정: 첫 매장이라 직접 수정하지 않고 프롬프트로 교정.
+  - 상품명·분류명: "현지 메뉴판 표기 우선, 군더더기(내용/류/메뉴) 생략, 같은 뜻 글자 겹침 금지" 규칙을 앞에 두고, 단어 누락 금지는 "재료·종류·크기처럼 뜻을 가르는 단어" 로 좁힘. v1 의 나머지 규칙(케이크 호수·홀케이크·일반어 금지·구분 기호 유지)은 그대로.
+  - 샘플 5건 추가(분류 3·상품명 2), 상품설명은 내용 그대로 번호만 맞춤(v1 과 같은 이유). 작성중으로 넣고 재실행 안전. 자리표시자 검사·따옴표·문장 수·상품설명 v0 일치 확인. 코드 변경·배포 없음.
+
+### [2026-09-30.20] AI 패키지 목록 파일 — 옛 pip 에서 한글 주석 읽기 오류 수정
+- **파일**: `backend/requirements_ai.txt`
+- **내용**: pip 24.x 는 BOM 없는 요구사항 파일을 시스템 인코딩(cp949)으로 읽어 한글 주석에서 `UnicodeDecodeError` 로 설치가 실패했다 (개발 PC Python 3.12 / pip 24.3.1. 서버 pip 25.3 은 정상). 파일 맨 앞에 UTF-8 BOM 을 붙여 pip 가 UTF-8 로 알아보게 함 — 내용 변경 없음, pip 24.3.1 에서 `--dry-run` 으로 읽힘 확인.
+
+### [2026-09-30.19] AI 다국어 — 케이크·분류 표기 프롬프트 개선 SQL (샘플 10건 + 새 버전 작성중)
+- **파일**: `db_scripts/ai_prompt_goods_trans_improve.sql` (신규, 웹서버 MariaDB `webcc_ai` 에서 사용자 실행)
+- **내용**: 비포블루밍 강남점 분류 18개 무료 체험 번역에서 나온 어색한 결과를 고치는 프롬프트 새 버전.
+  - 문제: 1호/3호 홀케이크 → `1 Size Cake`·`1号ケーキ`(일본 号 = 지름 3cm 단위라 크기가 다르게 읽힘), 홀케이크 zh `整体蛋糕`(整体=전체), 굿즈 zh `商品`(모든 상품), 티에이드 zh `茶饮`(차 음료 전체), 마카롱/케이크쿠키 → `Macaron & Cookie`(케이크 누락·`/`→`&`).
+  - 상품명·분류명 규칙 추가: 단어 누락 금지·구분 기호 유지, 뜻이 넓은 일반어 금지, 케이크 호수는 en `No.1`·zh `1号`·ja `No.1`, 홀케이크 `整个蛋糕`. 샘플 10건(분류 7·상품명 3)에 기대 번역을 메모·`expect_json` 으로 넣음.
+  - 상품설명은 내용 그대로 **번호만 맞춘 새 버전** — 이전 번역 저장본을 버리는 기준(`ai_feature.cache_min_ver`)이 기능 하나에 하나라, 한 종류만 올리면 번호가 낮은 종류의 저장본이 계속 버려진다. 세 종류를 같은 번호(기능 최고 버전+1)로 함께 넣는다.
+  - 작성중(DRAFT)으로만 넣으므로 SQL 만으로는 번역이 바뀌지 않음 → AI 관리 > 프롬프트에서 샘플 테스트 비교 후 사용 시작. 재실행해도 중복 없음(원문·변경메모 꼬리표로 확인).
+  - 프롬프트 문구는 코드 기본(v0)을 가져와 규칙만 끼운 생성 스크립트로 만들고 자리표시자 검사(`ai_prompt.validate`) 통과 확인, 상품설명은 v0 과 글자 단위 일치 확인. 코드 변경·배포 없음.
+
+### [2026-09-30.18] 공통 — 화면 상단(제목 위 공백·제목·라인 아래) 간격 축소
+- **파일**: `frontend/src/mdi.css`, `frontend/src/Mdi.jsx`
+- **내용**: 1024×768 POS 등 세로가 좁은 화면에서 업무 영역을 넓히려고 모든 업무 화면 상단 여백을 줄임.
+  - 탭 바 ↔ 제목: `.webcc-container` 위 여백 20px → 8px.
+  - 제목 ↔ 라인: `.page-header` `padding-bottom` 10px → 6px, 제목 `line-height` 1.3.
+  - 라인 ↔ 매장선택·공통버튼: `.page-header` `margin-bottom` 20px → 4px (툴바 `padding-top` 10 포함 30 → 14px).
+    PageToolbar 가 없는 화면도 본문이 라인 아래 4px 에 붙는다.
+  - 대시보드는 같은 컨테이너를 쓰므로 대시보드 영역에 `paddingTop: 12`(border-box)·CC 마스터 버튼 `top` 10 → 22 로 보정해 예전 위치 그대로.
+  - 합계: 제목 영역 약 76px → 41px.
+
+### [2026-09-30.17] 상품PLU 관리 — POS 선택·POS별 분류 설정 한 묶음으로 표시
+- **파일**: `frontend/src/GoodsEasyCret.jsx`, `frontend/src/GoodsEasyCret.css`
+- **내용**: [POS별 분류 설정]과 [타매장 PLU 복사]가 같은 노란 버튼이라 한 기능처럼 보이던 것을 정리.
+  `POS` 라벨·POS 선택(190→140px)·도움말(?)·[POS별 분류 설정]을 한 테두리 묶음(`.plu-pos-group`, 매장/포장 묶음과 같은 톤)으로 감싸고,
+  버튼은 파란 테두리(`.plu-pos-btn`)로 바꿈. [타매장 PLU 복사]는 노란색 그대로 따로 둔다.
+  이어서 묶음 안 `POS` 라벨은 제거(드롭다운에 "전체 POS"가 보여 중복), 좌우 여백 3px 로 맞춤. 도움말(?)은 묶음 맨 앞으로 이동.
+- **확인**: JSX(esbuild) 구문 검사 통과. 빌드 없음.
+
+### [2026-09-30.16] 상품PLU 관리 — 1024×768 POS 화면 대응 (패널·상단 접기, 상품명 줄바꿈, 매장/포장 조회조건)
+- **파일**: `frontend/src/GoodsEasyCret.jsx`, `frontend/src/GoodsEasyCret.css`, `backend/master_data/goods_easy_cret_db.py`
+- **배경**: POS 해상도(1024×768)에서 설정하기에 화면이 좁음. 설정 패널 접기 아이콘(◀)을 모르는 운영자가 많음.
+- **수정**:
+  - **상품 마스터 접기** 추가, 설정 패널과 같은 방식으로 통일. 헤더 우측에 글자 버튼 `[접기 »]`, 접히면 40px 세로 띠에
+    `« 설정 펼치기` / `« 상품 마스터 펼치기` 세로 글씨(띠 전체가 버튼). 사용법 안내는 상품 마스터 하단 줄로 옮김.
+  - **상단 접기**: 툴바 아래 구분선 가운데 손잡이 `[상단 접기 ▲]` ↔ `[상단 펼치기 ▼]`. 접으면 화면 제목(Mdi `.page-header`, `:has` 로 이 탭만)과
+    조회조건 2열을 숨기고 1열(브랜드·매장 + 조회/저장/닫기)만 남긴다. 공통 파일(Mdi·PageToolbar) 수정 없음.
+  - 접힘 상태 3가지(상단·상품 마스터·설정)는 브라우저 localStorage `webcc_plu_panels` 에 기억 (POS 에서 매번 다시 접지 않게).
+  - **상품명 말줄임(...) 제거**: 띄어쓰기 단위 여러 줄 줄바꿈(`keep-all` + 긴 단어만 글자 단위), 버튼 높이를 넘는 부분만 잘리고 가격 줄은 항상 표시.
+  - **매장/포장 체크박스**(조회조건): POS 매장·포장 주문 화면에 보이는 상품만 미리보기. 둘 다 체크 = 전체(기본), 둘 다 해제는 막음.
+    규칙은 CubeStation `cd_pos_menu_db._sale_filter` 와 동일 — 매장=`ISNULL(GD_BSN_H_YN,'Y')='Y'`, 포장=`ISNULL(GD_BSN_P_YN,'Y')='Y'`.
+    드래그·삭제·브러시·공백생성이 `pluItems` 배열 인덱스로 동작하므로, 화면은 걸러진 **원본 인덱스 배열(pluView)** 로 그려 편집 대상이 어긋나지 않게 함.
+    조건 변경 시 선택 해제(숨은 상품이 선택된 채 삭제되지 않게), 끌어다 놓은 상품이 조건에 안 맞아 숨으면 토스트 안내, 하단 정보줄에 "매장 판매 N건 (전체 M건)".
+  - 백엔드: PLU 조회 2종(`fetch_goods_plu_list`, `fetch_transform_plu_list`)·상품 마스터 조회에 `gd_bsn_h_yn`·`gd_bsn_p_yn` 추가 (조회 컬럼만, 저장 로직 변경 없음).
+- **확인**: JSX(esbuild)·파이썬 구문 검사 통과. 운영 DB 무접속, 빌드 없음. **백엔드 배포 필요**(예전 백엔드면 매장/포장 체크가 걸러지지 않을 뿐 화면은 정상).
+
+### [2026-09-30.15] 프린터상품 등록 — 기존 등록 상품이 안 보이던 문제 (프린터 드롭다운·코드 비교)
+- **파일**: `frontend/src/PrinterGdCret.jsx`, `backend/master_data/printer_gd_cret_db.py`
+- **증상**: 강남점 조회 시 "조회 결과가 없습니다." — 기존 등록 상품이 보이지 않음.
+- **원인(정적 분석)**: 조회는 매장 전체 프린터상품을 받아 오지만, 화면이 **드롭다운에서 고른 프린터로만** 걸러 보여 준다.
+  - 드롭다운은 사용 중인 주문서 프린터(`PPRT_ODR_YN='Y'`)만 읽어, 사용 안 함·주문서 출력 안 함으로 바뀐 프린터나
+    본사 `pos_printer` 에 없는 코드에 걸린 상품은 **어느 항목을 골라도 보이지 않았다**. [매장 프린터 가져오기](2026-09-22.02)로
+    매장 코드(P00001~)가 들어오면 옛 코드에 걸린 상품이 이 상태가 되기 쉽다.
+  - 첫 프린터가 자동 선택되는데, 그 프린터에 상품이 없으면 다른 프린터에 있어도 안내 없이 빈 화면.
+  - 코드 비교가 `===`(대소문자·공백 구분). PB `ue_filter` 는 `upper(pprt_id) = upper(is_pprt_id)`.
+- **수정**:
+  - 백엔드 `fetch_printer_list`: 매장 프린터 전부 + `pprt_odr_yn`·`live_yn` 을 돌려준다(화면이 판단).
+  - 드롭다운 = 사용 중인 주문서 프린터 + **상품이 걸려 있는 나머지 프린터**("- 사용 안 함 프린터 / 주문서 출력 안 함 / 프린터 목록에 없음" 표시).
+    조회 후 항목마다 건수(`· N건`) 표시, 빈 값 항목을 "-- 선택 --" → "전체 프린터"로(원래도 전체 표시였음).
+  - 코드 비교는 PB 와 같게 대소문자·앞뒤 공백 무시(`prtKey`).
+  - 고른 프린터에 상품이 없고 다른 프린터에 있으면 "다른 프린터에 N건" 안내.
+  - 상품 추가·[신규]는 사용 중인 주문서 프린터에만(PB 드롭다운 'O' 와 동일). 나머지 프린터는 확인·사용 끄기·삭제만.
+  - 매장을 바꾸면 앞 매장 조회 결과를 비운다(앞 매장 프린터·건수가 새 드롭다운에 섞이지 않게).
+- **남은 확인**: 브랜드 공통(`shop_id='ALL'`)으로 등록된 프린터상품은 이 화면이 매장 선택을 강제해 여전히 볼 수 없다
+  (PB 는 매장 ALL 조회 허용, CubeStation 은 `shop.dn_pos_printer_gd='B'` 매장만 ALL 행을 받음). 사용자에게 진단 SQL 전달 후 결정.
+- **확인**: JSX(esbuild)·파이썬 구문 검사 통과. 운영 DB 무접속, 빌드 없음. **백엔드 배포 필요**(예전 백엔드여도 화면은 기존처럼 동작).
+
+### [2026-09-30.15] 상품 다국어 자동전환 — 그리드 합계줄 추가
+- **파일**: `frontend/src/GoodsAiTrans.jsx`
+- **내용**: 사용자 요청. `showFooter` 켜고 번역 칸마다 `footerValue` 로 "채움 n / 전체"(지금 목록 기준, 다 채우면 초록·아니면 빨강) 표시. 상품설명 칸은 원문(Memo)이 있는 상품만 전체로 셈. 값은 ref 로 읽음 — columns 배열이 바뀌면 useGridConfig 가 컬럼 설정을 초기화하고 저장 설정을 다시 불러오므로(useGridConfig.js:31-44) 번역할 때마다 columns 를 새로 만들지 않게 함.
+- **검증**: esbuild 문법 검사, 가짜 fetch 헤드리스 캡처로 합계줄 확인.
+
+### [2026-09-30.14] 상품 다국어 자동전환 — 번역 준비율 카드(KPI) 제거
+- **파일**: `frontend/src/GoodsAiTrans.jsx`, `docs/AI_공통기반_설계.md`
+- **내용**: 사용자 요청(HMR 확인 중). 전체·번역 필요·영/중/일 준비율 카드 5개와 카드 전용 계산(rates·needCnt)·Card 컴포넌트 제거. 상태 안내 줄 → 목록 순서로 단순화.
+
+### [2026-09-30.13] 메뉴 "상품 다국어 자동전환" 신규 + 무료 체험 20개 + 번역 버튼 일원화
+- **파일**: `frontend/src/GoodsAiTrans.jsx`(신규), `frontend/src/AiTranslateDialog.jsx`, `frontend/src/aiUtils.js`, `frontend/src/Mdi.jsx`,
+  `frontend/src/GoodsCret.jsx`·`GoodsRetailCret.jsx`·`GoodsKindCret.jsx`(번역 버튼 제거), `backend/ai/core/ai_guard.py`·`ai_allow.py`·`ai_common_db.py`,
+  `backend/ai/translate/ai_translate_router.py`·`ai_translate_db.py`, `backend/ai/mng/ai_mng_db.py`,
+  `db_scripts/ai_common_mariadb_create.sql`, `db_scripts/ai_common_mariadb_alter_trial.sql`(신규), `db_scripts/menu_goods_ai_trans.sql`(신규), `외부적용/db스키마/menu_cc.sql`,
+  `docs/AI_공통기반_설계.md`, `CLAUDE.md`
+- **내용**: 사용자 결정 — AI 를 안 쓰는 매장의 흥미를 끌어 유료 구독(오프라인 관리)으로 이어지게 별도 메뉴로 뺌.
+  · 메뉴: 상품관리 > 상품PLU 관리(1140) 바로 아래 1145 "상품 다국어 자동전환"(`m_goods_ai_trans`), 전 업종·전 매장 공개('ALL','N','N','N'). 센터 DB 에 `menu_goods_ai_trans.sql` 사용자 실행 필요.
+  · 화면: 상품/분류 탭, 번역 준비율 카드(전체·번역 필요·영/중/일 준비율), 빈 칸 표시(설명은 원문 없으면 "원문 없음"), "번역 안 된 것만" 기본, [지금 목록 N개 번역] → 기존 번역 창 재사용. 조회 전용(번역 칸 수정은 상품등록·분류등록에서).
+  · 무료 체험: AI 기능 사용이 꺼진 매장도 매장당 1회 20개 실제 반영(사용자 결정). `ai_feature` 에 `quota_period`(MONTH/ONCE) 추가 + `GOODS_TRANS_TRIAL`(NONE·ROW·ONCE·20) 행. 반영 **행 수**로 셈(캐시 재사용분 포함 — 프랜차이즈가 캐시로 전체를 무료로 받지 못하게). 체험 대상은 'AI 기능 사용 꺼짐'으로 막힌 경우만(DENY·긴급 차단 제외). 한도 단위가 다른 reserve/refund 는 차감 없이 통과하도록 `AiJob.reserve(n, unit)` 로 일반화, 매장당 1회 버킷 yyyymm='000000', 기록 feature_cd 는 체험 코드로 분리.
+  · 신청 기능 없이 안내만(사용자 결정): 체험 소진·체험 불가 시 "사용하려면 설치 대리점(이름, 전화)에 연락하세요" — 인증 DB SHOP.P_ID(없으면 HEADQUARTERS.P_ID) → partner `ISNULL(p_tool_nm, p_nm)`·`p_tel`.
+  · 상품등록·유통형 상품등록·상품분류 등록의 [AI 다국어] 버튼·번역 창 제거(사용자 결정 — 새 메뉴로 일원화). 외식형 분배 체크 버그 수정과 분류 중·일 컬럼은 유지.
+  · `quota_period` 컬럼이 없는 DB 에서도 동작하도록 기능 조회는 1054(컬럼 없음) 시 'MONTH' 로 다시 읽음. 이미 만든 MariaDB 는 `ai_common_mariadb_alter_trial.sql` 실행 필요.
+- **검증**: 체험 판정·한도 가짜 DB 테스트 11건(체험 전환, 1회 버킷, 행 단위 20개 예약·환불, 소진, DENY 불가, 체험 행 없음 안내, 켜진 매장 일반 모드) 통과, 번역 핵심 하네스 45건 재통과, py_compile·import main·esbuild 통과, 새 화면 가짜 fetch 헤드리스 캡처로 레이아웃 확인.
+
+### [2026-09-30.12] AI 사용 허용 판정 — 인증 DB 사업자번호에 대시 섞인 옛 행 대응
+- **파일**: `backend/ai/core/ai_allow.py`, `docs/AI_공통기반_설계.md`
+- **내용**: 사전 확인 결과 인증 DB `SHOP.SHOP_ID`(사업자번호)에 숫자와 대시가 섞인 행이 있음(사용자 확인). 기존 판정은 숫자 정확 일치만 해서 이런 매장이 AI 사용 허용에서 빠짐. 기존 webCC 규칙(`cfg_accdt_db._BIZ_SCOPE_SQL`: 기호 빼고 숫자 비교)과 같게 판정하되 풀스캔을 피하려고 두 단계로 변경 — 1단계 숫자 정확 일치(PK 선두 인덱스 탐색), 못 찾으면 2단계 앞 3자리 범위 `LIKE '123%'`(인덱스 범위 탐색) 안에서 기호 섞인 행만 REPLACE 비교(범위 조회 상한 200). varchar(10) 에 대시까지 넣다 뒷자리가 잘린 옛 행은 숫자가 모자라 맞출 수 없음 → AI 관리 > 예외·한도로 개별 허용.
+- **검증**: 가짜 커서로 숫자형·대시형·꺼짐·브랜드 여러 매장 경우 확인, py_compile 통과.
+
+### [2026-09-30.11] AI 번역 사전 확인 SQL — 인증 DB 확인을 CUBE_ACCDT 명시로 수정
+- **파일**: `db_scripts/ai_translate_check.sql`
+- **내용**: 사용자가 스크립트 전체를 센터 DB 에서 실행해 B 구간(`SHOP`)이 센터 DB SHOP 을 봄 → `shop_ai_yn_len` NULL, 숫자아닌사업자번호 831(센터 매장코드). B 구간을 `CUBE_ACCDT.dbo.SHOP` 으로 명시하고, 숫자 아닌 사업자번호가 있으면 모양을 보는 B-3 추가.
+  A 구간 결과(1개 센터): 번역 컬럼 길이가 코드 가정과 일치(GD_ENG_NM varchar(30), 중·일 200자, GD_DESC_* nvarchar 500자, 분류 50), 정렬 Korean_Wansung_CI_AS(Windows 정렬 — nvarchar 바인딩 인덱스 문제 없음), 본사 1곳 상품 6,826개 중 정규화 키 625개(약 9%) → 캐시 재사용 효과 큼, 사업자번호 미등록 매장 0.
+
+### [2026-09-30.10] 인증 사이트 인증 등록 화면에 "AI 기능 사용" 추가
+- **파일**: `H:.devccdtuth_list.php`(별도 저장소), `docs/AI_공통기반_설계.md`
+- **내용**: 사용자 요청. 새 매장 인증을 낼 때 연동 설정 카드(QR 유형 아래)에서 AI 기능 사용을 함께 켤 수 있게 함. 매장 상세(auth_detail.php)와 같은 규칙으로 본사(`$is_super` = p_id 'CUBE' = role admin)만 켤 수 있고, 협력사에게는 꺼진 상태로 보이며 서버에서도 본사가 아니면 항상 'N' 저장. INSERT shop 에 `shop_ai_yn` 컬럼·값 추가 (컬럼 33 = 고정값 4 + 자리표시자 29, 값 29개 일치 확인).
+- **검증**: php -l 통과.
+
+### [2026-09-30.09] AI 공통 DB 스크립트 — webcc_ai 계정 생성 오류 대응
+- **파일**: `db_scripts/ai_common_mariadb_create.sql`
+- **내용**: 사용자 보고 "DB 는 만들어졌는데 계정 생성이 오류". `CREATE USER IF NOT EXISTS` 는 MariaDB 10.1.3 이상 전용이라 버전과 관계없이 동작하는 `GRANT ... IDENTIFIED BY`(없으면 생성·있으면 비밀번호 변경, 재실행 안전)로 교체. 비밀번호 자리표시자를 한글 '여기에_비밀번호' → ASCII 'ChangeMe_2026!' 로 바꾸고 한글 비밀번호 금지 안내(접속 프로그램별 인코딩 차이로 로그인 실패 위험). 확인용 SQL 에 계정 확인·원인별 에러 코드(1064/1227/1819/1396) 대응 추가. 실제 오류 메시지는 아직 받지 못함.
+
+### [2026-09-30.08] AI 공통 기반 문서화 — 설계 문서 · CLAUDE.md §20 · 모바일 AI 설계 갱신
+- **파일**: `docs/AI_공통기반_설계.md`(신규), `CLAUDE.md`, `docs/모바일_AI_매출비서_설계.md`
+- **내용**: 앞으로 늘어날 AI 기능(메뉴판 사진·음성·영수증 등록)을 같은 틀로 만들도록 구조·공통 DB·AI 사용 허용·요청 흐름·비용 절감·프롬프트 개선 절차·새 기능 추가 절차·설치 순서·장애 대응을 문서화.
+  CLAUDE.md §20 "AI 기능 공통 규칙"(기능 코드는 core 만 사용, 프롬프트·모델은 DB / 출력 스키마·검증은 코드 / API 키는 .env) 추가. 모바일 AI 매출비서 설계에 공통 기반으로 대체되는 항목 명시.
+
+### [2026-09-30.07] AI 관리 화면 신규 (CC 전용) — 사용량 통계 · 프롬프트 버전 · 엔진·모델 · 예외·한도 · 수정 피드백
+- **파일**: `backend/ai/mng/ai_mng_router.py`·`ai_mng_db.py`(신규), `frontend/src/AiMng.jsx`·`AiMngStat.jsx`·`AiMngPrompt.jsx`·`AiMngEngine.jsx`·`AiMngGrant.jsx`·`AiMngFeedback.jsx`(신규),
+  `frontend/src/Mdi.jsx`(PAGE_MAP·CC_ONLY_MENUS `m_ai_mng`), `frontend/src/formatUtils.js`(`fmtUsd`·`usdToWon` 추가), `db_scripts/menu_ai_mng.sql`(신규), `외부적용/db스키마/menu_cc.sql`(CP949 행 추가)
+- **내용**: 프롬프트·엔진을 DB 로 관리하며 쓰면서 개선하는 화면(사용자 요청).
+  프롬프트는 새 버전 복사 → 바꾼 이유 필수 저장 → 샘플 테스트(사용중 버전과 나란히, 상품 DB 미반영·비용은 `result_st='T'`) → 일부 적용(A/B 1~50%) → 사용 시작/종료/되돌리기, 사용 시작 때 이전 버전 캐시 무시(`cache_min_ver`) 선택.
+  통계는 월·매장·대리점(인증 DB partner 이름 병합)·프롬프트 버전별(사용자 수정률·건당 비용). 수정 피드백은 공용 캐시 승격(ADMIN·검수완료)/무시.
+  API 는 `_require_cc_master` 로 403 이중 방어. 메뉴는 기본환경관리 1360 (센터 DB 에 `menu_ai_mng.sql` 사용자 실행 필요). menu_cc.sql 은 CP949 왕복·기존 줄 무변경·CRLF 유지 검증.
+- **검증**: esbuild 문법 검사, 프롬프트 탭 가짜 fetch 하네스 + 헤드리스 Chrome 캡처로 레이아웃 확인.
+
+### [2026-09-30.06] 분류 다국어 번역 + 분류등록 중·일 분류명 컬럼
+- **파일**: `backend/master_data/goods_kind_cret_db.py`, `frontend/src/GoodsKindCret.jsx`
+- **내용**: 키오스크 분류 탭 다국어. 소분류 그리드에 `분류명(중국어)`·`분류명(일본어)`(GOODS_MINOR.GDMR_CHN_NM/JPN_NM nvarchar(50)) 추가, 소분류 탭에 [🌐 AI 다국어] 버튼(`/api/ai-translate/minor`).
+  조회는 SQL_WCHAR 디코딩 utf-16-le 로 잠시 전환. 저장·분배는 기존 저장문을 건드리지 않고 중·일 두 컬럼만 별도 UPDATE(전용 커서 + `setencoding(utf-16-le)` + `_exec_nvarchar_safe`) —
+  기존 문장까지 utf-16-le 로 바꾸면 채번 등에서 pyodbc5 ntext 바인딩 버그(8180)가 날 수 있어서(메모리 feedback_nvarchar_chn_jpn). 행에 두 키가 없으면(예전 화면) 건드리지 않음.
+
+### [2026-09-30.05] 상품 AI 다국어 자동 번역 (키오스크용) — 외식형·유통형 상품등록
+- **파일**: `backend/ai/translate/ai_translate_router.py`·`ai_translate_db.py`·`ai_translate_core.py`(신규), `backend/master_data/goods_cret_router.py`,
+  `frontend/src/aiUtils.js`·`AiTranslateDialog.jsx`(신규), `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`
+- **내용**: 버튼 한 번에 상품명(영·중·일)·상품설명(원문 MEMO → GD_DESC_*)을 번역해 DB 에 바로 반영(사용자 결정). AI 사용이 켜진 매장만(인증 DB SHOP_AI_YN), 매장당 월 3,000건(캐시 재사용 제외).
+  서버가 원문을 다시 읽고, 정규화 키·온도/사이즈 꼬리표 분리("아메리카노(ICE)" → 본체만 번역 후 "Americano (Iced)")·브랜드/공용 캐시로 재사용, 캐시 미스만 한도 예약 → GPT-4o-mini(주)/Claude Haiku 4.5(보조) 구조화 출력 → 코드 검증(한글 잔존·URL 거부, 영문 ASCII, sys.columns 길이) → `GD_ENG_NM varchar(30)` 초과분 1회 재요청 후 단어 경계 자르기.
+  UPDATE 는 번역 컬럼만 PK 로, 빈 칸만 모드는 실제로 바뀐 행만 mod_dt 갱신(POS 증분 수신), 덮어쓰기는 원문 일치 조건. AI 호출 중 센터 DB 풀 연결을 잡지 않도록 `get_pool_conn` 을 두 번 짧게 사용.
+  번역 창은 월 사용량·키오스크 반영 범위(DN_GOODS) 경고·진행률·취소·결과 요약, 결과로 그리드 로컬 패치(_dirty/_chg 없이 — 이후 저장·분배가 옛 값으로 덮지 않게). 미저장 원문·번역 변경이 있으면 저장 먼저 요구.
+  상품 저장(`/api/goods-cret/save`) 응답 뒤 BackgroundTasks 로 번역 칸 수정분을 AI 수정 피드백·브랜드 캐시에 기록(공통 DB 장애여도 저장 무관).
+- **검증**: 하네스 45건(꼬리표·정규화·검증·자르기·제외·프롬프트·캐시 적중·한도 부족·재요청) 통과, esbuild 문법 검사, 번역 창 헤드리스 캡처(허용/불가). 실제 번역 실행은 운영 DB 쓰기라 사용자가 시범 매장에서 확인 필요.
+
+### [2026-09-30.04] 외식형 상품등록 — 분배 체크만 바꿔도 전체 컬럼 UPDATE 되던 문제
+- **파일**: `frontend/src/GoodsCret.jsx`
+- **내용**: 분배(flag)는 goods 컬럼이 아닌 화면 선택값인데 셀 변경·더블클릭 일괄적용 때 `_dirty` 와 `_chg=['flag']` 가 서서 [저장] 시 `_chg` 화이트리스트와 안 겹쳐 전체 컬럼 UPDATE 경로(goods_cret_db.py:599-604, 684-691)로 갔다.
+  AI 번역 직후 그리드 옛 값이 번역을 덮을 수 있는 경로라 유통형(GoodsRetailCret.jsx:750-755)과 같이 flag 는 값만 바꾸도록 수정.
+
+### [2026-09-30.03] AI 공통 기반 (backend/ai/core) 신규
+- **파일**: `backend/ai/__init__.py`, `backend/ai/core/`(ai_config·ai_common_db·ai_engine·provider_openai·provider_anthropic·ai_prompt·ai_scope·ai_allow·ai_guard·ai_cache·ai_feedback·ai_errors), `backend/main.py`, `backend/requirements_ai.txt`(신규)
+- **내용**: 앞으로 늘어날 AI 기능을 공통으로 관리하는 기반(사용자 요청). 기능 코드는 SDK·MariaDB·인증 DB 를 직접 부르지 않고 core 만 쓴다.
+  AiJob 관문(소속 범위: kiosk_ctrl·stt_bsn_mst 규칙 통합 → 기능 on/off → AI 사용 허용 → 한도 원자적 예약/환불 → 사용량 기록, 실패 시 JSONL 대체), 엔진(DB 모델·파라미터·프롬프트, 주→보조 폴백, 동시 호출 제한, 당시 단가로 비용 계산),
+  프롬프트 버전(ACTIVE/TEST 비율/코드 기본 v0 폴백, 자리표시자 검사), 캐시(공용/브랜드, 검수본 보호), 수정 피드백.
+  SDK 시그니처는 scratchpad venv 에 anthropic 1.9.0·openai 3.20.0 을 설치해 확인 — anthropic 1.x 는 `temperature` 인자가 없어 `extra_body` 로 전송, `output_config.format` 사용. Claude Haiku 3.5 는 2026-02-19 단종이라 `claude-haiku-4-5` 사용.
+  패키지·환경변수는 함수 안/요청 시점에 읽어 미설치 상태에서도 main 기동 확인(`import main` → AI 경로 24개 등록).
+
+### [2026-09-30.02] 매장별 "AI 기능 사용" 스위치 관리 — 인증 사이트 + 매장 POS 설정
+- **파일**: `H:\a.dev\accdt\auth_detail.php`(별도 저장소), `backend/shop_cfg/cfg_accdt_db.py`, `backend/shop_cfg/shop_cfg_cret_router.py`, `frontend/src/ShopCfgToolsDialog.jsx`
+- **내용**: AI 사용 허용을 키오스크 라이선스와 분리해 인증 DB `SHOP.SHOP_AI_YN` 하나로 관리(사용자 결정, 초기값 모두 꺼짐).
+  인증 사이트 매장 상세 "추가 기능"에 스위치 추가 — 본사가 무료로 켜 주는 기능이라 본사 관리자(admin)만 편집, 대리점은 상태만 보임(저장 단계에서도 관리자 재확인).
+  webCC 는 매장 목록·상세에 `ai_yn` 추가, `GET/POST /api/shop-cfg-cret/ai-yn`(CC 마스터 + assert_shop_allowed), 도구 창 CC 전용 "AI 기능 사용" 탭, 변경 이력은 SHOP_CFG_LOG(`ACT_ST='AI'`), 변경 즉시 AI 허용 캐시 무효화.
+- **검증**: php -l 통과, py_compile·esbuild 통과. ⚠ 인증 DB ALTER 를 먼저 실행한 뒤 배포(먼저 배포하면 매장 POS 설정 목록 조회 실패).
+
+### [2026-09-30.01] AI 공통 DB·허용 컬럼 DDL 및 확인 SQL (사용자 실행용)
+- **파일**: `db_scripts/cube_accdt_shop_ai_yn_alter.sql`, `db_scripts/ai_common_mariadb_create.sql`, `db_scripts/ai_translate_check.sql`(모두 신규), `외부적용/db스키마/CUBE_ACCDT.SHOP.sql`
+- **내용**: 인증 DB `SHOP.SHOP_AI_YN varchar(1) NULL DEFAULT 'N'`(기존 행 채우기 없음 = 메타데이터 변경만, SHOP INSERT 는 accdt/auth_list.php 한 곳이고 컬럼 목록 명시라 영향 없음 확인).
+  웹서버 MariaDB `webcc_ai` + localhost 전용 계정 + 공통 테이블 9개(ai_model·ai_feature·ai_prompt·ai_prompt_sample·ai_grant·ai_usage_month·ai_usage_log·ai_cache·ai_feedback) + 초기 데이터(모델 2, 기능 GOODS_TRANS 한도 3000, 샘플 30).
+  프롬프트는 SQL 에 넣지 않고 AI 관리 화면 [기본 프롬프트로 v1 만들기]로 코드 기본을 옮긴다(두 곳에 두면 어긋남). Claude 는 DDL 을 실행하지 않음.
+
+## 2026-09-29
+
+### [2026-09-29.01] cubeQR 테이블 전광판 조회 API (매장 토큰)
+- **파일**: `backend/shop_direct/qr_router.py`, `backend/shop_direct/qr_db.py`(신규)
+- **배경**: cubeQR 첫 운영매장(후불·테이블 QR)에서 턴오버와 이전 손님 주문 차단을 하려면 매장 POS 테이블 상태가 필요하다.
+  CubeStation 이 테이블이 바뀔 때마다 CC STABLE 에 즉시 올리고(CubeStation update_list [2026-09-29.03]),
+  cubeQR 이 webCC 로 읽는 구조다(사용자 결정 "webCC 허브").
+- **내용**: `GET /api/shop-direct/qr/table-board?table_id=`
+  - 인증: `require_app("CUBEQR")` + `get_qr_shop_db`. 매장 토큰의 매장만 조회된다.
+  - STABLE 런타임 컬럼을 준다: 점유·BSN_DT/NO·계산완료·금액·객수·사용중 POS·첫/마지막 주문시각·주문상품(`상품명@수량`).
+  - `bsn_dt` 는 'YYYYMMDD' 로 준다. 점유 안 된 테이블은 BSN 을 비운다(이전 전표 번호가 남아 있을 수 있음).
+  - PK(H_ID,S_ID,SHOP_ID,STB_ID) 범위 조회 + `WITH(NOLOCK)`. 스키마 변경 없음.
+- **검증**: 가짜 커서로 변환 확인(영업일 형식·금액·비점유 BSN 비움). 라우트 등록 확인. CC 실DB 조회는 하지 않았다(직접 접속 금지 규칙).
+
 ## 2026-09-28
+
+### [2026-09-28.11] 개발 폴더 이전(H:\ → H:\a.dev\) 경로 반영
+- **파일**: `CLAUDE.md`, `mobile-frontend/CLAUDE.md`, `backend/deploy_backend.ps1`, `mobile-frontend/gen_icons.py`,
+  `mobile-twa/post-init-check.ps1`, `mobile-twa/regen_icons.py`, `mobile-twa/regen_splash.py`, `mobile-twa/twa-manifest.json`,
+  `mobile-twa/nginx-assetlinks.conf`, `backend/kiosk_ctrl_db.py`, `backend/shop_cfg/cfg_schema.py`, `backend/shop_cfg/cfg_schema_device.py`,
+  `backend/shop_cfg/cfg_schema_grid.py`, `backend/shop_cfg/cfg_schema_pos.py`, `backend/shop_cfg/pos_common_cret_db.py`,
+  `frontend/src/ShopCfgCdposPreview.jsx`
+- **내용**: 개발 PC 프로젝트 폴더를 `H:\` 루트에서 `H:\a.dev\` 로 옮겼다. 그래서 `H:\webCC`·`H:\CubeStation`·`H:\CDPos` 경로를 `H:\a.dev\...` 로 바꿨다.
+  - 배포·아이콘 스크립트: 로컬 원본 경로. `twa-manifest.json` 은 keystore 경로.
+  - 서버 쪽 경로 `D:\webCC\...` 는 그대로.
+  - `.py`·`.jsx` 는 주석의 참조 경로만 바꿨다. 동작 코드 변경은 없다.
+  - 문서도 같은 방식으로 바꿨다: `docs/` 2개, `mobile-twa/BUBBLEWRAP_INIT_GUIDE.md`·`KEYSTORE_INFO.txt`, `수정지침_상품이미지_4_3_크롭.md`, `외부적용/` 4개.
+
+### [2026-09-28.10] 매장 설정 > 태블릿 '직원 호출 사유 고르기' — 상품등록호출(G) 선택지 추가
+- **파일**: `backend/shop_cfg/cfg_schema_device.py`
+- **내용**: CubeStation 태블릿 직원호출에 **G(상품등록호출)** 모드가 추가됐다. 원인을 매장 goods(GD_ST='C')로 등록하고, 원인별·테이블분류(층)별 프린터로 출력하는 방식이다.
+  - `CALL_REASON_YN` 을 Y/N 토글에서 3값 라디오로 바꿨다: Y 단순호출 / G 상품등록호출 / N 사용안함.
+    - CubeStation 이 5분마다 이 값을 받아 매장 값을 덮어쓰므로, 본사에서도 G 를 고를 수 있어야 매장에서 설정한 G 가 되돌아가지 않는다.
+    - 기존 저장값 Y/N 은 그대로 호환된다.
+  - `CALL_TYPES`(호출 버튼 종류)는 G 일 때 잠근다(`dep ne G`). CubeStation 화면과 같은 동작이다.
+  - 원인·출력 프린터 등록은 매장 CubeStation 태블릿 설정에서만 한다. 툴팁으로 안내한다.
+- **확인**: 스키마 모듈 import 로 필드 파싱만 확인했다. 화면 확인·빌드는 하지 않았고, 운영 DB 에는 접속하지 않았다.
 
 ### [2026-09-28.09] 상품 PLU 관리 > POS별 분류 설정 — [매장 POS 가져오기] 추가, POS별 [전체]/[해제]를 표 헤더로 이동, 안내문 간결화
 - **파일**: `frontend/src/PosGoodsMinorDialog.jsx`, `frontend/src/GoodsEasyCret.jsx`, `frontend/src/DataGrid.jsx`, `frontend/src/ShopSnapshotImportDialog.jsx`

@@ -1,0 +1,11 @@
+﻿# AI 공통 기반(backend/ai) 전용 패키지 — 서버 venv 에 직접 설치 (deploy_backend.ps1 은 pip 설치를 하지 않음)
+#   cd <백엔드 폴더>
+#   venv\Scripts\python -m pip install -r requirements_ai.txt
+#
+# 2026-09-29 확인: 세 패키지 모두 Python 3.14 (win_amd64) 설치 가능
+#   - anthropic 1.x 는 messages.create() 에 temperature 인자가 없다 → 코드는 extra_body 로 보낸다
+#   - openai 3.x 의 chat.completions + response_format(json_schema) 사용
+# 패키지가 없어도 webCC 는 정상 기동하고 AI 기능만 "설정 필요" 로 막힌다 (함수 안에서 import).
+anthropic>=1.9,<2
+openai>=3.20,<4
+PyMySQL>=1.2,<2

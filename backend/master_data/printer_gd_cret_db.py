@@ -28,15 +28,22 @@ def _rows_to_dicts(cur):
 
 
 def fetch_printer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """프린터 드롭다운 목록 (주문 프린터만, d_pos_printer_dddw_list 기반)"""
+    """프린터 드롭다운 목록 (d_pos_printer_dddw_list 기반)
+
+    매장의 프린터를 모두 돌려주고 사용 여부·주문서 출력 여부를 함께 준다.
+    상품을 추가할 수 있는 건 사용 중인 주문서 프린터뿐이라 화면이 그것만 기본 목록에 올리고,
+    나머지는 이미 상품이 걸려 있을 때만 드롭다운에 보여 준다.
+    (예전처럼 주문서 프린터만 읽으면, 사용 안 함·주문서 출력 안 함으로 바뀐 프린터의 상품이
+     화면에서 통째로 사라진다)
+    """
     sql = """
-    SELECT PPRT_ID AS pprt_id, PPRT_NM AS pprt_nm, sort_no
+    SELECT PPRT_ID AS pprt_id, PPRT_NM AS pprt_nm, sort_no,
+           ISNULL(PPRT_ODR_YN, 'N') AS pprt_odr_yn,
+           ISNULL(live_yn, 'Y') AS live_yn
     FROM pos_printer WITH(NOLOCK)
     WHERE h_id = ?
       AND s_id = ?
       AND shop_id = ?
-      AND ISNULL(live_yn, 'Y') = 'Y'
-      AND PPRT_ODR_YN = 'Y'
     ORDER BY sort_no, pprt_id
     """
     cur = conn.cursor()

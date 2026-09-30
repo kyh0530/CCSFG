@@ -7,7 +7,7 @@ POS 공용 마스터 - DB 함수
   PRINTER         프린터 기종별 제어코드   (로컬 테이블 printer)
   COMPONENT_ENTRY POS 기능 카탈로그        (로컬 테이블 component_entry)
 
-컬럼 정의 근거: H:\\CubeStation\\참조\\posdb\\전체table.sql
+컬럼 정의 근거: H:\\a.dev\\CubeStation\\참조\\posdb\\전체table.sql
 """
 import pyodbc
 

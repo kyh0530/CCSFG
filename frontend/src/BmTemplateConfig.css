@@ -304,3 +304,320 @@
   min-height: 0;
   overflow: hidden;
 }
+
+/* ── 버튼 변형 (테스트 탭) ── */
+.bmt-btn.accent {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #fff;
+}
+.bmt-btn.accent:hover {
+  background: #15803d;
+}
+.bmt-btn.danger {
+  color: #dc2626;
+  border-color: #fca5a5;
+}
+.bmt-btn.danger:hover {
+  background: #fef2f2;
+}
+.bmt-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── 테스트 탭 ── */
+.bmt-test-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 520px;
+  padding: 12px 18px;
+  box-sizing: border-box;
+}
+
+.bmt-test-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.bmt-test-toolbar-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.bmt-test-body {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.bmt-test-list {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bmt-test-list-count {
+  text-align: right;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.bmt-test-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bmt-sample-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.bmt-sample-fail {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.bmt-test-section {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.bmt-test-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #475569;
+}
+
+.bmt-test-section-title.bmt-collapsible {
+  cursor: pointer;
+  user-select: none;
+}
+.bmt-test-section-title.bmt-collapsible:hover {
+  background: #3f4c60;
+}
+.bmt-collapse-caret {
+  display: inline-block;
+  width: 12px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.bmt-test-warn {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b45309;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+}
+
+/* ── 영수증 원문 텍스트 ── */
+.bmt-receipt-text {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: 'D2Coding', 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #1e293b;
+  background: #f8fafc;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* ── 파싱 결과 ── */
+.bmt-result-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 3px;
+  text-transform: uppercase;
+}
+.bmt-result-badge.ok {
+  background: #dcfce7;
+  color: #15803d;
+}
+.bmt-result-badge.fail {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.bmt-result-summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+  margin-left: auto;
+}
+
+.bmt-edit-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1e40af;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 3px;
+}
+.bmt-edit-tag.other {
+  color: #b45309;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.bmt-parse-result {
+  padding: 12px 14px;
+}
+
+.bmt-result-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 12px;
+  color: #334155;
+}
+
+.bmt-result-label {
+  width: 110px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: right;
+}
+
+/* ── 상품 행 ── */
+.bmt-item-row {
+  padding: 2px 0;
+}
+
+.bmt-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmt-item-qty {
+  width: 36px;
+  text-align: center;
+  color: #64748b;
+}
+
+.bmt-item-amt {
+  width: 80px;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 상품영역 원문 접기 ── */
+.bmt-items-raw-detail {
+  margin-top: 8px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 8px;
+}
+
+.bmt-items-raw-detail summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+
+/* ── 일괄 테스트 결과 ── */
+.bmt-batch-results {
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bmt-batch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+.bmt-batch-row.ok { background: #f0fdf4; }
+.bmt-batch-row.fail { background: #fef2f2; }
+
+.bmt-batch-pk {
+  font-weight: 700;
+  color: #475569;
+  width: 50px;
+}
+
+.bmt-batch-tpl {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.bmt-batch-shop {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.bmt-batch-mismatch {
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.bmt-batch-info {
+  margin-left: auto;
+  font-size: 11px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 실패 메시지 ── */
+.bmt-parse-fail-msg {
+  padding: 12px 14px;
+  font-size: 12px;
+  color: #dc2626;
+  background: #fef2f2;
+}

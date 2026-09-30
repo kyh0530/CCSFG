@@ -10,7 +10,7 @@
   키/소속테이블 : CubeStation backend/shop_option_db.py:29-151 (_SHOP_COLUMNS,
                   _POS_COLUMNS, _REG_KEYS, _REG_TOOL_ONLY_KEYS, _REG_KEY_OVERRIDES)
                   backend/customer_option_db.py:20-42 (_CUBE_ENV_COLUMNS)
-  타입/길이/기본값: H:\\CubeStation\\참조\\posdb\\전체table.sql (실물 DDL)
+  타입/길이/기본값: H:\\a.dev\\CubeStation\\참조\\posdb\\전체table.sql (실물 DDL)
   라벨/선택지/탭 : CubeStation frontend/src/pages/ShopOptionCret.jsx
 
 필드 형태

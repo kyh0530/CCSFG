@@ -2,6 +2,15 @@
 
 > 상태: 기획 검토 중 (AI 엔진 미확정)
 > 최초 작성: 2026-09-09
+>
+> **2026-09-30 변경 — AI 공통 기반 도입** (`docs/AI_공통기반_설계.md`, CLAUDE.md §20)
+> 이 기능도 `backend/ai/core` 공통 기반 위에 만든다. 아래 본문의 개별 설계 중 다음은 공통 기반으로 대체한다.
+> - 사용 허용: 인증 DB 매장별 "AI 기능 사용"(`SHOP_AI_YN`) + `ai_feature` 행 (`allow_kd`)
+> - 모델·파라미터·프롬프트: `.env` 의 `WEBCC_AI_MODEL` 대신 공통 DB `ai_model`·`ai_feature`·`ai_prompt` (버전 관리·A/B·되돌리기)
+> - 한도: 메모리 카운터 대신 `ai_usage_month` (월 한도, 원자적 예약). 일일 한도가 필요하면 `quota_unit`/별도 행으로 확장
+> - 사용량·비용 기록: `ai_usage_log` (AI 관리 화면 통계)
+> - API 키: `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` 는 공통 (`ai_config`)
+> - 도구 호출(tool use)·스트리밍은 현재 `ai_engine.call_json` 에 없다 → 이 기능을 개발할 때 core 에 호출 방식을 추가한다
 
 ## 배경
 
@@ -399,7 +408,7 @@ iOS는 첫 speak가 사용자 제스처 컨텍스트여야 하므로, 전송 버
 ### 5단계 — 음성 + FAB
 `AiAssistantMobile.jsx`에 STT/TTS 추가, `DashboardShopMobile.jsx`에 FAB + `onOpenAi` prop, `App.jsx`에서 전달.
 
-각 단계마다 `H:\webCC\update_list.md` 상단에 `YYYY-MM-DD.NN` 형식으로 이력을 기록한다.
+각 단계마다 `H:\a.dev\webCC\update_list.md` 상단에 `YYYY-MM-DD.NN` 형식으로 이력을 기록한다.
 
 ---
 

@@ -6,6 +6,36 @@ goods_higher(대분류) / goods_major(중분류) / goods_minor(소분류) CRUD
 import pyodbc
 from decimal import Decimal
 
+from master_data.goods_cret_db import _PREV_ENC, _exec_nvarchar_safe
+
+# 소분류 중·일 분류명 (NVARCHAR, 키오스크 분류 탭 다국어 — AI 다국어 번역이 채운다)
+_MINOR_CJK_COLS = ('gdmr_chn_nm', 'gdmr_jpn_nm')
+
+
+def _save_minor_cjk(cur, h_id: str, s_id: str, shop_id: str, gdmr_id: str, r: dict):
+    """중·일 분류명만 따로 UPDATE 한다 (같은 트랜잭션, 커밋은 호출부).
+
+    기존 저장문까지 utf-16-le 로 바꾸면 pyodbc5 ntext 바인딩 버그(8180)가 채번 등 다른 문장에서
+    터질 수 있어 이 한 문장만 utf-16-le + setinputsizes(SQL_WVARCHAR) 로 보낸다
+    (메모리 feedback_nvarchar_chn_jpn). setinputsizes 가 남아 다른 문장을 오염시키지 않게 전용 커서를 쓴다.
+    행에 두 키가 없으면(예전 화면에서 보낸 행) 건드리지 않는다.
+    """
+    if not any(k in r for k in _MINOR_CJK_COLS):
+        return
+    conn = cur.connection
+    conn.setencoding(encoding='utf-16-le')
+    try:
+        c2 = conn.cursor()
+        _exec_nvarchar_safe(
+            c2,
+            "UPDATE goods_minor SET gdmr_chn_nm = ?, gdmr_jpn_nm = ? "
+            " WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?",
+            [r.get('gdmr_chn_nm'), r.get('gdmr_jpn_nm'), h_id, s_id, shop_id, gdmr_id],
+        )
+        c2.close()
+    finally:
+        conn.setencoding(encoding=_PREV_ENC)
+
 
 def _convert_value(val):
     if val is None:
@@ -104,7 +134,7 @@ def fetch_minor_list(conn: pyodbc.Connection,
         ISNULL(gdmr_dp_st, '0') AS gdmr_dp_st,
         ISNULL(tablet_use_yn, 'N') AS tablet_use_yn,
         ISNULL(gdt_dn_yn, 'N') AS gdt_dn_yn,
-        goods_minor.gdmr_eng_nm
+        goods_minor.gdmr_eng_nm, goods_minor.gdmr_chn_nm, goods_minor.gdmr_jpn_nm
     FROM goods_minor WITH(NOLOCK)
         LEFT OUTER JOIN goods_major WITH(NOLOCK)
             ON goods_minor.h_id = goods_major.h_id
@@ -124,9 +154,14 @@ def fetch_minor_list(conn: pyodbc.Connection,
         AND ISNULL(gdmr_bsn_yn, 'Y') = CASE ? WHEN 'Y' THEN 'Y' ELSE ISNULL(gdmr_bsn_yn, 'Y') END
     ORDER BY goods_major.sort_no, goods_major.gdmj_nm, goods_minor.sort_no, goods_minor.gdmr_nm
     """
-    cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id, live_yn, bsn_yn))
-    return _rows_to_dicts(cur)
+    # 중·일 분류명(NVARCHAR)을 깨지지 않게 읽도록 SQL_WCHAR 디코딩만 잠시 utf-16-le (goods_cret_db.fetch_goods_list 와 같은 방식)
+    conn.setdecoding(pyodbc.SQL_WCHAR, encoding='utf-16-le')
+    try:
+        cur = conn.cursor()
+        cur.execute(sql, (h_id, s_id, shop_id, gdmj_id, gdmj_id, live_yn, bsn_yn))
+        return _rows_to_dicts(cur)
+    finally:
+        conn.setdecoding(pyodbc.SQL_WCHAR, encoding=_PREV_ENC)
 
 
 # ────────────────── 드롭다운 ──────────────────
@@ -347,6 +382,7 @@ def save_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gdmr_id = ?
             """, (gdmr_id, *_minor_bind(r), username,
                   h_id, s_id, shop_id, where_id))
+        _save_minor_cjk(cur, h_id, s_id, shop_id, gdmr_id, r)
         saved += 1
 
     conn.commit()
@@ -509,6 +545,7 @@ def _upsert_minor(cur, h_id, s_id, shop_id, r, username):
               r.get('memo', ''), r.get('info', ''), r.get('sort_no', 0),
               username,
               h_id, s_id, shop_id, gdmr_id))
+    _save_minor_cjk(cur, h_id, s_id, shop_id, gdmr_id, r)   # 분배 때도 중·일 분류명 복사
 
 
 # ────────────────── 삭제 ──────────────────

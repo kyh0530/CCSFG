@@ -7,7 +7,7 @@ $username = "$serverIP\cubetech2014"
 $password = ConvertTo-SecureString "kim&park0821" -AsPlainText -Force
 $cred = New-Object System.Management.Automation.PSCredential($username, $password)
 
-$localSource = "H:\webCC\backend"
+$localSource = "H:\a.dev\webCC\backend"
 $networkDrive = "Z:\backend"
 
 Write-Host "========================================" -ForegroundColor Cyan

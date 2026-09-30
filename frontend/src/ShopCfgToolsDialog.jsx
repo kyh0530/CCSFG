@@ -1,8 +1,8 @@
 /**
- * ShopCfgToolsDialog - 매장 POS 설정 도구 (표준 템플릿 저장 / 배포·적용 이력 / 다운로드 토큰)
+ * ShopCfgToolsDialog - 매장 POS 설정 도구 (표준 템플릿 저장 / 배포·적용 이력 / 다운로드 토큰 / AI 기능 사용)
  *
- * 자주 쓰지 않는 세 가지를 툴바에 늘어놓지 않고 한 곳에 모았다.
- * 표준 템플릿 저장과 토큰 관리는 영향이 커서 CC 마스터만 보인다.
+ * 자주 쓰지 않는 것들을 툴바에 늘어놓지 않고 한 곳에 모았다.
+ * 표준 템플릿 저장·토큰 관리·AI 기능 사용은 영향이 커서 CC 마스터만 보인다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
@@ -10,9 +10,11 @@ import { apiFetchRaw } from './fetchUtils';
 
 const ACT_LABEL = {
   PUB: '배포', DN: '매장이 받아감', APL: '매장 적용', FAIL: '적용 실패', UP: '매장본 수신',
+  AI: 'AI 기능',
 };
 const ACT_COLOR = {
   PUB: '#1d4ed8', DN: '#7c3aed', APL: '#047857', FAIL: '#dc2626', UP: '#6b7280',
+  AI: '#0e7490',
 };
 
 export default function ShopCfgToolsDialog({
@@ -24,9 +26,26 @@ export default function ShopCfgToolsDialog({
   const [tplId, setTplId] = useState('');
   const [tplNm, setTplNm] = useState('');
   const [bsnType, setBsnType] = useState('FOOD');
+  const [aiYn, setAiYn] = useState(null);   // null = 아직 모름
 
   const ctrlRef = useRef(null);
   useEffect(() => () => { ctrlRef.current?.abort(); }, []);
+
+  /* AI 기능 사용 — 부모가 들고 있는 매장 행은 오래됐을 수 있어 탭을 열 때마다 새로 읽는다 */
+  const loadAi = useCallback(async () => {
+    if (!shop) return;
+    ctrlRef.current?.abort();
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    setBusy(true);
+    try {
+      const d = await apiFetchRaw('/api/shop-cfg-cret/ai-yn',
+        { accdt_id: shop.accdt_id }, { signal: ctrl.signal });
+      setAiYn(d?.ai_yn === 'Y' ? 'Y' : 'N');
+    } catch (e) {
+      if (e.name !== 'AbortError') onMsg?.(`AI 기능 사용 조회 오류: ${e.message}`, 'error');
+    } finally { setBusy(false); }
+  }, [shop, onMsg]);
 
   const loadLog = useCallback(async () => {
     if (!shop) return;
@@ -45,9 +64,13 @@ export default function ShopCfgToolsDialog({
 
   useEffect(() => {
     if (!show) return;
-    setTab('log'); setTplId(''); setTplNm(''); setBsnType('FOOD');
+    setTab('log'); setTplId(''); setTplNm(''); setBsnType('FOOD'); setAiYn(null);
     loadLog();
   }, [show, loadLog]);
+
+  useEffect(() => {
+    if (show && tab === 'ai') loadAi();
+  }, [show, tab, loadAi]);
 
   if (!show) return null;
 
@@ -87,8 +110,25 @@ export default function ShopCfgToolsDialog({
     } finally { setBusy(false); }
   };
 
+  const doAi = async (yn) => {
+    setBusy(true);
+    try {
+      const d = await apiFetchRaw('/api/shop-cfg-cret/ai-yn', null, {
+        method: 'POST', body: JSON.stringify({ accdt_id: shop.accdt_id, ai_yn: yn }),
+      });
+      setAiYn(d?.ai_yn === 'Y' ? 'Y' : 'N');
+      onMsg?.(yn === 'Y'
+        ? 'AI 기능을 켰습니다. 이 매장은 지금부터 상품 다국어 자동 번역 등을 쓸 수 있습니다.'
+        : 'AI 기능을 껐습니다. 이 매장은 AI 기능을 더는 쓸 수 없습니다.', 'success');
+    } catch (e) {
+      onMsg?.(`AI 기능 사용 설정 오류: ${e.message}`, 'error');
+    } finally { setBusy(false); }
+  };
+
   const TABS = [['log', '배포·적용 이력']]
-    .concat(isCcMaster ? [['tpl', '표준 템플릿 저장'], ['token', '다운로드 토큰']] : []);
+    .concat(isCcMaster
+      ? [['tpl', '표준 템플릿 저장'], ['token', '다운로드 토큰'], ['ai', 'AI 기능 사용']]
+      : []);
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)',
@@ -218,6 +258,39 @@ export default function ShopCfgToolsDialog({
                         onClick={() => doToken('revoke')}
                         className={`toolbar-btn delete${(busy || token?.issued !== 'Y') ? ' disabled' : ''}`}>
                   거둬들이기
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* AI 기능 사용 */}
+          {tab === 'ai' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, color: '#374151' }}>
+                현재 상태{' '}
+                {aiYn === null ? (
+                  <span style={{ color: '#9ca3af' }}>{busy ? '불러오는 중...' : '-'}</span>
+                ) : aiYn === 'Y' ? (
+                  <b style={{ color: '#047857' }}>사용</b>
+                ) : (
+                  <b style={{ color: '#6b7280' }}>사용 안 함</b>
+                )}
+              </div>
+              <div style={{ fontSize: 11, color: '#4b5563', lineHeight: 1.7,
+                            background: '#f9fafb', padding: '8px 10px', borderRadius: 4 }}>
+                켜면 이 매장에서 webCC 의 AI 기능(상품 다국어 자동 번역 등)을 쓸 수 있습니다.
+                <br />앞으로 추가되는 AI 기능도 이 설정 하나로 함께 켜지고 꺼집니다.
+                <br />인증 사이트의 매장 상세 화면에서도 같은 설정을 바꿀 수 있습니다.
+                <br />바꾼 기록은 [배포·적용 이력] 탭에 남습니다.
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button type="button" disabled={busy || aiYn === 'Y'} onClick={() => doAi('Y')}
+                        className={`toolbar-btn save${(busy || aiYn === 'Y') ? ' disabled' : ''}`}>
+                  켜기
+                </button>
+                <button type="button" disabled={busy || aiYn !== 'Y'} onClick={() => doAi('N')}
+                        className={`toolbar-btn delete${(busy || aiYn !== 'Y') ? ' disabled' : ''}`}>
+                  끄기
                 </button>
               </div>
             </div>

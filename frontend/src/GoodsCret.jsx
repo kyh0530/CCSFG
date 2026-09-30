@@ -528,6 +528,12 @@ const GoodsCret = ({ user, onClose }) => {
     if (target[key] === value) return;  // 값 변경 없으면 무시
     setSavedSnapshot(null);  // 스냅샷 해제 → goodsData 기반으로 복귀
     const uid = target._uid;
+    // 'flag'(분배)는 goods 테이블 컬럼이 아닌 화면 전용 선택값 (유통형 GoodsRetailCret 과 같은 처리).
+    // _dirty 를 세우면 [저장] 시 전체 컬럼 UPDATE 가 일어나 다른 값(번역 등)까지 그리드 값으로 덮어쓴다.
+    if (key === 'flag') {
+      setGoodsData(prev => prev.map(r => r._uid === uid ? { ...r, flag: value } : r));
+      return;
+    }
     const extra = key === 'gd_prs_yn' ? { gd_sorder_yn: value }
                 : key === 'gd_prs_uc' ? { gd_sorder_uc: value } : {};
     const chgKeys = [key, ...Object.keys(extra)];
@@ -548,6 +554,11 @@ const GoodsCret = ({ user, onClose }) => {
         const filtered = filteredGoodsRef.current;
         const targetUids = new Set();
         for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
+        // 'flag'(분배)는 화면 전용 선택값 → _dirty 없이 값만 일괄 적용
+        if (col.key === 'flag') {
+          setGoodsData(prev => prev.map(r => targetUids.has(r._uid) ? { ...r, flag: value } : r));
+          return;
+        }
         const extra = col.key === 'gd_prs_yn' ? { gd_sorder_yn: value } : {};
         const chgKeys = [col.key, ...Object.keys(extra)];
         setGoodsData(prev => prev.map(r =>
@@ -624,6 +635,7 @@ const GoodsCret = ({ user, onClose }) => {
           <label><input type="radio" name="liveFilter" value="Y" checked={liveFilter === 'Y'} onChange={() => { setSavedSnapshot(null); setLiveFilter('Y'); }} /><span>사용</span></label>
           <label><input type="radio" name="liveFilter" value="N" checked={liveFilter === 'N'} onChange={() => { setSavedSnapshot(null); setLiveFilter('N'); }} /><span>미사용</span></label>
         </div>
+
       </div>
 
       {/* ── 본문: 좌측 매장 + 우측 상품 ── */}

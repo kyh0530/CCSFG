@@ -14,8 +14,8 @@ PC 프론트 favicon(파란 라운드 사각형 + 흰 'CC')을 소스로 웹 아
 from PIL import Image
 import os
 
-SRC = r"H:\webCC\frontend\public\favicon.ico"   # 파란 'CC' 라운드 아이콘
-OUT_DIR = r"H:\webCC\mobile-frontend\public\icons"
+SRC = r"H:\a.dev\webCC\frontend\public\favicon.ico"   # 파란 'CC' 라운드 아이콘
+OUT_DIR = r"H:\a.dev\webCC\mobile-frontend\public\icons"
 BLUE = (31, 95, 209)     # favicon CC 배경색
 CC_FRAC = 0.64           # 최종 아이콘에서 CC 글자 폭 비율 (마스크 안전영역 내)
 FAV_CC_FRAC = 0.6875     # favicon 원본에서 CC 글자 폭 비율(측정값 176/256)

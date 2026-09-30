@@ -94,6 +94,20 @@ const cssToPbColor = (hex) => {
   return r + g * 256 + b * 65536;
 };
 
+/* ── 상단(제목·조회조건)·우측 패널(상품 마스터·설정) 접힘 상태 — 1024×768 POS 에서 매번 다시 접지 않도록 브라우저에 기억 ── */
+const PANEL_KEY = 'webcc_plu_panels';
+const loadPanels = () => {
+  try { return JSON.parse(localStorage.getItem(PANEL_KEY)) || {}; } catch { return {}; }
+};
+
+/* 접힌 패널 세로 띠 — 띠 전체가 펼치기 버튼 (화살표만으로는 모르는 운영자가 많아 글자로 표시) */
+const FoldedRail = ({ label, className, onOpen }) => (
+  <button type="button" className={`plu-rail ${className}`} onClick={onOpen} title={`${label} 펼치기`}>
+    <span className="plu-rail-icon">«</span>
+    <span className="plu-rail-text">{label} 펼치기</span>
+  </button>
+);
+
 const GoodsEasyCret = ({ user, onClose }) => {
   /* ── 필터 ── */
   const [filters, setFilters] = useState({
@@ -141,6 +155,34 @@ const GoodsEasyCret = ({ user, onClose }) => {
   const [selectedPluIdx, setSelectedPluIdx] = useState(-1);
   const [pluOffset, setPluOffset] = useState(0);  // 페이지 오프셋 (표시 시작 인덱스)
   const [showPageArrows, setShowPageArrows] = useState(false); // 페이지이동 화살표 표시 여부
+  // 매장/포장 조회조건: POS 매장·포장 주문 화면에 보이는 상품만 미리보기 (둘 다 체크 = 전체, 둘 다 해제는 막음)
+  const [odrShow, setOdrShow] = useState({ h: true, p: true });
+  const odrCol = odrShow.h && odrShow.p ? null : (odrShow.h ? 'gd_bsn_h_yn' : 'gd_bsn_p_yn');
+  const odrNm = odrCol === 'gd_bsn_h_yn' ? '매장' : '포장';
+
+  /* ── PLU 화면 표시 목록 = pluItems 원본 인덱스 배열 ──
+     드래그·삭제·브러시·공백생성이 모두 pluItems 인덱스로 동작하므로, 매장/포장으로 걸러도 원본 인덱스로 그린다.
+     POS(CubeStation _sale_filter)와 같은 규칙: 매장=IFNULL(GD_BSN_H_YN,'Y')='Y' / 포장=IFNULL(GD_BSN_P_YN,'Y')='Y' */
+  const pluView = useMemo(() => {
+    const idx = pluItems.map((_, i) => i);
+    return odrCol ? idx.filter(i => pluItems[i][odrCol] !== 'N') : idx;
+  }, [pluItems, odrCol]);
+  const pluViewLen = pluView.length;
+
+  const toggleOdr = (k) => {
+    const next = { ...odrShow, [k]: !odrShow[k] };
+    if (!next.h && !next.p) { showToast('매장·포장 중 하나는 체크해야 합니다.'); return; }
+    setOdrShow(next);
+    setPluOffset(0);
+    setSelectedPluIdx(-1);   // 숨겨진 상품이 선택된 채로 삭제·공백생성되지 않도록
+  };
+
+  /* 추가한 상품 중 지금 매장/포장 조건에서 안 보이는 건수 안내 (끌어다 놓았는데 사라진 것처럼 보이지 않게) */
+  const noticeHiddenAdds = useCallback((items) => {
+    if (!odrCol) return;
+    const n = items.filter(m => m[odrCol] === 'N').length;
+    if (n) showToast(`추가한 ${n}건은 ${odrNm} 판매 상품이 아니라 지금 조건에서는 안 보입니다.`);
+  }, [odrCol, odrNm, showToast]);
 
   /* ── 상품마스터 (gdtmr 전용) ── */
   const [masterGoods, setMasterGoods] = useState([]);
@@ -161,8 +203,15 @@ const GoodsEasyCret = ({ user, onClose }) => {
   const [selectedGdIds, setSelectedGdIds] = useState(() => new Set());
   const lastSelectedGdIdRef = useRef(null);
 
-  /* ── 설정 패널 ── */
-  const [settingsOpen, setSettingsOpen] = useState(true);
+  /* ── 상단(제목·조회조건) / 설정 패널 / 상품마스터 패널 접기 ── */
+  const [topOpen, setTopOpen] = useState(() => loadPanels().top !== false);
+  const [settingsOpen, setSettingsOpen] = useState(() => loadPanels().settings !== false);
+  const [masterOpen, setMasterOpen] = useState(() => loadPanels().master !== false);
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify({ top: topOpen, settings: settingsOpen, master: masterOpen }));
+    } catch { /* 저장 불가 환경은 무시 */ }
+  }, [topOpen, settingsOpen, masterOpen]);
   /* 설정 내 3개 서브섹션 접기/펴기 */
   const [openSec, setOpenSec] = useState({ add: true, minor: true, brush: true });
   const toggleSec = useCallback((k) => setOpenSec(s => ({ ...s, [k]: !s[k] })), []);
@@ -579,6 +628,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
     gd_dp_yn: 'Y',
     gd_text_bold_yn: 'Y',
     gd_text_size: 0,
+    gd_bsn_h_yn: m.gd_bsn_h_yn,   // 매장/포장 조회조건 표시용 (저장 대상 아님)
+    gd_bsn_p_yn: m.gd_bsn_p_yn,
     sort_no: 0,  // 호출 측에서 갱신
   }), [selectedMinor]);
 
@@ -592,7 +643,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
       }));
       return [...prev, ...newRows];
     });
-  }, [isTransform, _newPluFromMaster]);
+    noticeHiddenAdds(items);
+  }, [isTransform, _newPluFromMaster, noticeHiddenAdds]);
 
   /* ── 하위호환: 단일 추가 (더블클릭) ── */
   const addMasterToPlu = useCallback((masterItem) => {
@@ -668,10 +720,10 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   const pageDownPlu = useCallback((visibleCount) => {
     setPluOffset(prev => {
-      const lastPageOffset = Math.floor((pluItems.length - 1) / visibleCount) * visibleCount;
+      const lastPageOffset = Math.floor((pluViewLen - 1) / visibleCount) * visibleCount;
       return Math.min(lastPageOffset, prev + visibleCount);
     });
-  }, [pluItems.length]);
+  }, [pluViewLen]);
 
   /* ── 설정값 변경 핸들러 ── */
   const handleSettingChange = useCallback((key, value) => {
@@ -704,17 +756,17 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   /* PLU 그리드 고정 높이 (소분류 줄수에 따라), 버튼 높이 계산 */
   const pluGridH = PLU_GRID_H_BY_ROWS[minorRows] ?? 385;
-  // 자동 모드: 상품 수 기준으로 필요한 행 수 계산
-  const autoRows = Math.ceil((pluItems.length || 1) / wdtRow);
+  // 자동 모드: 상품 수 기준으로 필요한 행 수 계산 (매장/포장 조건으로 걸러진 화면 표시 건수 기준)
+  const autoRows = Math.ceil((pluViewLen || 1) / wdtRow);
   const autoTooMany = hgtRow === 0 && autoRows > 10;  // 자동 모드에서 10줄 초과 시 불가
   const pluPageRows = hgtRow > 0 ? hgtRow : autoRows;
   // 자동 모드는 모든 상품이 pluGridH 안에 들어오도록 버튼 높이 계산
   const pluBtnH = Math.max(30, Math.floor(pluGridH / pluPageRows));
   // 자동 모드는 모든 상품 표시(페이징 없음), 고정 모드는 페이지 단위
-  const pluVisibleCount = hgtRow === 0 ? pluItems.length : wdtRow * pluPageRows;
+  const pluVisibleCount = hgtRow === 0 ? pluViewLen : wdtRow * pluPageRows;
 
   // 고정 줄수 모드에서 상품이 한 화면에 안 들어오는 경우
-  const needsPaging = hgtRow > 0 && pluItems.length > pluVisibleCount;
+  const needsPaging = hgtRow > 0 && pluViewLen > pluVisibleCount;
 
   /* 화살표 on/off는 오직 FOOTER_YN 컬럼으로 결정 (상품 갯수로 강제 ON 하지 않음) */
 
@@ -868,6 +920,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
           return arr;
         });
         setSelectedPluIdx(toActualIdx);
+        noticeHiddenAdds(items);
       } catch { /* ignore */ }
       return;
     }
@@ -882,7 +935,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
       return arr;
     });
     setSelectedPluIdx(toActualIdx);
-  }, [pluItems, _newPluFromMaster]);
+  }, [pluItems, _newPluFromMaster, noticeHiddenAdds]);
 
   /* ── 드래그앤드롭: 소분류 순서 재정렬 (viewIdx 기준, 내부에서 원본 인덱스로 변환) ── */
   const [minorDragOverIdx, setMinorDragOverIdx] = useState(-1);
@@ -953,9 +1006,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   /* ═════════════════ 렌더링 ═════════════════ */
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      {/* 조건이 많아 2줄 레이아웃(1열 브랜드·매장+버튼 / 2열 화면별 조건) */}
-      <div className="toolbar-dates-below">
+    <div className={topOpen ? '' : 'plu-top-folded'}
+      style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+      {/* 조건이 많아 2줄 레이아웃(1열 브랜드·매장+버튼 / 2열 화면별 조건)
+          상단 접기: 화면 제목 + 2열(조회조건)을 숨기고 1열(브랜드·매장·조회/저장 버튼)만 남긴다 (GoodsEasyCret.css) */}
+      <div className="toolbar-dates-below plu-toolbar-wrap">
       <PageToolbar
         user={user}
         filters={filters}
@@ -988,24 +1043,36 @@ const GoodsEasyCret = ({ user, onClose }) => {
             onChange={e => { setOnlyDpYn(e.target.checked); setMinorOffset(0); }} />
           화면보임
         </label>
-        {/* POS별 노출 조회조건 — 선택한 POS 에 노출되는 분류만 표시 (설정 없으면 전체) */}
-        <span className="filter-label">POS</span>
-        <select style={{ ...inputStyle, width: 190 }} value={posFilter}
-          disabled={!posList.length}
-          onChange={e => { setPosFilter(e.target.value); setMinorOffset(0); }}>
-          <option value="">전체 POS</option>
-          {posList.map(p => (
-            <option key={p.pos_id} value={p.pos_id}>
-              {p.pos_id} {p.pos_nm} · {posDeviceLabel(p.pos_run_st)}
-            </option>
-          ))}
-        </select>
-        <HelpPopover title="POS별 분류 노출 도움말" width={460}>{POS_HELP}</HelpPopover>
-        {/* POS 가 0대여도 연다 — 설정 창에서 [매장 POS 가져오기]로 불러올 수 있다 */}
-        <button type="button" className="plu-copy-btn" disabled={!searched}
-          onClick={() => setPosDlg(true)}>
-          POS별 분류 설정
-        </button>
+        {/* 매장/포장: POS 매장·포장 주문 화면에 보이는 상품만 표시 (둘 다 체크 = 전체) */}
+        <span className="plu-odr-group"
+          title={'POS 주문 화면에 보이는 상품만 표시합니다.\n매장만 체크 = 매장 주문 화면 / 포장만 체크 = 포장 주문 화면 / 둘 다 = 전체'}>
+          <label>
+            <input type="checkbox" checked={odrShow.h} onChange={() => toggleOdr('h')} /> 매장
+          </label>
+          <label>
+            <input type="checkbox" checked={odrShow.p} onChange={() => toggleOdr('p')} /> 포장
+          </label>
+        </span>
+        {/* POS별 분류 노출 묶음 — 조회조건(선택한 POS 에 노출되는 분류만, 설정 없으면 전체) + 설정 버튼.
+            [타매장 PLU 복사]와는 다른 기능이라 한 테두리로 묶고 버튼 색도 구분한다 */}
+        <span className="plu-pos-group">
+          <HelpPopover title="POS별 분류 노출 도움말" width={460}>{POS_HELP}</HelpPopover>
+          <select title="POS별 분류 노출 조회조건" style={{ ...inputStyle, width: 140, height: 22 }} value={posFilter}
+            disabled={!posList.length}
+            onChange={e => { setPosFilter(e.target.value); setMinorOffset(0); }}>
+            <option value="">전체 POS</option>
+            {posList.map(p => (
+              <option key={p.pos_id} value={p.pos_id}>
+                {p.pos_id} {p.pos_nm} · {posDeviceLabel(p.pos_run_st)}
+              </option>
+            ))}
+          </select>
+          {/* POS 가 0대여도 연다 — 설정 창에서 [매장 POS 가져오기]로 불러올 수 있다 */}
+          <button type="button" className="plu-pos-btn" disabled={!searched}
+            onClick={() => setPosDlg(true)}>
+            POS별 분류 설정
+          </button>
+        </span>
         {canCopyPlu && (
           <button type="button" className="plu-copy-btn" disabled={!filters.s_id}
             title="다른 매장(또는 본사 기준)의 PLU 구성을 가져와 원하는 매장에 넣습니다"
@@ -1014,6 +1081,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
           </button>
         )}
       </PageToolbar>
+      {/* 상단 접기/펼치기 손잡이 — 툴바 아래 구분선 가운데 (접혀도 같은 자리) */}
+      <button type="button" className="plu-top-toggle" onClick={() => setTopOpen(v => !v)}
+        title={topOpen ? '화면 제목과 조회조건을 접어 상품 화면을 넓힙니다' : '화면 제목과 조회조건을 다시 펼칩니다'}>
+        {topOpen ? '상단 접기 ▲' : '상단 펼치기 ▼'}
+      </button>
       </div>
 
       {/* ── 메인 영역 ── */}
@@ -1107,13 +1179,13 @@ const GoodsEasyCret = ({ user, onClose }) => {
                   }}>
                     <div style={{ fontSize: 18, fontWeight: 700 }}>자동줄수 설정 불가</div>
                     <div style={{ fontSize: 13, color: '#6b7280' }}>
-                      상품 {pluItems.length}건 → {autoRows}줄 필요 (최대 10줄)<br />
+                      상품 {pluViewLen}건 → {autoRows}줄 필요 (최대 10줄)<br />
                       세로줄수를 직접 지정하거나 상품 수를 줄여주세요.
                     </div>
                   </div>
                 )}
                 {!autoTooMany && <div style={{ position: 'relative', width: PLU_GRID_W, height: pluGridH }}>
-                {pluItems.length === 0 && (
+                {pluViewLen === 0 && (
                   <div style={{
                     position: 'absolute', inset: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1121,9 +1193,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
                     background: 'rgba(255,255,255,0.85)', zIndex: 1,
                     pointerEvents: 'none',
                   }}>
-                    {isTransform
-                      ? '우측 상품마스터에서 상품을 드래그하여 추가하세요.'
-                      : 'PLU 데이터가 없습니다.'}
+                    {pluItems.length > 0
+                      ? `${odrNm} 판매 상품이 없습니다. (전체 ${pluItems.length}건)`
+                      : isTransform
+                        ? '우측 상품마스터에서 상품을 드래그하여 추가하세요.'
+                        : 'PLU 데이터가 없습니다.'}
                   </div>
                 )}
                 <div className="plu-grid" style={{
@@ -1132,8 +1206,8 @@ const GoodsEasyCret = ({ user, onClose }) => {
                   width: PLU_GRID_W,
                   height: pluGridH,
                 }}>
-                  {pluItems.slice(pluOffset, pluOffset + pluVisibleCount).map((p, dispI) => {
-                    const actualI = pluOffset + dispI;
+                  {pluView.slice(pluOffset, pluOffset + pluVisibleCount).map((actualI) => {
+                    const p = pluItems[actualI];   // actualI = pluItems 원본 인덱스 (매장/포장으로 걸러도 편집 대상이 어긋나지 않게)
                     const isSpacer = p.gd_dp_spc_yn === 'Y';
                     const isInactive = (p.goods_live_yn === 'N') || (p.goods_transform_live_yn === 'N');
                     const bg = isSpacer ? null : resolvePluBg(p.gd_dp_color, selectedMinor?.gdmr_dp_color);
@@ -1165,7 +1239,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
                     );
                   })}
                   {/* 현재 페이지 남은 슬롯 채우기 */}
-                  {Array.from({ length: Math.max(0, pluVisibleCount - Math.min(pluVisibleCount, pluItems.length - pluOffset)) }).map((_, i) => {
+                  {Array.from({ length: Math.max(0, pluVisibleCount - Math.min(pluVisibleCount, pluViewLen - pluOffset)) }).map((_, i) => {
                     const slotI = i;
                     return (
                       <div
@@ -1183,11 +1257,13 @@ const GoodsEasyCret = ({ user, onClose }) => {
                 <div className="plu-info-bar" style={{ width: PLU_GRID_W }}>
                   {needsPaging && (
                     <div className="plu-info-page">
-                      {Math.floor(pluOffset / pluVisibleCount) + 1}페이지 / 전체 {Math.ceil(pluItems.length / pluVisibleCount)}페이지
+                      {Math.floor(pluOffset / pluVisibleCount) + 1}페이지 / 전체 {Math.ceil(pluViewLen / pluVisibleCount)}페이지
                     </div>
                   )}
                   <div className="plu-info-detail">
-                    {selectedMinor.gdmr_nm} ({isTransform ? '변환' : '일반'}) | {wdtRow}칸×{hgtRow === 0 ? '자동' : hgtRow + '줄'} | {pluItems.length}건
+                    {selectedMinor.gdmr_nm} ({isTransform ? '변환' : '일반'}) | {wdtRow}칸×{hgtRow === 0 ? '자동' : hgtRow + '줄'} | {odrCol
+                      ? <b style={{ color: '#2563eb' }}>{odrNm} 판매 {pluViewLen}건 (전체 {pluItems.length}건)</b>
+                      : `${pluItems.length}건`}
                   </div>
                 </div>
               </div>
@@ -1218,7 +1294,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
               {showPageArrows && (
                 <>
                   <button type="button" onClick={() => pageUpPlu(pluVisibleCount)} disabled={hgtRow === 0 || pluOffset <= 0} title="이전 페이지">▲</button>
-                  <button type="button" onClick={() => pageDownPlu(pluVisibleCount)} disabled={hgtRow === 0 || pluOffset + pluVisibleCount >= pluItems.length} title="다음 페이지">▼</button>
+                  <button type="button" onClick={() => pageDownPlu(pluVisibleCount)} disabled={hgtRow === 0 || pluOffset + pluVisibleCount >= pluViewLen} title="다음 페이지">▼</button>
                 </>
               )}
               <div style={{ flex: 1 }} />
@@ -1235,13 +1311,16 @@ const GoodsEasyCret = ({ user, onClose }) => {
         </div>
 
         {/* 상품마스터 목록 (gdtmr 전용, 설정 패널 왼쪽) — DataGrid + 분류 캐스케이딩 필터 + 다중선택 */}
-        {isTransform && (
+        {isTransform && !masterOpen && (
+          <div className="plu-master-area collapsed">
+            <FoldedRail label="상품 마스터" className="master" onOpen={() => setMasterOpen(true)} />
+          </div>
+        )}
+        {isTransform && masterOpen && (
           <div className="plu-master-area">
-            <div className="plu-master-header">
+            <div className="plu-master-header" onClick={() => setMasterOpen(false)} title="상품 마스터 접기">
               <span>상품 마스터</span>
-              <span style={{ fontSize: 10, fontWeight: 400, color: '#065f46' }}>
-                드래그/더블클릭 · Ctrl/Shift 다중선택
-              </span>
+              <span className="plu-fold-btn">접기 »</span>
             </div>
             <div className="plu-master-search" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <ClearableInput placeholder="상품명/ID/바코드" className="placeholder-faint"
@@ -1280,21 +1359,24 @@ const GoodsEasyCret = ({ user, onClose }) => {
                 onRowDblClick={handleMasterDblClick}
                 emptyMessage={searched ? '상품 없음' : '조회하세요'} />
             </div>
-            {selectedGdIds.size > 0 && (
-              <div style={{ padding: '2px 8px', fontSize: 11, color: '#1976d2',
-                           borderTop: '1px solid #e0e0e0', textAlign: 'right', flexShrink: 0 }}>
-                {selectedGdIds.size}건 선택
-              </div>
-            )}
+            {/* 사용법 안내 (헤더에 접기 버튼이 들어가 아래로 옮김) + 다중선택 건수 */}
+            <div className="plu-master-status">
+              <span>드래그/더블클릭 · Ctrl/Shift 다중선택</span>
+              {selectedGdIds.size > 0 && <b>{selectedGdIds.size}건 선택</b>}
+            </div>
           </div>
         )}
 
         {/* ── 우측: 설정 패널 ── */}
         <div className={`plu-settings-panel${settingsOpen ? '' : ' collapsed'}`}>
-          <div className="plu-settings-header" onClick={() => setSettingsOpen(p => !p)}>
-            {settingsOpen ? '설정' : ''}
-            <span>{settingsOpen ? '◀' : '▶'}</span>
-          </div>
+          {settingsOpen ? (
+            <div className="plu-settings-header" onClick={() => setSettingsOpen(false)} title="설정 접기">
+              <span>설정</span>
+              <span className="plu-fold-btn">접기 »</span>
+            </div>
+          ) : (
+            <FoldedRail label="설정" className="settings" onOpen={() => setSettingsOpen(true)} />
+          )}
 
           {settingsOpen && (
             <div className="plu-settings-body">

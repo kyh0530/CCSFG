@@ -28,6 +28,7 @@ from label_print import routers as label_print_routers # 라벨 인쇄
 from shop_cfg import routers as shop_cfg_routers # 매장 POS 설정 배포 (CUBE_ACCDT)
 from shop_direct import routers as shop_direct_routers  # 매장 직접호출(키오스크/태블릿) — 토큰 인증
 from naver import routers as naver_routers  # 네이버 스마트플레이스 매출연동(cubenp) — X-Naver-Key 인증
+from ai import routers as ai_routers  # AI 공통 기반 + 상품 다국어 번역 + AI 관리 (공통 DB: MariaDB)
 from shop_mng_router import router as shop_mng_router  # 매장관리 (CC사용자 등록 등)
 from bm_template_config_router import router as bm_template_router  # 배달 영수증 템플릿
 from sct_dp_cret_router import router as sct_dp_cret_router  # CC보안그룹메뉴 등록
@@ -95,6 +96,8 @@ for r in shop_cfg_routers:  # 매장 POS 설정 배포 (센터 DB 아닌 CUBE_AC
 for r in shop_direct_routers:  # 매장 직접호출(shop_token 헤더 인증)
     app.include_router(r)
 for r in naver_routers:  # 네이버 매출 조회 (X-Naver-Key 헤더 인증, 무세션·조회 전용)
+    app.include_router(r)
+for r in ai_routers:  # AI 기능 (SDK·MariaDB 는 함수 안에서 import — 패키지 없어도 기동)
     app.include_router(r)
 
 # CORS: 개발 서버 + 실서버(nginx :81)에서 API 호출 허용

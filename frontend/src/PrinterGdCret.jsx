@@ -36,7 +36,14 @@ const PRT_GD_COLUMNS = [
   { key: 'mod_dt',       label: '수정일자',           width: 150, align: 'center', format: dtFmt },
 ];
 
-const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 160 };
+const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 240 };
+
+// 프린터 코드 비교 — PB ue_filter 처럼 대소문자를 가리지 않고(upper), 앞뒤 공백도 무시한다
+const prtKey = (v) => String(v ?? '').trim().toUpperCase();
+
+// 상품을 새로 붙일 수 있는 프린터 = 사용 중인 주문서 프린터 (PB dddw retrieve 'O')
+// 값이 없으면(예전 백엔드 응답) 주문서 프린터로 본다
+const isOrderPrinter = (p) => (p.pprt_odr_yn ?? 'Y') === 'Y' && (p.live_yn ?? 'Y') === 'Y';
 
 const PrinterGdCret = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
@@ -78,8 +85,46 @@ const PrinterGdCret = ({ user, onClose }) => {
   /* ── 프린터ID별 필터 ── */
   const filteredPrtGd = useMemo(() => {
     if (!pprtId) return prtGdData;
-    return prtGdData.filter(r => r.pprt_id === pprtId);
+    const k = prtKey(pprtId);
+    return prtGdData.filter(r => prtKey(r.pprt_id) === k);
   }, [prtGdData, pprtId]);
+
+  /* ── 프린터 드롭다운 항목 ──
+     사용 중인 주문서 프린터 + 상품이 걸려 있는 나머지 프린터.
+     나머지를 빼면 그 프린터에 등록된 상품은 어느 항목을 골라도 보이지 않는다
+     (사용 안 함·주문서 출력 안 함으로 바뀐 프린터, 본사 프린터에 없는 코드). */
+  const printerOptions = useMemo(() => {
+    const cnt = new Map();
+    for (const r of prtGdData) {
+      const k = prtKey(r.pprt_id);
+      cnt.set(k, (cnt.get(k) || 0) + 1);
+    }
+    const byKey = new Map(printers.map(p => [prtKey(p.pprt_id), p]));
+    const opts = printers.filter(isOrderPrinter).map(p => ({ ...p, canAdd: true }));
+    const shown = new Set(opts.map(p => prtKey(p.pprt_id)));
+    for (const r of prtGdData) {
+      const k = prtKey(r.pprt_id);
+      if (!k || shown.has(k)) continue;
+      shown.add(k);
+      const p = byKey.get(k);
+      const note = !p ? '프린터 목록에 없음'
+        : (p.live_yn ?? 'Y') !== 'Y' ? '사용 안 함 프린터'
+        : '주문서 출력 안 함';
+      opts.push({ pprt_id: p?.pprt_id ?? r.pprt_id, pprt_nm: p?.pprt_nm || '', canAdd: false, note });
+    }
+    return opts.map(p => ({ ...p, cnt: searched ? (cnt.get(prtKey(p.pprt_id)) || 0) : null }));
+  }, [printers, prtGdData, searched]);
+
+  // 상품 추가는 사용 중인 주문서 프린터에만 (PB 드롭다운에 그것만 나오던 것과 같다)
+  const checkAddable = useCallback(() => {
+    if (!pprtId) { showMsg('상품을 넣을 프린터를 선택하세요.', 'warning'); return false; }
+    const opt = printerOptions.find(p => prtKey(p.pprt_id) === prtKey(pprtId));
+    if (opt && !opt.canAdd) {
+      showMsg(`이 프린터(${pprtId})는 '${opt.note}' 상태라 상품을 새로 넣을 수 없습니다.\n등록된 상품을 확인하거나 사용을 끄거나 삭제만 할 수 있습니다.`, 'warning');
+      return false;
+    }
+    return true;
+  }, [pprtId, printerOptions]);
 
   /* filteredRef for cell change */
   const filteredRef = useRef(filteredPrtGd);
@@ -96,8 +141,8 @@ const PrinterGdCret = ({ user, onClose }) => {
       const data = await apiFetch('/api/printer-gd-cret/printers', { h_id, s_id, shop_id });
       if (!data) return;
       setPrinters(data || []);
-      if (data.length > 0) setPprtId(data[0].pprt_id);
-      else setPprtId('');
+      const first = (data || []).find(isOrderPrinter);
+      setPprtId(first ? first.pprt_id : '');
     } catch { /* */ }
   }, [apiFetch]);
 
@@ -128,9 +173,13 @@ const PrinterGdCret = ({ user, onClose }) => {
 
   useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
 
-  /* 매장 변경 시 프린터 드롭다운 재로드 */
+  /* 매장 변경 시 프린터 드롭다운 재로드
+     앞 매장의 조회 결과는 비운다 — 남겨 두면 그 매장 프린터·건수가 새 매장 드롭다운에 섞인다 */
   useEffect(() => {
     const { h_id, s_id, shop_id } = filters;
+    setPrtGdData([]);
+    setSearched(false);
+    setSelectedPrtRow(null);
     if (h_id && s_id && shop_id && shop_id !== 'ALL') {
       loadPrinters(h_id, s_id, shop_id);
     }
@@ -147,13 +196,13 @@ const PrinterGdCret = ({ user, onClose }) => {
 
   /* ── ProductSelectDialog → 우측 그리드에 추가 ── */
   const addGoodsRows = useCallback((rows) => {
-    if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
+    if (!checkAddable()) return;
     if (!rows || rows.length === 0) return;
     const { h_id, s_id, shop_id } = filters;
 
     // 이미 추가된 (pprt_id, gd_id) 중복 제외
     const existing = new Set(
-      prtGdData.filter(r => r.pprt_id === pprtId).map(r => r.gd_id)
+      prtGdData.filter(r => prtKey(r.pprt_id) === prtKey(pprtId)).map(r => r.gd_id)
     );
 
     let dup = 0;
@@ -190,15 +239,15 @@ const PrinterGdCret = ({ user, onClose }) => {
     if (dup > 0) {
       showMsg(`${newRows.length}건 추가, ${dup}건은 이미 추가됨`, 'info');
     }
-  }, [pprtId, prtGdData, filters]);
+  }, [pprtId, prtGdData, filters, checkAddable]);
 
   /* ── [신규] = [+ 상품 추가] ──
      상품 ID 칸은 직접 입력할 수 없어 빈 행으로는 상품을 넣을 방법이 없다.
      빈 행을 만들지 않고 상품 조회 창을 연다. */
   const doNew = useCallback(() => {
-    if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
+    if (!checkAddable()) return;
     setProductDlgOpen(true);
-  }, [pprtId]);
+  }, [checkAddable]);
 
   /* ── 저장 ── */
   const doSave = useCallback(() => {
@@ -302,11 +351,15 @@ const PrinterGdCret = ({ user, onClose }) => {
             onChange={e => setPprtId(e.target.value)}
           >
             <option value="">
-              {shopPicked && !printers.length ? '등록된 프린터 없음' : '-- 선택 --'}
+              {shopPicked && !printerOptions.length
+                ? '등록된 프린터 없음'
+                : `전체 프린터${searched ? ` · ${prtGdData.length}건` : ''}`}
             </option>
-            {printers.map(p => (
+            {printerOptions.map(p => (
               <option key={p.pprt_id} value={p.pprt_id}>
-                {p.pprt_nm} ({p.pprt_id})
+                {p.pprt_nm ? `${p.pprt_nm} (${p.pprt_id})` : p.pprt_id}
+                {p.cnt != null ? ` · ${p.cnt}건` : ''}
+                {p.note ? ` - ${p.note}` : ''}
               </option>
             ))}
           </select>
@@ -325,10 +378,7 @@ const PrinterGdCret = ({ user, onClose }) => {
           {/* + 상품 추가 */}
           <button
             type="button"
-            onClick={() => {
-              if (!pprtId) { showMsg('프린터를 선택하세요.', 'warning'); return; }
-              setProductDlgOpen(true);
-            }}
+            onClick={() => { if (checkAddable()) setProductDlgOpen(true); }}
             style={{
               marginLeft: 8, height: 26, padding: '0 12px', fontSize: 12, fontWeight: 700,
               background: '#2563eb', color: '#fff', border: 'none',
@@ -356,7 +406,10 @@ const PrinterGdCret = ({ user, onClose }) => {
           onRowClick={(idx) => setSelectedPrtRow(idx)}
           onCellChange={handleCellChange}
           excelName="프린터상품등록"
-          emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
+          emptyMessage={!searched ? '조회 버튼을 눌러 데이터를 조회하세요.'
+            : prtGdData.length > 0
+              ? `선택한 프린터에는 등록된 상품이 없습니다. 다른 프린터에 ${prtGdData.length}건이 있습니다 — 프린터를 '전체 프린터'나 건수가 있는 프린터로 바꿔 보세요.`
+              : '조회 결과가 없습니다.'}
         />
       </div>
 

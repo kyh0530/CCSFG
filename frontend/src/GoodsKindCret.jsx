@@ -38,6 +38,8 @@ const MINOR_COLUMNS = [
   { key: 'tablet_use_yn',  label: 'QR·태블릿 연동',  width: 100, align: 'center', type: 'checkbox' },
   { key: 'memo',            label: 'Memo',           width: 160, editable: true },
   { key: 'gdmr_eng_nm',    label: '분류명(영문)',     width: 120, editable: true },
+  { key: 'gdmr_chn_nm',    label: '분류명(중국어)',   width: 120, editable: true },
+  { key: 'gdmr_jpn_nm',    label: '분류명(일본어)',   width: 120, editable: true },
   { key: 'info',            label: 'Info',           width: 140, editable: true },
   { key: 'gdt_dn_yn',      label: '분석',           width: 50,  align: 'center', type: 'checkbox' },
   { key: 'gdmr_bsn_yn',   label: '판매',           width: 50,  align: 'center', type: 'checkbox' },
@@ -489,6 +491,7 @@ const GoodsKindCret = ({ user, onClose }) => {
         gdmr_text_size: 10, gdmr_dp_aln: 'C', gdmr_bsn_yn: 'Y', gdmr_prs_yn: 'Y',
         gdmr_footer_yn: 'N', gdmr_hgt_row: null, gdmr_wdt_row: 5,
         gdmr_dp_st: '0', tablet_use_yn: 'N', gdt_dn_yn: 'N', gdmr_eng_nm: '',
+        gdmr_chn_nm: '', gdmr_jpn_nm: '',
         live_yn: 'Y', if_id: '', memo: '', info: '', sort_no: nextSort,
       }]);
       pendingFocusRef.current = { nameKey: 'gdmr_nm' };

@@ -1,6 +1,6 @@
 # webCC에서 POS 설정 등록 → CubeStation 다운로드
 
-> 이 문서의 사본은 `H:\webCC\docs\매장POS설정_webCC관리_설계.md` 에 있다. 내용이 바뀌면 양쪽을 함께 고친다.
+> 이 문서의 사본은 `H:\a.dev\webCC\docs\매장POS설정_webCC관리_설계.md` 에 있다. 내용이 바뀌면 양쪽을 함께 고친다.
 
 ## Context
 
@@ -20,9 +20,9 @@
 
 CubeStation은 매장 설정을 중앙으로 올리고 되받는 기능을 이미 갖고 있다.
 
-- 올리기: `H:\CubeStation\backend\config_backup_trans.py`
-- 내려받기: `H:\CubeStation\backend\config_restore_db.py`
-- 테이블: `H:\webCC\외부적용\db스키마\SHOP_CFG_SNAPSHOT.sql`
+- 올리기: `H:\a.dev\CubeStation\backend\config_backup_trans.py`
+- 내려받기: `H:\a.dev\CubeStation\backend\config_restore_db.py`
+- 테이블: `H:\a.dev\webCC\외부적용\db스키마\SHOP_CFG_SNAPSHOT.sql`
 
 직렬화 형식은 최상위 키가 로컬 테이블명, 각 행의 키가 소문자 컬럼명인 JSON이다. 값 변환 규칙은 `config_backup_trans.py:47-65` 의 `_conv` 에 있다. 날짜는 공백으로 구분한 문자열, 소수는 정수 또는 실수로 바꾼다. **webCC가 만드는 JSON은 이 규칙을 그대로 지켜야 한다.** 그래야 CubeStation의 복원 코드를 거의 손대지 않고 쓴다.
 
@@ -45,7 +45,7 @@ kiosk_auto_update.py:282  같은 형태
 
 ### CubeStation은 인증 DB에 직접 붙는다
 
-`H:\CubeStation\backend\accdt_db.py` 에 접속 정보가 상수로 있고 일곱 개 모듈이 쓴다. 덕분에 토큰 발급용 API를 webCC에 새로 만들 필요가 없다.
+`H:\a.dev\CubeStation\backend\accdt_db.py` 에 접속 정보가 상수로 있고 일곱 개 모듈이 쓴다. 덕분에 토큰 발급용 API를 webCC에 새로 만들 필요가 없다.
 
 ---
 
@@ -72,7 +72,7 @@ kiosk_auto_update.py:282  같은 형태
 
 ## 스키마 원본
 
-항목 정의의 타입과 길이는 `H:\CubeStation\참조\posdb\전체table.sql` 을 따른다. 매장 로컬 DB 170개 테이블의 정의가 컬럼 주석까지 들어 있다. 이 파일이 유일한 근거이고 코드에서 컬럼을 추정하지 않는다.
+항목 정의의 타입과 길이는 `H:\a.dev\CubeStation\참조\posdb\전체table.sql` 을 따른다. 매장 로컬 DB 170개 테이블의 정의가 컬럼 주석까지 들어 있다. 이 파일이 유일한 근거이고 코드에서 컬럼을 추정하지 않는다.
 
 이번 작업에 쓰는 테이블은 다음과 같다.
 
@@ -315,7 +315,7 @@ grep -n "optRadio(\|optToggle(\|optInput(\|optSelect(\|optCheckGroup(\|<OptSecti
 CDPOS  →  주문화면  →  결제버튼 1행  →  [표] 순서 · 기능 · 표시명 · 보임 · 사용
 ```
 
-- 영역 목록은 사람이 읽는 이름으로 바꿔 보여준다. 실제로 쓰이는 영역은 `H:\CubeStation\backend\cd_pos_buttons_db.py:47-66` 에 정리되어 있다.
+- 영역 목록은 사람이 읽는 이름으로 바꿔 보여준다. 실제로 쓰이는 영역은 `H:\a.dev\CubeStation\backend\cd_pos_buttons_db.py:47-66` 에 정리되어 있다.
 - 기능 선택지는 **전 매장 공용 카탈로그 한 벌**에서 온다. 운영 중인 POS가 모두 같은 목록을 쓰므로 매장별로 둘 이유가 없다. 이 카탈로그를 내려보내면 매장에서 기능 목록이 비는 증상도 같이 해결된다.
 - 좌표 컬럼은 편집하지 않고 기존 값을 보존한다. 새 버튼만 같은 영역의 다른 버튼에서 크기를 물려받는다.
 - 버튼 번호는 자동 증가 대리키이고 어디서도 참조하지 않는다. webCC가 페이로드 안에서 새로 매긴다.
