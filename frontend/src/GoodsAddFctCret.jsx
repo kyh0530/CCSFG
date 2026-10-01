@@ -16,9 +16,19 @@ import AlertDialog from './AlertDialog';
 import Toast from './Toast';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ClearableInput, { INPUT_STYLE as inputStyle } from './ClearableInput';
+import { FoldedRail, TopFoldToggle } from './PanelFold';
 
 const MENU_ID = 'm_goods_add_fct_cret';
 const API = '/api/goods-add-fct';
+
+/* ── 상단(제목·조회조건)·좌측 상품 목록 접힘 상태 — 1024×768 POS 에서 매번 다시 접지 않도록 브라우저에 기억 ── */
+const PANEL_KEY = 'webcc_set_panels';
+const loadPanels = () => {
+  try { return JSON.parse(localStorage.getItem(PANEL_KEY)) || {}; } catch { return {}; }
+};
+
+/* 한 줄로 유지할 헤더 항목 — 한글은 글자마다 줄을 끊을 수 있어 좁은 화면에서 "사/용/만" 처럼 세로로 쪼개진다 */
+const NOWRAP = { whiteSpace: 'nowrap', flexShrink: 0 };
 
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
 
@@ -185,6 +195,15 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     const scroll = containerRef.current?.querySelector('.data-grid-scroll');
     if (scroll) requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
   };
+
+  /* ── 상단(제목·조회조건) / 좌측 상품 목록 접기 ── */
+  const [topOpen, setTopOpen] = useState(() => loadPanels().top !== false);
+  const [goodsOpen, setGoodsOpen] = useState(() => loadPanels().goods !== false);
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANEL_KEY, JSON.stringify({ top: topOpen, goods: goodsOpen }));
+    } catch { /* 저장 불가 환경은 무시 */ }
+  }, [topOpen, goodsOpen]);
 
   // 좌측 패널 리사이즈
   const [goodsWidth, setGoodsWidth] = useState(280);
@@ -1041,10 +1060,16 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════ */
   /* 렌더링                                      */
   /* ═══════════════════════════════════════════ */
+  const detailTitle = selectedSplMaster
+    ? `[${selectedSplMaster.gd_nm}] 세트 구성 — ${selectedSplMaster.gd_spl_st === 'S' ? '세트' : '코스'}`
+    : '상위 세트상품을 클릭하세요';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      {/* ── 툴바 ── */}
-      <div className="toolbar-dates-below">
+    <div className={topOpen ? '' : 'top-folded'}
+      style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+      {/* ── 툴바 ──
+          상단 접기: 화면 제목 + 2열(조회조건)을 숨기고 1열(브랜드·매장·조회/저장 버튼)만 남긴다 (PanelFold.jsx) */}
+      <div className="toolbar-dates-below top-fold-wrap">
         <PageToolbar
           user={user} filters={filters} onFilterChange={setFilters}
           buttons={{ new: mode === 'etc', search: true, delete: true, save: true, close: true }}
@@ -1064,7 +1089,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
           )}
           {mode === 'set' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-              <span>즐겨찾기 조회</span>
+              <span style={NOWRAP}>즐겨찾기 조회</span>
               <div onClick={toggleBookmark} style={{
                 width: 48, height: 22, borderRadius: 11, cursor: 'pointer', position: 'relative',
                 background: showBookmark ? '#1976d2' : '#bbb', transition: 'background 0.2s',
@@ -1090,6 +1115,8 @@ const GoodsAddFctCret = ({ user, onClose }) => {
             </button>
           )}
         </PageToolbar>
+        {/* 상단 접기/펼치기 손잡이 — 툴바 아래 구분선 가운데 (접혀도 같은 자리) */}
+        <TopFoldToggle open={topOpen} onToggle={() => setTopOpen(v => !v)} />
       </div>
 
       {/* ── 본문 ── */}
@@ -1098,14 +1125,26 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         {/* ═══ rb_1: 세트상품 모드 ═══ */}
         {mode === 'set' && (
           <>
-            {/* 좌측: 상품 목록 */}
+            {/* 좌측: 상품 목록 — 접으면 40px 세로 띠(띠 전체가 펼치기 버튼), 세트 구성 칸을 넓게 쓴다 */}
+            {!goodsOpen && (
+              <div style={{ width: 40, flexShrink: 0, marginRight: 7, display: 'flex', flexDirection: 'column',
+                borderRadius: 6, overflow: 'hidden' }}>
+                <FoldedRail label="상품 목록" side="left" onOpen={() => setGoodsOpen(true)} />
+              </div>
+            )}
+            {goodsOpen && (<>
             <div style={{
               width: goodsWidth, minWidth: 180, maxWidth: 600, flexShrink: 0,
               borderRight: 'none',
               display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
             }}>
-              <div style={{ padding: '4px 6px', fontWeight: 700, fontSize: 12, borderBottom: '1px solid #ddd', background: '#e8eaf6' }}>
-                상품 목록 (드래그 또는 더블클릭)
+              <div className="fold-head" onClick={() => setGoodsOpen(false)} title="상품 목록 접기"
+                style={{ padding: '4px 6px', fontWeight: 700, fontSize: 12, borderBottom: '1px solid #ddd', background: '#e8eaf6',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  상품 목록 (드래그 또는 더블클릭)
+                </span>
+                <span className="fold-btn" style={{ color: '#1e40af' }}>« 접기</span>
               </div>
               <div style={{ padding: '4px 6px', display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <ClearableInput value={gdSearch}
@@ -1150,6 +1189,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               title="드래그하여 너비 조절">
               <div style={{ position: 'absolute', top: 0, bottom: 0, left: 2, width: 3, borderRadius: 2, background: '#93c5fd' }} />
             </div>
+            </>)}
 
             {/* 우측: 마스터 + 상세 */}
             <div ref={rightPanelRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
@@ -1176,40 +1216,41 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
                 border: '1px solid #d1d5db', borderRadius: 10, background: '#fff' }}
                 onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDetailDrop}>
+                {/* 폭이 좁으면(1024 POS) 제목 줄 / 버튼 줄 두 줄로 나뉜다. 넓으면 한 줄 */}
                 <div style={{ padding: '4px 10px', fontSize: 11, color: '#666', background: '#f5f5f5', borderBottom: '1px solid #e0e0e0',
-                  borderRadius: '10px 10px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {selectedSplMaster
-                      ? `[${selectedSplMaster.gd_nm}] 세트 구성 — ${selectedSplMaster.gd_spl_st === 'S' ? '세트' : '코스'}`
-                      : '상위 세트상품을 클릭하세요'}
+                  borderRadius: '10px 10px 0 0', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '3px 8px' }}>
+                  <span style={{ flex: '1 1 200px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span title={detailTitle} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {detailTitle}
+                    </span>
                     <button type="button" ref={helpBtnRef} onClick={() => setHelpOpen(o => !o)}
                       title="구성 순서와 삭제 규칙 보기"
-                      style={{ padding: '1px 8px', fontSize: 11, fontWeight: 600, borderRadius: 3,
+                      style={{ ...NOWRAP, padding: '1px 8px', fontSize: 11, fontWeight: 600, borderRadius: 3,
                         border: `1px solid ${helpOpen ? '#2563eb' : '#cbd5e1'}`,
                         background: helpOpen ? '#eff6ff' : '#fff', color: '#2563eb', cursor: 'pointer' }}>
                       ❓ 도움말
                     </button>
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flexShrink: 0 }}>
+                    <label style={{ ...NOWRAP, display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
                       <input type="checkbox" checked={showLiveOnly}
                         onChange={e => setShowLiveOnly(e.target.checked)} />
                       사용만
                     </label>
                     <div style={{ width: 1, height: 12, background: '#d1d5db' }} />
-                    <span style={{ fontSize: 11, color: '#555' }}>즐겨찾기</span>
+                    <span style={{ ...NOWRAP, fontSize: 11, color: '#555' }}>즐겨찾기</span>
                     <select value={bookmarkNo} onChange={e => loadBookmark(Number(e.target.value))}
-                      style={{ height: 22, fontSize: 11, border: '1px solid #ccc', borderRadius: 3, padding: '0 2px' }}>
+                      style={{ height: 22, maxWidth: 140, fontSize: 11, border: '1px solid #ccc', borderRadius: 3, padding: '0 2px' }}>
                       {(bookmarkTitles.length ? bookmarkTitles : Array.from({ length: 10 }, (_, i) => ({ gdsb_no: i + 1, title: '', cnt: 0 }))).map(t => (
                         <option key={t.gdsb_no} value={t.gdsb_no}>{t.gdsb_no}번{t.title ? ` - ${t.title}` : ''}</option>
                       ))}
                     </select>
                     <button type="button" onClick={doBookmarkApply}
-                      style={{ padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
+                      style={{ ...NOWRAP, padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
                         border: '1px solid #1976d2', background: '#e3f2fd', color: '#1565c0', cursor: 'pointer' }}>적용</button>
                     <button type="button" onClick={doDeleteDetailRow}
                       title="선택한 구성 1건 삭제 — 이미 저장된 구성은 확인 후 삭제됩니다."
-                      style={{ padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
+                      style={{ ...NOWRAP, padding: '1px 10px', fontSize: 11, fontWeight: 600, borderRadius: 3,
                         border: '1px solid #d32f2f', background: '#ffebee', color: '#c62828', cursor: 'pointer' }}>삭제</button>
                   </div>
                 </div>
@@ -1240,19 +1281,19 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                 }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleBookmarkDrop}>
                   {/* 즐겨찾기 헤더 */}
                   <div style={{
-                    padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '6px 10px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px',
                     borderBottom: '1px solid #ddd', background: '#e8eaf6',
                   }}>
-                    <span style={{ fontWeight: 700, fontSize: 13 }}>즐겨찾기</span>
+                    <span style={{ ...NOWRAP, fontWeight: 700, fontSize: 13 }}>즐겨찾기</span>
                     <select value={bookmarkNo} onChange={e => loadBookmark(Number(e.target.value))}
-                      style={{ height: 26, fontSize: 12, border: '1px solid #aaa', borderRadius: 3, padding: '0 4px', minWidth: 160 }}>
+                      style={{ height: 26, fontSize: 12, border: '1px solid #aaa', borderRadius: 3, padding: '0 4px', minWidth: 140, maxWidth: 200 }}>
                       {(bookmarkTitles.length ? bookmarkTitles : Array.from({ length: 10 }, (_, i) => ({ gdsb_no: i + 1, title: '', cnt: 0 }))).map(t => (
                         <option key={t.gdsb_no} value={t.gdsb_no}>
                           {t.gdsb_no}번{t.title ? ` - ${t.title}` : ''}{t.cnt ? ` (${t.cnt}건)` : ''}
                         </option>
                       ))}
                     </select>
-                    <span style={{ fontSize: 11, color: '#666' }}>제목</span>
+                    <span style={{ ...NOWRAP, fontSize: 11, color: '#666' }}>제목</span>
                     <input type="text" value={bookmarkTitle}
                       onChange={e => setBookmarkTitle(e.target.value)}
                       placeholder="즐겨찾기 제목 입력" className="placeholder-faint"
@@ -1260,7 +1301,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                     <div style={{ marginLeft: 'auto' }}>
                       <button type="button" onClick={doBookmarkSave}
                         title="즐겨찾기 저장"
-                        style={{ padding: '4px 16px', fontSize: 12, fontWeight: 600, borderRadius: 4,
+                        style={{ ...NOWRAP, padding: '4px 16px', fontSize: 12, fontWeight: 600, borderRadius: 4,
                           border: '1px solid #388e3c', background: '#e8f5e9', color: '#2e7d32', cursor: 'pointer' }}>저장</button>
                     </div>
                   </div>

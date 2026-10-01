@@ -34,18 +34,24 @@ self.addEventListener('push', (event) => {
   );
 });
 
-/* ── 알림 클릭 → 앱 열기 ── */
+/* ── 알림 클릭 → 앱 열기 ──
+   url 에 ?open=화면ID 가 있으면 (예: AI 매출 브리핑 '/webcc-mobile/?open=_ai_brief')
+   - 이미 열린 창: 포커스 + 메시지로 그 화면을 열게 한다 (App.jsx 가 'webcc-open' 메시지를 받음)
+   - 열린 창이 없음: 그 주소로 새로 연다 (App.jsx 가 시작할 때 ?open= 을 읽음) */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const url = event.notification.data?.url || '/webcc-mobile/';
+  let page = null;
+  try { page = new URL(url, self.location.origin).searchParams.get('open'); } catch (e) { page = null; }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       .then((clientList) => {
-        // 이미 열려 있는 창이 있으면 포커스
+        // 이미 열려 있는 창이 있으면 포커스 (+ 열 화면 알림)
         for (const client of clientList) {
           if (client.url.includes('/webcc-mobile/') && 'focus' in client) {
+            if (page) client.postMessage({ type: 'webcc-open', page, url });
             return client.focus();
           }
         }

@@ -154,8 +154,10 @@ def _vip_segment(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, op
             where.append("m.shop_id=?"); params.append(shop_id)
         having = ["1=1"]
         hp = []
+        # 구매금액 = 순매출(b_real_amt - b_dst_amt). b_real_amt 에는 주문할인이 차감돼 있지 않다.
+        net_amt = "SUM(ISNULL(m.b_real_amt, 0) - ISNULL(m.b_dst_amt, 0))"
         if min_amt > 0:
-            having.append("SUM(m.b_real_amt) >= ?"); hp.append(min_amt)
+            having.append(f"{net_amt} >= ?"); hp.append(min_amt)
         if min_vst > 0:
             having.append("COUNT(DISTINCT m.bsn_dt) >= ?"); hp.append(min_vst)
         sql = f"""
@@ -164,7 +166,7 @@ def _vip_segment(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, op
             ISNULL(c.cs_mst_tel,'') AS cs_mst_tel,
             ISNULL(c.cs_sms_rcv_yn,'N') AS cs_sms_rcv_yn,
             ISNULL(c.cs_mail_rcv_yn,'N') AS cs_mail_rcv_yn,
-            SUM(m.b_real_amt) AS amt, COUNT(DISTINCT m.bsn_dt) AS vst
+            {net_amt} AS amt, COUNT(DISTINCT m.bsn_dt) AS vst
         FROM bsn_mst m WITH(NOLOCK)
         JOIN customer c WITH(NOLOCK) ON c.h_id=m.h_id AND c.cs_id=m.cs_id
         WHERE {' AND '.join(where)}

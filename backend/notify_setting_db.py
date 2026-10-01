@@ -22,6 +22,11 @@ notify_setting_db.py – 푸시 알림 구독 관리 DB 함수
   -- usrid(100B) + endpoint_hash(32B) = 132B (900B 제한 이내)
   CREATE UNIQUE INDEX UX_push_sub_usrid_endpoint
       ON push_subscription (usrid, endpoint_hash);
+
+※ endpoint 로 기기를 찾을 때는 _find_sub_id() 를 쓴다 (해시 → 못 찾으면 본문 비교, 이후 수정·삭제는 PK id 로).
+  해시 비교만 쓰면 이미 등록된 휴대폰을 못 찾아 INSERT → UX_push_sub_usrid_endpoint 중복 오류(2601) 가 났다
+  (common_db.get_conn 이 문자열을 utf-8 varchar 로 보내 NVARCHAR 해시와 어긋남 등). 2026-10-01 AI 브리핑 알림 켜기에서 발견 —
+  같은 기기로 다시 구독하면 재고 알림도 같은 오류였음. 그래도 중복이 나면 "이미 등록됨"으로 보고 넘어간다.
 """
 
 import pyodbc
@@ -47,20 +52,46 @@ def _rows_to_dicts(cur):
     ]
 
 
+# ── 기기(endpoint) 찾기 ──
+
+def _find_sub_id(cur, usrid: str, endpoint: str):
+    """이 사용자의 기기 중 endpoint 가 같은 행 id (없으면 None).
+    1) 해시 계산열로 찾고  2) 못 찾으면 이 사용자 기기들 안에서 endpoint 본문을 직접 비교한다.
+    2026-10-01: 해시 비교만으로는 이미 등록된 휴대폰을 못 찾아 INSERT → 중복(2601) 이 났다
+    (파라미터 인코딩·계산열 정의 차이). 사용자당 기기는 몇 대라 본문 비교 부담은 없다 (usrid 로 좁힌 뒤 비교)."""
+    cur.execute("""
+        SELECT id FROM push_subscription WITH(NOLOCK)
+        WHERE usrid = ?
+          AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', CAST(? AS NVARCHAR(4000))))
+    """, (usrid, endpoint))
+    row = cur.fetchone()
+    if row:
+        return row[0]
+    cur.execute("""
+        SELECT id FROM push_subscription WITH(NOLOCK)
+        WHERE usrid = ?
+          AND CAST(endpoint AS NVARCHAR(4000)) = CAST(? AS NVARCHAR(4000))
+    """, (usrid, endpoint))
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
 # ── 구독 조회 (해당 사용자의 현재 기기) ──
 
 def fetch_subscription(conn: pyodbc.Connection, usrid: str, endpoint: str):
     """특정 사용자 + 특정 endpoint 구독 정보 1건"""
     cur = conn.cursor()
+    sub_id = _find_sub_id(cur, usrid, endpoint)
+    if sub_id is None:
+        return None
     cur.execute("""
         SELECT id, usrid, h_id, s_id, shop_ids,
                endpoint, p256dh, auth,
                alert_stock_yn,
                cret_dt, mod_dt
         FROM push_subscription WITH(NOLOCK)
-        WHERE usrid = ?
-          AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', ?))
-    """, (usrid, endpoint))
+        WHERE id = ?
+    """, (sub_id,))
     columns = [desc[0] for desc in cur.description]
     row = cur.fetchone()
     if not row:
@@ -94,16 +125,11 @@ def upsert_subscription(conn: pyodbc.Connection, usrid: str, h_id: str, s_id: st
     """구독 등록 또는 갱신 (endpoint 기준 UPSERT)"""
     cur = conn.cursor()
 
-    # 기존 구독 존재 여부 확인 (endpoint_hash로 인덱스 활용)
-    cur.execute("""
-        SELECT id FROM push_subscription WITH(NOLOCK)
-        WHERE usrid = ?
-          AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', ?))
-    """, (usrid, endpoint))
-    row = cur.fetchone()
+    # 기존 구독 존재 여부 확인 (해시 → 못 찾으면 본문 비교)
+    sub_id = _find_sub_id(cur, usrid, endpoint)
 
-    if row:
-        # UPDATE
+    if sub_id is not None:
+        # UPDATE (PK 로)
         cur.execute("""
             UPDATE push_subscription
             SET h_id = ?, s_id = ?, shop_ids = ?,
@@ -111,19 +137,24 @@ def upsert_subscription(conn: pyodbc.Connection, usrid: str, h_id: str, s_id: st
                 alert_stock_yn = ?,
                 alert_hours = ?,
                 mod_dt = GETDATE()
-            WHERE usrid = ?
-              AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', ?))
+            WHERE id = ?
         """, (h_id, s_id, shop_ids, p256dh, auth,
-              alert_stock_yn, alert_hours, usrid, endpoint))
+              alert_stock_yn, alert_hours, sub_id))
     else:
         # INSERT
-        cur.execute("""
-            INSERT INTO push_subscription
-                (usrid, h_id, s_id, shop_ids, endpoint, p256dh, auth,
-                 alert_stock_yn, alert_hours, cret_dt, mod_dt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
-        """, (usrid, h_id, s_id, shop_ids, endpoint, p256dh, auth,
-              alert_stock_yn, alert_hours))
+        try:
+            cur.execute("""
+                INSERT INTO push_subscription
+                    (usrid, h_id, s_id, shop_ids, endpoint, p256dh, auth,
+                     alert_stock_yn, alert_hours, cret_dt, mod_dt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), GETDATE())
+            """, (usrid, h_id, s_id, shop_ids, endpoint, p256dh, auth,
+                  alert_stock_yn, alert_hours))
+        except pyodbc.IntegrityError:
+            # 위 두 방법으로도 못 찾았지만 같은 기기가 이미 등록돼 있다 (고유 인덱스 usrid+endpoint 해시)
+            # → 등록은 이미 된 것으로 본다. 알림 종류·시간 설정은 update_alert_settings(사용자 단위)가 맞춘다.
+            conn.rollback()
+            return {"ok": True, "already": True}
 
     conn.commit()
     return {"ok": True}
@@ -168,11 +199,10 @@ def update_alert_settings(conn: pyodbc.Connection, usrid: str,
 def delete_subscription(conn: pyodbc.Connection, usrid: str, endpoint: str):
     """특정 기기 구독 해제"""
     cur = conn.cursor()
-    cur.execute("""
-        DELETE FROM push_subscription
-        WHERE usrid = ?
-          AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', ?))
-    """, (usrid, endpoint))
+    sub_id = _find_sub_id(cur, usrid, endpoint)
+    if sub_id is None:
+        return {"ok": True, "deleted": 0}
+    cur.execute("DELETE FROM push_subscription WHERE id = ?", (sub_id,))
     conn.commit()
     return {"ok": True, "deleted": cur.rowcount}
 

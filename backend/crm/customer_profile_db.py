@@ -102,13 +102,14 @@ def fetch_360_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
     entries = rows_to_dicts(cur)
 
     # ── 구매 상품 TOP (bsn_gd → goods) ──
+    # 상품 매출 = bg_real_amt - bg_dst_amt (순매출, bg_real_amt 에는 주문할인 미차감)
     sql_goods = """
     SELECT TOP (30)
            d.gd_id,
            ISNULL(g.gd_nm, d.gd_id)      AS gd_nm,
            ISNULL(gh.gdh_nm, '(미분류)') AS cat_nm,
            ISNULL(SUM(d.bg_qty),0)       AS qty,
-           ISNULL(SUM(d.bg_real_amt),0)  AS amt
+           ISNULL(SUM(ISNULL(d.bg_real_amt,0) - ISNULL(d.bg_dst_amt,0)),0) AS amt
     FROM bsn_gd d WITH(NOLOCK)
     JOIN bsn_mst m WITH(NOLOCK)
           ON m.h_id=d.h_id AND m.s_id=d.s_id AND m.shop_id=d.shop_id

@@ -1,18 +1,19 @@
 """AI 관리 (CC 전용) - FastAPI 라우터 (/api/ai-mng)
 
-화면: frontend/src/AiMng.jsx (탭: 사용량 통계 / 프롬프트 / 엔진·모델 / 예외·한도 / 수정 피드백)
+화면: frontend/src/AiMng.jsx (탭: 사용량 통계 / 프롬프트 / 엔진·모델 / 예외·한도 / 수정 피드백 / 브리핑 단락)
 
 전 매장의 AI 비용·품질을 바꾸는 설정이라 CC 마스터만 쓴다.
 메뉴 숨김(Mdi.jsx CC_ONLY_MENUS)과 별개로 여기서도 403 으로 막는다 (ddl_change_mng_router.py 와 같은 이중 방어).
 데이터는 MariaDB 공통 DB 에 있으므로 센터 DB(get_db)를 쓰지 않는다. 대리점 이름만 인증 DB 에서 읽는다.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from ai.brief import brief_core as bcore, brief_store as bstore
 from ai.core import ai_common_db, ai_config, ai_prompt, ai_scope
 from ai.core.ai_common_db import AiDbError
 from ai.core.ai_engine import AiBusyError, AiEngineError
@@ -346,8 +347,8 @@ def post_model_save(request: Request, payload: Dict[str, Any] = Body(...)):
     session = _require_cc_master(request)
     if not (payload.get("model_id") or "").strip():
         raise HTTPException(status_code=400, detail="모델 ID 를 넣으세요.")
-    if payload.get("engine_cd") not in ("OPENAI", "ANTHROPIC"):
-        raise HTTPException(status_code=400, detail="엔진은 OPENAI 또는 ANTHROPIC 입니다.")
+    if payload.get("engine_cd") not in ("OPENAI", "ANTHROPIC", "OPENAI_TTS", "GOOGLE_TTS"):
+        raise HTTPException(status_code=400, detail="엔진은 OPENAI · ANTHROPIC · OPENAI_TTS · GOOGLE_TTS 입니다.")
     payload["params_json"] = _check_json(payload.get("params_json"), "기본 파라미터")
     _db_call(db.model_save, payload, _username(session))
     ai_common_db.invalidate_config()
@@ -368,6 +369,68 @@ def post_feature_save(request: Request, payload: Dict[str, Any] = Body(...)):
     payload["params_json"] = _check_json(payload.get("params_json"), "파라미터")
     n = _db_call(db.feature_save, payload, _username(session))
     ai_common_db.invalidate_config()
+    return {"ok": True, "changed": n}
+
+
+# ── AI 매출 브리핑 단락 (보기·고치기) ─────────────────────
+# 단락 마스터(ai_brief_section) — 코드와 짝인 칸(코드·집계 함수·분석/제안·대상·발동 종류)은 보기만,
+# 이름·사용·시점·업종·조건 값·파라미터·우선순위·재발동 금지·문구·말투만 고친다. 저장하면 다음 브리핑부터 적용.
+@router.get("/brief-section/list")
+def get_brief_section_list(request: Request):
+    _require_cc_master(request)
+    return {
+        "rows": _db_call(bstore.section_list_all),
+        "slots": [{"slot_cd": s["slot_cd"], "slot_nm": s["slot_nm"]} for s in _db_call(bstore.slots)],
+        "biz_types": _db_call(bstore.biz_types),
+        "triggers": {k: {"nm": v[0], "hint": v[1]} for k, v in bcore.TRIGGER_TYPES.items()},
+    }
+
+
+@router.post("/brief-section/save")
+def post_brief_section_save(request: Request, payload: Dict[str, Any] = Body(...)):
+    session = _require_cc_master(request)
+    cd = str(payload.get("section_cd") or "").strip()
+    cur = _db_call(bstore.section_get, cd) if cd else None
+    if not cur:
+        raise HTTPException(status_code=404, detail="단락이 없습니다.")
+    fields = _db_call(bcore.clean_section, cur, payload)
+    n = _db_call(bstore.section_update, cd, fields, _username(session))
+    return {"ok": True, "changed": n}
+
+
+# ── AI 매출 브리핑 평가·메시지 (피드백 탭 > 매출 브리핑 평가) ──────
+@router.get("/brief-feedback/list")
+def get_brief_feedback_list(
+    request: Request,
+    fm: str = Query("", description="평가 시작일 YYYY-MM-DD (비우면 30일 전)"),
+    to: str = Query("", description="평가 끝일 YYYY-MM-DD (비우면 오늘)"),
+    feedback_st: str = Query("", description="G=도움됐어요 / B=별로예요 / 비우면 전체"),
+    msg_only: str = Query("N", description="Y=메시지 있는 것만"),
+    new_only: str = Query("N", description="Y=확인 안 한 것만"),
+):
+    _require_cc_master(request)
+    try:
+        to_d = datetime.strptime(to[:10], "%Y-%m-%d").date() if to else datetime.now().date()
+        fm_d = datetime.strptime(fm[:10], "%Y-%m-%d").date() if fm else to_d - timedelta(days=29)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="기간은 YYYY-MM-DD 로 넣으세요.") from e
+    if fm_d > to_d or (to_d - fm_d).days > 366:
+        raise HTTPException(status_code=400, detail="기간을 확인하세요 (최대 1년).")
+    rows = _db_call(bstore.feedback_list, fm_d, to_d, feedback_st, msg_only == "Y", new_only == "Y")
+    sec_nm = {s["section_cd"]: s["section_nm"] for s in _db_call(bstore.section_list_all)}
+    slot_nm = {s["slot_cd"]: s["slot_nm"] for s in _db_call(bstore.slots)}
+    for r in rows:
+        r["section_nms"] = [sec_nm.get(c.strip(), c.strip()) for c in (r.get("section_list") or "").split(",") if c.strip()]
+        r["slot_nm"] = slot_nm.get(r.get("slot_cd") or "", r.get("slot_cd") or "")
+    return {"rows": rows, "fm": fm_d.isoformat(), "to": to_d.isoformat()}
+
+
+@router.post("/brief-feedback/review")
+def post_brief_feedback_review(request: Request, payload: Dict[str, Any] = Body(...)):
+    session = _require_cc_master(request)
+    st = "N" if payload.get("review_st") == "N" else "Y"
+    memo = payload.get("memo") if "memo" in payload else None
+    n = _db_call(bstore.feedback_review, payload.get("fb_ids") or [], st, memo, _username(session))
     return {"ok": True, "changed": n}
 
 

@@ -3,6 +3,15 @@ import { apiFetchRaw } from './fetchUtils'
 
 const API_BASE = '/api'
 
+/* 모바일 접속 주소 — 접속한 서버 그대로 /webcc-mobile/ (개발 PC localhost 는 휴대폰이 못 가므로 운영 주소)
+   www 없는 cube-tech.co.kr 로 들어와도 모바일은 www 주소로 보낸다 */
+const getMobileUrl = () => {
+  const { protocol, hostname, port } = window.location
+  if (hostname === 'localhost' || hostname === '127.0.0.1') return 'https://www.cube-tech.co.kr/webcc-mobile/'
+  const host = hostname === 'cube-tech.co.kr' ? 'www.cube-tech.co.kr' : hostname
+  return `${protocol}//${host}${port ? `:${port}` : ''}/webcc-mobile/`
+}
+
 const Login = ({ onSuccess }) => {
   // localStorage에서 저장된 값 복원
   const [saveId, setSaveId] = useState(() => localStorage.getItem('webcc_save_id') === 'Y')
@@ -31,6 +40,27 @@ const Login = ({ onSuccess }) => {
   const [isIos, setIsIos] = useState(false)
   const [showIosGuide, setShowIosGuide] = useState(false)
   const deferredPromptRef = useRef(null)
+
+  // 모바일 접속 QR (qrcode 동적 import — 실패 시 QR 만 숨김)
+  const [mobileQr, setMobileQr] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const mod = await import('qrcode')
+        const QRCode = mod.default ?? mod
+        const dataUrl = await QRCode.toDataURL(getMobileUrl(), {
+          width: 192, margin: 0, errorCorrectionLevel: 'M',
+          color: { dark: '#111827', light: '#ffffff' },
+        })
+        if (!cancelled) setMobileQr(dataUrl)
+      } catch (e) {
+        console.error('모바일 접속 QR 생성 실패:', e)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     setMounted(true)
@@ -442,6 +472,25 @@ const Login = ({ onSuccess }) => {
         .success-msg svg { width: 14px; height: 14px; color: #059669; flex-shrink: 0; }
         .success-msg span { font-size: 0.78rem; color: #047857; line-height: 1.3; }
 
+        /* 모바일 접속 QR (화면 우측 하단, 좁은 화면에서는 숨김) */
+        .mobile-qr {
+          position: absolute; right: 24px; bottom: 24px; z-index: 1;
+          display: flex; flex-direction: column; align-items: center; gap: 6px;
+          padding: 10px 10px 8px;
+          background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+          box-shadow: 0 6px 20px rgba(15,23,42,0.07);
+          opacity: 0; transition: opacity 0.6s ease 0.3s;
+        }
+        .mobile-qr.mounted { opacity: 1; }
+        .mobile-qr img { display: block; width: 88px; height: 88px; }
+        .mobile-qr-title {
+          display: flex; align-items: center; gap: 4px;
+          font-size: 0.7rem; font-weight: 600; color: #334155;
+        }
+        .mobile-qr-title svg { width: 12px; height: 12px; color: #00b386; }
+        .mobile-qr-desc { font-size: 0.6rem; color: #94a3b8; margin-top: -4px; }
+        @media (max-width: 820px) { .mobile-qr { display: none; } }
+
         /* PWA 설치 배너 (PC에서는 숨김) */
         .pwa-banner { display: none; }
         .ios-guide-overlay { display: none; }
@@ -679,6 +728,20 @@ const Login = ({ onSuccess }) => {
             </div>
           )}
         </div>
+
+        {/* 모바일 접속 QR */}
+        {mobileQr && (
+          <div className={`mobile-qr ${mounted ? 'mounted' : ''}`} title={getMobileUrl()}>
+            <img src={mobileQr} alt="모바일 접속 QR" />
+            <div className="mobile-qr-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" /><line x1="12" y1="18" x2="12.01" y2="18" />
+              </svg>
+              모바일 접속
+            </div>
+            <div className="mobile-qr-desc">휴대폰 카메라로 스캔</div>
+          </div>
+        )}
       </div>
 
       {showChangePw && (

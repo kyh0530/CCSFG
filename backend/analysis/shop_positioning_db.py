@@ -66,10 +66,10 @@ def fetch_biz_avg_sales(conn: pyodbc.Connection, h_id: str, s_id: str):
 # ──────────────────────────────────────────────
 def fetch_my_monthly(conn: pyodbc.Connection,
                      h_id: str, s_id: str, shop_id: str, ym: str):
-    """당월 순매출, 영수증 건수, 빌단가, 영업일수"""
+    """당월 순매출(sb_real_amt - sb_dst_amt), 영수증 건수, 빌단가, 영업일수"""
     cur = conn.cursor()
     cur.execute("""
-        SELECT ISNULL(SUM(sb_real_amt), 0)     AS real_amt,
+        SELECT ISNULL(SUM(sb_real_amt - sb_dst_amt), 0) AS real_amt,
                ISNULL(SUM(sb_ord_cnt), 0)      AS bill_cnt,
                COUNT(DISTINCT bsn_dt)           AS bsn_days
         FROM   stt_bsn_mst WITH(NOLOCK)
@@ -96,7 +96,7 @@ def fetch_my_monthly(conn: pyodbc.Connection,
 def fetch_monthly_trend(conn: pyodbc.Connection,
                         h_id: str, s_id: str, shop_id: str,
                         ym: str, months: int = 6):
-    """최근 N개월 월별 매출 추이. ym 포함 과거 N개월."""
+    """최근 N개월 월별 매출 추이(순매출 = sb_real_amt - sb_dst_amt). ym 포함 과거 N개월."""
     # 시작 년월 계산
     year = int(ym[:4])
     month = int(ym[4:6])
@@ -110,7 +110,7 @@ def fetch_monthly_trend(conn: pyodbc.Connection,
     cur = conn.cursor()
     cur.execute("""
         SELECT CONVERT(VARCHAR(6), bsn_dt, 112) AS ym,
-               ISNULL(SUM(sb_real_amt), 0)       AS real_amt,
+               ISNULL(SUM(sb_real_amt - sb_dst_amt), 0) AS real_amt,
                ISNULL(SUM(sb_ord_cnt), 0)        AS bill_cnt,
                COUNT(DISTINCT bsn_dt)             AS bsn_days
         FROM   stt_bsn_mst WITH(NOLOCK)

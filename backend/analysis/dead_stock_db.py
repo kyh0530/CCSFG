@@ -38,11 +38,11 @@ def _fetch_base_data(conn, h_id, s_id, shop_id, period_months):
     """
     cur = conn.cursor()
 
-    # ── 1) 기간 내 상품별 매출 합계 ──
+    # ── 1) 기간 내 상품별 매출 합계 (순매출 = SBG_REAL_AMT - SBG_DST_AMT) ──
     sql_sales = """
     SELECT
         s.GD_ID,
-        SUM(s.SBG_REAL_AMT) AS real_amt
+        SUM(s.SBG_REAL_AMT - s.SBG_DST_AMT) AS real_amt
     FROM STT_BSN_GD s WITH(NOLOCK)
     WHERE s.H_ID = ?
       AND s.S_ID = ?

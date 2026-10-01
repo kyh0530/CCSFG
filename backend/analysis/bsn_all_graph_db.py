@@ -43,7 +43,10 @@ def _fetch_all(cur) -> list:
 # ──────────────────────────────────────────────
 def fetch_bsn_all_month(conn: pyodbc.Connection, h_id: str, s_id: str,
                          shop_id: str, year: int) -> list:
-    """월별 매출 분석 (1~12월) – PB: d_bsn_all_graph_month.srd"""
+    """월별 매출 분석 (1~12월) – PB: d_bsn_all_graph_month.srd
+    - 매출 = sb_real_amt - sb_dst_amt (순매출. 탭2·탭3 의 cal_real_amt 와 같은 기준)
+      별칭 sbm_real_amt / pre_amt 는 프론트(BsnAllGraphRtv) 호환을 위해 유지
+    """
     sql = """
         SELECT
             ISNULL(sys_number.num, 0)    AS mom_id,
@@ -57,26 +60,26 @@ def fetch_bsn_all_month(conn: pyodbc.Connection, h_id: str, s_id: str,
         LEFT OUTER JOIN (
             SELECT DATEPART(month, bsn_dt) AS MON,
                    COUNT(sb_ord_cnt)       AS sbm_cnt,
-                   SUM(sb_real_amt)        AS sbm_amt
+                   SUM(sb_real_amt - sb_dst_amt) AS sbm_amt
               FROM stt_bsn_mst WITH(NOLOCK)
              WHERE h_id = ?
                AND s_id = ?
                AND shop_id = ?
                AND bsn_dt BETWEEN ? AND ?
-               AND sb_real_amt > 0
+               AND sb_real_amt - sb_dst_amt > 0
                AND DATEPART(Year, bsn_dt) * 100 + DATEPART(month, bsn_dt)
                    <= DATEPART(Year, GETDATE()) * 100 + DATEPART(month, GETDATE())
              GROUP BY DATEPART(month, bsn_dt)
         ) AS SBM ON sys_number.num = SBM.MON
         LEFT OUTER JOIN (
             SELECT DATEPART(month, bsn_dt) AS PRE_MON,
-                   SUM(sb_real_amt)        AS sb_real_amt
+                   SUM(sb_real_amt - sb_dst_amt) AS sb_real_amt
               FROM stt_bsn_mst WITH(NOLOCK)
              WHERE h_id = ?
                AND s_id = ?
                AND shop_id = ?
                AND bsn_dt BETWEEN DATEADD(yy, -1, ?) AND DATEADD(yy, -1, ?)
-               AND sb_real_amt > 0
+               AND sb_real_amt - sb_dst_amt > 0
              GROUP BY DATEPART(month, bsn_dt)
         ) AS PRE ON sys_number.num = PRE.PRE_MON
         WHERE sys_number.num <= 12

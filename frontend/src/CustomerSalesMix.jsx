@@ -142,7 +142,7 @@ const KpiRow = ({ kpi }) => {
   const cards = [
     { label: '총 매출', value: fmtMan(kpi.total_amt), accent: '#2563eb',
       sub: `${numFmt(kpi.member_custs)}명 회원 구매`,
-      tooltip: '[총 매출]\n조회 기간·매장의 **전체 실매출**(b_real_amt) 합계\n회원·비회원 모두 포함' },
+      tooltip: '[총 매출]\n조회 기간·매장의 **전체 실매출**(할인 차감 후) 합계\n회원·비회원 모두 포함' },
     { label: '회원 매출 비중', value: fmtPct(kpi.member_amt_pct), accent: '#7c3aed',
       sub: `회원 ${fmtMan(kpi.member_amt)} / 비회원 ${fmtMan(kpi.nonmember_amt)}`,
       tooltip: '[회원 매출 비중]\n회원(cs_id 보유) 매출 ÷ 전체 매출 × 100\n\n{#4ade80}높을수록{/} CRM·멤버십 기반 매출\n{#f87171}낮으면{/} 회원 가입 유도 필요' },

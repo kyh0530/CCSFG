@@ -140,8 +140,17 @@ export default function AiMngEngine({ onMsg, confirm, setLoading, refreshKey, he
                         style={{ ...INPUT_STYLE, width: 140 }}>
                   <option value="OPENAI">OpenAI</option>
                   <option value="ANTHROPIC">Anthropic(Claude)</option>
+                  <option value="OPENAI_TTS">OpenAI 음성 합성</option>
+                  <option value="GOOGLE_TTS">Google 음성 합성</option>
                 </select>
               </Row>
+              {(mForm.engine_cd || '').endsWith('_TTS') && (
+                <Row label="음성 단가" hint="100만 글자당 $ (토큰 단가는 0)">
+                  <input type="number" step="0.0001" value={mForm.extra_unit_price ?? ''}
+                         onChange={e => setMForm(f => ({ ...f, extra_unit_kd: 'CHAR_1M', extra_unit_price: e.target.value }))}
+                         style={{ ...INPUT_STYLE, width: 80 }} />
+                </Row>
+              )}
               <Row label="표시명">
                 <ClearableInput value={mForm.model_nm || ''} onChange={e => setMForm(f => ({ ...f, model_nm: e.target.value }))}
                   onClear={() => setMForm(f => ({ ...f, model_nm: '' }))} style={{ ...INPUT_STYLE, width: 180 }} />

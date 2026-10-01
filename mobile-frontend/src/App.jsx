@@ -9,6 +9,7 @@ import AttendMobile from './AttendMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
+import { setBriefOpenTab, setBriefOpen, briefOpenFromUrl, stopBrief } from './briefPlayer';
 
 const DayBsnRtvMobile = lazy(() => import('./DayBsnRtvMobile'));
 const RtSalesMixMobile = lazy(() => import('./RtSalesMixMobile'));
@@ -44,6 +45,7 @@ const KioskCtrlMobile = lazy(() => import('./KioskCtrlMobile'));
 const GoodsTabletCretMobile = lazy(() => import('./GoodsTabletCretMobile'));
 const StableQrCretMobile = lazy(() => import('./StableQrCretMobile'));
 const ExpenseEntryCretMobile = lazy(() => import('./ExpenseEntryCretMobile'));
+const BriefMobile = lazy(() => import('./BriefMobile'));
 
 /**
  * App.jsx – webCC 모바일 앱 루트
@@ -93,7 +95,10 @@ const PAGE_MAP = {
   m_stable_qr_cret: StableQrCretMobile,
   m_expense_entry_cret: ExpenseEntryCretMobile,
   _notify_setting: NotifySettingMobile,
+  _ai_brief: BriefMobile,              // AI 매출 브리핑 (대시보드 카드·브리핑 도착 알림에서 연다)
 };
+
+const BRIEF_PAGE = { id: '_ai_brief', name: 'AI 매출 브리핑' };
 
 /* ── 대분류별 아이콘 ── */
 const MENU_ICONS = {
@@ -121,6 +126,9 @@ const App = () => {
   const [menus, setMenus]             = useState([]);
   const [menuOpen, setMenuOpen]       = useState(false);
   const [activePage, setActivePage]   = useState(() => {
+    // 브리핑 알림을 눌러 앱이 새로 열린 경우 (?open=_ai_brief&d=날짜&slot=종류) — 아래 뒤로가기 처리가 주소를 지우기 전에 읽는다
+    const fromPush = briefOpenFromUrl(window.location.href);
+    if (fromPush) { setBriefOpen(fromPush); return BRIEF_PAGE; }
     // 새로고침 시 이전 화면 복원
     try {
       const saved = sessionStorage.getItem('webcc_activePage');
@@ -224,6 +232,33 @@ const App = () => {
     setExpandedGroup(null);
   }, []);
 
+  /* ── AI 매출 브리핑 화면 열기 (대시보드 카드: tab='list' | 'settings') ── */
+  const openBrief = useCallback((tab) => {
+    setBriefOpenTab(tab);
+    openMenu(BRIEF_PAGE);
+  }, [openMenu]);
+
+  /* ── 알림을 눌렀는데 앱이 이미 열려 있으면 서비스워커가 메시지로 알려준다 (sw-push.js) ── */
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMsg = (e) => {
+      if (e.data?.type !== 'webcc-open' || e.data.page !== BRIEF_PAGE.id) return;
+      const args = briefOpenFromUrl(e.data.url || '') || { tab: 'list' };
+      setBriefOpen(args);
+      setActivePageSync(null);            // 이미 브리핑 화면이면 새 날짜·종류로 다시 열리게
+      setTimeout(() => openMenu(BRIEF_PAGE), 0);
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, [openMenu, setActivePageSync]);
+
+  /* ── 일반 브라우저: ?open= 주소를 지워 새로고침 때 다시 열리지 않게 ── */
+  useEffect(() => {
+    if (window.location.search.includes('open=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    }
+  }, []);
+
   /* ── 대시보드로 돌아가기 ── */
   const goHome = useCallback(() => {
     setActivePageSync(null);
@@ -282,6 +317,7 @@ const App = () => {
 
   /* ── 종료/로그아웃 오버레이 ── */
   const doLogout = useCallback(() => {
+    stopBrief();
     sessionStorage.clear();
     apiFetchRaw('/api/auth/logout', null, { method: 'POST' })
       .catch(() => {})
@@ -535,8 +571,8 @@ const App = () => {
         flexDirection: 'column',
       }}>
         {isShopUser
-          ? <DashboardShopMobile user={user} onMenuOpen={() => setMenuOpen(true)} />
-          : <DashboardHQMobile user={user} onMenuOpen={() => setMenuOpen(true)} />
+          ? <DashboardShopMobile user={user} onMenuOpen={() => setMenuOpen(true)} onOpenBrief={openBrief} />
+          : <DashboardHQMobile user={user} onMenuOpen={() => setMenuOpen(true)} onOpenBrief={openBrief} />
         }
       </div>
 

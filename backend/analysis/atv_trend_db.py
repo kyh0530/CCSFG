@@ -96,10 +96,11 @@ def fetch_atv_data(conn: pyodbc.Connection, h_id: str, s_id: str,
 
     # ── 1) stt_bsn_mst 1회 스캔: 일별 매출/건수/요일/월 + 공휴일 여부 ──
     # shop 테이블 JOIN → 인덱스 활용, 매장 ALL 허용
+    # 매출 = sb_real_amt - sb_dst_amt (순매출, sb_real_amt 에는 주문할인 미차감)
     sql_main = """
         SELECT CONVERT(VARCHAR(7), m.bsn_dt, 120) AS ym,
                DATEPART(WEEKDAY, m.bsn_dt)         AS dow,
-               m.sb_real_amt                        AS amt,
+               m.sb_real_amt - m.sb_dst_amt         AS amt,
                m.sb_ord_cnt                         AS cnt,
                CASE WHEN hol.holiday_date IS NOT NULL AND ISNULL(hol.is_weekend, 'N') <> 'Y'
                     THEN 1 ELSE 0 END               AS is_holiday,
@@ -192,9 +193,12 @@ def fetch_atv_data(conn: pyodbc.Connection, h_id: str, s_id: str,
     # ── 2) 시간대별 (stt_bsn_tm 1회 스캔) ──
     # 시간대별 매출 + shop_tm/shop_tm_minor 마스터 기반 데이파트 그룹핑
     # 브랜드별 설정 우선 → 없으면 ALL/ALL 폴백
+    # stt_bsn_tm 은 시간대마다 STO(VAT제외)·STS(VAT포함) 2행 → STS 만 집계
+    #   (대시보드·데이파트·통합영업분석과 동일. 미지정 시 금액·건수가 두 번 더해짐)
+    # 매출 = sbt_real_amt - sbt_dst_amt (순매출)
     sql_tm = """
         SELECT a.tm_id,
-               SUM(a.sbt_real_amt) AS amt,
+               SUM(a.sbt_real_amt) - ISNULL(SUM(a.sbt_dst_amt), 0) AS amt,
                SUM(a.sbt_ord_cnt) AS cnt,
                ISNULL(COALESCE(m1.tmmr_nm, m0.tmmr_nm), N'미분류') AS daypart_nm,
                ISNULL(COALESCE(m1.sort_no, m0.sort_no), 9999) AS dp_sort
@@ -218,6 +222,7 @@ def fetch_atv_data(conn: pyodbc.Connection, h_id: str, s_id: str,
             AND t1.tm_id IS NULL
         WHERE a.h_id = ? AND a.s_id = ?
           AND a.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN a.shop_id ELSE ? END
+          AND a.sbt_st = 'STS'
           AND a.bsn_dt BETWEEN ? AND ?
         GROUP BY a.tm_id,
                  ISNULL(COALESCE(m1.tmmr_nm, m0.tmmr_nm), N'미분류'),

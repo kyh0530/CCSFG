@@ -6,6 +6,7 @@ daypart_analysis_db.py  –  데이파트(시간대별) 매출 심층분석 DB �
 - shop_tm.shop_id = 'ALL' 고정, tmmr_id FK로 shop_tm_minor 연결
 - 동적 WHERE: CASE ISNULL 패턴 제거 → 인덱스 Seek 가능
 - heatmap: UNION ALL 이중 스캔 → CASE 단일 스캔으로 최적화
+- 매출(real_amt) = sbt_real_amt - sbt_dst_amt (순매출, sbt_real_amt 에는 주문할인 미차감)
 """
 
 import pyodbc
@@ -101,7 +102,8 @@ def fetch_hourly_sales(conn: pyodbc.Connection, h_id: str, s_id: str,
             ISNULL(COALESCE(m1.tmmr_id, m0.tmmr_id), 'ETC')    AS minor_id,
             ISNULL(COALESCE(m1.tmmr_nm, m0.tmmr_nm), '미분류') AS minor_nm,
             ISNULL(COALESCE(m1.sort_no, m0.sort_no), 9999)      AS dp_sort,
-            ISNULL(SUM(a.sbt_real_amt), 0)     AS real_amt,
+            ISNULL(SUM(a.sbt_real_amt), 0)
+              - ISNULL(SUM(a.sbt_dst_amt), 0)  AS real_amt,
             ISNULL(SUM(a.sbt_dst_amt), 0)      AS dst_amt,
             ISNULL(SUM(a.sbt_ord_cnt), 0)      AS ord_cnt,
             ISNULL(SUM(a.sbt_ccl_cnt), 0)      AS ccl_cnt
@@ -159,7 +161,8 @@ def fetch_daypart_summary(conn: pyodbc.Connection, h_id: str, s_id: str,
             ISNULL(COALESCE(m1.sort_no, m0.sort_no), 9999)      AS sort_no,
             SUBSTRING(MIN(COALESCE(t1.tm_fm_tm, t0.tm_fm_tm)),1,2)+N'시' AS fm_tm,
             SUBSTRING(MAX(COALESCE(t1.tm_to_tm, t0.tm_to_tm)),1,2)+N'시' AS to_tm,
-            ISNULL(SUM(a.sbt_real_amt), 0)     AS real_amt,
+            ISNULL(SUM(a.sbt_real_amt), 0)
+              - ISNULL(SUM(a.sbt_dst_amt), 0)  AS real_amt,
             ISNULL(SUM(a.sbt_dst_amt), 0)      AS dst_amt,
             ISNULL(SUM(a.sbt_ord_cnt), 0)      AS ord_cnt,
             ISNULL(SUM(a.sbt_ccl_cnt), 0)      AS ccl_cnt
@@ -213,7 +216,8 @@ def fetch_heatmap(conn: pyodbc.Connection, h_id: str, s_id: str,
             CASE WHEN hol.holiday_date IS NOT NULL THEN 8
                  ELSE DATEPART(dw, a.bsn_dt) END AS dow,
             a.tm_id,
-            ISNULL(SUM(a.sbt_real_amt), 0) AS real_amt,
+            ISNULL(SUM(a.sbt_real_amt), 0)
+              - ISNULL(SUM(a.sbt_dst_amt), 0) AS real_amt,
             CAST(CASE WHEN hol.holiday_date IS NOT NULL THEN 1 ELSE 0 END AS INT) AS is_holiday
         FROM {from_clause}
         LEFT JOIN sys_holiday hol WITH(NOLOCK)

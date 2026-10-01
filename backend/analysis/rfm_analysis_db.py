@@ -109,7 +109,8 @@ def _build_base_cte(rfm_score_sql: str) -> str:
             m.cs_id,
             DATEDIFF(DAY, MAX(m.bsn_dt), ?) AS recency_days,
             COUNT(DISTINCT m.bsn_dt)          AS frequency,
-            SUM(m.b_real_amt)                 AS monetary,
+            -- 순매출 = b_real_amt - b_dst_amt (b_real_amt 에는 주문할인 미차감)
+            SUM(ISNULL(m.b_real_amt, 0) - ISNULL(m.b_dst_amt, 0)) AS monetary,
             SUM(m.b_dst_amt)                  AS discount_amt,
             MAX(m.bsn_dt)                     AS last_visit,
             MIN(m.bsn_dt)                     AS first_visit

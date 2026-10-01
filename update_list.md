@@ -6,7 +6,188 @@
 
 ---
 
+## 2026-10-01
+
+### [2026-10-01.26] AI 매출 브리핑 — 중간 보고: 설정 시각 전 차단·'몇 시 몇 분까지 집계' 말하기, 만든 시각 보존 버그
+- **파일**: `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_router.py`, `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_store.py`, `mobile-frontend/src/briefPlayer.js`, `mobile-frontend/src/BriefCard.jsx`, `mobile-frontend/src/BriefMobile.jsx`
+- **내용**: 사용자 "중간 보고를 일찍 만들면 다시 들어도 같은 내용 → 설정한 중간 보고 시각 전에는 막자 / 다시 들을 때 오해 없게 몇 시까지 집계한 건지 말해 달라".
+  ① `/make`: 오늘 중간 보고는 설정 탭 수신 시각(없으면 시점 기본 14:30, `slot_open_dt`) 전이면 만들지 않고 NOT_YET 안내("중간 보고는 오후 2시 30분부터…, 그 전에는 영업 시작 브리핑", 안내 음성 공통 파일 추가). 오늘 기본 종류도 영업 중이라도 그 시각 전이면 영업 시작.
+  ② 집계 시각: 하루 매출 문장 "오늘 오후 2시 35분까지"(분까지, `time_txt`), 템플릿 인사 "오늘 ○시 ○분까지 집계한 매출로 드리는 중간 보고입니다", AI 입력 `data_until{time_txt, rule}` + 프롬프트 줄, AI 가 빠뜨리면 첫 문장 뒤에 코드가 넣음(`ensure_until`). 화면: 브리핑 상자 제목 옆·카드 "오후 7:35 기준".
+  ③ 버그: `ai_brief_log.mod_dt` 가 ON UPDATE 라 재생·평가·알림·음성만 붙이기 때마다 바뀌어 "중간·마감 보고 60분 뒤 다시 만들기" 시계가 계속 초기화됐다 → 그런 갱신은 `mod_dt = mod_dt`(keep_mod), 브리핑을 만들 때는 mod_dt = 집계 기준 시각으로 명시.
+
+### [2026-10-01.25] AI 매출 브리핑 — 비교할 과거 데이터가 없으면 비교 문장을 아예 뺀다
+- **파일**: `backend/ai/brief/brief_sections.py`
+- **내용**: 사용자 "과거 데이터가 없으면 브리핑에서 빼라" — 지난주·전주·전달·작년 데이터가 없을 때 "지난주 같은 요일 기록은 없습니다" 같은 문장이 나갔다. `cmp_txt` 는 빈 글자, `amt_cmp` 로 "약 132만 원입니다"처럼 금액만, 비교 값(`vs_*_pct`·`cmp_txt`·지난주 금액 0원)은 AI 입력에서 제거(`drop_none_cmp`)해 AI 도 언급 못 하게. 하루 매출·지난주 요약·지난달 결산(작년 없으면 그 문장만 빠짐)·본사 전체 매출. 비교가 없으면 휴일 한 마디도 생략, 끝인사는 '비슷' 흐름.
+
+### [2026-10-01.24] AI 매출 브리핑 — 평가에 선택 메시지 + AI 관리 피드백 탭에서 모아 보기
+- **파일**: `db_scripts/ai_brief_trial_feedback.sql`(신규), `db_scripts/ai_brief_mariadb_create.sql`, `backend/ai/brief/brief_store.py`, `backend/ai/brief/brief_router.py`, `backend/ai/mng/ai_mng_router.py`, `mobile-frontend/src/BriefFeedback.jsx`(신규), `mobile-frontend/src/BriefCard.jsx`, `mobile-frontend/src/BriefMobile.jsx`, `frontend/src/AiMngBriefFeedback.jsx`(신규), `frontend/src/AiMng.jsx`
+- **내용**: 👍/👎만으로는 "왜 별로인지" 알 수 없어 선택 메시지(300자)를 받는다. 모바일: 평가를 누르면 바로 저장 + 아래 메시지 칸(👎 "어떤 점이 아쉬웠나요?" / 👍 "좋았던 점…", [보내기]/[건너뛰기], iOS 확대 막으려 16px) — 카드·브리핑 화면 공용 `BriefFeedback.jsx`.
+  저장: 새 표 `ai_brief_feedback`(사람마다 1행 — 본사·매장이 같은 브리핑을 들어서, 사용자 구분·매장명 스냅샷, 확인 상태·관리자 메모). `ai_brief_log.feedback_st` 도 그대로 갱신. 표가 없으면 평가는 저장되고 메시지만 오류.
+  PC AI 관리: 탭 "수정 피드백" → "피드백" + [상품 번역 수정 | 매출 브리핑 평가] 전환. 브리핑 평가: 평가일 기간·평가·메시지 있는 것만·확인 안 한 것만, 줄을 누르면 들려준 문장·들어간 단락·만든 방식(AI/기본 문장·모델·프롬프트 버전), [확인함·메모 저장]·[선택 확인함]·[다시 새로]. API `/api/ai-mng/brief-feedback/list·review`.
+
+### [2026-10-01.23] AI 매출 브리핑 — 무료 체험 (SALES_BRIEF_TRIAL)
+- **파일**: `db_scripts/ai_brief_trial_feedback.sql`(신규), `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_router.py`, `mobile-frontend/src/BriefCard.jsx`, `mobile-frontend/src/BriefMobile.jsx`
+- **내용**: 사용자 "다국어 20회 무료 사용처럼 브리핑도". AI 기능 사용이 꺼진 매장은 공통 기반 체험 방식(`AiJob.open(allow_trial=True)` + `ai_feature` `SALES_BRIEF_TRIAL` 행: ITEM·ONCE·20)으로 들을 수 있다. **새로 만드는 브리핑 1건 = 1회** — 문장 단계에서 1 차감, 음성·음성만 붙이기·안내 음성·미리듣기·다시 듣기는 차감 없음, AI 호출 실패면 돌려줌. 다 쓰면 새로 만들지 않고 TRIAL_END 안내(대리점 이름·연락처, 안내 음성 공통 파일 추가) — 체험 중 만든 브리핑은 다시 듣기 가능.
+  `/status` 에 trial·trial_remain·trial_msg, `/make` 응답에 남은 횟수. 카드 제목 아래 금색 "무료 체험 n회 남음/무료 체험 종료", 브리핑 화면 위 안내 상자. 모델·프롬프트는 본 기능 것, 사용량·횟수는 체험 코드로 따로 쌓임. 횟수는 AI 관리 > 엔진·모델 > 기능에서 조정.
+  **체험 행은 처음에 사용 안 함(use_yn='N')으로 넣는다** (사용자 — 지금 당장 열지 않음). 꺼져 있으면 체험 없이 지금처럼 AI 사용 매장만. 열 때 AI 관리 > 엔진·모델 > 기능 > SALES_BRIEF_TRIAL > 사용.
+
+### [2026-10-01.22] AI 매출 브리핑 — 프롬프트 [자유롭게 할 것] + 그날 맥락·날씨·최근 시작 문장
+- **파일**: `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_store.py`
+- **내용**: 사용자 제안 프롬프트를 다듬어 코드 기본 프롬프트(v0)에 추가 — 인사·잇는 말·맺음말·공감은 매번 새로, 그날 맥락·날씨·시점에 맞는 분위기(시점 말투: 영업 시작=하루를 여는 / 중간 보고=남은 영업 준비 / 마감 보고=하루 정리 / 일일 보고=그날 돌아보기, '좋은 아침'·'점심' 같은 시간대 인사 금지 — 매장 유형이 달라서), 단락 순서는 지키고 강조·풀이는 자유, 좋은 숫자는 함께 기뻐하고 나쁜 숫자는 사장님(본사면 매장) 탓으로 들리지 않게, 최근 시작 문장과 겹치지 않게, 매니저 말투. **자유는 표현에만** — 날씨·휴일은 분위기로만, 매출 오르내림의 원인으로 말하지 않음.
+  AI 입력 추가: `day_context`(요일·주말·계절·월초/월말·휴일·연휴·명절 — 지난 날짜는 그날, 휴일 달력 `holiday` 는 여기 안으로 옮김) · `weather`(오늘 예보 한 줄 / 지난 날짜는 센터 DB 실측 SUNNY·CLOUDY·RAIN·HEAVY_RAIN·SNOW) · `recent_openings`(이 대상 최근 14일 브리핑 첫 문장 5개, ix_ai_brief_log_target). recent_openings 의 숫자는 숫자 검증 허용 목록에서 뺌. 센터 DB 자료는 `ctx.prefetch_context()` 로 연결 안에서 미리.
+  DB 프롬프트 버전이 없어("코드 기본 사용중") 배포만 하면 적용. 화면에서 버전을 만든 뒤에는 그 버전에 같은 문단을 넣어야 함.
+
+### [2026-10-01.21] AI 관리 프롬프트 탭 — 기능 공통 안내 문구
+- **파일**: `frontend/src/AiMngPrompt.jsx`
+- **내용**: DB 버전이 없을 때 안내가 "코드 기본 프롬프트로 **번역하고** 있습니다"로 나와 매출 브리핑에는 맞지 않았다(번역 기능 때 문구) → "동작하고 있습니다".
+
+### [2026-10-01.20] AI 매출 브리핑 — 안내 음성 공통 파일 (매출 없음·마감 전·실시간 매출 없음·AI 연결 실패 등)
+- **파일**: `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_router.py`, `backend/ai/core/ai_tts_ko.py`, `mobile-frontend/src/briefPlayer.js`, `mobile-frontend/src/BriefCard.jsx`, `mobile-frontend/src/BriefMobile.jsx`
+- **내용**: 사용자 "미리듣기처럼 에러 나는 것들을 공통화해서 파일로 저장". 안내 7종 `brief_core.NOTICES` — NO_SALES(매출 기록 없음·전송 확인) / NO_LIVE(중간 보고인데 오늘 매출 안 올라옴) / NOT_CLOSED(마감 전 마감 보고) / AI_FAIL(AI 연결·통신 실패) / BUSY(만드는 중) / VOICE_FAIL(음성 실패 → 글) / QUOTA(월 사용량 소진 → 글). 매장 이름·호칭 없는 공통 문구라 목소리마다 한 번만 만들어 `brief_audio/_notice/{모델}_{목소리}_{코드}_{문구지문}.mp3` 로 모든 매장이 같이 씀 (문구를 고치면 지문이 바뀌어 저절로 새로).
+  미리 만들기 `ensure_notices` — 음성 합성이 되는 때(브리핑 음성 생성·목소리 저장·미리듣기 뒤) 백그라운드로 없는 것만 → 나중에 AI·통신이 안 될 때도 소리 안내. 목소리당 약 380자 ≈ 8원, 처음 만든 매장 한도에서. 잔액 없음 등 실패면 조용히 멈춤.
+  `/make`: 마감 보고를 마감 전에 누르면 **만들지 않고** NOT_CLOSED 안내 (이전엔 그 시각까지로 만들었음), BUSY·실패는 오류(409/500) 대신 200 + notice 코드. 브리핑 결과에도 notice(N→NO_LIVE/NO_SALES, Q→QUOTA, 음성 없음→VOICE_FAIL). 새 `GET /api/ai-brief/notice` (범위 확인, 파일 없으면 그때 만들어 보고 안 되면 404). 화면은 `playNotice` 로 재생, 파일이 없으면 소리 없이 글만 (오류 문구 안 띄움). 음성용 "POS" → "포스".
+
+### [2026-10-01.19] AI 매출 브리핑 — 공휴일(sys_holiday) 반영
+- **파일**: `backend/ai/brief/brief_db.py`, `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_core.py`
+- **내용**: 사용자 "프롬프트에서 sys_holiday 를 참고하자". 센터 DB `sys_holiday`(holiday_date·holiday_nm·is_weekend·holiday_type, h_id 없음)를 브리핑 1건에 한 번 범위 조회(비교일 7일 전 ~ 앞으로 `HOLIDAY_AHEAD_DAYS` 10일, 설정 행 없어도 기본값).
+  ① 매출 비교(하루 매출·본사 전체 매출): 비교하는 두 날 중 한쪽만 **평일 휴일**이면 "어제는 개천절 휴일이라 평소와 차이가 있을 수 있습니다 / 지난주 같은 요일은 대체공휴일이라 비교에 차이가 …" 를 say 에 덧붙임 (주말에 겹친 휴일·둘 다 휴일이면 말 안 함). 본사 전체 매출의 "어제" 고정 → 날짜 말(일일 보고면 9월 28일).
+  ② AI 입력 `holiday`: today(오늘이 휴일) · upcoming(다가오는 쉬는 묶음 최대 2개, 영업 시작·마감 보고) + rule. 휴일 사이가 주말뿐이면 한 묶음(개천절 토 + 대체공휴일 월 = "10월 3일 토요일부터 10월 5일 월요일까지 개천절 연휴"), 평일 휴일이 끼면 앞뒤 주말까지 넓힘(설날 2/14~2/18), 토요일 휴일만 있으면 그날 하루. '어린이날/부처님오신날' → '어린이날과 부처님오신날'. 프롬프트 v0 에 휴일 줄 추가, 템플릿도 오늘 휴일(인사 뒤)·다가오는 휴일(끝인사 앞) 문장.
+  사용자가 준 2025~2026 실제 데이터로 시점·날짜 10가지 확인, 숫자 검증 통과.
+
+### [2026-10-01.18] AI 관리 — 브리핑 단락 탭 (단락 보기·고치기)
+- **파일**: `frontend/src/AiMngBrief.jsx`(신규), `frontend/src/AiMng.jsx`, `backend/ai/mng/ai_mng_router.py`, `backend/ai/brief/brief_store.py`, `backend/ai/brief/brief_core.py`
+- **내용**: 사용자 "지정한 단락은 webCC 에서 볼 수 없나?" → 보기+수정 선택. 지금까지 단락(웹서버 MariaDB `ai_brief_section`, 37개)은 SQL 로만 볼 수 있었다.
+  PC AI 관리에 [브리핑 단락] 탭: 시점·분석/제안·대상·사용·검색 필터 + 목록(사용 안 함은 회색 줄) + 오른쪽 편집. 고칠 수 있는 칸은 이름·사용·나가는 시점(체크)·업종·발동 조건 값·집계 파라미터·우선순위·표시 순서·재발동 금지·최소 영업 일수·말투·기본 문구·메모. 코드·분석/제안·대상·집계 함수·발동 종류는 코드와 짝이라 보기만.
+  API `/api/ai-mng/brief-section/list·save` (CC 마스터만). 저장 검증 `brief_core.clean_section` — 시점·업종은 마스터에 있는 값만, 요일(MON~SUN)·날씨(RAIN·SNOW·HEAT>=n·COLD<=n)·이름=값 형식, 지표/추세 조건은 **값만** 바꿀 수 있음(이름 바꾸면 코드가 못 읽어 조용히 기본값이 되므로 거부), 파라미터 JSON, 문구 { } 짝. 저장 즉시 캐시 비움 → 다음 브리핑부터 적용.
+
+### [2026-10-01.17] AI 매출 브리핑 — 다시 만든 음성이 휴대폰 캐시 때문에 예전 소리로 나오던 것
+- **파일**: `backend/ai/brief/brief_router.py`
+- **내용**: `/api/ai-brief/audio` 가 `Cache-Control: max-age=86400` 이라 휴대폰이 하루 동안 저장본을 서버에 묻지 않고 재생했다. 중간·마감 보고는 60분 뒤 같은 brief_id(같은 주소)로 다시 만들어지므로 새 음성이 있어도 예전 음성이 나올 수 있었다 → `private, no-cache`(매번 바뀌었는지 확인). 이미 하루 캐시로 받아 둔 오늘 음성은 이력 행을 지워 새 brief_id 로 다시 만들도록 사용자에게 SQL 안내 (실행은 사용자).
+
+### [2026-10-01.16] AI 매출 브리핑 — 끝인사(칭찬·격려·응원)를 AI 가 매번 새로
+- **파일**: `backend/ai/brief/brief_core.py`
+- **내용**: 사용자 "끝마침 인사 — 화이팅, 매출이 오르면 잘했다, 떨어지면 좀 더 노력해 보자 / 고정 문구 말고 그때마다 다르게".
+  코드는 흐름만 판단(`closing_trend`: 대표 비교 `vs_last_week_pct` — 오름·내림·비슷, 개업 후 최고 기록)해 방향(`_CLOSING_GUIDE` 시점×흐름, 본사 별도)과 무작위 말투(`_CLOSING_TONES`)를 AI 입력 `closing` 으로 넘기고, 문장은 AI 가 매번 새로 쓴다. 지시를 데이터 안(`closing.rule`)에도 적어 DB 에 저장된 예전 프롬프트 버전이어도 동작. 프롬프트 v0 [구성]에 끝인사 줄 추가.
+  AI 를 못 쓸 때(한도 소진·검증 실패)만 준비 문장(`_CLOSING`, 무작위). 영업 시작 인사의 "오늘도 힘내세요"는 끝인사와 겹쳐 뺐다. 이미 저장된 브리핑·음성은 그대로.
+
+### [2026-10-01.15] AI 매출 브리핑 — 대시보드 카드 도움말 제거
+- **파일**: `mobile-frontend/src/BriefCard.jsx`
+- **내용**: 사용자 요청으로 카드 제목 옆 도움말(ⓘ, `MobileInfoTip`)과 안내 문구(`TIP`) 제거. 제목줄 배치("날짜 골라 듣기 ›" 오른쪽 정렬)는 그대로.
+
+### [2026-10-01.14] AI 매출 브리핑 — 숫자 읽기 자연스럽게 (음성 숫자 한글 변환·시각 12시간제·객단가 천 단위)
+- **파일**: `backend/ai/core/ai_tts_ko.py`(신규), `backend/ai/core/ai_tts.py`, `backend/ai/brief/brief_sections.py`
+- **내용**: 사용자 "숫자를 읽는 게 부자연스럽다" — 음성 엔진이 '19시'→십구 시, '1만 원'→일만 원, '40개'→사십 개로 읽었다.
+  ① `ai_tts_ko.to_speech()`: 음성 엔진에 보낼 때만 숫자를 한글 발음으로 (화면 글은 그대로). 고유어 단위(시각·시간·개·잔·명·번·배·곳 …)는 '저녁 일곱 시·마흔 개·스물한 명', 금액 단위는 값으로 합쳐 '만 오천 원·일억 오천만', %·도·mm·월(유월·시월)·영하, 한자어 단위는 띄어 '삼십삼 건'. `synthesize(lang='ko')` 기본 적용, 글자 수·요금은 실제 보낸 글 기준.
+  ② 화면 글: `hour_txt`/`range_txt` 24시간제 → 때 붙인 12시간제('저녁 7시', '오후 2시부터 5시까지', 자정 넘으면 '새벽 1시'). `won()` 1만~10만 원은 천 단위('약 1만 1천 원' — 객단가가 '약 1만 원'으로 뭉개지던 것).
+  이미 만든 음성 파일은 그대로 (오늘 중간·마감 보고는 60분 뒤 다시 만들 때, 지난 날짜는 처음 듣는 날부터 적용).
+
+### [2026-10-01.13] AI 매출 브리핑 — 실패 기록이 사용량 통계에 실패로 안 잡히던 것
+- **파일**: `backend/ai/brief/brief_core.py`
+- **내용**: AI 관리 > 사용량 통계에서 음성 실패 3건이 "엔진 빈칸·호출 3·실패 0" 으로 보였다. 실패 기록에 `engine_cd`·`fail_cnt` 를 안 넣었기 때문 → 음성 실패는 `_log_tts_fail()`(모델 행에서 엔진 조회, fail_cnt=1), 문장 AI 실패도 fail_cnt=1. 요금은 그대로 0.
+
+### [2026-10-01.12] AI 매출 브리핑 — 음성만 실패할 때 문장 요금 중복 방지·쉬운 오류 문구
+- **파일**: `backend/ai/core/ai_tts.py`, `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_router.py`
+- **내용**: OpenAI 키 설정 직후 잔액 없음(429 insufficient_quota)으로 미리듣기 실패 → 확인 중 발견.
+  ① 글은 있고 음성이 없는 브리핑은 키만 있으면 [듣기]마다 `run_brief` 로 문장 AI(Claude)부터 다시 만들어, 음성이 계속 실패하는 동안 누를 때마다 문장 요금이 빠졌다 → `attach_voice()` 로 **문장은 그대로 두고 음성만 붙인다** (실패해도 글·이력 유지, TTS 실패 기록만).
+  ② 미리듣기·브리핑 화면에 OpenAI 영어 원문 오류(결제 URL 포함)가 그대로 나왔다 → `ai_tts.user_message()` 로 잔액 없음/설정 문제/잠시 바쁨/연결 실패/준비 안 됨 쉬운 문구, 원문은 서버 로그·사용량 기록에만. 브리핑은 "음성을 만들지 못해 글로만 보여 드립니다. + 사유".
+  가짜 의존성 테스트: 잔액 없음 3회 → 문장 재생성 0회 / 충전 후 음성만 붙음 / 이후 저장본 재생.
+
+### [2026-10-01.11] AI 매출 브리핑 — 대시보드 카드 프리미엄 디자인·애니메이션
+- **파일**: `mobile-frontend/src/BriefCard.jsx`
+- **사용자 요청**: 대시보드 상단 매출 브리핑 카드를 특화된 프리미엄 디자인으로, 애니메이션 추가.
+- **내용**: 짙은 에메랄드 그라데이션 카드 + 금색 AI 배지 + 날짜·"오늘의 장사를 목소리로". 가운데 둥근 재생 버튼과 재생 진행 링(SVG). 애니메이션 — 카드 등장, 배경 빛 흐름·빛줄기, 대기 중 버튼 숨쉬기 파동, 재생 중 음파 막대, 만드는 중 금색 회전 링·점 깜빡임·"AI가 매출을 분석하고 있어요" 반짝임, 문장 펼침. 휴대폰 '동작 줄이기' 설정이면 애니메이션 끔. 종류 칩(영업 시작·중간 보고·마감 보고)은 유리 느낌, 도움말(?) 툴팁. 헤드리스 Chrome 캡처(대기·만드는 중)로 확인.
+
+### [2026-10-01.10] AI 매출 브리핑 — 배치 대신 "날짜 골라 듣기", 시점 이름 변경, 알림은 체크한 시각에만
+- **파일**: `backend/ai/brief/brief_core.py`·`brief_router.py`·`brief_sections.py`·`brief_store.py`·`brief_push.py`(신규)·`__init__.py`, `backend/ai/brief/brief_batch.py`(삭제), `backend/ai/__init__.py`, `backend/main.py`(lifespan), `mobile-frontend/src/BriefMobile.jsx`·`BriefCard.jsx`·`briefPlayer.js`·`App.jsx`, `mobile-frontend/public/sw-push.js`, `db_scripts/ai_brief_ondemand_alter.sql`(신규)·`ai_brief_mariadb_create.sql`·`ai_brief_section_seed.sql`, `docs/AI_매출브리핑_설계.md`
+- **사용자 요청**: ① DB 스케줄(배치)은 관리 포인트가 많다 → "지난 브리핑" 탭을 "브리핑 듣기"로, 날짜(최근 1개월)를 골라 재생을 누르면 그때 음성 생성 ② 과거는 그날의 브리핑 하나, 오늘만 3종류 ③ 매장 유형이 다양하니 아침·점심·저녁 대신 영업 시작·중간 보고·마감 보고 ④ 설정의 "브리핑 도착 알림" 제거 — 시점을 하나라도 체크하면 푸시.
+- **생성**: `POST /api/ai-brief/make` — 저장본이 있으면 그대로(재생 비용 없음), 없으면 지금 생성(10~30초). 지난 날짜는 새 시점 `DAY`(일일 보고, 그날 하루 데이터 · "9월 28일 매출은…"), 오늘은 MORNING/LUNCH/CLOSE 중 선택, 처음 골라 둘 것은 매장 영업 상태(개점 전·영업 중·마감)로. 오늘의 중간·마감 보고는 60분 지나면 다시 만들고, 음성 없이 저장된 건 음성을 만들 수 있게 되면 다시 만든다. 다른 요청이 만드는 중이면 409. 음성 30일 정리는 /make 뒤 하루 한 번.
+- **알림**: 작업 스케줄러 대신 webCC 서버 안 1분 확인(`brief_push`, main.py lifespan). 설정에서 시점을 하나라도 체크해 저장하면 그 휴대폰을 기기로 등록하고 체크한 시각에 "○○ 브리핑을 들어 보세요" 알림. DB 원자적 선점(gen_st 'R' 자리 행)으로 한 번만. 알림을 누르면 그 날짜·종류가 골라진 화면이 열림. `.env WEBCC_BRIEF_PUSH=N` 이면 끔. 별도 `/push` API·도착 알림 칸 삭제.
+- **이름**: 시점 영업 시작/중간 보고/마감 보고/일일 보고, 인사말·단락 문구에서 아침·오전·오후 제거.
+- **DB**: `ai_brief_ondemand_alter.sql` — 시점 이름 변경, DAY 시점 추가, 단락 27개를 일일 보고에 연결(오늘 예보로 판단하는 제안 3개 제외), MAX_PAST_DAYS·REGEN_MIN 설정. 생성·시드 스크립트도 같은 최종 상태로.
+- **확인**: 가짜 데이터로 일일 보고·오늘 3종 문장, 저장본 재사용/다시 만들기 판단 6가지, 알림 시각·중복·늦음 처리 확인. py_compile·FastAPI 라우트·모바일 esbuild 번들, 헤드리스 Chrome 캡처(듣기 오늘·지난 날짜·설정). 빌드 없음.
+
+### [2026-10-01.09] AI 매출 브리핑 — 목소리 선택을 성별·목소리 타입 드롭다운으로, 중성 목소리 제거
+- **파일**: `backend/ai/core/ai_tts.py`, `mobile-frontend/src/BriefMobile.jsx`
+- **사용자 요청**: 모바일 목소리 선택을 여성/남성 드롭다운 + 목소리 타입 드롭다운으로, 중성 제거.
+- **수정**: 목소리 목록을 (ID, 성별 F/M, 타입)으로 나누고 `/api/ai-brief/meta` 가 `gender`·`gender_nm`·`type_nm` 을 함께 준다. OpenAI 중성(alloy) 제거 → 여성 4(밝은·차분한·따뜻한·부드러운)·남성 3(차분한·낮은·힘 있는). 설정 화면은 라디오 목록 대신 [성별] [목소리 타입 ▶ 미리듣기] 두 줄 — 성별을 바꾸면 그 성별 첫 목소리로. 예전에 고른 목소리가 목록에 없으면 기본 목소리로 보여 주고 저장한다 (서버도 없는 목소리는 엔진 기본으로 생성). 헤드리스 Chrome 캡처로 확인.
+
+### [2026-10-01.08] AI 매출 브리핑 — 목소리 미리듣기 실패 사유 표시, 음성 준비 상태 안내
+- **파일**: `backend/ai/core/ai_tts.py`, `backend/ai/brief/brief_router.py`, `mobile-frontend/src/BriefMobile.jsx`
+- **증상**: 설정 화면 목소리 미리듣기가 "재생하지 못했습니다"만 뜸 (AI 관리 상태 칩 "OpenAI 설정 필요" — 음성 엔진 tts-1 이 OpenAI 키·패키지를 씀).
+- **수정**: `ai_tts.readiness()` — 음성 모델·사용 여부·키·패키지를 호출 없이 점검. `/api/ai-brief/meta` 에 `tts_ready`·`tts_reason` 추가. 설정 화면은 준비 안 됐으면 목소리 칸에 "지금은 브리핑이 글로만 나갑니다" 안내(본사·CC 계정은 사유까지, 매장은 문의 안내)하고 미리듣기 버튼을 막는다. 미리듣기가 실패하면 서버가 준 사유를 보여 준다.
+
+### [2026-10-01.07] 푸시 구독 — 해시로 못 찾아도 기기를 찾고, 그래도 중복이면 "이미 등록됨"으로 처리
+- **파일**: `backend/notify_setting_db.py`
+- **경위**: .06(해시 파라미터 NVARCHAR 변환) 배포 후에도 같은 중복 오류(2601)가 남 → 해시 비교만으로는 원인을 확정할 수 없음 (실제 DB 계산열 정의가 문서와 다를 가능성).
+- **수정**: `_find_sub_id()` 신설 — ① 해시 계산열로 찾고 ② 못 찾으면 그 사용자 기기들 안에서 endpoint 본문 직접 비교. 조회·등록(UPDATE)·해제(DELETE)는 찾은 PK id 로. 그래도 INSERT 가 고유 인덱스 중복이면 롤백 후 "이미 등록됨"(성공)으로 돌려준다 — 알림 종류·시간은 사용자 단위 update_alert_settings 가 맞춘다. 재고 알림 다시 켜기·구독 해제도 같은 함수를 써서 함께 해결. 브리핑 알림의 만료 구독 정리(`brief_core.push_brief`)도 해시 대신 읽은 행 id 로 삭제. py_compile·가짜 커서로 자리표시자·흐름 확인.
+- **확인**: 사용자 조회 결과 계산열 정의는 `CONVERT(varbinary(32), hashbytes('SHA2_256', [endpoint]))`, endpoint `nvarchar(max)` — 문서와 같음. .06 의 NVARCHAR 해시로 이론상 맞아야 하므로 .06 배포 반영 여부가 의심되나, .07 은 해시와 무관하게 동작.
+
+### [2026-10-01.06] 푸시 구독 — 같은 휴대폰으로 다시 구독하면 중복 오류(2601) 나던 것 수정
+- **파일**: `backend/notify_setting_db.py`, `backend/stock_alert.py`, `backend/ai/brief/brief_core.py`, `mobile-frontend/src/BriefMobile.jsx`
+- **증상**: 모바일 AI 매출 브리핑 설정 > "브리핑 도착 알림" 켜기에서 `UX_push_sub_usrid_endpoint` 고유 인덱스 중복 오류 (이미 알림 설정을 한 휴대폰).
+- **원인**: 기기 찾기 조건 `endpoint_hash = HASHBYTES('SHA2_256', ?)` — 연결이 문자열을 utf-8 varchar 로 보내는데 계산열 `endpoint_hash` 는 NVARCHAR 컬럼의 해시라 값이 달라 늘 "등록된 기기 없음" → INSERT → 중복. 기존 알림 설정 화면에서 재고 알림을 다시 켤 때와 만료 구독 삭제(stock_alert)도 같은 이유로 안 맞고 있었다.
+- **수정**: 6곳 모두 `HASHBYTES('SHA2_256', CAST(? AS NVARCHAR(4000)))` 로 NVARCHAR 해시 비교. 화면 오류 문구에 "알림 설정 오류" 가 두 번 붙던 것 정리. py_compile·esbuild 문법 확인, DB 실행 없음.
+
+### [2026-10-01.05] AI 매출 브리핑 — 알림 표를 못 읽어도 대시보드 카드가 사라지지 않게
+- **파일**: `backend/ai/brief/brief_router.py`
+- **증상**: 모바일 대시보드에 브리핑 카드가 안 보임. `/api/ai-brief/meta` 는 정상인데 목소리 목록이 비어 있음 → 1단계 처음 판 생성 스크립트를 실행해 이후 추가한 `ai_brief_push`·`ai_brief_weather` 표와 음성 모델 행이 없는 상태로 추정. 상태 API 가 `ai_brief_push` 를 읽다 503 → 카드는 오류면 그리지 않음.
+- **수정**: 상태 API 에서 알림 수신 여부 조회 실패는 "알림 꺼짐"으로 보고 나머지를 그대로 돌려준다. 근본 조치는 최신 `ai_brief_mariadb_create.sql` 재실행(두 번 실행해도 안전) + 점심 시점 상한 UPDATE(사용자 실행).
+
+### [2026-10-01.04] AI 매출 브리핑 2~6단계 — 집계·AI 문장화·음성·배치·모바일 화면
+- **파일**: `backend/ai/brief/`(신규 8: `__init__`·`brief_router`·`brief_core`·`brief_sections`·`brief_db`·`brief_store`·`brief_weather`·`brief_batch`), `backend/ai/core/ai_tts.py`(신규), `backend/ai/core/ai_guard.py`, `backend/ai/core/ai_config.py`, `backend/ai/__init__.py`, `backend/ai/mng/ai_mng_router.py`, `frontend/src/AiMngEngine.jsx`, `mobile-frontend/src/BriefCard.jsx`·`BriefMobile.jsx`·`briefPlayer.js`(신규), `mobile-frontend/src/App.jsx`·`DashboardShopMobile.jsx`·`DashboardHQMobile.jsx`, `mobile-frontend/public/sw-push.js`, `db_scripts/ai_brief_mariadb_create.sql`(보강), `db_scripts/ai_brief_section_seed.sql`(신규), `docs/AI_매출브리핑_설계.md`
+- **사용자 지시**: "ai 브리핑은 남은 개발도 진행" — 1단계 확인 대신 나머지 단계 진행.
+- **집계(2)**: 단락 집계 함수 25개 레지스트리(`data_query` 키 — DB 에 SQL 저장 안 함). 단락 37개 시드 = 기획서 7장 분석(매장 13·본사 4) + 8장 제안(공통 8·카페·베이커리·일반음식점·주점 각 3). 모든 센터 SQL 은 SELECT·NOLOCK·매장/날짜 키 Seek, #temp 없음. 순매출은 사용자 확정 공식. 영업시간·마감은 판매 데이터로 추정, 업종 분류는 소분류명 낱말(`CAT_KW_*`). 기상청 단기예보 수집(기존 키)·위경도→격자 변환·MariaDB 캐시 추가, 과거 날씨는 센터 `SYS_WEATHER_DAILY`.
+- **AI(3)**: 세션 없는 배치용 `AiJob.for_batch()`(범위 검사 생략·CC 면제 없음). 프롬프트 v0 `SALES_BRIEF/MAIN`(DB 버전 관리). AI 문장은 입력에 없는 숫자·길이·기호를 검사해 실패하면 단락별 템플릿 문장으로. 공용 통장이 바닥나면 AI·음성 없이 글만.
+- **음성(4)**: `ai_tts`(OpenAI tts-1 기본, Google 뉴럴·표준 선택 — 엔진 미결이라 설정값 `TTS_MODEL_ID`). 브리핑당 1회 생성해 `brief_audio` 폴더에 저장, 세션 확인 API 로만 재생(Range 지원), 30일 지나면 파일만 삭제. AI 관리 > 엔진·모델에 TTS 엔진·글자 단가 입력 추가.
+- **배치·알림(5)**: Windows 작업 스케줄러 5분마다(`python -m ai.brief.brief_batch`). 아침은 04:00 이후 전일 마감 확인(마감 전이면 수신 10분 전까지 대기), 점심·마감은 수신 10분 전 생성, 수신 시각에 푸시. 겹침 방지 파일 잠금 + 이력 행 선점. 알림은 사용자가 켠 경우만(`ai_brief_push`), 기기는 기존 `push_subscription` 재사용(인증 DB 변경 없음). 알림 클릭 시 브리핑 화면으로(`sw-push.js` 메시지 / `?open=_ai_brief`).
+- **화면(6)**: 대시보드(매장·본사) 맨 위 카드 — 브리핑 듣기(가장 최근 시점), 시점 칩, 재생 속도 1.0/1.25/1.5, 문장 펼치기, 도움됐어요/별로예요, 알림 받기 안내. AI 기능 꺼진 매장은 카드 없음. 특수 화면 `_ai_brief` — 지난 7일 브리핑 다시 듣기(보관 지난 건 글만), 설정(켜기·시점별 시각·목소리 미리듣기·업종·도착 알림), 본사는 매장을 골라 그 매장 브리핑. 재생기는 앱 전체 1개라 대시보드 새로고침에도 끊기지 않음. 화면에 금액·한도 비노출.
+- **확인**: py_compile·FastAPI 라우트 등록·프롬프트 자리표시자 검사 통과. 가짜 데이터로 업종 5×시점 3×매장/본사 단락 집계 예외 0, 성공(A)·검증 실패→템플릿(T)·한도 소진(Q) 흐름과 음성 파일 저장 확인. 모바일 esbuild 번들 + 헤드리스 Chrome 캡처(카드·꺼짐·지난 브리핑·설정). 실제 DB·AI·음성 호출은 설치 후 시범 매장에서. 빌드 없음.
+- **남은 사용자 작업**: MariaDB 스크립트 2개 실행 → 백엔드 배포 → 작업 스케줄러 등록 → 모바일 빌드·배포 → 시범 매장 AI 기능 켜기 (상세: `docs/AI_매출브리핑_설계.md` 5절).
+
+### [2026-10-01.03] 순매출 공식 통일 — 할인 미차감 집계를 쓰던 기존 화면 수정
+- **파일**: `backend/dashboard_db.py`, `backend/analysis/abc_menu_db.py`·`dead_stock_db.py`·`atv_trend_db.py`·`daypart_analysis_db.py`·`wthr_sales_db.py`·`shop_positioning_db.py`·`bsn_all_graph_db.py`·`cust_retention_db.py`·`rfm_analysis_db.py`, `backend/bsnManagement/sssg_analysis_db.py`, `backend/crm/customer_salesmix_db.py`·`customer_profile_db.py`·`marketing_campaign_db.py`, `frontend/src/CustomerSalesMix.jsx`(툴팁 문구)
+- **근거**: 사용자 확정(2026-10-01) — 매출 = `b_real_amt - b_dst_amt`, 마감매출 = `sb_real_amt - sb_dst_amt` (상품 `sbg_*`·시간대 `sbt_*`·원장 상품 `bg_*` 도 같은 원리). `*_real_amt` 에는 일반(주문)할인이 빠져 있지 않다.
+- **수정**: 대시보드 시간대·인기상품(마감판), ABC 메뉴, 판매부진(ABC 등급), 객단가 추이, 데이파트, 날씨별 매출, 상권 포지셔닝, 통합영업분석 탭1, SSSG, 고객 유지율·RFM(M)·고객 매출믹스·고객 360 구매상품·쿠폰 VIP 대상(최소금액 조건)을 순매출로. 반환 컬럼명(별칭)은 그대로, 프론트 이중 차감 없음 확인.
+- **같이 고친 결함**: ① 객단가 추이 시간대 쿼리에 `sbt_st='STS'` 누락 → VAT 포함·제외 2행이 함께 더해져 금액 약 1.9배·건수 2배였음 (대시보드·데이파트와 같게 STS 만). ② 날씨별 매출이 일별 합계를 매장 목록과 `ON 1=1` 로 붙여 여러 매장 조회 시 합계가 매장 수만큼 부풀던 것 → 매출을 '일자 × 관측소'로 묶어 그 관측소 날씨와 조인 (모바일은 매장 ALL 허용이라 실제 영향 있었음).
+- **그대로 둔 것**: PB 그리드처럼 real·dst 를 따로 보여주고 프론트/cal_ 컬럼에서 이미 차감하는 화면(일별·기간·비교·매장별 기간·본사 실시간·상품별 등), 할인 분석(할인율 분모), 영수증 상세, 네이버 매출 연동, 푸드코트 정산, 취소 분석, 손익 시뮬레이터.
+- **판단 보류(사용자 결정 필요)**: 프로모션 효과 분석(`discount_effect_db` — 같은 값을 할인율 분모와 매출 지표에 함께 씀), 카카오 선물·바우처·선불카드 조회의 "매출 금액" 칸(PB 정산 대조 화면).
+- **보고만(범위 밖 결함)**: SSSG 기간 조건이 `sb_dt`(마감 시각)·매장 조인에 h_id/s_id 없음, 할인 효과 매장 조인에 s_id 없음, CRM 원장 쿼리들에 취소 제외 조건 없음.
+- **확인**: 수정 .py 14개 py_compile 통과, 가짜 커서로 SQL 자리표시자 수·파라미터 수 일치 확인. DB 실행 없음, 빌드 없음.
+
+### [2026-10-01.02] AI 매출 브리핑 1단계 — DB 테이블 생성 스크립트 (MariaDB 공통 DB)
+- **파일**: `db_scripts/ai_brief_mariadb_create.sql`(신규), `docs/AI_매출브리핑_설계.md`(신규)
+- **근거**: 기획서 `docs/webcc-ai-briefing-spec.md` 0장 — 6단계 중 1단계(DB)만, 단계마다 보고·확인 후 다음 단계.
+- **사용자 결정**: ① 테이블은 센터 SQL Server·매장 마스터(shop) ALTER 대신 **웹서버 MariaDB `webcc_ai`** (센터·신화 DDL 없음, 배치는 운영 DB 읽기만) ② 비용은 **공용 통장(AI_AMT) 차감** — `ai_feature` `SALES_BRIEF`(주 claude-haiku-4-5 / 보조 gpt-4o-mini, SHOP_AI, AMT) ③ 단락 DATA_QUERY 는 SQL 문이 아니라 **코드 등록 집계 함수 키 + 파라미터 JSON**.
+- **테이블 8개**: `ai_brief_slot`(시점, 시드 MORNING/LUNCH/CLOSE) · `ai_brief_section`(단락, 시드는 2단계) · `ai_brief_biz_type`(업종 CAFE/BAKERY/REST/PUB) · `ai_brief_target`(매장·본사 설정 — 기획서 매장 마스터 컬럼 대체, 본사=브랜드 `shop_id='ALL'`) · `ai_brief_target_slot`(시점별 사용·시각, 행 없으면 기본값) · `ai_brief_log`(키 영업일+대상+시점, 문장·요금·음성·푸시·청취·피드백) · `ai_brief_log_section`(재발동 금지 판정 인덱스) · `ai_brief_config`(음성 보관 30일 등).
+- AI 사용 여부는 컬럼을 만들지 않고 인증 DB `SHOP_AI_YN` 재사용. 실행은 사용자(HeidiSQL), 두 번 실행해도 안전. 코드 변경 없음.
+
+### [2026-10-01.01] 키오스크 HOT 옵션 미기록(코엑스·운정) 문의 — 원인 판별용 진단 SQL 작성
+- **파일**: `db_scripts/kiosk_opt_hot_missing_check.sql`(신규, 조회 전용)
+- **접수**: 인케이코리아 — 코엑스점 08-26~ HOT(021001)만 옵션행 없음(ICED·원두 정상), 운정점 08-13~08-24 HOT 없음(08-25 복구)·09-24~26 옵션 전체 없음(09-27 복구)·평일 1~20잔 잔여.
+- **코드로 확인한 가설**: ① 옵션행(`bsn_gd_gds`)은 CDPos 실시간 전송에 없고 CubeStation 마감 전송(`kiosk_settle_trans._trans_bsn_gd_gds`, 09-15 빌드부터)에서만 올라감. 자동 전송은 `shop.SHOP_STT_TRS_ST='F'` 일 때뿐이라 마감 전송을 안 한 날은 옵션행이 통째로 빠짐 → 운정 09-24~26. ② CubeKiosk 세트 선택창 재작성(CubeKiosk update_list [2026-08-11.06]) 이후 기본 구성품 자동선택은 필수 그룹(`goods_special_minor.IF_ID='M'`)의 `GDS_BS_YN='Y'` 만 → 온도 그룹이 필수가 아니면 HOT 을 안 눌러도 담겨 HOT 이 안 남음 → 코엑스·운정 HOT.
+- **가설 ② 코드 근거**: CubeKiosk `SetSelectModal.jsx` 구버전(git `b579169`)은 그룹 필수 여부와 무관하게 `GDS_BS_YN='Y'` 를 자동 선택했으나, 현재는 `if (!isReq(g)) continue;`(119~121행)로 비필수 그룹을 건너뜀. 비필수 그룹은 무선택으로 담기 통과. 키오스크 주문 내용은 로그에 남지 않아 HOT 미기록분은 원천 복원 불가.
+- **쿼리 구성**: (본사) 일자별 HOT/기타/빈코드 옵션행, 코엑스 전·후 옵션코드 분포, 매핑 대상 음료의 단말별 옵션없는 라인, 온도 그룹 필수(IF_ID)·기본구성(GDS_BS_YN) 매장 비교, HOT 상품 표시상태·연동코드, 운정 09-22~28 마감자료 도착 여부, 운정 09-16 옵션조합별 라인수. (매장 로컬 MariaDB) 온도 그룹 설정·일일 품절·키오스크 온도없는 라인·09-22~28 로컬 옵션행과 마감 전송 표시.
+
 ## 2026-09-30
+
+### [2026-09-30.34] 로그인 화면 — 우측 하단 모바일 접속 QR 추가
+- **파일**: `frontend/src/Login.jsx`
+- **내용**: 사용자 요청 — PC 로그인 화면 우측 하단에 작은 QR 카드(88px, "모바일 접속 / 휴대폰 카메라로 스캔")를 두어 휴대폰으로 스캔하면 모바일 웹(`/webcc-mobile/`)으로 바로 접속.
+  - 주소는 **지금 접속한 서버 주소 + `/webcc-mobile/`**. 단 www 없는 `cube-tech.co.kr` 로 들어온 경우 **`www.cube-tech.co.kr`** 로 바꿔서 연결(www 없이는 모바일이 안 열림 — 사용자 확인). 개발 PC(localhost·127.0.0.1)는 휴대폰이 접속할 수 없으므로 운영 주소 `https://www.cube-tech.co.kr/webcc-mobile/`. 마우스를 올리면 주소 표시.
+  - QR 은 기존 `qrcode` 패키지를 동적 import(ShopCret 과 같은 방식) — 로그인 첫 로딩에 포함되지 않고, 실패하면 QR 만 숨김.
+  - 폭 820px 이하에서는 숨김(로그인 카드와 겹침 방지). 폭 768 미만·모바일 기기는 원래 `App.jsx` 가 모바일로 바로 넘기므로 PC 에서만 보임.
+- **확인**: esbuild 번들 + 헤드리스 Chrome 1019×720·1024×650 캡처 — 로그인 카드와 겹치지 않음. 빌드 없음, 백엔드 변경 없음.
+
+### [2026-09-30.33] 세트상품 등록 — 1024×768 POS 화면 대응 (세트 구성 헤더 깨짐, 상단·상품 목록 접기) + 접기 기능 공용화
+- **파일**: `frontend/src/GoodsAddFctCret.jsx`, `frontend/src/PanelFold.jsx`(신규), `frontend/src/page-common.css`, `frontend/src/GoodsEasyCret.jsx`, `frontend/src/GoodsEasyCret.css`
+- **증상**: 매장 POS(1024×768)에서 우측 하단 세트 구성 헤더의 `도움말`·`사용만`·`즐겨찾기`·`적용`·`삭제`가 한 글자씩 세로로 쪼개짐(한글은 글자마다 줄을 끊을 수 있어 flex 항목이 1글자 폭까지 찌그러짐). 상단 세트상품 목록은 2줄밖에 안 보임.
+- **수정**:
+  - **세트 구성 헤더**: 줄바꿈 허용(flex-wrap) + 항목마다 한 줄 유지(nowrap). 폭이 좁으면 1줄 제목(길면 말줄임, 마우스 올리면 전체)·도움말 / 2줄 사용만·즐겨찾기·적용·삭제(오른쪽 정렬), 넓으면 예전처럼 한 줄. 즐겨찾기 선택 폭 최대 140px. 즐겨찾기 조회 ON 화면 헤더·툴바 "즐겨찾기 조회" 글자도 같은 처리.
+  - **상단 접기**: 상품PLU 관리와 같은 손잡이 `[상단 접기 ▲]` — 화면 제목·조회조건 2열(세트상품/분류등록·검색·즐겨찾기 조회·일괄변경)을 숨기고 1열(브랜드·매장+버튼)만 남김. 1024 캡처 기준 세트상품 목록 2줄 → 4줄.
+  - **상품 목록 접기**: 좌측 헤더 `[« 접기]`(헤더 전체 클릭), 접으면 40px 세로 띠 `» 상품 목록 펼치기`. 세트 구성 칸이 넓어져 헤더가 한 줄로 돌아오고 보이는 열이 늘어남.
+  - 접힘 상태 2가지는 브라우저 localStorage `webcc_set_panels` 에 기억(POS 에서 매번 다시 접지 않게).
+  - **공용화**: 상품PLU 관리 안에만 있던 상단 접기 CSS·`[접기]` 버튼·접힌 세로 띠를 `page-common.css`(`.top-fold-*`, `.fold-btn`, `.fold-head`, `.fold-rail*`) + `PanelFold.jsx`(`TopFoldToggle`, `FoldedRail` — `side='left'` 는 » 아이콘)로 옮기고 상품PLU 관리도 이것을 쓰게 바꿈(동작·모양 변경 없음, 상품 마스터 띠 초록색만 PLU CSS 에 남김).
+- **확인**: esbuild 번들 + 헤드리스 Chrome 1024×650(POS 브라우저 본문) 캡처 — 수정 전 헤더 쪼개짐 재현 → 수정 후 기본/상단 접기/상품 목록까지 접기/즐겨찾기 ON 4가지 정상. 상품PLU 관리 기본·상단+설정 접기 캡처 이전과 같음. 빌드 없음, 백엔드 변경 없음.
 
 ### [2026-09-30.32] 배달영수증 템플릿 — [테스트] 탭 추가 (매장 전송 영수증으로 편집 중 템플릿 파싱 테스트)
 - **파일**: `backend/bm_template_config_router.py`, `backend/bm_template_config_db.py`, `backend/receipt_parser.py`(신규, CubeStation 복사본), `backend/receipt_cleaner.py`(신규, CubeStation 복사본), `frontend/src/BmTemplateConfig.jsx`, `frontend/src/BmTemplateConfig.css`, `db_scripts/bm_template_sample_create.sql`(신규)
@@ -204,7 +385,7 @@
   A 구간 결과(1개 센터): 번역 컬럼 길이가 코드 가정과 일치(GD_ENG_NM varchar(30), 중·일 200자, GD_DESC_* nvarchar 500자, 분류 50), 정렬 Korean_Wansung_CI_AS(Windows 정렬 — nvarchar 바인딩 인덱스 문제 없음), 본사 1곳 상품 6,826개 중 정규화 키 625개(약 9%) → 캐시 재사용 효과 큼, 사업자번호 미등록 매장 0.
 
 ### [2026-09-30.10] 인증 사이트 인증 등록 화면에 "AI 기능 사용" 추가
-- **파일**: `H:.devccdtuth_list.php`(별도 저장소), `docs/AI_공통기반_설계.md`
+- **파일**: `H:\a.dev\accdt\auth_list.php`(별도 저장소), `docs/AI_공통기반_설계.md`
 - **내용**: 사용자 요청. 새 매장 인증을 낼 때 연동 설정 카드(QR 유형 아래)에서 AI 기능 사용을 함께 켤 수 있게 함. 매장 상세(auth_detail.php)와 같은 규칙으로 본사(`$is_super` = p_id 'CUBE' = role admin)만 켤 수 있고, 협력사에게는 꺼진 상태로 보이며 서버에서도 본사가 아니면 항상 'N' 저장. INSERT shop 에 `shop_ai_yn` 컬럼·값 추가 (컬럼 33 = 고정값 4 + 자리표시자 29, 값 29개 일치 확인).
 - **검증**: php -l 통과.
 

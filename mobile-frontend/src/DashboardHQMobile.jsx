@@ -5,6 +5,7 @@ import {
   ResponsiveContainer, Cell,
 } from 'recharts';
 import { apiFetchRaw } from './fetchUtils';
+import BriefCard from './BriefCard';
 
 /**
  * DashboardHQMobile – 본사/브랜드/지사 권한 모바일 대시보드
@@ -187,7 +188,7 @@ const ChartSection = ({ title, tooltip, children }) => (
 /* ════════════════════════════════════════════
    메인 컴포넌트
 ════════════════════════════════════════════ */
-const DashboardHQMobile = ({ user, onMenuOpen }) => {
+const DashboardHQMobile = ({ user, onMenuOpen, onOpenBrief }) => {
   const [summary, setSummary]         = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [charts, setCharts]           = useState(null);
@@ -242,6 +243,7 @@ const DashboardHQMobile = ({ user, onMenuOpen }) => {
       </div>
       {/* 스켈레톤 본문 */}
       <div style={s.scrollArea}>
+        <BriefCard user={user} onOpen={onOpenBrief} />  {/* AI 매출 브리핑 (맨 위) */}
         <div style={s.kpiGrid}>
           <SkeletonKpiCard accent /><SkeletonKpiCard />
           <SkeletonKpiCard /><SkeletonKpiCard />
@@ -256,6 +258,7 @@ const DashboardHQMobile = ({ user, onMenuOpen }) => {
 
   if (!summary?.summary) return (
     <div style={s.root}>
+      <div style={{ padding:'12px 12px 0' }}><BriefCard user={user} onOpen={onOpenBrief} /></div>
       <div style={s.emptyWrap}>📭 매출 데이터가 없습니다.</div>
     </div>
   );
@@ -336,6 +339,7 @@ const DashboardHQMobile = ({ user, onMenuOpen }) => {
 
       {/* ── 스크롤 영역 ── */}
       <div style={s.scrollArea}>
+        <BriefCard user={user} onOpen={onOpenBrief} />  {/* AI 매출 브리핑 (맨 위) */}
 
         {/* KPI 카드 */}
         <div style={s.kpiGrid}>

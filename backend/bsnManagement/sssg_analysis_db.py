@@ -4,6 +4,7 @@ sssg_analysis_db.py  –  SSSG 동일점포 매출 성장률 DB 함수
 - SSSG = (당기매출 - 전기매출) / 전기매출 × 100
 - Traffic/Ticket 분해 = 객수 증감률 + 객단가 증감률
 - 사용 테이블: stt_bsn_mst (일별 매출), SHOP (매장 마스터)
+- 매출 = sb_real_amt - sb_dst_amt (순매출, sb_real_amt 에는 주문할인 미차감)
 
 [성능 최적화]
 - 기존: 3 엔드포인트 × (same_stores 2번 + curr/prev 2번) = ~12번 stt_bsn_mst 스캔
@@ -49,7 +50,7 @@ WITH same_stores AS (
           AND (b_id = ? OR ? = '')
           AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
           AND sb_dt BETWEEN ? AND ?
-          AND sb_real_amt > 0
+          AND sb_real_amt - sb_dst_amt > 0
     ) a
     INNER JOIN (
         SELECT DISTINCT shop_id
@@ -59,7 +60,7 @@ WITH same_stores AS (
           AND (b_id = ? OR ? = '')
           AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
           AND sb_dt BETWEEN ? AND ?
-          AND sb_real_amt > 0
+          AND sb_real_amt - sb_dst_amt > 0
     ) b ON a.shop_id = b.shop_id
 )
 , raw AS (
@@ -67,7 +68,7 @@ WITH same_stores AS (
         'curr' AS period,
         LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6) AS ym,
         t.shop_id,
-        SUM(t.sb_real_amt) AS amt,
+        SUM(t.sb_real_amt - t.sb_dst_amt) AS amt,
         SUM(t.sb_vst_cnt)  AS vst,
         SUM(t.sb_ord_cnt)  AS ord
     FROM stt_bsn_mst t WITH(NOLOCK)
@@ -82,7 +83,7 @@ WITH same_stores AS (
         'prev' AS period,
         LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6) AS ym,
         t.shop_id,
-        SUM(t.sb_real_amt) AS amt,
+        SUM(t.sb_real_amt - t.sb_dst_amt) AS amt,
         SUM(t.sb_vst_cnt)  AS vst,
         SUM(t.sb_ord_cnt)  AS ord
     FROM stt_bsn_mst t WITH(NOLOCK)

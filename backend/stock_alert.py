@@ -331,7 +331,7 @@ def main():
                                     cur2.execute("""
                                         DELETE FROM push_subscription
                                         WHERE usrid = ?
-                                          AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', ?))
+                                          AND endpoint_hash = CONVERT(VARBINARY(32), HASHBYTES('SHA2_256', CAST(? AS NVARCHAR(4000))))
                                     """, (sub['usrid'], sub['endpoint']))
                                     cleanup_conn.commit()
                                     cleanup_conn.close()

@@ -9,8 +9,9 @@ backend/.env 에 넣는 키
   WEBCC_AI_DB_HOST/PORT     MariaDB (기본 127.0.0.1 / 3306)
   WEBCC_AI_DB_USER/NAME     기본 webcc_ai / webcc_ai
   WEBCC_AI_DB_PASSWORD      db_scripts/ai_common_mariadb_create.sql 에서 정한 비밀번호
-  OPENAI_API_KEY            GPT 계열
+  OPENAI_API_KEY            GPT 계열 (OpenAI 음성 합성 OPENAI_TTS 도 같은 키)
   ANTHROPIC_API_KEY         Claude 계열
+  GOOGLE_TTS_API_KEY        Google Cloud 음성 합성 (GOOGLE_TTS — 쓸 때만)
   WEBCC_AI_TIMEOUT_SEC      AI 호출 1회 타임아웃 (기본 45)
   WEBCC_AI_MAX_CONCURRENT   동시에 나가는 AI 호출 수 (기본 4)
   WEBCC_AI_KRW_PER_USD      금액 한도(AMT) 계산용 환율 (기본 1400 — 관리 화면 원 환산과 같은 값)
@@ -47,7 +48,8 @@ def mariadb_params() -> dict:
 
 def api_key(engine_cd: str) -> str:
     """엔진별 API 키. 없으면 '' (그 엔진은 건너뛰고 폴백으로 넘어간다)."""
-    name = {"OPENAI": "OPENAI_API_KEY", "ANTHROPIC": "ANTHROPIC_API_KEY"}.get(engine_cd or "")
+    name = {"OPENAI": "OPENAI_API_KEY", "ANTHROPIC": "ANTHROPIC_API_KEY",
+            "OPENAI_TTS": "OPENAI_API_KEY", "GOOGLE_TTS": "GOOGLE_TTS_API_KEY"}.get(engine_cd or "")
     return (os.getenv(name, "") or "").strip() if name else ""
 
 

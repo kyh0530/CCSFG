@@ -1336,6 +1336,120 @@ button.dash-open-chip.active {
   opacity: 0;
 }
 
+/* ============================================
+   상단·패널 접기 (1024×768 POS 대응) — PanelFold.jsx 와 함께 사용
+   상품PLU 관리·세트상품 등록 공용
+   ============================================ */
+
+/* ── 상단 접기 ──
+   손잡이는 툴바 아래 구분선 가운데에 걸쳐 두어 툴바 폭을 차지하지 않고, 접혀도 같은 자리에 있다. */
+.top-fold-wrap {
+  position: relative;
+  display: flow-root;          /* 툴바 margin-bottom 을 이 안에 가둬 손잡이 위치 기준으로 쓴다 */
+}
+.top-fold-toggle {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;                 /* 툴바 margin-bottom(12px) - 손잡이 높이 절반(9px) → 구분선 중앙 */
+  transform: translateX(-50%);
+  height: 18px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #4b5563;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  z-index: 2;
+}
+.top-fold-toggle:hover {
+  color: #1e40af;
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+/* 접힘: Mdi 공통 화면 제목(.page-header)은 화면 밖이라 :has 로 이 탭 것만 숨긴다 */
+.page-header:has(+ .page-content .top-folded) {
+  display: none;
+}
+/* 접힘: 2열(조회조건) 숨기고 1열(브랜드·매장 + 조회/저장/닫기 버튼)만 남긴다 */
+.top-folded .toolbar-dates-below .page-toolbar {
+  grid-template-rows: auto;
+  padding: 2px 0 10px;
+  margin-bottom: 10px;
+}
+.top-folded .toolbar-dates-below .toolbar-extra {
+  display: none;
+}
+.top-folded .top-fold-toggle {
+  bottom: 1px;                 /* 접힘 margin-bottom(10px) - 9px */
+  color: #fff;
+  background: #3b82f6;
+  border-color: #3b82f6;
+}
+.top-folded .top-fold-toggle:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+/* ── 패널 헤더의 [접기] 글자 버튼 — 화살표만으로는 모르는 운영자가 많아 글자로 표시 ──
+   헤더 전체를 클릭 영역으로 쓸 때는 헤더에 .fold-head 를 붙인다 */
+.fold-btn {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: #fff;
+}
+.fold-head {
+  cursor: pointer;
+  user-select: none;
+}
+.fold-head:hover .fold-btn { background: #eff6ff; }
+
+/* ── 접힌 패널 세로 띠 — 띠 전체가 [펼치기] 버튼 (기본 파랑, 화면별 색상은 .fold-rail.<변형>) ── */
+.fold-rail {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  background: #dbeafe;
+  color: #1e40af;
+}
+.fold-rail:hover { background: #bfdbfe; }
+.fold-rail-icon {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+.fold-rail-text {
+  writing-mode: vertical-rl;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
 /* ── 모바일 그리드 폰트 확대 ── */
 @media (max-width: 768px) {
   .data-grid {

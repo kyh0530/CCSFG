@@ -14,6 +14,7 @@ customer_salesmix_db.py  –  고객 매출믹스 대시보드 DB 함수 (신규
   · bsn_mst 1회 스캔(고객별 GROUP BY) → Python 집계, 임시 테이블 미사용
   · 모든 SELECT WITH(NOLOCK)
   · 상품분류 조인은 bsn_all_graph_db.py 패턴 재사용
+  · 매출 = b_real_amt - b_dst_amt / 상품 매출 = bg_real_amt - bg_dst_amt (순매출)
 """
 
 import pyodbc
@@ -87,7 +88,7 @@ def fetch_salesmix_all(conn: pyodbc.Connection, h_id: str, s_id: str,
            MAX(c.cs_sex)       AS cs_sex,
            MAX(c.cs_bir_yr)    AS cs_bir_yr,
            MAX(c.cs_bsn_fm_dt) AS cs_bsn_fm_dt,
-           SUM(m.b_real_amt)        AS amt,
+           SUM(ISNULL(m.b_real_amt, 0) - ISNULL(m.b_dst_amt, 0)) AS amt,
            COUNT(DISTINCT m.bsn_dt) AS visit_cnt
     FROM bsn_mst m WITH(NOLOCK)
     LEFT JOIN customer c WITH(NOLOCK)
@@ -105,9 +106,10 @@ def fetch_salesmix_all(conn: pyodbc.Connection, h_id: str, s_id: str,
     # ── Q2: 전체 vs 회원 합계 (1행) ──
     sql_total = """
     SELECT
-        ISNULL(SUM(b_real_amt), 0) AS total_amt,
+        ISNULL(SUM(ISNULL(b_real_amt, 0) - ISNULL(b_dst_amt, 0)), 0) AS total_amt,
         ISNULL(SUM(CASE WHEN cs_id IS NOT NULL AND cs_id <> ''
-                        THEN b_real_amt ELSE 0 END), 0) AS member_amt,
+                        THEN ISNULL(b_real_amt, 0) - ISNULL(b_dst_amt, 0)
+                        ELSE 0 END), 0) AS member_amt,
         COUNT(*) AS total_bills,
         ISNULL(SUM(CASE WHEN cs_id IS NOT NULL AND cs_id <> ''
                         THEN 1 ELSE 0 END), 0) AS member_bills
@@ -135,7 +137,7 @@ def fetch_salesmix_all(conn: pyodbc.Connection, h_id: str, s_id: str,
     sql_cross = """
     SELECT ISNULL(c.csmr_id, '')      AS csmr_id,
            ISNULL(gh.gdh_nm, '(미분류)') AS cat_nm,
-           ISNULL(SUM(d.bg_real_amt), 0) AS amt
+           ISNULL(SUM(ISNULL(d.bg_real_amt, 0) - ISNULL(d.bg_dst_amt, 0)), 0) AS amt
     FROM bsn_gd d WITH(NOLOCK)
     JOIN bsn_mst m WITH(NOLOCK)
           ON m.h_id = d.h_id AND m.s_id = d.s_id AND m.shop_id = d.shop_id

@@ -24,13 +24,14 @@ def fetch_abc_menu(
       C: 95 ~ 100%
 
     shop_id = 'ALL' 이면 전체 매장 합산
+    매출(sal_amt) = SBG_REAL_AMT - SBG_DST_AMT (순매출, SBG_REAL_AMT 에는 주문할인 미차감)
     """
     sql = """
         SELECT
             g.GD_ID                         AS menu_id,
             g.GD_NM                         AS menu_nm,
             SUM(s.SBG_REAL_QTY)             AS sal_qty,
-            SUM(s.SBG_REAL_AMT)             AS sal_amt
+            SUM(s.SBG_REAL_AMT - s.SBG_DST_AMT) AS sal_amt
         FROM STT_BSN_GD s WITH(NOLOCK)
         JOIN GOODS g WITH(NOLOCK)
             ON  g.H_ID    = s.H_ID

@@ -28,6 +28,11 @@
   본 기능이 "AI 기능 사용 꺼짐"(인증 DB SHOP_AI_YN) 때문에만 막혔고 ai_feature 에 '<기능코드>_TRIAL' 행이
   있으면 체험으로 받아 준다 (예외 차단 DENY·긴급 차단은 체험도 불가). 모델·프롬프트·배치는 본 기능 것을 쓰고,
   한도·기록은 체험 기능 코드로 따로 쌓인다. 체험을 다 쓰면 "설치 대리점에 연락" 안내 (구독은 오프라인 관리).
+
+서버 배치 (2026-10-01, AI 매출 브리핑)
+  로그인 세션 없이 서버가 정한 대상으로 돌 때는 AiJob.for_batch(...) 로 만든다.
+  범위 검사(check_scope)는 건너뛰고(대상은 서버가 고른다), CC 마스터 면제 없이 매장 한도에서 그대로 뺀다.
+  기록은 client_kd='BATCH', user_id='BATCH'.
 """
 from datetime import datetime
 
@@ -62,6 +67,16 @@ class AiJob:
         self.shop_nm = ""
         self.p_id = ""
         self.dealer = None
+        self.batch = False                  # 세션 없는 서버 배치 (for_batch)
+
+    @classmethod
+    def for_batch(cls, feature_cd: str, cc_id: str, h_id: str, s_id: str, shop_id: str,
+                  req_id: str = None) -> "AiJob":
+        """세션 없는 서버 배치용 (AI 매출 브리핑 등). 대상은 서버가 고르므로 범위 검사를 하지 않는다."""
+        job = cls({}, feature_cd, cc_id, h_id, s_id, shop_id, client_kd="BATCH", req_id=req_id)
+        job.batch = True
+        job.user_id = "BATCH"
+        return job
 
     # ── 열기 ─────────────────────────────────────────
     def open(self, center_conn, allow_trial: bool = False):
@@ -75,7 +90,8 @@ class AiJob:
         except AiDbError as e:
             raise AiDenied(f"AI 공통 DB 를 사용할 수 없습니다. ({e})", 503, "F") from e
 
-        ai_scope.check_scope(self.session, self.h_id, self.s_id, self.shop_id, center_conn)
+        if not self.batch:
+            ai_scope.check_scope(self.session, self.h_id, self.s_id, self.shop_id, center_conn)
         self._load_names(center_conn)
 
         try:

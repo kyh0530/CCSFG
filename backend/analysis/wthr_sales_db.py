@@ -3,6 +3,10 @@ wthr_sales_db.py  -  날씨 x 매출 분석 DB 쿼리
 - SQL Server 2008 호환
 - 매장 테이블: SHOP
 - 매출 테이블: STT_BSN_MST
+- 매출(sal_amt) = SB_REAL_AMT - SB_DST_AMT (순매출, SB_REAL_AMT 에는 주문할인 미차감)
+- 매출은 '일자 × 관측소' 단위로 묶어 그 관측소의 날씨와 붙인다.
+  (예전: 일자별 전체 합계를 shop_stn 과 ON 1=1 로 붙여 매장 수만큼 합계가 부풀려졌음)
+  매장이 모두 같은 관측소면 일자당 1행, 관측소가 여럿이면 일자 × 관측소 행이 된다.
 """
 
 import pyodbc
@@ -88,21 +92,24 @@ def fetch_wthr_summary(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     sql = """
     WITH shop_stn AS (
         SELECT
+            s.S_ID,
             s.SHOP_ID,
             ISNULL(s.STN_ID, '108') AS STN_ID
         FROM SHOP s WITH(NOLOCK)
         WHERE {shop_where}
     ),
     base AS (
+        -- 일자 × 관측소 단위 (매장마다 관측소가 다를 수 있음)
         SELECT
             d.BSN_DT            AS sal_dt,
-            SUM(d.SB_REAL_AMT)  AS sal_amt,
+            ss.STN_ID           AS stn_id,
+            SUM(d.SB_REAL_AMT - d.SB_DST_AMT) AS sal_amt,
             SUM(d.SB_ORD_CNT)   AS cus_cnt
         FROM STT_BSN_MST d WITH(NOLOCK)
-        INNER JOIN shop_stn ss ON ss.SHOP_ID = d.SHOP_ID
+        INNER JOIN shop_stn ss ON ss.S_ID = d.S_ID AND ss.SHOP_ID = d.SHOP_ID
         WHERE d.H_ID = ?
           AND d.BSN_DT BETWEEN ? AND ?
-        GROUP BY d.BSN_DT
+        GROUP BY d.BSN_DT, ss.STN_ID
     ),
     joined AS (
         SELECT
@@ -112,9 +119,8 @@ def fetch_wthr_summary(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
             w.avg_ta,
             w.weather_cd
         FROM base b
-        INNER JOIN shop_stn ss ON 1=1
         INNER JOIN SYS_WEATHER_DAILY w WITH(NOLOCK)
-            ON w.obs_dt = b.sal_dt AND w.stn_id = ss.STN_ID
+            ON w.obs_dt = b.sal_dt AND w.stn_id = b.stn_id
     )
     SELECT
         SUM(sal_amt)        AS total_sal_amt,
@@ -168,24 +174,28 @@ def fetch_wthr_trend(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     sql = """
     WITH shop_stn AS (
         SELECT
+            s.S_ID,
             s.SHOP_ID,
             ISNULL(s.STN_ID, '108') AS STN_ID
         FROM SHOP s WITH(NOLOCK)
         WHERE {shop_where}
     ),
     daily AS (
+        -- 일자 × 관측소 단위 (매장마다 관측소가 다를 수 있음)
         SELECT
             d.BSN_DT            AS sal_dt,
-            SUM(d.SB_REAL_AMT)  AS sal_amt,
+            ss.STN_ID           AS stn_id,
+            SUM(d.SB_REAL_AMT - d.SB_DST_AMT) AS sal_amt,
             SUM(d.SB_ORD_CNT)   AS cus_cnt
         FROM STT_BSN_MST d WITH(NOLOCK)
-        INNER JOIN shop_stn ss ON ss.SHOP_ID = d.SHOP_ID
+        INNER JOIN shop_stn ss ON ss.S_ID = d.S_ID AND ss.SHOP_ID = d.SHOP_ID
         WHERE d.H_ID = ?
           AND d.BSN_DT BETWEEN ? AND ?
-        GROUP BY d.BSN_DT
+        GROUP BY d.BSN_DT, ss.STN_ID
     )
     SELECT
         d.sal_dt,
+        d.stn_id,
         d.sal_amt,
         d.cus_cnt,
         CASE WHEN d.cus_cnt > 0 THEN CAST(d.sal_amt AS FLOAT) / d.cus_cnt ELSE NULL END AS unit_price,
@@ -197,10 +207,9 @@ def fetch_wthr_trend(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
         DATENAME(dw, CONVERT(DATE, d.sal_dt)) AS dow_nm,
         DATEPART(dw, CONVERT(DATE, d.sal_dt)) AS dow_num
     FROM daily d
-    INNER JOIN shop_stn ss ON 1=1
     INNER JOIN SYS_WEATHER_DAILY w WITH(NOLOCK)
-        ON w.obs_dt = d.sal_dt AND w.stn_id = ss.STN_ID
-    ORDER BY d.sal_dt
+        ON w.obs_dt = d.sal_dt AND w.stn_id = d.stn_id
+    ORDER BY d.sal_dt, d.stn_id
     """.format(shop_where=shop_where)
 
     params = shop_params + [h_id, fm_dt, to_dt]
@@ -209,13 +218,17 @@ def fetch_wthr_trend(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     cur.execute(sql, params)
     rows = _rows_to_list(cur)
 
-    for i, row in enumerate(rows):
-        if i == 0:
+    # 전일비: 같은 관측소의 직전 행과 비교 (관측소가 하나면 바로 앞 행)
+    last_amt = {}
+    for row in rows:
+        stn = row.get('stn_id')
+        curr = row['sal_amt'] or 0
+        if stn not in last_amt:
             row['prev_diff_pct'] = None
         else:
-            prev = rows[i - 1]['sal_amt'] or 0
-            curr = row['sal_amt'] or 0
+            prev = last_amt[stn]
             row['prev_diff_pct'] = round((curr - prev) / prev * 100, 1) if prev else None
+        last_amt[stn] = curr
 
     return rows
 
@@ -229,21 +242,24 @@ def fetch_wthr_stat(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     sql = """
     WITH shop_stn AS (
         SELECT
+            s.S_ID,
             s.SHOP_ID,
             ISNULL(s.STN_ID, '108') AS STN_ID
         FROM SHOP s WITH(NOLOCK)
         WHERE {shop_where}
     ),
     daily AS (
+        -- 일자 × 관측소 단위 (매장마다 관측소가 다를 수 있음)
         SELECT
             d.BSN_DT            AS sal_dt,
-            SUM(d.SB_REAL_AMT)  AS sal_amt,
+            ss.STN_ID           AS stn_id,
+            SUM(d.SB_REAL_AMT - d.SB_DST_AMT) AS sal_amt,
             SUM(d.SB_ORD_CNT)   AS cus_cnt
         FROM STT_BSN_MST d WITH(NOLOCK)
-        INNER JOIN shop_stn ss ON ss.SHOP_ID = d.SHOP_ID
+        INNER JOIN shop_stn ss ON ss.S_ID = d.S_ID AND ss.SHOP_ID = d.SHOP_ID
         WHERE d.H_ID = ?
           AND d.BSN_DT BETWEEN ? AND ?
-        GROUP BY d.BSN_DT
+        GROUP BY d.BSN_DT, ss.STN_ID
     )
     SELECT
         ISNULL(w.weather_cd, 'UNKNOWN') AS weather_cd,
@@ -255,9 +271,8 @@ def fetch_wthr_stat(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
              THEN CAST(SUM(d.sal_amt) AS FLOAT) / SUM(d.cus_cnt)
              ELSE NULL END              AS unit_price
     FROM daily d
-    INNER JOIN shop_stn ss ON 1=1
     INNER JOIN SYS_WEATHER_DAILY w WITH(NOLOCK)
-        ON w.obs_dt = d.sal_dt AND w.stn_id = ss.STN_ID
+        ON w.obs_dt = d.sal_dt AND w.stn_id = d.stn_id
     GROUP BY w.weather_cd
     ORDER BY
         CASE w.weather_cd
@@ -285,21 +300,24 @@ def fetch_wthr_temp_band(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     sql = """
     WITH shop_stn AS (
         SELECT
+            s.S_ID,
             s.SHOP_ID,
             ISNULL(s.STN_ID, '108') AS STN_ID
         FROM SHOP s WITH(NOLOCK)
         WHERE {shop_where}
     ),
     daily AS (
+        -- 일자 × 관측소 단위 (매장마다 관측소가 다를 수 있음)
         SELECT
             d.BSN_DT            AS sal_dt,
-            SUM(d.SB_REAL_AMT)  AS sal_amt,
+            ss.STN_ID           AS stn_id,
+            SUM(d.SB_REAL_AMT - d.SB_DST_AMT) AS sal_amt,
             SUM(d.SB_ORD_CNT)   AS cus_cnt
         FROM STT_BSN_MST d WITH(NOLOCK)
-        INNER JOIN shop_stn ss ON ss.SHOP_ID = d.SHOP_ID
+        INNER JOIN shop_stn ss ON ss.S_ID = d.S_ID AND ss.SHOP_ID = d.SHOP_ID
         WHERE d.H_ID = ?
           AND d.BSN_DT BETWEEN ? AND ?
-        GROUP BY d.BSN_DT
+        GROUP BY d.BSN_DT, ss.STN_ID
     ),
     banded AS (
         SELECT
@@ -318,9 +336,8 @@ def fetch_wthr_temp_band(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt):
                 ELSE '25도이상'
             END AS band_nm
         FROM daily d
-        INNER JOIN shop_stn ss ON 1=1
         INNER JOIN SYS_WEATHER_DAILY w WITH(NOLOCK)
-            ON w.obs_dt = d.sal_dt AND w.stn_id = ss.STN_ID
+            ON w.obs_dt = d.sal_dt AND w.stn_id = d.stn_id
         WHERE w.avg_ta IS NOT NULL
     )
     SELECT

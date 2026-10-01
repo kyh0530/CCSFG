@@ -19,6 +19,7 @@ import PluShopCopyDialog from './PluShopCopyDialog';
 import PosGoodsMinorDialog, { posDeviceLabel } from './PosGoodsMinorDialog';
 import ShopPosImportDialog from './ShopPosImportDialog';
 import HelpPopover from './HelpPopover';
+import { FoldedRail, TopFoldToggle } from './PanelFold';
 import './GoodsEasyCret.css';
 
 /* ── 좌측 상품마스터 컬럼 (GoodsAddFctCret 동일 패턴) ── */
@@ -99,14 +100,6 @@ const PANEL_KEY = 'webcc_plu_panels';
 const loadPanels = () => {
   try { return JSON.parse(localStorage.getItem(PANEL_KEY)) || {}; } catch { return {}; }
 };
-
-/* 접힌 패널 세로 띠 — 띠 전체가 펼치기 버튼 (화살표만으로는 모르는 운영자가 많아 글자로 표시) */
-const FoldedRail = ({ label, className, onOpen }) => (
-  <button type="button" className={`plu-rail ${className}`} onClick={onOpen} title={`${label} 펼치기`}>
-    <span className="plu-rail-icon">«</span>
-    <span className="plu-rail-text">{label} 펼치기</span>
-  </button>
-);
 
 const GoodsEasyCret = ({ user, onClose }) => {
   /* ── 필터 ── */
@@ -1006,11 +999,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
 
   /* ═════════════════ 렌더링 ═════════════════ */
   return (
-    <div className={topOpen ? '' : 'plu-top-folded'}
+    <div className={topOpen ? '' : 'top-folded'}
       style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       {/* 조건이 많아 2줄 레이아웃(1열 브랜드·매장+버튼 / 2열 화면별 조건)
-          상단 접기: 화면 제목 + 2열(조회조건)을 숨기고 1열(브랜드·매장·조회/저장 버튼)만 남긴다 (GoodsEasyCret.css) */}
-      <div className="toolbar-dates-below plu-toolbar-wrap">
+          상단 접기: 화면 제목 + 2열(조회조건)을 숨기고 1열(브랜드·매장·조회/저장 버튼)만 남긴다 (PanelFold.jsx) */}
+      <div className="toolbar-dates-below top-fold-wrap">
       <PageToolbar
         user={user}
         filters={filters}
@@ -1082,10 +1075,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
         )}
       </PageToolbar>
       {/* 상단 접기/펼치기 손잡이 — 툴바 아래 구분선 가운데 (접혀도 같은 자리) */}
-      <button type="button" className="plu-top-toggle" onClick={() => setTopOpen(v => !v)}
-        title={topOpen ? '화면 제목과 조회조건을 접어 상품 화면을 넓힙니다' : '화면 제목과 조회조건을 다시 펼칩니다'}>
-        {topOpen ? '상단 접기 ▲' : '상단 펼치기 ▼'}
-      </button>
+      <TopFoldToggle open={topOpen} onToggle={() => setTopOpen(v => !v)} />
       </div>
 
       {/* ── 메인 영역 ── */}
@@ -1320,7 +1310,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
           <div className="plu-master-area">
             <div className="plu-master-header" onClick={() => setMasterOpen(false)} title="상품 마스터 접기">
               <span>상품 마스터</span>
-              <span className="plu-fold-btn">접기 »</span>
+              <span className="fold-btn">접기 »</span>
             </div>
             <div className="plu-master-search" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <ClearableInput placeholder="상품명/ID/바코드" className="placeholder-faint"
@@ -1372,7 +1362,7 @@ const GoodsEasyCret = ({ user, onClose }) => {
           {settingsOpen ? (
             <div className="plu-settings-header" onClick={() => setSettingsOpen(false)} title="설정 접기">
               <span>설정</span>
-              <span className="plu-fold-btn">접기 »</span>
+              <span className="fold-btn">접기 »</span>
             </div>
           ) : (
             <FoldedRail label="설정" className="settings" onOpen={() => setSettingsOpen(true)} />

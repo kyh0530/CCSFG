@@ -110,10 +110,13 @@ def fetch_dash_today_summary(conn: pyodbc.Connection, h_id: str, s_id: str, shop
 
 
 def fetch_dash_hourly(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, bsn_dt: str) -> list:
-    """오늘 시간대별 매출"""
+    """오늘 시간대별 매출
+    - 순매출 = SBT_REAL_AMT - SBT_DST_AMT (SBT_REAL_AMT 에는 주문할인 미차감)
+      별칭 sbt_real_amt 는 프론트(DashboardShop / DashboardShopMobile) 호환을 위해 유지
+    """
     sql = """
         SELECT TM_ID                            AS tm_id,
-               SUM(SBT_REAL_AMT)                AS sbt_real_amt,
+               SUM(SBT_REAL_AMT) - ISNULL(SUM(SBT_DST_AMT), 0) AS sbt_real_amt,
                SUM(SBT_ORD_CNT) - SUM(SBT_CCL_CNT) AS real_cnt
           FROM stt_bsn_tm WITH(NOLOCK)
          WHERE h_id = ? AND s_id = ? AND shop_id = ?
@@ -156,12 +159,12 @@ def fetch_dash_weekly(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: st
 
 def fetch_dash_top_products(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                              bsn_dt: str, top_n: int = 10) -> list:
-    """오늘 상품 판매 TOP N"""
+    """오늘 상품 판매 TOP N (순매출 = SBG_REAL_AMT - SBG_DST_AMT 기준 정렬)"""
     sql = f"""
         SELECT TOP {top_n}
                ISNULL(goods.gd_nm, '미등록') AS gd_nm,
                SUM(stt_bsn_gd.SBG_REAL_QTY) AS qty,
-               SUM(stt_bsn_gd.SBG_REAL_AMT) AS amt
+               SUM(stt_bsn_gd.SBG_REAL_AMT - stt_bsn_gd.SBG_DST_AMT) AS amt
           FROM stt_bsn_gd WITH(NOLOCK)
      LEFT JOIN goods WITH(NOLOCK)
             ON goods.h_id = stt_bsn_gd.h_id
@@ -173,7 +176,7 @@ def fetch_dash_top_products(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
            AND stt_bsn_gd.shop_id = ?
            AND stt_bsn_gd.bsn_dt = ?
          GROUP BY ISNULL(goods.gd_nm, '미등록')
-         ORDER BY SUM(stt_bsn_gd.SBG_REAL_AMT) DESC
+         ORDER BY SUM(stt_bsn_gd.SBG_REAL_AMT - stt_bsn_gd.SBG_DST_AMT) DESC
     """
     cur = conn.cursor()
     cur.execute(sql, h_id, s_id, shop_id, bsn_dt)

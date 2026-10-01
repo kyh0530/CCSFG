@@ -283,7 +283,7 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
 
             {!sel && !editing && defaultPrompt && (
               <div style={{ background: '#f9fafb', padding: '8px 10px', borderRadius: 4, marginBottom: 8, color: '#4b5563' }}>
-                지금은 코드에 들어 있는 기본 프롬프트로 번역하고 있습니다.
+                지금은 코드에 들어 있는 기본 프롬프트로 동작하고 있습니다.
                 [기본 프롬프트로 시작] 또는 [새 버전으로 복사]로 DB 에서 관리를 시작하세요.
               </div>
             )}

@@ -4,6 +4,7 @@ cust_retention_db.py  –  고객 재방문율 / 리텐션 분석 DB 함수
 - bsn_mst 1회 스캔: 고객별 요약 (GROUP BY cs_id)
 - 월별 추이/코호트는 stt_bsn_mst 기반 매출 데이터로 대체
 - 임시 테이블 미사용
+- 매출(amt) = b_real_amt - b_dst_amt (순매출, b_real_amt 에는 주문할인 미차감)
 """
 
 import pyodbc
@@ -56,7 +57,7 @@ def fetch_retention_data(conn: pyodbc.Connection, h_id: str, s_id: str,
            COUNT(DISTINCT bsn_dt) AS visit_cnt,
            MIN(bsn_dt) AS first_visit,
            MAX(bsn_dt) AS last_visit,
-           SUM(b_real_amt) AS amt,
+           SUM(ISNULL(b_real_amt, 0) - ISNULL(b_dst_amt, 0)) AS amt,
            COUNT(DISTINCT CONVERT(VARCHAR(7), bsn_dt, 120)) AS visit_months
     FROM bsn_mst WITH(NOLOCK)
     WHERE h_id = ?
@@ -158,7 +159,7 @@ def fetch_retention_data(conn: pyodbc.Connection, h_id: str, s_id: str,
     sql_monthly = """
     SELECT cs_id,
            CONVERT(VARCHAR(7), bsn_dt, 120) AS ym,
-           SUM(b_real_amt) AS amt
+           SUM(ISNULL(b_real_amt, 0) - ISNULL(b_dst_amt, 0)) AS amt
     FROM bsn_mst WITH(NOLOCK)
     WHERE h_id = ?
       AND s_id = ?

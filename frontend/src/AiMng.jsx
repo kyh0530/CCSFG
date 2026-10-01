@@ -10,7 +10,9 @@
  *   프롬프트    : 버전 관리 (작성 → 샘플 테스트 → 사용 시작 / 되돌리기)
  *   엔진·모델   : 모델 단가·사용 여부, 기능별 주/보조 모델·한도·긴급 차단
  *   예외·한도   : 특정 본사·브랜드·매장 허용/차단, 한도 조정
- *   수정 피드백 : 사장님이 고친 번역 → 모든 매장 공용 번역으로 올리기
+ *   피드백      : [상품 번역 수정] 사장님이 고친 번역 → 모든 매장 공용 번역으로 올리기
+ *                 [매출 브리핑 평가] 모바일 브리핑 👍/👎 + 메시지 → 확인·메모 (AiMngBriefFeedback)
+ *   브리핑 단락 : AI 매출 브리핑 단락 마스터 보기·고치기 (시점·조건·우선순위·문구 — AiMngBrief)
  *
  * 백엔드: /api/ai-mng (backend/ai/mng/ai_mng_router.py) — 서버에서도 CC 마스터만 허용(403)
  * 메뉴: m_ai_mng (Mdi.jsx CC_ONLY_MENUS)
@@ -25,6 +27,8 @@ import AiMngPrompt from './AiMngPrompt';
 import AiMngEngine from './AiMngEngine';
 import AiMngGrant from './AiMngGrant';
 import AiMngFeedback from './AiMngFeedback';
+import AiMngBrief from './AiMngBrief';
+import AiMngBriefFeedback from './AiMngBriefFeedback';
 import './page-common.css';
 
 const TABS = [
@@ -32,7 +36,8 @@ const TABS = [
   ['prompt', '프롬프트'],
   ['engine', '엔진·모델'],
   ['grant', '예외·한도'],
-  ['feedback', '수정 피드백'],
+  ['feedback', '피드백'],
+  ['brief', '브리핑 단락'],
 ];
 
 const Chip = ({ ok, children, title }) => (
@@ -44,6 +49,7 @@ const Chip = ({ ok, children, title }) => (
 
 export default function AiMng({ onClose }) {
   const [tab, setTab] = useState('stat');
+  const [fbKind, setFbKind] = useState('trans');      // 피드백 탭: 상품 번역 수정 / 매출 브리핑 평가
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -127,7 +133,24 @@ export default function AiMng({ onClose }) {
         {tab === 'prompt' && <AiMngPrompt {...common} />}
         {tab === 'engine' && <AiMngEngine {...common} health={health} />}
         {tab === 'grant' && <AiMngGrant {...common} />}
-        {tab === 'feedback' && <AiMngFeedback {...common} />}
+        {tab === 'feedback' && (
+          <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <div style={{ display: 'flex', gap: 4, padding: '6px 10px 0', flexShrink: 0 }}>
+              {[['trans', '상품 번역 수정'], ['brief', '매출 브리핑 평가']].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setFbKind(k)}
+                        style={{ fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 14, cursor: 'pointer',
+                                 border: `1px solid ${fbKind === k ? '#00c896' : '#e5e7eb'}`,
+                                 background: fbKind === k ? '#ecfdf5' : '#fff', color: fbKind === k ? '#047857' : '#6b7280' }}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            <div style={{ flex: 1, minHeight: 0 }}>
+              {fbKind === 'trans' ? <AiMngFeedback {...common} /> : <AiMngBriefFeedback {...common} />}
+            </div>
+          </div>
+        )}
+        {tab === 'brief' && <AiMngBrief {...common} />}
       </div>
 
       <LoadingOverlay show={!!loading} message={typeof loading === 'string' ? loading : '처리 중...'} />
