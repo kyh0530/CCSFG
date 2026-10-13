@@ -7,6 +7,7 @@ MariaDB(InnoDB) 는 읽기가 쓰기를 막지 않으므로 SQL Server 의 WITH(
 대상 키 = (cc_id, h_id, s_id, shop_id). 본사(브랜드)용 브리핑은 shop_id = 'ALL'.
 """
 import json
+import re
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -59,7 +60,51 @@ CFG_DEFAULTS = {
     "CAT_KW_BREAD": "빵,베이커리,브레드,식빵,바게트,크루아상,크로와상,베이글,도넛,파이,케이크,케익,쿠키,스콘,타르트",
     "CAT_KW_ALCOHOL": "주류,술,맥주,소주,와인,막걸리,사케,하이볼,칵테일,위스키,생맥,전통주,맥주류",
     "CAT_KW_JEONTANG": "전,부침,빈대떡,파전,탕,찌개,전골,국물,어묵",
+    "HOLIDAY_AHEAD_DAYS": "10",
+    "WX_STN_MAX_KM": "20",
 }
+
+# 관리 화면(AI 관리 > 브리핑 설정)에 내는 설정값 — 묶음·이름·범위·설명. 화면 순서 그대로.
+# 여기 없는 키(미결인 BIZ_HOURS_SRC, 배치를 없애며 안 쓰게 된 GEN_LEAD_MIN, 화면에 안 쓰이는 HISTORY_DAYS)는 내지 않는다.
+# kind: int(min~max) / time(HH:MM, min~max) / kw(쉼표 낱말 목록) / tts_model / tts_voice
+_G_DAY, _G_BODY, _G_VOICE, _G_PUSH, _G_KW = "날짜와 다시 만들기", "브리핑 내용", "음성", "알림", "상품 분류 낱말"
+_KW_HINT = "상품 소분류 이름에 이 낱말이 들어 있으면 {}로 봅니다. 쉼표로 나눠 적습니다. 쓰는 곳: {}"
+CFG_SPEC = [
+    {"key": "MORNING_BATCH_FROM", "group": _G_DAY, "label": "하루가 바뀌는 시각", "kind": "time", "min": "00:00",
+     "max": "10:00", "hint": "이 시각 전에 누르면 전날 영업으로 봅니다. 새벽에 마감하는 매장 때문에 두는 값입니다 "
+                             "(04:00 이면 새벽 2시에 누른 마감 보고는 전날 것)."},
+    {"key": "MAX_PAST_DAYS", "group": _G_DAY, "label": "지난 날짜 고르는 기간", "kind": "int", "min": 1, "max": 90,
+     "unit": "일", "hint": "오늘부터 며칠 전 날짜까지 일일 보고를 고를 수 있는지. 음성 보관 기간과 같게 두세요."},
+    {"key": "REGEN_MIN", "group": _G_DAY, "label": "다시 만드는 간격", "kind": "int", "min": 5, "max": 720,
+     "unit": "분", "hint": "오늘의 중간·마감 보고를 다시 누르면 만든 지 이만큼 지났을 때 새 매출로 다시 만듭니다. "
+                          "그 전에는 저장된 음성을 들려줍니다."},
+    {"key": "MAX_SUGGEST_PER_DAY", "group": _G_BODY, "label": "하루 제안 수", "kind": "int", "min": 0, "max": 5,
+     "unit": "개", "hint": "하루 모든 시점을 합쳐 나가는 제안 단락 수. 0 이면 제안 없이 분석만."},
+    {"key": "HOLIDAY_AHEAD_DAYS", "group": _G_BODY, "label": "다가오는 휴일 안내", "kind": "int", "min": 1,
+     "max": 30, "unit": "일", "hint": "오늘부터 이 일수 안의 공휴일·연휴를 미리 알려 줍니다."},
+    {"key": "WX_STN_MAX_KM", "group": _G_BODY, "label": "지난 날씨 쓰는 거리", "kind": "int", "min": 5, "max": 50,
+     "unit": "km", "hint": "지난 날짜의 실제 날씨는 관측소 6곳(서울·인천·대전·대구·광주·부산) 자료입니다. 매장이 관측소에서 "
+                          "이 거리 안일 때만 말합니다. 매장 좌표가 없으면 매장 등록에서 관측소를 직접 고른 매장만."},
+    {"key": "TTS_MODEL_ID", "group": _G_VOICE, "label": "음성 모델", "kind": "tts_model",
+     "hint": "엔진·모델 탭에 등록된 음성 모델 중에서 고릅니다. 새로 만드는 브리핑부터 적용됩니다."},
+    {"key": "TTS_DEFAULT_VOICE", "group": _G_VOICE, "label": "기본 목소리", "kind": "tts_voice",
+     "hint": "매장이 목소리를 고르지 않았을 때 쓰는 목소리."},
+    {"key": "AUDIO_KEEP_DAYS", "group": _G_VOICE, "label": "음성 파일 보관", "kind": "int", "min": 1, "max": 365,
+     "unit": "일", "hint": "지나면 음성 파일만 지우고 문장과 이력은 남깁니다."},
+    {"key": "LATE_LIMIT_MIN", "group": _G_PUSH, "label": "늦은 알림 막기", "kind": "int", "min": 10, "max": 720,
+     "unit": "분", "hint": "알림 시각이 이만큼 지나면 그날 그 알림은 보내지 않습니다 (서버가 멈췄다 켜질 때 뒤늦은 알림 방지)."},
+    {"key": "CAT_KW_DRINK", "group": _G_KW, "label": "음료", "kind": "kw",
+     "hint": _KW_HINT.format("음료", "오늘 예상의 음료 잔 수, 카페 제안(음료만 결제·디저트 함께)")},
+    {"key": "CAT_KW_DESSERT", "group": _G_KW, "label": "디저트", "kind": "kw",
+     "hint": _KW_HINT.format("디저트", "카페 디저트 함께 주문 제안")},
+    {"key": "CAT_KW_BREAD", "group": _G_KW, "label": "빵", "kind": "kw",
+     "hint": _KW_HINT.format("빵", "베이커리 이른 품절 제안")},
+    {"key": "CAT_KW_ALCOHOL", "group": _G_KW, "label": "주류", "kind": "kw",
+     "hint": _KW_HINT.format("주류", "주류 함께 주문 제안")},
+    {"key": "CAT_KW_JEONTANG", "group": _G_KW, "label": "전·탕류", "kind": "kw",
+     "hint": _KW_HINT.format("전·탕류", "주점 비 오는 날 제안 (상품 이름도 봅니다)")},
+]
+CFG_VAL_MAX = 200          # ai_brief_config.cfg_val VARCHAR(200)
 
 
 def cfg() -> dict:
@@ -80,6 +125,35 @@ def cfg_int(c: dict, key: str, default: int) -> int:
         return int(str(c.get(key, default)).strip())
     except (TypeError, ValueError):
         return default
+
+
+def config_rows() -> dict:
+    """관리 화면용 {cfg_key: {cfg_val, mod_usrid, mod_dt}} (캐시 없이 — 방금 고친 값이 바로 보이게)."""
+    with conn_ctx() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT cfg_key, cfg_val, mod_usrid, mod_dt FROM ai_brief_config")
+        return {r["cfg_key"]: dict(r) for r in (cur.fetchall() or [])}
+
+
+def config_save(vals: dict, usrid: str) -> int:
+    """검증된 {cfg_key: 값} 저장 — 행이 없던 키(코드 기본값만 쓰던 것)는 이름·설명을 memo 로 넣어 만든다.
+    이 서버의 캐시를 바로 비워 다음 브리핑부터 적용."""
+    if not vals:
+        return 0
+    spec = {s["key"]: s for s in CFG_SPEC}
+    usrid = (usrid or "")[:30] or None
+    n = 0
+    with conn_ctx() as conn:
+        cur = conn.cursor()
+        for k, v in vals.items():
+            s = spec.get(k) or {}
+            memo = f"{s.get('label', k)} — {s.get('hint', '')}"[:500]
+            cur.execute("INSERT INTO ai_brief_config (cfg_key, cfg_val, memo, mod_usrid) VALUES (%s, %s, %s, %s) "
+                        "ON DUPLICATE KEY UPDATE cfg_val = VALUES(cfg_val), mod_usrid = VALUES(mod_usrid)",
+                        (k, v, memo, usrid))
+            n += 1
+    invalidate()
+    return n
 
 
 _DAY_SLOT_DEFAULT = {"slot_cd": "DAY", "slot_nm": "일일 보고", "data_basis": "DATE", "default_time": "00:00",
@@ -252,21 +326,37 @@ def get_log(brief_date: date, key: tuple, slot_cd: str):
         return dict(r) if r else None
 
 
-def recent_openings(key: tuple, before: date, n: int = 5) -> list:
-    """이 대상 최근 브리핑의 첫 문장 (최근 14일·최신순 n개) — AI 가 같은 시작을 되풀이하지 않게 (ix_ai_brief_log_target)."""
+def _recent_texts(key: tuple, before: date, limit: int) -> list:
     with conn_ctx() as conn:
         cur = conn.cursor()
         cur.execute(f"SELECT brief_text FROM ai_brief_log "
                     f" WHERE {_key_where()} AND brief_date >= %s AND brief_date <= %s "
                     f"   AND gen_st IN ('A', 'T') AND brief_text IS NOT NULL "
-                    f" ORDER BY brief_date DESC, brief_id DESC LIMIT %s",
-                    (*key, before - timedelta(days=14), before, n * 2))
-        rows = cur.fetchall() or []
+                    f" ORDER BY mod_dt DESC, brief_id DESC LIMIT %s",
+                    (*key, before - timedelta(days=14), before + timedelta(days=14), limit))
+        return [(r.get("brief_text") or "").strip() for r in (cur.fetchall() or [])]
+
+
+def _sentences(t: str) -> list:
+    return [x.strip() for x in re.split(r"(?<=[.!?])\s+", t or "") if x.strip()]
+
+
+def recent_openings(key: tuple, before: date, n: int = 5) -> list:
+    """이 대상 최근 브리핑의 첫 문장 (최근 14일·최근에 만든 순 n개) — AI 가 같은 시작을 되풀이하지 않게."""
     out = []
-    for r in rows:
-        t = (r.get("brief_text") or "").strip()
-        cut = min((i for i in (t.find(". "), t.find("? "), t.find("! ")) if i >= 0), default=-1)
-        s = (t[:cut + 1] if cut >= 0 else t)[:80].strip()
+    for t in _recent_texts(key, before, n * 2):
+        s = (_sentences(t) or [""])[0][:80]
+        if s and s not in out:
+            out.append(s)
+    return out[:n]
+
+
+def recent_closings(key: tuple, before: date, n: int = 5) -> list:
+    """이 대상 최근 브리핑의 끝인사(마지막 두 문장) — 같은 끝인사를 되풀이하지 않게 (2026-10-02 사용자:
+    본사 끝인사가 거의 같다). 지난 날짜를 골라 들어도 최근에 만든 것 기준이라 날짜 범위는 앞뒤 14일."""
+    out = []
+    for t in _recent_texts(key, before, n * 2):
+        s = " ".join(_sentences(t)[-2:])[:160]
         if s and s not in out:
             out.append(s)
     return out[:n]
@@ -371,6 +461,24 @@ def update_log(brief_id: int, fields: dict, keep_mod: bool = False):
         keep = ", mod_dt = mod_dt" if keep_mod else ""
         cur.execute(f"UPDATE ai_brief_log SET {', '.join(f'{k} = %s' for k in data)}{keep} WHERE brief_id = %s",
                     (*data.values(), brief_id))
+
+
+_TIMING_COLS = ("db_ms", "ai_ms", "tts_ms", "total_ms")
+
+
+def save_timing(brief_id: int, tm: dict):
+    """단계별 걸린 시간(ms) — ai_brief_log db_ms·ai_ms·tts_ms·total_ms (ai_brief_timing_alter.sql, 2026-10-02).
+    브리핑 저장과 따로 UPDATE 해서, 컬럼을 아직 안 만들었어도 브리핑은 영향 없이 넘어간다. 만든 시각(mod_dt)은 그대로."""
+    data = {k: int(tm[k]) for k in _TIMING_COLS if tm.get(k) is not None}
+    if not brief_id or not data:
+        return
+    try:
+        with conn_ctx() as conn:
+            conn.cursor().execute(
+                f"UPDATE ai_brief_log SET {', '.join(f'{k} = %s' for k in data)}, mod_dt = mod_dt WHERE brief_id = %s",
+                (*data.values(), brief_id))
+    except Exception:
+        pass                                          # 시간 기록 실패는 브리핑과 상관없다
 
 
 def insert_log_sections(brief_id: int, brief_date: date, key: tuple, rows: list):

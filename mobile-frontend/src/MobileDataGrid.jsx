@@ -7,11 +7,18 @@ import { numFmt } from './mobileUtils';
  * PC DataGrid의 모바일 버전. 좌우 스크롤 테이블 + 헤더 클릭 정렬 지원.
  *
  * Props:
- *   columns    : [{ key, label, width, align, fmt, num, highlight }]
+ *   columns    : [{ key, label, width, align, fmt, num, highlight, render, firstDir }]
+ *                - render(row)  : 셀 내용을 직접 그림 (fmt보다 우선, 두 줄 셀·막대 등)
+ *                - firstDir     : 헤더 첫 클릭 정렬 방향 ('asc' 기본, 금액·수량은 'desc' 권장)
  *   data       : 행 배열
  *   showFooter : true면 num 컬럼 합계행 표시
  *   emptyMessage : 데이터 없을 때 메시지
  *   onRowClick : (row, idx) => void
+ *   defaultSort  : 처음 정렬 { key, dir } (생략 시 받은 순서 그대로)
+ *   fit          : true면 좌우 스크롤 없이 화면 폭에 맞춤. width 없는 컬럼이 남는 폭을 쓰고
+ *                  넘치는 글자는 … 처리
+ *   fontSize     : 셀 글자 크기 (기본 11, 헤더는 1 작게)
+ *   bottomSpacer : true면 표 아래에 하단 안전영역 여백 (그리드가 화면 맨 아래일 때)
  */
 
 const MobileDataGrid = ({
@@ -21,29 +28,35 @@ const MobileDataGrid = ({
   emptyMessage = '조회 결과가 없습니다.',
   onRowClick,
   stickyFirstCol = false,
+  defaultSort = null,
+  fit = false,
+  fontSize = 11,
+  bottomSpacer = false,
 }) => {
-  const [sortConfig, setSortConfig] = useState({ key: null, dir: null });
+  const [sortConfig, setSortConfig] = useState(defaultSort || { key: null, dir: null });
 
   const totalWidth = useMemo(
     () => columns.reduce((s, c) => s + (c.width || 80), 0),
     [columns]
   );
 
-  /* ── 정렬 토글: asc → desc → 해제 ── */
+  /* ── 정렬 토글: asc → desc → 해제 (firstDir='desc' 컬럼은 desc → asc → 해제) ── */
   const toggleSort = useCallback((key) => {
+    const first = columns.find(c => c.key === key)?.firstDir === 'desc' ? 'desc' : 'asc';
+    const second = first === 'asc' ? 'desc' : 'asc';
     setSortConfig(prev => {
       if (prev.key === key) {
-        if (prev.dir === 'asc') return { key, dir: 'desc' };
-        if (prev.dir === 'desc') return { key: null, dir: null };
+        if (prev.dir === first) return { key, dir: second };
+        if (prev.dir === second) return { key: null, dir: null };
       }
-      return { key, dir: 'asc' };
+      return { key, dir: first };
     });
-  }, []);
+  }, [columns]);
 
   /* ── 정렬된 데이터 ── */
   const sortedData = useMemo(() => {
-    if (!sortConfig.key) return data;
     const col = columns.find(c => c.key === sortConfig.key);
+    if (!sortConfig.key || !col) return data;
     const sorted = [...data];
     sorted.sort((a, b) => {
       let va = a[sortConfig.key], vb = b[sortConfig.key];
@@ -80,7 +93,10 @@ const MobileDataGrid = ({
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto',
                     WebkitOverflowScrolling: 'touch', padding: '4px 0 0' }}>
-        <table style={{ minWidth: totalWidth, borderCollapse: 'separate', borderSpacing: 0, fontSize: 11, width: '100%' }}>
+        <table style={{
+          borderCollapse: 'separate', borderSpacing: 0, fontSize, width: '100%',
+          ...(fit ? { tableLayout: 'fixed' } : { minWidth: totalWidth }),
+        }}>
           <thead>
             <tr>
               {columns.map((c, ci) => {
@@ -89,6 +105,7 @@ const MobileDataGrid = ({
                   <th key={c.key}
                     style={{
                       ...st.th, width: c.width, cursor: 'pointer', userSelect: 'none',
+                      fontSize: fontSize - 1,
                       ...(stickyFirstCol && ci === 0 ? st.stickyTh : {}),
                     }}
                     onClick={() => toggleSort(c.key)}
@@ -112,10 +129,12 @@ const MobileDataGrid = ({
               >
                 {columns.map((c, ci) => {
                   const val = row[c.key];
-                  const display = c.fmt ? c.fmt(val) : (c.num ? numFmt(val) : (val ?? ''));
+                  const display = c.render ? c.render(row)
+                    : c.fmt ? c.fmt(val) : (c.num ? numFmt(val) : (val ?? ''));
                   return (
                     <td key={c.key} style={{
-                      ...st.td,
+                      ...st.td, fontSize,
+                      ...(fit ? st.fitTd : {}),
                       textAlign: c.align || 'left',
                       ...(c.highlight ? { color: '#1976d2', fontWeight: 700 } : {}),
                       ...(stickyFirstCol && ci === 0 ? st.stickyTd : {}),
@@ -131,7 +150,7 @@ const MobileDataGrid = ({
               <tr>
                 {columns.map((c, ci) => (
                   <td key={c.key} style={{
-                    ...st.td, ...st.footerTd,
+                    ...st.td, ...st.footerTd, fontSize,
                     textAlign: c.align || 'left',
                     ...(stickyFirstCol && ci === 0 ? st.stickyTd : {}),
                   }}>
@@ -142,6 +161,7 @@ const MobileDataGrid = ({
             )}
           </tbody>
         </table>
+        {bottomSpacer && <div style={{ height: 'calc(16px + env(safe-area-inset-bottom))' }} />}
       </div>
     </div>
   );
@@ -162,6 +182,7 @@ const st = {
     borderBottom: '1px solid #e5e7eb', color: '#111827',
     background: '#fff',
   },
+  fitTd: { overflow: 'hidden', textOverflow: 'ellipsis' },
   footerTd: {
     background: '#f9fafb', fontWeight: 700, borderTop: '2px solid #d1d5db',
     color: '#111827',

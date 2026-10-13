@@ -481,6 +481,17 @@
      background-color: #f3f4f6;
      cursor: default;
    }
+   /* 매장 찾기 입력창(ShopSearchBox): 위 콤보 덮어쓰기 중 화살표 위치·폭·굵기만 되돌림 */
+   .pref-shop-bar .toolbar-filters .toolbar-shop-search-input {
+     width: 170px;
+     padding-left: 30px;
+     font-weight: 500;
+     cursor: text;
+     background-position: left 11px center;
+   }
+   .pref-shop-bar .toolbar-shop-search-pop {
+     font-size: 13px;
+   }
    .pref-shop-clear {
      height: 32px;
      padding: 0 12px;
@@ -520,6 +531,7 @@
    @media (max-width: 640px) {
      .pref-shop-bar { margin: 0 12px; }
      .pref-shop-bar .toolbar-filters .filter-select { width: 140px; }
+     .pref-shop-bar .toolbar-filters .toolbar-shop-search-input { width: 130px; }
    }
 
    /* ── 컨텐츠 ── */

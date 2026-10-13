@@ -16,6 +16,7 @@ PB의 DataWindow 소스(SRD/SRW)를 던지면 React + FastAPI 코드로 변환�
 2. **DB Lock 절대 금지** – WITH(NOLOCK) 필수(→§3), `ISNULL(col,'') <> ''` 대신 `col IS NOT NULL AND col <> ''`, 임시 테이블(#temp) 사용 금지(→§10)
 3. **메모리 누수 절대 금지** – useAbort 필수(→§9), useEffect 정리 함수, cleanup 필수
 4. **DB 세션 점유 최소화** – get_db() Depends 패턴(→§2), conn.timeout=120s 이중 보호(→§10)
+5. **같은 로직 중복 구현 금지 → 공통 모듈** – 2곳 이상에서 쓰는 SQL·계산·검증·화면 부품은 공통 모듈에 한 번만, 신규 개발 전 grep 으로 기존 구현 먼저 확인(→§4)
 
 ## 핵심 원칙
 1. **모든 설명은 한국어로** — 응답, 진행 안내, 계획서, 사고 과정, 서브에이전트 지시·보고 요약까지 전부 포함 (코드·식별자·원문 인용만 예외)
@@ -160,6 +161,44 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 ```
 
 **검색·필터 input**은 ClearableInput 사용 권장(× 클리어 버튼 자동). **다이얼로그/등록 화면의 일반 텍스트 input**도 placeholder가 있으면 `className="placeholder-faint"` 적용.
+
+### 같은 로직 중복 구현 금지 → 공통 모듈 (2026-10-02 사용자 지시)
+위 표(화면 부품)만이 아니라 **SQL·계산 공식·검증·채번·코드 매핑**까지 같은 로직을 **2곳 이상**에서 쓰면 공통 모듈에 한 번만 만들고, 각 화면·라우터는 호출만 한다.
+
+#### 신규 개발 전 먼저 확인
+- 같은 API 호출·SQL·계산·검증이 이미 있는지 `backend/`, `frontend/src/`, `mobile-frontend/src/` 세 곳을 grep 으로 확인한다.
+- 있으면 기존 공통 모듈을 쓰거나 공통 모듈로 합친다. 공통화가 맞는지, 새 공용 파일을 어디에 둘지 판단이 서지 않으면 **질문 후 개발**.
+
+#### 공통 모듈 위치
+
+| 구분 | 주요 공통 모듈 |
+|---|---|
+| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20) |
+| PC 화면 `frontend/src/` | 위 §4 표 + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js` |
+| 모바일 `mobile-frontend/src/` | `fetchUtils.js`, `formatUtils.js`·`mobileUtils.js`, `MobileToolbar.jsx`, `VirtualList.jsx`, `AlertDialog.jsx`·`ConfirmDialog.jsx` |
+
+- 공용 파일 상단 주석에 **용도와 사용 화면**을 적는다 (`PanelFold.jsx`·`goodsSaveUtils.js` 형식). 공용 파일을 고칠 때는 사용처를 grep 으로 모두 찾아 영향 범위를 확인한다.
+
+#### PC ↔ 모바일 공통은 백엔드에
+`frontend`와 `mobile-frontend`는 따로 빌드하는 별도 프로젝트라 JS 파일을 서로 import 할 수 없다.
+- 두 쪽이 같이 써야 하는 **규칙·계산(채번, 금액 공식, 저장 전 검증, 코드 → 이름 매핑)은 백엔드에 한 번** 두고, 화면은 API 결과만 쓴다.
+  예: 바코드 자동생성 `/api/barcode-rule/generate` — PC `GoodsRetailCret`·모바일 `GoodsRetailCretMobile` 이 같은 엔드포인트 호출.
+- 숫자 포맷처럼 화면 쪽에 둘 수밖에 없는 것만 PC·모바일에 각각 두되, 결과가 같도록 맞춘다.
+
+#### 다른 저장소와 겹치는 로직
+CubeStation·신화 전용 저장소 등 다른 저장소와는 import 로 공유할 수 없다.
+- 원본 저장소를 하나로 정하고, 복사본 맨 위에 원본 위치와 "수정은 원본에서" 주석을 단다. 수정은 원본에서 한 뒤 다시 복사한다.
+  예: `backend/receipt_parser.py` (CubeStation 원본 복사본)
+- 여러 저장소가 같은 규약을 각자 구현한 경우(QR 카드 코드 등)는 한 곳을 고칠 때 나머지도 함께 고치거나 사용자에게 알린다.
+
+#### 기존 복사본을 발견하면
+- 수정하는 김에 공통 모듈로 합친다. 합치면서 드러난 화면별 차이(인자·조건·컬럼)는 **임의로 통일하지 말고 보고·질문**한다.
+- 합치면서 기존 화면 동작이 바뀌면 update_list(→§19)에 적는다.
+
+#### 사례
+- ❌ 순매출 공식(`b_real_amt - b_dst_amt`)이 화면마다 SQL 에 따로 적혀 있어, 공식을 확정할 때 대시보드·분석·CRM 14개 파일을 하나씩 고쳤다. 같은 시간대 집계를 따로 쓴 객단가 추이에는 `sbt_st='STS'` 조건이 빠져 금액이 약 1.9배로 나오고 있었다 (2026-10-01.03).
+- ✅ 상품PLU 관리 안에만 있던 상단 접기를 `PanelFold.jsx` + `page-common.css` 로 옮겨 세트상품 등록이 같이 쓴다 (2026-09-30.33).
+- ✅ 외식형·유통형 상품등록이 대량 저장 절차를 `goodsSaveUtils.js` 하나로 공유한다.
 
 ---
 

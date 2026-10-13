@@ -93,7 +93,7 @@ const fmtStay = (m) => {
 const KpiCard = ({ label, value, sub, accent, tip }) => (
   <div style={{ ...st.kpiCard, overflow: 'visible' }}>
     <div style={{ ...st.kpiAccent, background: accent }} />
-    <div style={st.kpiLabel}>{label}{tip && <InfoTip text={tip} />}</div>
+    <div style={st.kpiLabel}><span style={st.kpiLabelText}>{label}</span>{tip && <InfoTip text={tip} />}</div>
     <div style={st.kpiValue}>{value}</div>
     {sub !== undefined && <div style={st.kpiSub}>{sub}</div>}
   </div>
@@ -308,11 +308,11 @@ const HourlyPane = ({ data }) => {
   return (
     <>
       <KpiGrid cards={[
-        { label: isToday ? '현재까지 실매출' : '당일 실매출', value: fmtMan(s.today_amt),
+        { label: isToday ? '누적 실매출' : '당일 실매출', value: fmtMan(s.today_amt),
           sub: delta === null ? cmp : `${delta >= 0 ? '▲' : '▼'} ${fmtPct(Math.abs(delta))} ${cmp}`,
           accent: '#2563eb',
           tip: '[현재까지 누적 매출]\n오늘 **조회 시각까지** 실매출 누적\n비교값은 {#60a5fa}어제 같은 시각까지{/}의 누적입니다.' },
-        { label: '누적 영수건수', value: `${numFmt(s.today_cnt)}건`, sub: `객수 ${numFmt(s.today_vst)}명`, accent: '#10b981',
+        { label: '영수건수', value: `${numFmt(s.today_cnt)}건`, sub: `객수 ${numFmt(s.today_vst)}명`, accent: '#10b981',
           tip: '[누적 영수건수]\n오늘 조회 시각까지의 영수증 수' },
         { label: '객단가', value: fmtW(tAtv), sub: s.today_vst > 0 ? '객수 기준' : '영수건수 기준', accent: '#8b5cf6',
           tip: '[객단가]\n누적 실매출 ÷ 객수(미입력 시 영수건수)' },
@@ -707,16 +707,23 @@ const st = {
   },
   tabBtnOn: { color: BRAND, borderBottomColor: BRAND },
 
-  /* KPI 2열 */
-  kpiGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 },
+  /* KPI 4개 한 줄 (2×2 는 세로로 길어 아래 목록이 가려짐) */
+  kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, marginBottom: 8 },
   kpiCard: {
-    background: '#fff', borderRadius: 12, padding: '11px 12px 9px',
+    background: '#fff', borderRadius: 10, padding: '8px 6px 6px', minWidth: 0,
     boxShadow: '0 1px 3px rgba(0,0,0,0.06)', position: 'relative',
   },
-  kpiAccent: { position: 'absolute', top: 0, left: 0, right: 0, height: 3, borderRadius: '12px 12px 0 0' },
-  kpiLabel: { fontSize: 10, fontWeight: 600, color: '#9ca3af', marginBottom: 3, display: 'flex', alignItems: 'center' },
-  kpiValue: { fontSize: 18, fontWeight: 700, color: '#111827', lineHeight: 1.15 },
-  kpiSub: { fontSize: 9.5, color: '#6b7280', marginTop: 3 },
+  kpiAccent: { position: 'absolute', top: 0, left: 0, right: 0, height: 3, borderRadius: '10px 10px 0 0' },
+  kpiLabel: { fontSize: 9.5, fontWeight: 600, color: '#9ca3af', marginBottom: 2, display: 'flex', alignItems: 'center', minWidth: 0 },
+  kpiLabelText: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  kpiValue: {
+    fontSize: 15, fontWeight: 700, color: '#111827', lineHeight: 1.2, letterSpacing: -0.3,
+    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+  },
+  kpiSub: {
+    fontSize: 9, color: '#6b7280', marginTop: 2, lineHeight: 1.3, wordBreak: 'keep-all',
+    display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+  },
 
   /* 섹션 헤더 */
   sectionHeader: {

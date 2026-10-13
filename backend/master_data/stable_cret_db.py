@@ -28,21 +28,34 @@ def _rows_to_dicts(cur):
 def fetch_list(conn: pyodbc.Connection,
                h_id: str, s_id: str, shop_id: str,
                live_yn: str, stbmr_id: str,
-               hide_dp_n: str = 'N'):
+               hide_space: str = 'N'):
     """테이블 목록 조회
 
-    hide_dp_n='Y' 면 stb_dp_spc_yn='N'(미표시로 지정한 테이블)을 뺀다.
+    hide_space='Y' 면 공백 칸(stb_dp_spc_yn='Y')을 뺀다.
+    공백 칸 = 테이블 배치 화면을 그리려고 넣은 빈칸(화장실·벽·통로 등, POS 스키마 주석
+    '화면 공백 여부(가상)'). 주문을 받지 않으니 QR 카드를 붙일 일이 없다.
     모바일 [테이블 QR카드 등록] 화면 전용이고, PC 테이블등록 화면은 편집 대상이라
     전부 보여야 하므로 기본값 'N'(안 뺌)을 그대로 쓴다.
-    stb_dp_spc_yn 은 nullable(기본값 NULL)이라 NULL·빈값은 '미지정'으로 보고 남긴다.
+    stb_dp_spc_yn 은 nullable 이고 'N'(CubeStation 등록 기본값)·NULL 은 일반 테이블이라 남긴다.
+
+    shop_qr_card_on = 매장이 테이블 QR카드를 쓰는지 (매장 등록 [QR등록기능 사용]).
+    매장 등록 화면이 이 스위치를 켤 수 있는 조건(QR 오더 사용 + 유형 찬다/큐브QR, 매장비서 제외)을
+    그대로 따진다. PC 테이블 등록은 이 값이 'Y' 인 매장에서만 [QR카드] 컬럼을 보여준다.
     """
-    dp_filter = ("AND (stb_dp_spc_yn IS NULL OR stb_dp_spc_yn <> 'N')"
-                 if hide_dp_n == 'Y' else "")
+    dp_filter = ("AND (stb_dp_spc_yn IS NULL OR stb_dp_spc_yn <> 'Y')"
+                 if hide_space == 'Y' else "")
     sql = f"""
     SELECT h_id, s_id, shop_id, stb_id, stb_nm, stbmr_id,
         sort_no, live_yn, if_id, memo, info,
         stb_qr_code, stb_dp_spc_yn,
-        cret_usrid, cret_dt, mod_usrid, mod_dt
+        cret_usrid, cret_dt, mod_usrid, mod_dt,
+        (SELECT CASE WHEN ISNULL(sh.qr_order_yn, 'N') = 'Y'
+                      AND ISNULL(sh.shop_qr_card_yn, 'N') = 'Y'
+                      AND ISNULL(sh.shop_qr_type, '') <> 'STORESEC'
+                     THEN 'Y' ELSE 'N' END
+           FROM shop sh WITH(NOLOCK)
+          WHERE sh.h_id = stable.h_id AND sh.s_id = stable.s_id
+            AND sh.shop_id = stable.shop_id) AS shop_qr_card_on
     FROM stable WITH(NOLOCK)
     WHERE h_id = ?
       AND s_id = ?
@@ -101,35 +114,44 @@ def _gen_next_stb_id(conn: pyodbc.Connection,
 def save_list(conn: pyodbc.Connection,
               h_id: str, s_id: str, shop_id: str,
               rows: list, username: str):
-    """테이블 저장 (신규=INSERT / 기존=UPDATE)"""
+    """테이블 저장 (신규=INSERT / 기존=UPDATE)
+
+    공백(stb_dp_spc_yn): 신규는 'Y'/'N'(CubeStation 등록 기본값 'N'). 기존 행은 화면이 'Y'/'N' 을
+    보냈을 때만 고친다 — 한 번도 체크하지 않은 NULL 행을 다른 칸만 고쳐 저장해도 NULL 그대로 둔다.
+    """
     cur = conn.cursor()
     saved = 0
     for r in rows:
         stb_id = (r.get('stb_id') or '').strip()
         is_new = not stb_id
+        spc_yn = r.get('stb_dp_spc_yn')
+        spc_yn = spc_yn if spc_yn in ('Y', 'N') else None
 
         if is_new:
             stb_id = _gen_next_stb_id(conn, h_id, s_id, shop_id)
             cur.execute("""
                 INSERT INTO stable (h_id, s_id, shop_id, stb_id,
-                    stb_nm, stbmr_id, sort_no, live_yn, if_id, memo, info,
+                    stb_nm, stbmr_id, sort_no, live_yn, stb_dp_spc_yn, if_id, memo, info,
                     cret_usrid, cret_dt, mod_usrid, mod_dt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, GETDATE(), ?, GETDATE())
             """, (h_id, s_id, shop_id, stb_id,
                   r.get('stb_nm', ''), r.get('stbmr_id', ''),
-                  r.get('sort_no', 0), r.get('live_yn', 'Y'),
+                  r.get('sort_no', 0), r.get('live_yn', 'Y'), spc_yn or 'N',
                   r.get('if_id', ''), r.get('memo', ''), r.get('info', ''),
                   username, username))
         else:
-            cur.execute("""
+            # 공백 값이 없으면 SET 에서 빼서 기존 값을 건드리지 않는다 (NULL 바인딩 대신 SQL 분기)
+            spc_set = "stb_dp_spc_yn = ?," if spc_yn else ""
+            spc_param = (spc_yn,) if spc_yn else ()
+            cur.execute(f"""
                 UPDATE stable
                 SET stb_nm = ?, stbmr_id = ?, sort_no = ?,
-                    live_yn = ?, if_id = ?, memo = ?, info = ?,
+                    live_yn = ?, {spc_set} if_id = ?, memo = ?, info = ?,
                     mod_usrid = ?, mod_dt = GETDATE()
                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stb_id = ?
             """, (r.get('stb_nm', ''), r.get('stbmr_id', ''),
-                  r.get('sort_no', 0), r.get('live_yn', 'Y'),
+                  r.get('sort_no', 0), r.get('live_yn', 'Y'), *spc_param,
                   r.get('if_id', ''), r.get('memo', ''), r.get('info', ''),
                   username,
                   h_id, s_id, shop_id, stb_id))

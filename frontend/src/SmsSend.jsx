@@ -50,10 +50,30 @@ const intimeFmt = (v) => {
   const s = String(v || '').trim();   // yyyymmddHHMMSS(14) → 'yyyy-mm-dd HH:MM'
   return s.length >= 12 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}` : s;
 };
+// 수신번호 표시 — 전체(하이픈) / 가운데 가림(서버 mask_utils.mask_tel 과 같은 규칙)
+const telFmt = (v) => {
+  const d = onlyDigits(v);
+  if (d.length === 11) return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return d.startsWith('02') ? `02-${d.slice(2, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  return v;
+};
+const maskTel = (v) => {
+  const d = onlyDigits(v);
+  const n = d.length;
+  if (!n) return '';
+  if (n <= 4) return '*'.repeat(n);
+  if (n === 11) return `${d.slice(0, 3)}-****-${d.slice(7)}`;
+  if (n === 10) return d.startsWith('02') ? `02-****-${d.slice(6)}` : `${d.slice(0, 3)}-***-${d.slice(6)}`;
+  if (n <= 7) return d.slice(0, 3) + '*'.repeat(n - 3);
+  return d.slice(0, 3) + '*'.repeat(n - 7) + d.slice(-4);
+};
+const telKey = (r) => `${r.seqno}|${r.intime}`;
 const HIST_COLS = [
   { key: 'intime', label: '요청시각', width: 130, format: intimeFmt },
   { key: 'callname', label: '수신자', width: 90 },
-  { key: 'callphone', label: '수신번호', width: 120 },
+  // 가운데 가림 → 선택한 행만 전체 번호(_telOpen)
+  { key: 'callphone', label: '수신번호', width: 120,
+    cellStyle: (r) => (r._telOpen ? { color: '#2563eb', fontWeight: 600 } : undefined) },
   { key: 'kind', label: '구분', width: 56, align: 'center', format: (v) => KIND_LB[v] || v },
   { key: 'subject', label: '제목', width: 100 },
   { key: 'msg', label: '내용', width: 280 },
@@ -125,6 +145,8 @@ const SmsSend = ({ user, onClose }) => {
   const [histRows, setHistRows] = useState([]);
   const [histSearched, setHistSearched] = useState(false);
   const [histView, setHistView] = useState('summary');   // 기본 일자별 요약 ('detail' 상세)
+  const [histCanUnmask, setHistCanUnmask] = useState(false);
+  const [selTelKey, setSelTelKey] = useState(null);      // 수신번호 전체를 보여줄 선택 행(telKey)
 
   // 매장 SMS 계정(SMS_SHOP)
   const [smsShop, setSmsShop] = useState(null);     // 로그인된 매장 계정 dict|null
@@ -346,6 +368,8 @@ const SmsSend = ({ user, onClose }) => {
         { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', fromDate: hDates.fromDate, toDate: hDates.toDate },
         { signal: ctrl.signal });
       setHistRows(d?.rows || []);
+      setHistCanUnmask(!!d?.can_unmask);
+      setSelTelKey(null);
       setHistSearched(true);
       if (d && !d.surem_enabled) showMsg('SMS DB 미설정 — 발송내역이 비어 있을 수 있습니다.', 'info');
     } catch (e) {
@@ -359,14 +383,22 @@ const SmsSend = ({ user, onClose }) => {
   // 발송내역 → 일자별 요약(건수/상태별/비용 합). 상세와 동일 데이터에서 집계(숫자 일치).
   // 일자 = sms_dt(발송일) 우선, 없으면 intime 앞 8자리. 최신 일자 상단.
   // 상세 표시용 파생: 실패사유(errcode→텍스트, 실패행만) + billcost(성공건만 과금 → 합계 정확)
-  const histRowsView = useMemo(() => histRows.map((r) => {
+  // 수신번호: 권한자는 원본을 받아 화면에서 가운데 가림(고객 정보관리와 같은 방식). 비권한자는 서버가 가린 값 그대로.
+  const histRowsBase = useMemo(() => histRows.map((r) => {
     const b = bucketOf(r.result);
     return {
       ...r,
+      ...(histCanUnmask ? { callphone: maskTel(r.callphone), _tel: r.callphone } : {}),
       failreason: b === 'fail' ? smsErrText(r.errcode) : '',
       billcost: b === 'success' ? (Number(r.unitcost) || 0) : '',   // 실패/대기/미수신은 공란(합계 제외)
     };
-  }), [histRows]);
+  }), [histRows, histCanUnmask]);
+  // 선택한 한 행만 전체 번호 — 다른 행을 누르면 앞 행은 다시 가려짐(엑셀도 화면 그대로)
+  const histRowsView = useMemo(() => (
+    selTelKey == null ? histRowsBase
+      : histRowsBase.map((r) => (r._tel && telKey(r) === selTelKey ? { ...r, callphone: telFmt(r._tel), _telOpen: true } : r))
+  ), [histRowsBase, selTelKey]);
+  const onHistRowClick = useCallback((row) => { setSelTelKey(row ? telKey(row) : null); }, []);
 
   const histSummary = useMemo(() => {
     const map = new Map();
@@ -539,6 +571,9 @@ const SmsSend = ({ user, onClose }) => {
                     : `총 ${numFmt(histRows.length)}건`}
                 </span>
               )}
+              {histSearched && histView === 'detail' && histCanUnmask && histRows.length > 0 && (
+                <span style={{ fontSize: 11, color: '#9ca3af' }}>행을 누르면 그 행의 수신번호 전체가 보입니다</span>
+              )}
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
               {histView === 'summary' ? (
@@ -547,6 +582,7 @@ const SmsSend = ({ user, onClose }) => {
                   emptyMessage={histSearched ? '조회 결과가 없습니다.' : '[조회] 버튼을 눌러 발송내역을 조회하세요.'} />
               ) : (
                 <DataGrid menuId={MENU_ID} gridId="dw_hist" columns={HIST_COLS} data={histRowsView}
+                  onRowClick={onHistRowClick}
                   excelName="SMS발송내역" showFooter
                   emptyMessage={histSearched ? '조회 결과가 없습니다.' : '[조회] 버튼을 눌러 발송내역을 조회하세요.'} />
               )}

@@ -23,6 +23,8 @@ const COLUMNS = [
   { key: 'stb_nm',    label: '테이블명', width: 160, editable: true },
   { key: 'stbmr_id',  label: '분류',     width: 120, type: 'select', editable: true, _dddw: true },
   { key: 'sort_no',   label: '순서',     width: 55,  type: 'num', editable: true, noSum: true },
+  // 공백 = 테이블 배치 화면을 그리려고 넣은 빈칸(화장실·벽·통로). 주문을 안 받아 QR카드 등록 목록에서 빠진다
+  { key: 'stb_dp_spc_yn', label: '공백', width: 50, align: 'center', type: 'checkbox' },
   { key: 'live_yn',   label: '사용',     width: 50,  align: 'center', type: 'checkbox' },
   { key: 'if_id',     label: '연동ID',   width: 80,  editable: true },
   { key: 'memo',      label: 'Memo',    width: 160, editable: true },
@@ -32,6 +34,22 @@ const COLUMNS = [
   { key: 'mod_usrid',  label: '수정ID',  width: 80 },
   { key: 'mod_dt',     label: '수정일',  width: 130, align: 'center', format: dtFmt },
 ];
+
+/* ── [QR카드] 보기 전용 컬럼 — QR등록기능을 쓰는 매장만 [사용] 뒤에 끼운다 ──
+   카드 연결·해제는 모바일 [테이블 QR카드 등록](카메라 스캔)에서만 한다.
+   코드 모양은 모바일과 같다: 12자 → 발행일 3 - 난수 8 - 검증 1 */
+const fmtQrCode = (v, row) => {
+  const s = (v || '').trim();
+  if (!s) return row?.stb_dp_spc_yn === 'Y' ? '-' : '미연결';   // 공백 칸은 카드를 안 붙인다
+  return s.length === 12 ? `${s.slice(0, 3)}-${s.slice(3, 11)}-${s.slice(11)}` : s;
+};
+const QR_COLUMN = {
+  key: 'stb_qr_code', label: 'QR카드', width: 130, align: 'center',
+  format: fmtQrCode,
+  cellStyle: (row) => ((row.stb_qr_code || '').trim()
+    ? { color: '#047857', fontWeight: 600, fontFamily: 'monospace' }
+    : { color: '#9ca3af' }),
+};
 
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 160 };
 
@@ -116,7 +134,7 @@ export default function StableCret({ user, onClose }) {
       shop_id: filters.shop_id,
       stb_id: '', stb_nm: '',
       stbmr_id: filterStbmrId || '',
-      sort_no: 0, live_yn: 'Y',
+      sort_no: 0, stb_dp_spc_yn: 'N', live_yn: 'Y',
       if_id: '', memo: '', info: '',
     }]);
   };
@@ -230,13 +248,17 @@ export default function StableCret({ user, onClose }) {
     ));
   }, []);
 
-  /* ── 컬럼: stbmr_id 드롭다운 주입 ── */
+  /* ── 매장이 QR등록기능을 쓰는지 (목록 행마다 같은 값이 온다) ── */
+  const qrCardOn = data.some(r => r.shop_qr_card_on === 'Y');
+
+  /* ── 컬럼: stbmr_id 드롭다운 주입 + QR카드 컬럼(QR 매장만) ── */
   const columns = useMemo(() => {
     const opts = stbmrOptions.map(o => ({ value: o.stbmr_id, label: o.stbmr_nm }));
-    return COLUMNS.map(col =>
-      col._dddw && col.key === 'stbmr_id' ? { ...col, options: opts } : col
-    );
-  }, [stbmrOptions]);
+    return COLUMNS.flatMap(col => {
+      const c = col._dddw && col.key === 'stbmr_id' ? { ...col, options: opts } : col;
+      return qrCardOn && col.key === 'live_yn' ? [c, QR_COLUMN] : [c];
+    });
+  }, [stbmrOptions, qrCardOn]);
 
   /* ── filteredRef 동기화 ── */
   useMemo(() => { filteredRef.current = data; }, [data]);

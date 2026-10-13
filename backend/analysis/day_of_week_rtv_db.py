@@ -9,6 +9,7 @@ day_of_week_rtv_db.py  –  요일/공휴일 매출 분석 DB 함수
 
 import pyodbc
 from decimal import Decimal
+from common_db import build_bid_filter
 
 
 def _safe_val(val):
@@ -46,7 +47,8 @@ def fetch_dow_summary(conn: pyodbc.Connection,
       "holiday_row": { day_cnt, sum_amt, avg_amt, avg_diff_pct, sum_cnt, avg_cnt, avg_price }
     }
     """
-    sql = """
+    bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="m")
+    sql = f"""
         ;WITH base AS (
             SELECT
                 m.bsn_dt,
@@ -61,7 +63,7 @@ def fetch_dow_summary(conn: pyodbc.Connection,
                 ON h.holiday_date = m.bsn_dt
             WHERE m.h_id    = ?
               AND m.s_id    = CASE ISNULL(?, '') WHEN '' THEN m.s_id ELSE ? END
-              AND m.b_id    = CASE ISNULL(?, '') WHEN '' THEN m.b_id ELSE ? END
+              {bid_sql}
               AND m.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN m.shop_id ELSE ? END
               AND m.bsn_dt BETWEEN ? AND ?
               AND m.live_yn = 'Y'
@@ -129,7 +131,7 @@ def fetch_dow_summary(conn: pyodbc.Connection,
     params = [
         h_id,
         s_id, s_id,
-        b_id, b_id,
+        *bid_params,
         shop_id, shop_id,
         fm_dt, to_dt,
     ]
@@ -197,7 +199,8 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
     """
     반환: [ { week_no, dow, dow_nm, day_amt, is_holiday, holiday_nm }, ... ]
     """
-    sql = """
+    bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="m")
+    sql = f"""
         SELECT
             DATEPART(week, m.bsn_dt) - DATEPART(week, ?) + 1  AS week_no,
             DATEPART(dw, m.bsn_dt)                             AS dow,
@@ -216,7 +219,7 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
             ON h.holiday_date = m.bsn_dt
         WHERE m.h_id    = ?
           AND m.s_id    = CASE ISNULL(?, '') WHEN '' THEN m.s_id ELSE ? END
-          AND m.b_id    = CASE ISNULL(?, '') WHEN '' THEN m.b_id ELSE ? END
+          {bid_sql}
           AND m.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN m.shop_id ELSE ? END
           AND m.bsn_dt BETWEEN ? AND ?
           AND m.live_yn = 'Y'
@@ -233,7 +236,7 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
         fm_dt,                    # DATEPART(week, ?) 기준
         h_id,
         s_id, s_id,
-        b_id, b_id,
+        *bid_params,
         shop_id, shop_id,
         fm_dt, to_dt,
         fm_dt,                    # GROUP BY의 DATEPART(week, ?)
@@ -255,7 +258,8 @@ def fetch_dow_customer(conn: pyodbc.Connection,
     반환: [ { dow_nm, avg_cnt, avg_price, is_holiday }, ... ]
     월~일 + 공휴일 순서
     """
-    sql = """
+    bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="m")
+    sql = f"""
         ;WITH base AS (
             SELECT
                 m.bsn_dt,
@@ -270,7 +274,7 @@ def fetch_dow_customer(conn: pyodbc.Connection,
                 ON h.holiday_date = m.bsn_dt
             WHERE m.h_id    = ?
               AND m.s_id    = CASE ISNULL(?, '') WHEN '' THEN m.s_id ELSE ? END
-              AND m.b_id    = CASE ISNULL(?, '') WHEN '' THEN m.b_id ELSE ? END
+              {bid_sql}
               AND m.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN m.shop_id ELSE ? END
               AND m.bsn_dt BETWEEN ? AND ?
               AND m.live_yn = 'Y'
@@ -316,7 +320,7 @@ def fetch_dow_customer(conn: pyodbc.Connection,
     params = [
         h_id,
         s_id, s_id,
-        b_id, b_id,
+        *bid_params,
         shop_id, shop_id,
         fm_dt, to_dt,
     ]

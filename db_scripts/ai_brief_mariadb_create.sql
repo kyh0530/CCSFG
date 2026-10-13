@@ -20,7 +20,7 @@
      · 테이블명은 공통 DB 명명 규칙(ai_ 소문자)에 맞췄다 (TB_AI_BRIEF_* → ai_brief_*).
 
    구성 (10개)
-     ai_brief_slot         브리핑 시점 마스터 (아침·점심 후·마감)         ← TB_AI_BRIEF_SLOT
+     ai_brief_slot         브리핑 시점 마스터 (영업 시작·중간 보고·마감 보고·일일 보고)       ← TB_AI_BRIEF_SLOT
      ai_brief_section      브리핑 단락 마스터 (분석·제안)                  ← TB_AI_BRIEF_SECTION
      ai_brief_biz_type     업종 코드 마스터 (카페·베이커리·일반음식점·주점) ← 기획서 미결 → 마스터로
      ai_brief_target       매장·본사별 브리핑 설정                         ← 기획서 3-3 (매장 마스터 컬럼 대신)
@@ -196,6 +196,10 @@ CREATE TABLE IF NOT EXISTS ai_brief_log (
   feedback_dt       DATETIME      NULL,
   feedback_usrid    VARCHAR(30)   NULL,
   err_msg           VARCHAR(1000) NULL,
+  db_ms             INT           NULL     COMMENT '센터 DB 집계에 걸린 시간(ms) — 2026-10-02 추가',
+  ai_ms             INT           NULL     COMMENT 'AI 문장 생성에 걸린 시간(ms)',
+  tts_ms            INT           NULL     COMMENT '음성 합성에 걸린 시간(ms)',
+  total_ms          INT           NULL     COMMENT '브리핑 완성까지 전체(ms, 서버 기준)',
   cret_dt           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   mod_dt            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (brief_id),
@@ -336,7 +340,7 @@ INSERT IGNORE INTO ai_feature
 VALUES
   ('SALES_BRIEF', 'AI 매출 브리핑', 'claude-haiku-4-5', 'gpt-4o-mini', '{"max_tokens":1500}',
    'SHOP_AI', 'AMT', 'MONTH', 3000, NULL, 1, 0, 'Y',
-   '아침·점심 후·마감 매출 브리핑 (문장 + 음성). 브리핑 1건 = AI 호출 1회. 공용 통장(AI_AMT) 차감', 'SYSTEM');
+   '영업 시작·중간 보고·마감 보고·일일 보고 매출 브리핑 (문장 + 음성). 브리핑 1건 = AI 호출 1회. 공용 통장(AI_AMT) 차감', 'SYSTEM');
 
 -- ------------------------------------------------------------
 -- 11. 무료 체험 SALES_BRIEF_TRIAL + ai_brief_feedback (평가·메시지) — 2026-10-01 추가

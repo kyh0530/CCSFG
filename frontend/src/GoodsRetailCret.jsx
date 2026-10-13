@@ -19,7 +19,7 @@ import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
-import { saveGoodsChunked } from './goodsSaveUtils';
+import { saveGoodsChunked, addChg } from './goodsSaveUtils';
 import { numFmt } from './formatUtils';
 import CategorySelectDialog from './CategorySelectDialog';
 import GoodsRetailCretDialog from './GoodsRetailCretDialog';
@@ -32,13 +32,6 @@ const MENU_ID = 'm_good_retail_cret';
 
 /* datetime → YYYY-MM-DD HH:MM:SS */
 const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
-
-/* 변경된 컬럼 키 누적(중복 제거) — 저장 시 백엔드가 바뀐 컬럼만 UPDATE(대량 저장 성능) */
-const addChg = (prev, keys) => {
-  const s = new Set(prev || []);
-  keys.forEach(k => s.add(k));
-  return [...s];
-};
 
 /* ── 상품 그리드 컬럼 (SRD x좌표 순 / visible="1") ── */
 const GOODS_COLUMNS = [

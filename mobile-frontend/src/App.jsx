@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 
 import DashboardShopMobile from './DashboardShopMobile';
 import DashboardHQMobile from './DashboardHQMobile';
 import FavoriteMenuSection from './FavoriteMenuSection';
+import DataModeBadge from './DataModeBadge';
 import LoginMobile from './LoginMobile';
 import AttendMobile from './AttendMobile';
 import { useAbort, apiFetchRaw } from './fetchUtils';
@@ -506,6 +507,7 @@ const App = () => {
                             }}>
                               {child.name}
                             </span>
+                            <DataModeBadge menuId={child.id} />
                             {!hasComp && <span style={st.panelChildBadge}>준비 중</span>}
                             {/* ★ 즐겨찾기 토글 */}
                             <span

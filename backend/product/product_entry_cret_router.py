@@ -37,7 +37,7 @@ def get_list(
 ):
     _get_username(request)
     try:
-        return fetch_producible_goods(conn, h_id, s_id, shop_id, prd_dt)
+        return fetch_producible_goods(conn, h_id, s_id, shop_id, prd_dt, include_lines=True)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 

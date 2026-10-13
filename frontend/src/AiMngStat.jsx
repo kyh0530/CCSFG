@@ -1,6 +1,6 @@
 /**
  * AiMngStat - AI 관리 > 사용량 통계 탭
- * 월·매장·대리점·프롬프트 버전별 호출·번역 건수·비용. 비용은 호출 당시 단가로 기록된 값(달러)이고
+ * 월·일자·매장·일자×매장·대리점·프롬프트 버전별 호출·번역 건수·비용. 일자별은 시작월~끝월 안의 날짜별(요청 시각 기준). 비용은 호출 당시 단가로 기록된 값(달러)이고
  * 원 환산은 1달러 = 1,400원 추정치다. 프롬프트 테스트(관리 화면에서 돌린 것)는 통계에서 뺀다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,7 +13,8 @@ import { INPUT_STYLE } from './ClearableInput';
 const MENU_ID = 'm_ai_mng';
 
 const KIND_OPTIONS = [
-  ['month', '월·엔진별'], ['shop', '매장별'], ['partner', '대리점별'], ['prompt', '프롬프트 버전별'],
+  ['month', '월·엔진별'], ['day', '일자·엔진별'], ['shop', '매장별'], ['shopday', '일자·매장별'],
+  ['partner', '대리점별'], ['prompt', '프롬프트 버전별'],
 ];
 const PROMPT_KD_LABEL = { NAME: '상품명', DESC: '상품설명', MINOR: '분류명' };
 const usd = (v) => fmtUsd(v, 4);
@@ -26,31 +27,39 @@ const COMMON_COLS = [
   { key: 'fail_cnt', label: '실패', width: 60, type: 'num' },
   { key: 'cost_usd', label: '비용($)', width: 90, align: 'right', format: usd },
 ];
+// 월·엔진별 / 일자·엔진별 — 첫 칸(연월·일자)만 다르다
+const ENGINE_COLS = [
+  { key: 'feature_cd', label: '기능', width: 110 },
+  { key: 'engine_cd', label: '엔진', width: 90 },
+  { key: 'model_id', label: '모델', width: 130 },
+  ...COMMON_COLS,
+  { key: 'retry_cnt', label: '재요청', width: 70, type: 'num' },
+  { key: 'fallback_calls', label: '보조모델', width: 75, type: 'num' },
+  { key: 'denied_calls', label: '차단', width: 60, type: 'num' },
+  { key: 'in_tokens', label: '입력토큰', width: 90, type: 'num' },
+  { key: 'out_tokens', label: '출력토큰', width: 90, type: 'num' },
+];
+// 매장별 / 일자·매장별 — 매장 칸 (이번달 사용은 월 한도라 매장별에만)
+const SHOP_KEY_COLS = [
+  { key: 'shop_nm', label: '매장명', width: 150 },
+  { key: 'cc_id', label: '센터', width: 60, align: 'center' },
+  { key: 'h_id', label: '본사', width: 70 },
+  { key: 's_id', label: '브랜드', width: 70 },
+  { key: 'shop_id', label: '매장', width: 70 },
+  { key: 'p_id', label: '대리점', width: 80 },
+];
+const YMD_COL = { key: 'ymd', label: '일자', width: 90, align: 'center', format: (v) => (v ? String(v).slice(0, 10) : '') };
 const COLUMNS = {
-  month: [
-    { key: 'yyyymm', label: '연월', width: 70, align: 'center' },
-    { key: 'feature_cd', label: '기능', width: 110 },
-    { key: 'engine_cd', label: '엔진', width: 90 },
-    { key: 'model_id', label: '모델', width: 130 },
-    ...COMMON_COLS,
-    { key: 'retry_cnt', label: '재요청', width: 70, type: 'num' },
-    { key: 'fallback_calls', label: '보조모델', width: 75, type: 'num' },
-    { key: 'denied_calls', label: '차단', width: 60, type: 'num' },
-    { key: 'in_tokens', label: '입력토큰', width: 90, type: 'num' },
-    { key: 'out_tokens', label: '출력토큰', width: 90, type: 'num' },
-  ],
+  month: [{ key: 'yyyymm', label: '연월', width: 70, align: 'center' }, ...ENGINE_COLS],
+  day: [YMD_COL, ...ENGINE_COLS],
   shop: [
-    { key: 'shop_nm', label: '매장명', width: 150 },
-    { key: 'cc_id', label: '센터', width: 60, align: 'center' },
-    { key: 'h_id', label: '본사', width: 70 },
-    { key: 's_id', label: '브랜드', width: 70 },
-    { key: 'shop_id', label: '매장', width: 70 },
-    { key: 'p_id', label: '대리점', width: 80 },
+    ...SHOP_KEY_COLS,
     { key: 'used_amt', label: '이번달 사용(원)', width: 100, type: 'num', noSum: true },
     { key: 'used_cnt', label: '이번달 사용(건)', width: 100, type: 'num', noSum: true },
     ...COMMON_COLS,
     { key: 'denied_calls', label: '차단', width: 60, type: 'num' },
   ],
+  shopday: [YMD_COL, ...SHOP_KEY_COLS, ...COMMON_COLS, { key: 'denied_calls', label: '차단', width: 60, type: 'num' }],
   partner: [
     { key: 'p_id', label: '대리점', width: 90 },
     { key: 'p_nm', label: '대리점명', width: 160 },

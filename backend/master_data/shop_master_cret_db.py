@@ -1,6 +1,7 @@
 """매장마스터 수신관리 - DB 함수"""
 from decimal import Decimal
 import pyodbc
+from common_db import build_bid_filter
 
 
 def _convert_value(val):
@@ -26,8 +27,9 @@ def _rows_to_dicts(cur):
 def fetch_shop_download_list(conn: pyodbc.Connection, h_id: str, s_id: str,
                               b_id: str, shop_id: str, live_yn: str):
     """매장별 다운로드 설정 조회"""
+    bid_sql, bid_params = build_bid_filter(b_id, "shop.b_id")
     cur = conn.cursor()
-    cur.execute("""
+    cur.execute(f"""
         SELECT shop.shop_id,
                shop.shop_nm,
                ISNULL(shop.dn_goods_higher, 'N') AS dn_goods_higher,
@@ -55,11 +57,11 @@ def fetch_shop_download_list(conn: pyodbc.Connection, h_id: str, s_id: str,
           FROM shop WITH(NOLOCK)
          WHERE shop.h_id = ?
            AND shop.s_id = ?
-           AND shop.b_id = CASE ISNULL(?, '') WHEN '' THEN shop.b_id ELSE ? END
+           {bid_sql}
            AND shop.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop.shop_id ELSE ? END
            AND shop.live_yn = CASE ? WHEN 'Y' THEN 'Y' ELSE shop.live_yn END
          ORDER BY shop.shop_id
-    """, (h_id, s_id, b_id, b_id, shop_id, shop_id, live_yn))
+    """, (h_id, s_id, *bid_params, shop_id, shop_id, live_yn))
     return _rows_to_dicts(cur)
 
 

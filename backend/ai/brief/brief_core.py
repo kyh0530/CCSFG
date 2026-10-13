@@ -14,6 +14,7 @@ import random
 import re
 import zlib
 from datetime import date, datetime, time, timedelta
+from time import monotonic
 
 from ai.brief import brief_store
 from ai.brief.brief_sections import (BriefCtx, HANDLERS, WEEKDAYS, day_context, holiday_calendar, holiday_text,
@@ -55,11 +56,13 @@ _SYSTEM_V0 = """
 [숫자와 사실]
 - 주어진 JSON 의 숫자와 사실만 쓴다. 새 숫자, 원인, 조언을 만들지 않는다.
 - 금액, 건수, 비율, 시각은 각 항목에 이미 써 둔 글자(say 와 이름이 _txt 로 끝나는 값, 예: "약 132만 원", "12% 줄었습니다")를 그대로 옮긴다. 다른 형태로 바꾸거나 다시 계산하지 않는다.
-- 날짜는 date_txt 를 쓴다.
+- 날짜는 date_txt 를 쓴다. 이 브리핑이 다루는 날은 data_day 로 부른다. 지난 날짜 일일 보고에서 그날을 '어제'나 '오늘'이라고 하지 않는다.
+- 숫자는 원래 붙어 있던 대상·기간과 함께 옮긴다. 예를 들어 '최근 한 주 매출이 3주 전보다 36% 줄었다'를 '어제 36% 줄었다'로 바꾸지 않는다.
+- 매장·메뉴 이름은 주어진 그대로 쓴다. 줄이거나 비슷한 이름끼리 합치지 않는다.
 
 [구성]
 - sections 순서대로 이어진 하나의 브리핑으로 말한다. 각 단락의 say 가 그 단락의 사실이다. 문장은 자연스럽게 다듬되 사실과 숫자는 그대로 둔다.
-- type 이 suggest 인 단락은 근거(say)를 먼저 말하고, suggestion 의 제안만 말투를 입혀 전한다. 제안을 새로 만들거나 덧붙이지 않는다.
+- type 이 suggest 인 단락은 근거(say)를 먼저 말하고, suggestion 의 제안을 전한다. 무엇을 하라는 뜻은 그대로 두되 suggestion 문장을 그대로 읽지 말고 매번 새로운 표현으로 다듬는다. 제안을 새로 만들거나 덧붙이지 않는다.
 - tone 이 있는 단락은 그 말투로 말한다.
 - data_until 이 있으면(중간 보고) 그 rule 대로 몇 시까지 집계한 매출인지 인사 바로 다음에 꼭 말한다.
 - day_context.holiday 가 있으면 그 안의 rule 대로 휴일을 짧게 알려 준다. 단락 say 에 휴일 때문에 비교가 다를 수 있다는 말이 있으면 빼지 않는다.
@@ -74,6 +77,7 @@ _SYSTEM_V0 = """
 - 단락 순서는 지키되, 무엇을 먼저 강조할지와 숫자를 어떤 문장으로 풀지는 네가 정한다.
   좋은 숫자는 함께 기뻐하고, 안 좋은 숫자는 담담하게 전하되 사장님 탓으로 들리지 않게 한다 (hq 면 매장 탓으로 들리지 않게).
 - recent_openings 에 있는 최근 브리핑의 시작 문장과 겹치지 않게 다른 표현으로 시작한다.
+- recent_closings 에 있는 최근 끝인사와 같은 표현·같은 문장 틀로 끝내지 않는다.
 - 매일 보는 매니저가 옆에서 들려주는 말투로. 뉴스 앵커나 보고서 말투는 쓰지 않는다.
 - 자유는 표현에만 있다. 숫자와 사실은 [숫자와 사실] 규칙을 따르고, 날씨와 휴일은 분위기로만 쓰며
   매출이 오르내린 원인으로 말하지 않는다. recent_openings 의 숫자와 내용은 옮기지 않는다.
@@ -208,8 +212,25 @@ def pick_sections(ctx: BriefCtx, slot: dict, brief_id: int) -> list:
             n_s += 1
         else:
             n_a += 1
+    # 새 매장 영업 시작 — 오늘 예상(같은 요일 기록이 쌓여야 함)을 못 만들면 어제 보고(하루 매출·인기 메뉴)로 대신 들려준다.
+    # 어제 매출이 있는데 '들려 드릴 매출 기록이 없습니다' 안내가 나갔다 (2026-10-02 강남점, 연 지 2주 안 된 매장)
+    if slot["slot_cd"] == "MORNING" and not ctx.is_hq and not any(x["section"]["section_type"] == "A" for x in picked):
+        for s in candidate_sections(ctx.target, DAY_SLOT):
+            if n_a >= max_a or s["section_type"] != "A" or (s.get("data_query") or "") not in _MORNING_FALLBACK:
+                continue
+            try:
+                data = HANDLERS[s["data_query"]](ctx, params_of(s, {}))
+            except Exception as e:
+                log.warning("단락 집계 실패 %s %s: %s", s["section_cd"], ctx.key(), e)
+                continue
+            if data and data.get("say"):
+                picked.append({"section": s, "data": data})
+                n_a += 1
     picked.sort(key=lambda x: (x["section"].get("sort_ord") or 0, x["section"].get("priority") or 0))
     return picked
+
+
+_MORNING_FALLBACK = ("sales_cmp", "top_menu")         # 오늘 예상을 못 만들 때 영업 시작에 대신 넣는 어제 보고 집계
 
 
 # ── 문장 ─────────────────────────────────────────────
@@ -241,12 +262,16 @@ def compose(ctx: BriefCtx, slot: dict, picked: list) -> dict:
             item["tone"] = s["tone_hint"]
         if is_s:
             item["suggestion"] = _fill(s.get("msg_template"), data)
+            # 기본 문구를 그대로 읽어 여러 날 같은 문장이 나오던 것 (2026-10-01) — 뜻만 지키고 표현은 매번 새로.
+            # DB 에 저장된 예전 프롬프트 버전이어도 지키도록 데이터 안에도 적는다
+            item["suggestion_rule"] = "제안의 뜻은 그대로, 문장은 그대로 읽지 말고 매번 새로운 표현으로"
         secs.append(item)
     return {
         "target": "hq" if ctx.is_hq else "store",
         "store_name": ctx.name,
         "slot": slot["slot_cd"], "slot_nm": slot["slot_nm"],
         "date": ctx.brief_date.isoformat(), "date_txt": _date_txt(ctx.brief_date),
+        "data_day": ctx.day_label,                   # 다루는 날을 부르는 말: 어제 / 오늘 / 9월 28일 (지난 날짜)
         "sections": secs,
         "day_context": day_context(ctx),             # 요일·계절·월초/월말·휴일·연휴·명절 (인사·분위기용)
         **({"data_until": until_info(ctx)} if ctx.basis == "TODAY_NOW" else {}),
@@ -270,6 +295,23 @@ def ensure_until(text: str, ctx: BriefCtx) -> str:
     add = f"오늘 {t}까지 집계한 매출로 드리는 중간 보고입니다."
     cut = min((i for i in (text.find(". "), text.find("? "), text.find("! ")) if i >= 0), default=-1)
     return f"{text[:cut + 1]} {add}{text[cut + 1:]}" if cut >= 0 else f"{add} {text}"
+
+
+_TIME_GREET = re.compile(r"좋은\s*(아침|오후|저녁|밤)(입니다|이에요|예요|이네요)?(?=[.,!?])")
+# '오늘 아침 …' → '오늘 …', '아침 브리핑' → '브리핑'. 뒤에 숫자가 오면 시각('오늘 오후 2시 35분까지')이라 그대로 둔다
+_TIME_WORD = re.compile(r"(오늘|이른)\s+(아침|점심|오후|저녁|밤)\s+(?!\d)|(아침|점심|저녁)\s+(?=브리핑|보고|마감)")
+_GREET_SPAN = 80                                      # 첫 인사 부분 (앞 글자 수)
+
+
+def fix_time_greeting(text: str) -> str:
+    """AI 가 시간대 인사·말('좋은 아침입니다', '오늘 아침 … 실적')을 쓰면 고친다 — 매장마다 영업 시간이 달라
+    금지(2026-10-01 사용자)했는데 프롬프트를 어기고 나왔다 (2026-10-02). 앞부분(첫 인사)만 바꾼다."""
+    text = text or ""
+    m = _TIME_GREET.search(text)
+    if m and m.start() <= _GREET_SPAN:
+        text = text[:m.start()] + "안녕하세요" + text[m.end():]
+    return _TIME_WORD.sub(lambda w: w.group(0) if w.start() > _GREET_SPAN
+                          else ("오늘 " if w.group(1) == "오늘" else ""), text)
 
 
 def greeting(ctx: BriefCtx, slot: dict) -> str:
@@ -303,33 +345,55 @@ def template_text(ctx: BriefCtx, slot: dict, picked: list) -> str:
 # 끝인사 (2026-10-01 사용자 — 응원, 매출이 오르면 칭찬, 내리면 격려, **고정 문장 말고 그때마다 다르게**).
 # 코드는 흐름(up 오름 / down 내림 / flat 비슷·비교 없음 / record 개업 후 최고)과 방향(guide)·말투(tone)만 정하고,
 # 문장은 AI 가 매번 새로 쓴다 (compose 의 closing). 아래 _CLOSING 문장은 AI 를 못 쓸 때(템플릿)만 쓴다.
+# 방향은 '무엇을 전할지'만 적고 따라 쓸 만한 문구는 넣지 않는다 — guide 의 표현을 AI 가 그대로 옮겨
+# 본사 끝인사가 날마다 "매장들과 함께 이 흐름을 이어가시길"로 같았다 (2026-10-02). 흐름마다 여러 방향 중 무작위.
 _CLOSING_GUIDE = {
     "MORNING": {
-        "record": "어제 개업 후 최고 매출을 세웠다. 크게 축하하고 오늘 하루도 응원한다.",
-        "up": "어제 매출이 지난주보다 올랐다. 잘했다고 칭찬하고 오늘도 그 흐름을 이어가자고 응원한다.",
-        "down": "어제 매출이 지난주보다 줄었다. 탓하지 말고 따뜻하게 다독이며 오늘 조금 더 힘내 보자고 응원한다.",
-        "flat": "오늘 하루 장사를 힘차게 시작하도록 응원한다.",
+        "record": ["개업 후 최고 매출을 세웠다. 진심으로 축하하며 하루를 연다.",
+                   "최고 기록이 나왔다. 사장님의 노력을 알아주며 기분 좋게 시작한다."],
+        "up": ["어제가 지난주보다 좋았다. 수고를 알아주고 오늘을 가볍게 응원한다.",
+               "어제 장사가 잘됐다. 짧게 칭찬하고 오늘 하루를 기대하게 만든다.",
+               "어제 흐름이 좋았다. 사장님 덕분이라는 마음을 담아 하루를 연다."],
+        "down": ["어제가 지난주보다 아쉬웠다. 탓하지 않고 마음을 가볍게 해 주며 하루를 연다.",
+                 "어제 매출이 줄었다. 그런 날도 있다고 다독이고 오늘을 담담히 응원한다.",
+                 "어제는 주춤했다. 부담 주지 않게 짧고 따뜻하게 하루를 연다."],
+        "flat": ["하루를 여는 짧은 응원을 건넨다.", "오늘 장사가 순조롭길 바라는 마음을 전한다."],
     },
     "LUNCH": {
-        "up": "지금까지 지난주 같은 시각보다 잘 팔리고 있다. 잘하고 있다고 칭찬하고 남은 시간도 응원한다.",
-        "down": "지금까지 지난주 같은 시각보다 덜 팔렸다. 남은 시간에 충분히 만회할 수 있다고 격려한다.",
-        "flat": "남은 영업 시간을 응원한다.",
+        "up": ["지금까지 지난주보다 잘 되고 있다. 좋은 흐름을 짚어 주고 남은 시간을 응원한다.",
+               "지금까지 순조롭다. 수고를 알아주며 남은 영업을 가볍게 응원한다."],
+        "down": ["지금까지 지난주보다 덜 팔렸다. 아직 시간이 있다며 차분히 격려한다.",
+                 "지금까지는 주춤하다. 조급해하지 않게 다독이며 남은 시간을 응원한다."],
+        "flat": ["남은 영업 시간을 짧게 응원한다.", "바쁜 시간 잠깐 쉬어 가라는 마음을 전한다."],
     },
     "CLOSE": {
-        "up": "오늘 매출이 지난주보다 올랐다. 잘했다고 칭찬하고 오늘 수고를 위로하며 푹 쉬라고 한다.",
-        "down": "오늘 매출이 지난주보다 줄었다. 아쉬움을 다독이고 내일은 더 좋아질 거라며 오늘 수고를 위로한다.",
-        "flat": "오늘 하루 수고를 위로하고 푹 쉬라고 한다.",
+        "up": ["오늘 장사가 지난주보다 좋았다. 칭찬하고 편히 쉬라고 한다.",
+               "좋은 하루였다. 하루 수고를 알아주며 기분 좋게 마무리한다."],
+        "down": ["오늘은 지난주보다 아쉬웠다. 하루 수고를 먼저 위로하고 내일을 가볍게 기대하게 한다.",
+                 "오늘 매출이 줄었다. 탓하지 않고 오늘 하루 고생한 것을 알아주며 마무리한다."],
+        "flat": ["하루 수고를 위로하며 편히 쉬라고 한다.", "오늘도 무사히 마친 것을 알아주며 마무리한다."],
     },
     "DAY": {
-        "record": "이날 개업 후 최고 매출을 세웠다. 축하하고 앞으로도 응원한다.",
-        "up": "이날은 지난주보다 장사가 잘됐다. 칭찬하고 앞으로도 응원한다.",
-        "down": "이날은 지난주보다 아쉬웠다. 다독이고 다음엔 더 좋아질 거라고 응원한다.",
-        "flat": "앞으로의 장사를 응원한다.",
+        "record": ["이날 최고 매출을 세웠다. 그날을 축하하며 마무리한다."],
+        "up": ["이날 장사가 잘됐다. 그날의 좋았던 점을 짚으며 마무리한다.",
+               "좋은 하루였다. 짧게 칭찬하며 마무리한다."],
+        "down": ["이날은 아쉬웠다. 지난 일이니 가볍게 다독이며 마무리한다.",
+                 "이날은 주춤했다. 다음을 기대하게 하며 짧게 마무리한다."],
+        "flat": ["그날을 담담히 정리하며 마무리한다."],
     },
     "HQ": {
-        "up": "브랜드 매출 흐름이 좋다. 본사 담당자에게 매장들과 함께 이 흐름을 이어가자고 응원한다.",
-        "down": "브랜드 매출이 지난주보다 줄었다. 본사 담당자에게 매장들과 함께 다시 힘내 보자고 격려한다.",
-        "flat": "본사 담당자의 하루를 응원한다.",
+        "up": ["브랜드 매출이 지난주보다 좋다. 담당자의 노고를 알아주며 기분 좋게 마무리한다.",
+               "브랜드가 좋은 흐름이다. 잘 된 매장의 분위기가 다른 매장에도 번지길 바라는 마음을 짧게 전한다.",
+               "브랜드 매출이 올랐다. 담당자의 하루를 든든하게 응원하며 짧게 마무리한다.",
+               "브랜드 매출이 좋다. 주의할 매장이 있으면 그 매장을 챙기자는 한마디로 마무리한다."],
+        "down": ["브랜드 매출이 지난주보다 줄었다. 담당자를 다독이며 차분하게 마무리한다.",
+                 "브랜드 매출이 주춤했다. 부진 매장을 함께 살펴보자는 마음으로 짧게 마무리한다.",
+                 "브랜드 매출이 줄었다. 부담 주지 않게 담당자의 하루를 응원하며 마무리한다."],
+        "flat": ["브랜드 매출이 지난주와 비슷하다. 꾸준함을 알아주며 마무리한다.",
+                 "담당자의 하루를 가볍게 응원하며 마무리한다."],
+        # 비교할 지난 기록이 없음(새 브랜드)·휴일 비교 — 흐름을 판단할 수 없으니 평가 없이 응원만
+        "none": ["담당자의 하루를 가볍게 응원하며 마무리한다.",
+                 "매장들을 챙기는 담당자의 수고를 알아주며 짧게 마무리한다."],
     },
 }
 # 매번 고르는 말투 — 같은 흐름이어도 표현이 달라지도록 (AI 온도가 낮아도)
@@ -375,17 +439,29 @@ _TREND_SECTIONS = ("sales_cmp", "hq_total")      # 대표 비교 = 지난주 같
 
 
 def closing_trend(picked: list) -> str:
-    """브리핑에 실린 대표 매출 비교(vs_last_week_pct)로 흐름 판단 — record / up / down / flat."""
+    """브리핑에 실린 대표 매출 비교로 흐름 판단 — record / up / down / flat(비슷) / none(판단할 비교 없음).
+    지난주 같은 요일이 휴일이었으면 휴일이 아니었던 2·3주 전 비교(vs_alt_pct)로 본다 — 휴일 때문에 크게 줄어
+    보인 날을 '아쉬웠다'로 다독이지 않게 (2026-10-02). 휴일인데 대신 비교할 날도 없거나, 다룬 날 자체가
+    휴일(holiday_note)이거나, 지난 기록이 없으면(새 매장·새 브랜드) none — '비슷'으로 두었더니 본사 끝인사가
+    비교도 없는데 "꾸준한 매출"이라고 했다 (2026-10-02 비포블루밍)."""
     if any(x["section"].get("data_query") == "record" for x in picked):
         return "record"
-    p = next((x["data"].get("vs_last_week_pct") for x in picked
-              if x["section"].get("data_query") in _TREND_SECTIONS), None)
-    if p is None or abs(p) < 1:
+    main = next((x["data"] for x in picked if x["section"].get("data_query") in _TREND_SECTIONS), {})
+    if main.get("vs_alt_pct") is not None:
+        p = main["vs_alt_pct"]
+    elif main.get("last_week_holiday") or main.get("holiday_note"):
+        p = None
+    else:
+        p = main.get("vs_last_week_pct")
+    if p is None:
+        return "none"
+    if abs(p) < 1:
         return "flat"
     return "up" if p > 0 else "down"
 
 
 def _closing_pick(table: dict, ctx: BriefCtx, slot: dict, trend: str):
+    """흐름에 맞는 줄 — none·record 가 따로 없는 묶음은 flat·up 으로 (매장 flat 방향은 평가 없는 응원이라 none 으로도 맞다)."""
     group = table["HQ"] if ctx.is_hq else table.get(slot["slot_cd"], table["DAY"])
     return group.get(trend) or group.get("up" if trend == "record" else "flat")
 
@@ -394,12 +470,20 @@ def closing_guide(ctx: BriefCtx, slot: dict, picked: list) -> dict:
     """AI 에 넘기는 끝인사 지시 (compose 의 closing) — 방향(guide)은 흐름대로, 말투(tone)는 매번 무작위.
     지시를 데이터 안에도 적어 두어 DB 에 저장된 예전 프롬프트 버전이어도 끝인사를 쓰게 한다."""
     trend = closing_trend(picked)
+    guides = _closing_pick(_CLOSING_GUIDE, ctx, slot, trend) or []
+    rule = ("브리핑 맨 끝에 guide 의 뜻에 맞는 끝인사를 tone 의 느낌으로 한두 문장 쓴다. guide 의 낱말을 따라 쓰지 말고, "
+            "recent_closings 의 끝인사와 같은 표현·같은 문장 틀도 피해 매번 새로 쓴다. 숫자는 넣지 않는다.")
+    if trend == "none":
+        rule += " 비교할 지난 기록이 없으니 매출 흐름을 평가하지 않고 응원만 한다."
+    if slot["slot_cd"] == DAY_SLOT:
+        # 지난 날짜 끝인사가 "오늘 하루도 … 마무리하셨습니다"로 그날을 오늘이라 불렀다 (2026-10-02 강남점 10/1).
+        # 금지할 말을 적으면 AI 가 따라 쓰므로 해야 할 것만 적는다
+        rule += " 끝인사에서도 그날은 data_day 로 부르고, 그날을 돌아보며 다음 영업을 응원하는 말로 맺는다."
     return {
         "trend": trend,
-        "guide": _closing_pick(_CLOSING_GUIDE, ctx, slot, trend) or "",
+        "guide": random.choice(guides) if guides else "",
         "tone": random.choice(_CLOSING_TONES),
-        "rule": "브리핑 맨 끝에 guide 에 맞는 끝인사를 tone 의 느낌으로 한두 문장 쓴다. "
-                "정해진 문구를 되풀이하지 말고 매번 새로운 표현으로, 숫자는 넣지 않는다.",
+        "rule": rule,
     }
 
 
@@ -473,8 +557,8 @@ def check_text(text: str, inp: dict, max_chars: int) -> tuple:
     bad = [b for b in _BAD if b in t]
     if bad:
         return False, f"기호 포함 {''.join(bad)}"
-    # 최근 브리핑 첫 문장(recent_openings)의 숫자는 오늘 사실이 아니므로 허용 목록에서 뺀다
-    allowed = allowed_numbers({k: v for k, v in inp.items() if k != "recent_openings"})
+    # 최근 브리핑 첫 문장·끝인사의 숫자는 이번 사실이 아니므로 허용 목록에서 뺀다
+    allowed = allowed_numbers({k: v for k, v in inp.items() if k not in ("recent_openings", "recent_closings")})
     extra = [m for m in _NUM_RE.findall(t) if _norm_num(m) not in allowed]
     if extra:
         return False, f"입력에 없는 숫자 {', '.join(extra[:5])}"
@@ -543,6 +627,7 @@ NOTICES = {
     "VOICE_FAIL": "지금은 음성을 만들지 못해 브리핑을 글로 보여 드립니다. 화면의 글을 확인해 주세요.",
     "QUOTA": "이번 달 AI 브리핑 사용량을 모두 써서 음성 없이 글로 보여 드립니다. 화면의 글을 확인해 주세요.",
     "NOT_YET": "아직 중간 보고 시각 전입니다. 설정한 시각이 지나면 다시 들어 주세요. 그 전에는 영업 시작 브리핑을 들어 보세요.",
+    "WAIT": "브리핑을 만들고 있어요. 잠시만 기다려 주세요.",
     "TRIAL_END": "AI 매출 브리핑 무료 체험을 모두 사용하셨습니다. 계속 들으시려면 설치 대리점에 문의해 주세요. "
                  "체험 중에 만든 브리핑은 다시 들으실 수 있습니다.",
 }
@@ -646,6 +731,7 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
     key = _key(target)
     job = AiJob.for_batch(FEATURE_CD, *key)
     brief_id = None
+    t0, tm = monotonic(), {}                         # 단계별 걸린 시간(ms) → ai_brief_log db_ms·ai_ms·tts_ms·total_ms
 
     # ① 센터 DB (짧게): 허용 → 이력 행 잡기 → 집계
     try:
@@ -670,15 +756,18 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
             brief_store.update_log(brief_id, {"gen_st": "F", "err_msg": f"집계 실패: {e}"})
         return {"status": "FAIL", "brief_id": brief_id, "reason": str(e)}
 
+    tm["db_ms"] = int((monotonic() - t0) * 1000)
     if not picked:
         brief_store.update_log(brief_id, {"gen_st": "N", "target_nm": ctx.name, "section_list": ""})
+        brief_store.save_timing(brief_id, {**tm, "total_ms": tm["db_ms"]})
         return {"status": "NONE", "brief_id": brief_id}
 
     inp = compose(ctx, slot, picked)
-    try:
-        inp["recent_openings"] = brief_store.recent_openings(key, bd)   # 같은 시작 되풀이 방지 (AI 에만)
+    try:                                         # 같은 시작·끝인사 되풀이 방지 (AI 에만)
+        inp["recent_openings"] = brief_store.recent_openings(key, bd)
+        inp["recent_closings"] = brief_store.recent_closings(key, bd)
     except AiDbError:
-        inp["recent_openings"] = []
+        inp["recent_openings"], inp["recent_closings"] = [], []
     text = template_text(ctx, slot, picked)
     max_chars = int(slot.get("max_chars") or 600)
     fields = {"target_nm": ctx.name, "section_list": ",".join(x["section"]["section_cd"] for x in picked),
@@ -696,14 +785,16 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
         job.log(prompt_kd=PROMPT_KD, req_cnt=len(picked), result_st="Q",
                 err_msg="AI 사용 금액 한도 소진 — 템플릿 글만", meta_json={"brief_id": brief_id, "slot": slot_cd})
     else:
+        ta = monotonic()
         try:
             r = ai_engine.call_json(FEATURE_CD, PROMPT_KD, {
                 "brief_json": json.dumps(inp, ensure_ascii=False), "max_chars": str(max_chars),
                 "slot_nm": slot["slot_nm"]}, SCHEMA)
+            tm["ai_ms"] = int((monotonic() - ta) * 1000)
             cand = str((r.get("data") or {}).get("text") or "").strip()
             ok, why = check_text(cand, inp, max_chars)
             if ok:
-                text, gen_st = cand, "A"          # 끝인사는 AI 가 closing 지시대로 매번 새로 쓴다
+                text, gen_st = fix_time_greeting(cand), "A"   # 끝인사는 AI 가 closing 지시대로 매번 새로 쓴다
                 if ctx.basis == "TODAY_NOW":
                     text = ensure_until(text, ctx)
             else:
@@ -718,6 +809,7 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
                     err_msg=None if ok else why, req_id=r.get("req_id") or job.req_id,
                     meta_json={"brief_id": brief_id, "slot": slot_cd})
         except (AiEngineError, AiBusyError, AiDbError) as e:
+            tm["ai_ms"] = int((monotonic() - ta) * 1000)
             errs.append(f"AI 호출 실패: {e}")
             job.log(prompt_kd=PROMPT_KD, req_cnt=len(picked), fail_cnt=1, result_st="F", err_msg=str(e)[:1000],
                     meta_json={"brief_id": brief_id, "slot": slot_cd})
@@ -734,8 +826,10 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
         except AiDbError:
             money = True
         if money:
+            tt = monotonic()
             try:
                 tts = ai_tts.synthesize(model_id, text, voice)
+                tm["tts_ms"] = int((monotonic() - tt) * 1000)
                 rel = audio_rel(key, bd, slot_cd)
                 _write_file(audio_abs(rel), tts["audio"])
                 fields.update({"tts_engine": tts["engine_cd"], "voice_cd": tts["voice"], "tts_chars": tts["chars"],
@@ -745,6 +839,7 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
                         extra_units=tts["chars"], cost_usd=tts["cost_usd"], latency_ms=tts["latency_ms"],
                         meta_json={"brief_id": brief_id, "slot": slot_cd, "voice": tts["voice"]})
             except (ProviderError, AiDbError, OSError, ValueError) as e:
+                tm["tts_ms"] = int((monotonic() - tt) * 1000)
                 errs.append(f"음성 생성 실패: {e}")
                 voice_msg = ai_tts.user_message(e)
                 _log_tts_fail(job, model_id, e, brief_id, slot_cd)
@@ -754,6 +849,8 @@ def run_brief(target: dict, slot_cd: str, now: datetime = None, brief_date: date
     fields.update({"gen_st": gen_st, "brief_text": text, "err_msg": " / ".join(errs) or None,
                    "mod_dt": now})                    # 집계 기준 시각 (중간 보고 'n시 n분 기준' 과 같게)
     brief_store.update_log(brief_id, fields)
+    tm["total_ms"] = int((monotonic() - t0) * 1000)
+    brief_store.save_timing(brief_id, tm)
     brief_store.insert_log_sections(brief_id, bd, key, [
         {"section_cd": x["section"]["section_cd"], "section_type": x["section"]["section_type"],
          "sort_ord": x["section"].get("sort_ord"), "data": x["data"]} for x in picked])
@@ -1055,4 +1152,59 @@ def clean_section(cur: dict, p: dict) -> dict:
         except (ValueError, IndexError):
             raise ValueError("기본 문구의 { } 짝이 맞지 않습니다. 변수는 {say} 처럼 씁니다.")
     out["msg_template"] = mt
+    return out
+
+
+# ── 관리 화면 (PC AI 관리 > 브리핑 설정) ──────────────────
+_HM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+TTS_ENGINES = ("OPENAI_TTS", "GOOGLE_TTS")
+
+
+def clean_config(vals: dict) -> dict:
+    """화면에서 고친 설정값 {키: 값} 검증 → 저장할 {키: 글자}. 틀리면 ValueError(화면에 그대로 보여 줄 문구).
+    화면에 내지 않는 키는 받지 않는다."""
+    spec = {s["key"]: s for s in brief_store.CFG_SPEC}
+    bad = [k for k in vals if k not in spec]
+    if bad:
+        raise ValueError(f"고칠 수 없는 설정입니다: {', '.join(bad)}")
+    out = {}
+    for k, v in vals.items():
+        s, label = spec[k], spec[k]["label"]
+        kind = s["kind"]
+        if kind == "int":
+            out[k] = str(_int_in(v, label, s["min"], s["max"]))
+        elif kind == "time":
+            t = str(v or "").strip()
+            if len(t) == 4 and t[1] == ":":
+                t = "0" + t
+            if not _HM_RE.match(t):
+                raise ValueError(f"{label}{josa(label, ('은', '는'))} 04:00 처럼 넣으세요.")
+            if not s["min"] <= t <= s["max"]:
+                raise ValueError(f"{label}{josa(label, ('은', '는'))} {s['min']}~{s['max']} 사이로 넣으세요.")
+            out[k] = t
+        elif kind == "kw":
+            words = list(dict.fromkeys(w.strip() for w in re.split(r"[,，\n]", str(v or "")) if w.strip()))
+            if not words:
+                raise ValueError(f"{label} 낱말을 하나 이상 넣으세요.")
+            long_w = [w for w in words if len(w) > 20]
+            if long_w:
+                raise ValueError(f"{label} 낱말이 너무 깁니다: {long_w[0]} (20자 이내)")
+            joined = ",".join(words)
+            if len(joined) > brief_store.CFG_VAL_MAX:
+                raise ValueError(f"{label} 낱말은 모두 합쳐 {brief_store.CFG_VAL_MAX}자 이내로 넣으세요. (지금 {len(joined)}자)")
+            out[k] = joined
+        else:                                         # tts_model / tts_voice — 아래에서 짝을 맞춰 본다
+            out[k] = str(v or "").strip()
+    if "TTS_MODEL_ID" in out or "TTS_DEFAULT_VOICE" in out:
+        c = brief_store.cfg()
+        model_id = out.get("TTS_MODEL_ID", c.get("TTS_MODEL_ID"))
+        m = ai_common_db.get_model(model_id) if model_id else None
+        if not m or m.get("engine_cd") not in TTS_ENGINES:
+            raise ValueError(f"음성 모델이 엔진·모델 탭에 없습니다: {model_id}")
+        if "TTS_MODEL_ID" in out and (m.get("use_yn") or "N") != "Y":
+            raise ValueError("사용 안 함인 음성 모델입니다. 엔진·모델 탭에서 먼저 사용으로 바꾸세요.")
+        voice = out.get("TTS_DEFAULT_VOICE", c.get("TTS_DEFAULT_VOICE"))
+        vs = [x["voice_cd"] for x in ai_tts.voices_of(model_id)]
+        if vs and voice not in vs:
+            raise ValueError("이 음성 모델에 없는 목소리입니다. 기본 목소리를 다시 고르세요.")
     return out

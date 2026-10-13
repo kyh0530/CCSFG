@@ -35,12 +35,12 @@ def get_list(
     shop_id:  str = Query(..., description="매장 ID"),
     live_yn:  str = Query("N",  description="전체조회 N / 활성만 Y"),
     stbmr_id: str = Query("",   description="분류 ID (빈값=전체)"),
-    hide_dp_n: str = Query("N", description="Y=미표시 지정 테이블(stb_dp_spc_yn='N') 제외"),
+    hide_space: str = Query("N", description="Y=공백 칸(stb_dp_spc_yn='Y', 배치도용 빈칸) 제외"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_list(conn, h_id, s_id, shop_id, live_yn, stbmr_id, hide_dp_n)
+        return fetch_list(conn, h_id, s_id, shop_id, live_yn, stbmr_id, hide_space)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 

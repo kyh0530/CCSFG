@@ -20,6 +20,10 @@ const playedIds = new Set();
 let priming = false;      // 소리 잠금 풀기용 무음 재생 중 (이때 나는 재생 이벤트는 화면에 반영하지 않는다)
 let primed = false;
 let noticeMode = false;   // 안내 음성 재생 중 — 파일이 없으면 조용히 (글은 화면에 이미 나와 있다)
+// 브리핑을 새로 만드는 동안(10~30초) 한 재생기에서 차례로: '만들고 있어요' 안내 → 잔잔한 배경음 반복 → 브리핑.
+// 운전 중 화면이 꺼져도 소리가 끊기지 않게 같은 재생기를 계속 쓴다 (iOS 는 소리 크기를 코드로 못 바꿔 배경음 파일 자체를 작게 만들었다)
+let waitPhase = null;     // null | 'ment' | 'bgm'
+const BGM_URL = `${(import.meta.env && import.meta.env.BASE_URL) || '/webcc-mobile/'}brief_wait.mp3`;
 
 function emit(patch) {
   state = { ...state, ...patch };
@@ -33,14 +37,21 @@ function ensureAudio() {
   const on = (ev, fn) => audio.addEventListener(ev, () => { if (!priming) fn(); });
   on('playing', () => emit({ playing: true, loading: false, error: '' }));
   on('pause', () => emit({ playing: false }));
-  on('ended', () => emit({ playing: false, current: 0 }));
+  on('ended', () => {
+    if (waitPhase === 'ment') { startBgm(); return; }   // 안내가 끝나면 배경음으로
+    emit({ playing: false, current: 0 });
+  });
   on('waiting', () => emit({ loading: true }));
   on('timeupdate', () => emit({ current: audio.currentTime || 0 }));
   on('loadedmetadata', () => emit({ duration: audio.duration || 0 }));
-  on('error', () => emit({
-    playing: false, loading: false,
-    error: noticeMode ? '' : '음성을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.',
-  }));
+  on('error', () => {
+    if (waitPhase === 'ment') { startBgm(); return; }    // 안내 파일이 아직 없으면 배경음만
+    if (waitPhase === 'bgm') { waitPhase = null; emit({ playing: false, loading: false }); return; }
+    emit({
+      playing: false, loading: false,
+      error: noticeMode ? '' : '음성을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.',
+    });
+  });
   return audio;
 }
 
@@ -76,6 +87,44 @@ export function primeAudio() {
   else done();
 }
 
+function startBgm() {
+  const a = ensureAudio();
+  waitPhase = 'bgm';
+  a.loop = true;
+  a.src = BGM_URL;
+  const p = a.play();
+  if (p?.catch) p.catch(() => {});
+}
+
+/**
+ * 브리핑을 새로 만드는 동안 들려줄 것 — '브리핑을 만들고 있어요' 안내(목소리별 공통 파일) 뒤 잔잔한 배경음 반복.
+ * 만들기를 누른 뒤 응답이 늦을 때 부른다. 끝은 playBrief/playNotice(같은 재생기 src 교체) 또는 stopWaiting.
+ */
+export function startWaiting(target) {
+  if (!target) return;
+  const a = ensureAudio();
+  noticeMode = true;
+  waitPhase = 'ment';
+  a.loop = false;
+  a.src = `/api/ai-brief/notice?${new URLSearchParams({ ...target, code: 'WAIT' })}`;
+  emit({ briefId: 'wait', current: 0, duration: 0, error: '' });
+  const p = a.play();
+  if (p?.catch) p.catch(() => startBgm());
+}
+
+export function stopWaiting() {
+  if (!waitPhase) return;
+  waitPhase = null;
+  if (audio) { audio.loop = false; audio.pause(); }
+  emit({ playing: false, loading: false });
+}
+
+/** 만드는 동안 대기 소리를 켜 두는 묶음 — 응답이 delay(ms) 안에 오면 아무 소리도 내지 않는다 (저장된 브리핑) */
+export function waitWhile(target, delay = 700) {
+  const timer = setTimeout(() => startWaiting(target), delay);
+  return () => clearTimeout(timer);
+}
+
 /**
  * 고른 날짜(와 오늘이면 종류)의 브리핑 — 서버가 저장본이 있으면 그대로, 없으면 지금 만든다.
  * 반환 { brief, slot_cd } / 실패는 Error(사유)
@@ -92,6 +141,8 @@ export function playBrief(brief) {
   if (!brief?.brief_id || !brief.has_audio) return;
   const a = ensureAudio();
   noticeMode = false;
+  waitPhase = null;
+  a.loop = false;
   if (state.briefId !== brief.brief_id) {
     a.src = `/api/ai-brief/audio?brief_id=${brief.brief_id}`;
     emit({ briefId: brief.brief_id, current: 0, duration: 0, error: '' });
@@ -116,6 +167,8 @@ export function playNotice(target, code) {
   if (!target || !code) return;
   const a = ensureAudio();
   noticeMode = true;
+  waitPhase = null;
+  a.loop = false;
   a.src = `/api/ai-brief/notice?${new URLSearchParams({ ...target, code })}`;
   emit({ briefId: `notice:${code}`, current: 0, duration: 0, error: '' });
   a.playbackRate = state.rate;
@@ -147,7 +200,9 @@ export function seekBrief(sec) {
 
 /** 로그아웃 등 — 재생을 멈추고 비운다 */
 export function stopBrief() {
+  waitPhase = null;
   if (audio) {
+    audio.loop = false;
     audio.pause();
     audio.removeAttribute('src');
     try { audio.load(); } catch { /* 무시 */ }

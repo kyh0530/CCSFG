@@ -5,7 +5,10 @@
  *   상태(N=정상/S=품절/P=준비중/B=공백), 사용여부, 순서, 태블릿명, 배지
  *
  * 백엔드: /api/goods-tablet-cret (list, save)
- * 저장 테이블: goods_tablet (h_id, s_id, shop_id, gd_id PK 4개)
+ * 저장 테이블: goods_tablet (h_id, s_id, shop_id, gd_id PK 4개) — cubeQR 메뉴 조회도 같은 값을 쓴다
+ * 고친 칸만 저장한다(행의 _chg — PC GoodsTabletCret 와 같은 규칙). 목록에 보이는 순서·사용 등
+ * 상품 등록 값은 그대로 저장하지 않는다. 태블릿명(gdt_nm)·순서는 비우면 상품 등록 값을 따른다.
+ * 배지는 "텍스트|#색상" 또는 텍스트만 (cubeQR·CubeOrder 가 같은 형식을 읽는다)
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import MobileToolbar, { filterStyles as fs } from './MobileToolbar';
@@ -22,6 +25,19 @@ const STATUS_LIST = [
   { value: 'B', label: '공백',  color: '#94a3b8', bg: '#f3f4f6' },
 ];
 const getStatusStyle = (v) => STATUS_LIST.find(o => o.value === v) || STATUS_LIST[0];
+
+/* 배지 "텍스트|#색상" → { text, color } — PC GoodsTabletCret·CubeStation 배지 편집기와 같은 규칙
+   (마지막 '|' 뒤가 '#' 로 시작하면 색상, 색상 없으면 회색, 흰색 배경은 진한 글자) */
+const BADGE_MAX = 20;   // goods_tablet.badge NVARCHAR(20)
+const BADGE_DEFAULT_BG = '#6b7280';
+const parseBadge = (v) => {
+  const s = String(v || '');
+  const idx = s.lastIndexOf('|');
+  const hasColor = idx > 0 && s.substring(idx + 1).startsWith('#');
+  const color = hasColor ? s.substring(idx + 1) : BADGE_DEFAULT_BG;
+  const white = color.toLowerCase() === '#ffffff';
+  return { text: (hasColor ? s.substring(0, idx) : s).trim(), color, fg: white ? '#1e293b' : '#fff', white };
+};
 
 const GoodsTabletCretMobile = ({ user, onBack, onMenuOpen }) => {
   /* ── 공통 상태 ── */
@@ -85,7 +101,7 @@ const GoodsTabletCretMobile = ({ user, onBack, onMenuOpen }) => {
     if (!searchNm.trim()) return data;
     const kw = searchNm.trim().toUpperCase();
     return data.filter(r =>
-      (r.gd_nm || '').toUpperCase().includes(kw) ||
+      (r.gdt_nm || '').toUpperCase().includes(kw) ||
       (r.goods_nm || '').toUpperCase().includes(kw) ||
       (r.gd_id || '').toUpperCase().includes(kw)
     );
@@ -97,7 +113,7 @@ const GoodsTabletCretMobile = ({ user, onBack, onMenuOpen }) => {
   /* ── 필드 변경 ── */
   const handleChange = useCallback((uid, key, value) => {
     setData(prev => prev.map(r =>
-      r._uid === uid ? { ...r, [key]: value, _dirty: true } : r
+      r._uid === uid ? { ...r, [key]: value, _dirty: true, _chg: [...new Set([...(r._chg || []), key])] } : r
     ));
   }, []);
 
@@ -126,7 +142,12 @@ const GoodsTabletCretMobile = ({ user, onBack, onMenuOpen }) => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-              rows: dirtyRows,
+              // 상품ID + 고친 칸만 (백엔드는 _chg 에 든 컬럼만 저장)
+              rows: dirtyRows.map(r => {
+                const out = { gd_id: r.gd_id, _chg: r._chg || [] };
+                out._chg.forEach(k => { out[k] = r[k]; });
+                return out;
+              }),
             }),
           });
           if (!res) return;
@@ -269,26 +290,33 @@ const GoodsTabletCretMobile = ({ user, onBack, onMenuOpen }) => {
                 <span style={st.fieldLabel}>순서</span>
                 <input type="number" inputMode="numeric"
                   style={st.numInput}
-                  value={item.sort_no ?? 0}
-                  onChange={e => handleChange(item._uid, 'sort_no', e.target.value === '' ? 0 : Number(e.target.value))} />
+                  value={item.sort_no ?? ''}
+                  onChange={e => handleChange(item._uid, 'sort_no', e.target.value === '' ? '' : Number(e.target.value))} />
               </div>
 
               {/* 태블릿명 */}
               <div style={st.fieldRow}>
                 <span style={st.fieldLabel}>태블릿명</span>
                 <input style={st.input}
-                  value={item.gd_nm || ''}
-                  onChange={e => handleChange(item._uid, 'gd_nm', e.target.value)}
+                  value={item.gdt_nm || ''}
+                  onChange={e => handleChange(item._uid, 'gdt_nm', e.target.value)}
                   placeholder={item.goods_nm || '태블릿 표시명'} />
               </div>
 
-              {/* 배지 */}
+              {/* 배지 ("추천|#FF6B6B" 처럼 색상 지정 가능) */}
               <div style={{ ...st.fieldRow, marginBottom: 0 }}>
                 <span style={st.fieldLabel}>배지</span>
                 <input style={st.input}
-                  value={item.badge || ''}
+                  value={item.badge || ''} maxLength={BADGE_MAX}
                   onChange={e => handleChange(item._uid, 'badge', e.target.value)}
-                  placeholder="NEW, HOT 등" />
+                  placeholder="추천 또는 추천|#FF6B6B" />
+                {(() => {
+                  const b = parseBadge(item.badge);
+                  return b.text ? (
+                    <span style={{ ...st.badgePreview, background: b.color, color: b.fg,
+                      border: b.white ? '1px solid #d1d5db' : '1px solid transparent' }}>{b.text}</span>
+                  ) : null;
+                })()}
               </div>
             </div>
           ))
@@ -382,6 +410,10 @@ const st = {
   numInput: {
     width: 70, padding: '6px 8px', fontSize: 13, border: '1px solid #d1d5db',
     borderRadius: 6, outline: 'none', textAlign: 'center', boxSizing: 'border-box',
+  },
+  badgePreview: {
+    fontSize: 10, fontWeight: 700, color: '#fff', padding: '3px 8px', borderRadius: 10,
+    flexShrink: 0, maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
   },
 
   /* 버튼 */

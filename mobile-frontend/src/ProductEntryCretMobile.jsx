@@ -3,6 +3,7 @@
  *
  * 일자 선택 → 생산가능 품목 전체 리스트(0수량) → 생산량 입력만으로 저장.
  * 카드 UI: 상품명, 단가, 전일생산/판매/폐기, 생산량 ± 입력
+ * 목록 순서·묶음 제목 줄·빈 줄은 PC [생산품등록]에서 정한 생산표 그대로 (line_kd 'T'/'B').
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import MobileToolbar from './MobileToolbar';
@@ -14,6 +15,9 @@ import ConfirmDialog from './ConfirmDialog';
 import VirtualList from './VirtualList';
 
 const ITEM_HEIGHT = 84;  // 카드 1행 슬롯 (padding+headerRow+inputRow+marginBottom)
+const TITLE_HEIGHT = 30; // 묶음 제목 줄 (생산품등록의 '제목' 줄)
+const BLANK_HEIGHT = 16; // 빈 줄
+const rowHeight = (r) => (r.line_kd === 'T' ? TITLE_HEIGHT : r.line_kd === 'B' ? BLANK_HEIGHT : ITEM_HEIGHT);
 
 const ProductEntryCretMobile = ({ user, onBack, onMenuOpen }) => {
   const [filters, setFilters] = useState({
@@ -74,10 +78,10 @@ const ProductEntryCretMobile = ({ user, onBack, onMenuOpen }) => {
   const visibleRows = useMemo(() => {
     if (!searchText.trim()) return rows;
     const s = searchText.trim().toLowerCase();
-    return rows.filter(r =>
+    return rows.filter(r => !r.line_kd && (
       (r.prd_id || '').toLowerCase().includes(s) ||
       (r.prd_nm || '').toLowerCase().includes(s)
-    );
+    ));
   }, [rows, searchText]);
 
   /* ── 수량 변경 ── */
@@ -167,7 +171,7 @@ const ProductEntryCretMobile = ({ user, onBack, onMenuOpen }) => {
 
       <VirtualList
         items={!searched ? [] : visibleRows}
-        itemHeight={ITEM_HEIGHT}
+        itemHeight={rowHeight}
         overscan={6}
         scrollResetKey={`${searched}|${searchText}|${dates.date}|${filters.shop_id}`}
         containerStyle={{ flex: 1, overflowY: 'auto', padding: '4px 12px 0', WebkitOverflowScrolling: 'touch' }}
@@ -178,6 +182,12 @@ const ProductEntryCretMobile = ({ user, onBack, onMenuOpen }) => {
         }
         footer={<div style={{ height: 'calc(16px + env(safe-area-inset-bottom))' }} />}
         renderItem={(r) => (
+          r.line_kd === 'B' ? <div key={r._uid} style={{ height: BLANK_HEIGHT }} />
+          : r.line_kd === 'T' ? (
+            <div key={r._uid} style={st.lineTitle}>
+              <span style={st.lineTitleBar} />{r.prd_nm}
+            </div>
+          ) : (
             <div key={r._uid} style={{
               ...st.card,
               ...((r.prd_qty || 0) > 0 ? { borderLeft: `3px solid ${BRAND}` } : {}),
@@ -217,6 +227,7 @@ const ProductEntryCretMobile = ({ user, onBack, onMenuOpen }) => {
                 </div>
               </div>
             </div>
+          )
         )}
       />
 
@@ -258,6 +269,15 @@ const st = {
   card: {
     background: '#fff', borderRadius: 10, padding: '6px 10px 8px',
     marginBottom: 5, boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+  },
+  lineTitle: {
+    height: TITLE_HEIGHT, boxSizing: 'border-box', padding: '0 4px 6px',
+    display: 'flex', alignItems: 'flex-end', gap: 6,
+    fontSize: 13, fontWeight: 800, color: '#1f2937',
+    overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
+  },
+  lineTitleBar: {
+    width: 3, height: 13, borderRadius: 2, background: BRAND, flexShrink: 0, marginBottom: 1,
   },
   headerRow: {
     display: 'flex', alignItems: 'center', gap: 6,

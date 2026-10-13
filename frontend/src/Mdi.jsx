@@ -77,6 +77,7 @@ const GoodsEasyCret = lazy(() => import('./GoodsEasyCret'));
 const GoodsAiTrans = lazy(() => import('./GoodsAiTrans'));  // 상품 다국어 자동전환 (AI)
 const GoodsVrf = lazy(() => import('./GoodsVrf'));
 const GoodsSoldoutMng = lazy(() => import('./GoodsSoldoutMng'));
+const GoodsTabletCret = lazy(() => import('./GoodsTabletCret'));  // 태블릿 상품 관리 (태블릿·cubeQR 메뉴 옵션)
 const PrinterGdCret = lazy(() => import('./PrinterGdCret'));
 const GoodsAddFctCret = lazy(() => import('./GoodsAddFctCret'));
 const GoodsKioskOptMapCret = lazy(() => import('./GoodsKioskOptMapCret'));
@@ -208,6 +209,7 @@ const PAGE_MAP = {
   m_goods_ai_trans: GoodsAiTrans,
   m_goods_vrf: GoodsVrf,
   m_goods_soldout_mng: GoodsSoldoutMng,
+  m_good_tablet_cret: GoodsTabletCret,
   m_pos_printer_gd_cret: PrinterGdCret,
   m_goods_add_fct_cret: GoodsAddFctCret,
   m_goods_kiosk_opt_map: GoodsKioskOptMapCret,

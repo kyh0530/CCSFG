@@ -3,7 +3,7 @@ sms_send_router.py  –  SMS 발송 API (/api/sms-send)  (PB w_sms_cret 발송/�
 
 - GET  /config  : 발신번호(HEADQUARTERS.SMS_TEL_NB)·무료거부번호·SureM 활성 프리필
 - POST /send    : SMS/LMS 대량 발송(80byte 자동분류, 광고 wrap, 금일제외, 예약)
-- GET  /history : 발송내역(원격 suredata_log)
+- GET  /history : 발송내역(원격 suredata_log) — 비권한자는 수신번호 가운데 마스킹
 
 발송은 권한자(can_unmask)만. 수신번호는 팝업의 마스킹 전화를 신뢰하지 않고
 cs_id 로 customer 를 서버 재조회(resolve_recipients). SureM 미설정 시 dry-run.
@@ -15,6 +15,7 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from common_db import get_db
+from mask_utils import mask_tel
 from crm._crm_common import get_session, require_access, can_unmask, scope_shop_user
 from crm.sms_send_db import (
     resolve_recipients, fetch_today_sent_phones, fetch_history,
@@ -241,7 +242,13 @@ def get_history_api(
     p_id = session.get('p_id') or h_id
     try:
         rows = fetch_history(p_id, shop_id, fromDate, toDate)
-        return {"rows": rows, "surem_enabled": surem_enabled()}
+        # 고객 정보관리와 같은 방식: 권한자는 원본(화면이 가운데 가림, 선택 행만 전체 표시),
+        # 비권한자는 서버에서 가린 값만.
+        allow = can_unmask(session)
+        if not allow:
+            for r in rows:
+                r['callphone'] = mask_tel(r.get('callphone'))
+        return {"rows": rows, "surem_enabled": surem_enabled(), "can_unmask": allow}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"발송내역 조회 오류: {e}") from e
 

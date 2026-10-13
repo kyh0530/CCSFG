@@ -4,6 +4,7 @@ stt_bsn_mst 기반 매장별 매출·객수·객단가·성장률 집계 + 등�
 """
 import pyodbc
 from decimal import Decimal
+from common_db import build_bid_filter
 
 
 def _clean(val):
@@ -25,9 +26,11 @@ def fetch_shop_benchmark(conn: pyodbc.Connection, h_id: str, s_id: str,
     반환: { kpi: {...}, stores: [...] }
     """
     cur = conn.cursor()
+    # 지사는 매장(SHOP b) 기준 - 매출 테이블 b_id 는 NULL
+    bid_sql, bid_params = build_bid_filter(b_id, "b.b_id")
 
     # ── 기준기간 매장별 집계 ──
-    sql_cur = """
+    sql_cur = f"""
         SELECT
             a.shop_id,
             b.shop_nm,
@@ -39,19 +42,19 @@ def fetch_shop_benchmark(conn: pyodbc.Connection, h_id: str, s_id: str,
             ON b.h_id = a.h_id AND b.shop_id = a.shop_id
         WHERE a.h_id = ?
           AND a.s_id = CASE ISNULL(?, '') WHEN '' THEN a.s_id ELSE ? END
-          AND a.b_id = CASE ISNULL(?, '') WHEN '' THEN a.b_id ELSE ? END
+          {bid_sql}
           AND a.bsn_dt BETWEEN ? AND ?
           AND b.live_yn = 'Y'
         GROUP BY a.shop_id, b.shop_nm
     """
-    params_cur = [fm_dt, to_dt, h_id, s_id, s_id, b_id, b_id, fm_dt, to_dt]
+    params_cur = [fm_dt, to_dt, h_id, s_id, s_id, *bid_params, fm_dt, to_dt]
     cur.execute(sql_cur, params_cur)
     columns_cur = [desc[0] for desc in cur.description]
     rows_cur = [dict(zip(columns_cur, [_clean(v) for v in row]))
                 for row in cur.fetchall()]
 
     # ── 비교기간 매장별 집계 (성장률용) ──
-    sql_cmp = """
+    sql_cmp = f"""
         SELECT
             a.shop_id,
             SUM(a.sb_real_amt - a.sb_dst_amt)  AS net_amt
@@ -60,12 +63,12 @@ def fetch_shop_benchmark(conn: pyodbc.Connection, h_id: str, s_id: str,
             ON b.h_id = a.h_id AND b.shop_id = a.shop_id
         WHERE a.h_id = ?
           AND a.s_id = CASE ISNULL(?, '') WHEN '' THEN a.s_id ELSE ? END
-          AND a.b_id = CASE ISNULL(?, '') WHEN '' THEN a.b_id ELSE ? END
+          {bid_sql}
           AND a.bsn_dt BETWEEN ? AND ?
           AND b.live_yn = 'Y'
         GROUP BY a.shop_id
     """
-    params_cmp = [h_id, s_id, s_id, b_id, b_id, cmp_fm_dt, cmp_to_dt]
+    params_cmp = [h_id, s_id, s_id, *bid_params, cmp_fm_dt, cmp_to_dt]
     cur.execute(sql_cmp, params_cmp)
     cmp_map = {}
     for row in cur.fetchall():

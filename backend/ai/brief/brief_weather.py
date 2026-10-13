@@ -3,9 +3,11 @@
 · API: 공공데이터포털 기상청 단기예보 VilageFcstInfoService_2.0/getVilageFcst
        키는 기존 날씨 수집(weather_collector.py)과 같은 WEBCC_WEATHER_FCST_API_KEY (같은 서비스의 다른 기능)
 · 격자: 매장 위경도(shop_lat/shop_lng, 매장등록 화면 카카오 지오코딩) → 기상청 격자(nx, ny).
-        좌표가 없으면 매장 관측소(stn_id)의 격자, 그것도 없으면 서울. 브리핑 설정(ai_brief_target.wthr_nx/ny)이 있으면 그 값.
+        좌표가 없으면 매장 등록에서 고른 관측소(stn_id)의 격자, 그것도 없으면 예보를 말하지 않는다 (예전엔 서울).
+        브리핑 설정(ai_brief_target.wthr_nx/ny)이 있으면 그 값.
 · 캐시: 공통 DB ai_brief_weather (격자 × 날짜). 같은 격자 매장은 한 번만 받는다. 더 새 발표가 나오면 다시 받는다.
 · 어제·과거 실제 날씨는 센터 DB SYS_WEATHER_DAILY (weather_collector.py 가 채움, 관측소 6곳) — brief_db.weather_hist
+  매장이 관측소 6곳 중 한 곳에서 WX_STN_MAX_KM(20km) 안일 때만 쓴다 (station_for)
 """
 import logging
 import math
@@ -52,13 +54,50 @@ def latlon_to_grid(lat: float, lon: float) -> tuple:
     return int(math.floor(ra * math.sin(theta) + xo + 0.5)), int(math.floor(ro - ra * math.cos(theta) + yo + 0.5))
 
 
-def grid_of(target: dict, shop: dict) -> tuple:
+# 실측 날씨를 모으는 관측소 6곳의 위치 (기상청 ASOS 지점 위경도) — 매장이 관측소에서 얼마나 떨어졌는지 잰다
+STN_LATLON = {"108": (37.5714, 126.9658), "112": (37.4777, 126.6249), "133": (36.3720, 127.3721),
+              "143": (35.8780, 128.6530), "156": (35.1729, 126.8916), "159": (35.1047, 129.0320)}
+
+
+def _latlon(shop: dict):
+    lat, lng = shop.get("shop_lat"), shop.get("shop_lng")
+    return (lat, lng) if lat and lng and 33.0 < lat < 39.0 and 124.0 < lng < 132.0 else None
+
+
+def _km(a: tuple, b: tuple) -> float:
+    la1, lo1, la2, lo2 = (math.radians(x) for x in (*a, *b))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(h))
+
+
+def station_for(shop: dict, max_km: float):
+    """지난 날짜 실측 날씨에 쓸 관측소 → stn_id / 믿을 만한 관측소가 없으면 None (그 매장은 실측 날씨를 말하지 않는다).
+    관측소가 6곳(서울·인천·대전·대구·광주·부산)뿐이라 수원·파주 매장에 서울 날씨를 말하던 것 (2026-10-02 사용자:
+    6곳에 해당하지 않으면 안 나오는 게 좋다).
+      · 매장 좌표가 있으면: 매장에 지정한 관측소, 아니면 가장 가까운 관측소가 max_km 안일 때만
+      · 좌표가 없으면: 매장 등록에서 관측소를 직접 고른 매장만 (미지정은 예전처럼 서울로 보지 않는다)"""
+    if not shop:
+        return None
+    set_stn = str(shop.get("stn_id") or "").strip() if shop.get("stn_set") else ""
+    pos = _latlon(shop)
+    if not pos:
+        return set_stn or None
+    if set_stn in STN_LATLON and _km(pos, STN_LATLON[set_stn]) <= max_km:
+        return set_stn
+    near = min(STN_LATLON, key=lambda s: _km(pos, STN_LATLON[s]))
+    return near if _km(pos, STN_LATLON[near]) <= max_km else None
+
+
+def grid_of(target: dict, shop: dict, max_km: float = 20):
+    """오늘 예보를 받을 격자 → (nx, ny) / 위치를 모르면 None (예보를 말하지 않는다).
+    브리핑 설정 격자 > 매장 좌표(그 동네 격자) > 믿을 만한 관측소의 격자. 예전엔 모르면 서울이었다."""
     if target.get("wthr_nx") and target.get("wthr_ny"):
         return int(target["wthr_nx"]), int(target["wthr_ny"])
-    lat, lng = shop.get("shop_lat"), shop.get("shop_lng")
-    if lat and lng and 33.0 < lat < 39.0 and 124.0 < lng < 132.0:
-        return latlon_to_grid(lat, lng)
-    return STN_TO_GRID.get(str(shop.get("stn_id") or "108"), STN_TO_GRID["108"])
+    pos = _latlon(shop or {})
+    if pos:
+        return latlon_to_grid(*pos)
+    stn = station_for(shop or {}, max_km)
+    return STN_TO_GRID.get(stn) if stn else None
 
 
 def latest_base(now: datetime) -> datetime:

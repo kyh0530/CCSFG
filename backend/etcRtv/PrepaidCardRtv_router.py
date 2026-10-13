@@ -105,11 +105,13 @@ def get_usage_detail(
     shop_id: str = Query("ALL", description="매장 ID"),
     fm_dt:   str = Query(..., description="시작일 YYYY-MM-DD"),
     to_dt:   str = Query(..., description="종료일 YYYY-MM-DD"),
+    inc_orphan: str = Query("N", description="주문 미연결 사용(차감) 건 포함 Y/N"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     _get_username(request)
     try:
-        return fetch_prepaid_usage_detail(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+        return fetch_prepaid_usage_detail(conn, h_id, s_id, shop_id, fm_dt, to_dt,
+                                          inc_orphan=(inc_orphan or "").upper() == "Y")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"사용 내역 조회 오류: {e}") from e
 

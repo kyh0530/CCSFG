@@ -2,7 +2,7 @@
 stt_bsn_mst_router.py  –  마감 매출 분석 API 라우터
 
 PB 원본: w_stt_bsn_mst (ERP 전송 기능 제거)
-- 조회 + 엑셀 일괄 등록(INSERT) + 선택 행 삭제(DELETE)
+- 조회 + 엑셀 일괄 등록(INSERT) + 선택 행 삭제(DELETE — 그날 매출 원장·마감 집계 전체)
 - 등록/삭제는 대리점 이상 권한(CC마스터 / 관리자 A / 대리점·파트너 P)만 허용
 - DB 쿼리는 stt_bsn_mst_db.py에 분리
 - Depends(get_db) 패턴으로 DB 연결 관리
@@ -182,7 +182,7 @@ def post_delete(
     request: Request,
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    """조회 그리드에서 선택한 (매장, 일자) 마감 매출 삭제"""
+    """조회 그리드에서 선택한 (매장, 일자)의 마감 매출 + 그날 매출 원장·마감 집계 전체 삭제"""
     session = _require_manage(request)
     if not body.h_id:
         raise HTTPException(status_code=400, detail="본사 정보가 없습니다.")
@@ -191,9 +191,12 @@ def post_delete(
     try:
         _check_hq_scope(conn, session, body.h_id)
         keys = [{"s_id": k.s_id, "shop_id": k.shop_id, "bsn_dt": k.bsn_dt} for k in body.keys]
-        return bulk_delete_stt_bsn_mst(conn, body.h_id, keys, body.s_id)
+        return bulk_delete_stt_bsn_mst(conn, body.h_id, keys, body.s_id,
+                                       username=session.get("username", ""))
     except HTTPException:
         raise
+    except ValueError as e:   # 삭제 기간 초과
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         conn.rollback()
         raise HTTPException(status_code=500, detail=f"삭제 오류: {e}") from e

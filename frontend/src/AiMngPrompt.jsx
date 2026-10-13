@@ -4,6 +4,7 @@
  * 개선 순서
  *   1. 버전을 골라 [새 버전으로 복사] → 지시문 고치기 → 바꾼 이유 적고 [저장] (작성중)
  *   2. [샘플 테스트] — 새 버전과 지금 쓰는 버전을 같은 메뉴명으로 나란히 돌려 비교 (DB 에 쓰지 않음)
+ *      지원하는 기능(kind.testable)만 보인다. 저장된 샘플 목록은 2026-10-02 사용자 요청으로 뺐다 (안 씀) — 원문은 직접 넣는다.
  *   3. [사용 시작] — 이전 사용 버전은 종료. 언제든 예전 버전을 골라 다시 [사용 시작] 하면 되돌리기
  *   (실제 요청 일부에만 새 버전을 쓰는 "일부 적용"은 2026-09-30 사용자 요청으로 뺐다 — 화면이 복잡해서)
  * 출력 형식(JSON)·결과 검사·길이 제한은 코드에 고정이라 지시문을 잘못 고쳐도 상품에 이상한 값이 들어가지 않는다.
@@ -45,11 +46,9 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [raiseCache, setRaiseCache] = useState(false);
-  const [samples, setSamples] = useState([]);
   const [testText, setTestText] = useState('');
   const [compare, setCompare] = useState(true);
   const [testRes, setTestRes] = useState(null);
-  const [newSample, setNewSample] = useState({ src_text: '', memo: '' });
 
   const ctrlRef = useRef(null);
   useEffect(() => () => { ctrlRef.current?.abort(); }, []);
@@ -80,17 +79,13 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
     if (!k) return;
     setLoading(true);
     try {
-      const [d, s] = await Promise.all([
-        apiFetchRaw('/api/ai-mng/prompt/list', { feature_cd: k.feature_cd, prompt_kd: k.prompt_kd }, { signal: signal() }),
-        apiFetchRaw('/api/ai-mng/sample/list', { feature_cd: k.feature_cd, prompt_kd: k.prompt_kd }),
-      ]);
+      const d = await apiFetchRaw('/api/ai-mng/prompt/list', { feature_cd: k.feature_cd, prompt_kd: k.prompt_kd },
+        { signal: signal() });
       const rows = (d?.rows || []).map(r => ({
         ...r, ver_nm: `v${r.prompt_ver}`, st_nm: ST_LABEL[r.status] || r.status,
       }));
       setVersions(rows);
       setDefaultPrompt(d?.default || null);
-      setSamples(s?.rows || []);
-      setTestText(prev => prev || (s?.rows || []).filter(x => x.use_yn !== 'N').map(x => x.line || x.src_text).join('\n'));
       const pick = rows.find(r => r.prompt_id === keepId) || rows.find(r => r.status === 'ACTIVE') || rows[0] || null;
       setSel(pick);
       setEditing(false);
@@ -148,7 +143,8 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
           model_id: form.model_id || null, params_json: form.params_json || null,
         }),
       });
-      onMsg('저장했습니다. 샘플 테스트로 결과를 확인한 뒤 사용 시작하세요.', 'success');
+      onMsg(kind.testable === false ? '저장했습니다. [사용 시작]을 누르면 적용됩니다.'
+        : '저장했습니다. 샘플 테스트로 결과를 확인한 뒤 사용 시작하세요.', 'success');
       await loadKinds();
       await loadVersions(kind, r?.prompt_id);
     } catch (e) { onMsg(`저장 오류: ${e.message}`, 'error'); } finally { setLoading(false); }
@@ -204,28 +200,6 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
                    otherLabel: againstActive ? `사용중 v${activeVer.prompt_ver}` : '코드 기본' });
     } catch (e) { onMsg(`샘플 테스트 오류: ${e.message}`, 'error'); } finally { setLoading(false); }
   };
-
-  const addSample = async () => {
-    if (!newSample.src_text.trim()) return;
-    try {
-      // 한 줄 그대로 보낸다 — 서버가 기능 규칙으로 종류를 나눈다 (상품 다국어: "[분류] 홀케이크" → 분류명)
-      await apiFetchRaw('/api/ai-mng/sample/save', null, {
-        method: 'POST',
-        body: JSON.stringify({ feature_cd: kind.feature_cd, prompt_kd: kind.prompt_kd, line: newSample.src_text,
-                               memo: newSample.memo, sort_no: (samples.length + 1) * 10 }),
-      });
-      setNewSample({ src_text: '', memo: '' });
-      const s = await apiFetchRaw('/api/ai-mng/sample/list', { feature_cd: kind.feature_cd, prompt_kd: kind.prompt_kd });
-      setSamples(s?.rows || []);
-    } catch (e) { onMsg(`샘플 저장 오류: ${e.message}`, 'error'); }
-  };
-
-  const delSample = (sid) => confirm('이 샘플을 지울까요?', async () => {
-    try {
-      await apiFetchRaw('/api/ai-mng/sample/delete', null, { method: 'POST', body: JSON.stringify({ sample_id: sid }) });
-      setSamples(p => p.filter(x => x.sample_id !== sid));
-    } catch (e) { onMsg(`샘플 삭제 오류: ${e.message}`, 'error'); }
-  }, 'error');
 
   const canEdit = editing;
   const langs = ['en', 'zh', 'ja'];
@@ -342,7 +316,8 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
               )}
             </div>
 
-            {/* 샘플 테스트 */}
+            {/* 샘플 테스트 — 지원하는 기능만 (브리핑은 매장 매출로 만들어져 줄 단위 원문이 없다) */}
+            {kind.testable !== false && (
             <div style={{ marginTop: 16, paddingTop: 10, borderTop: '1px solid #e5e7eb' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <b>샘플 테스트</b>
@@ -360,10 +335,6 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
                     {' '}{activeVer ? `사용중 v${activeVer.prompt_ver}` : '코드 기본'} 과 나란히 비교
                   </label>
                 )}
-                <button type="button" className="toolbar-btn new"
-                        onClick={() => setTestText(samples.filter(x => x.use_yn !== 'N').map(x => x.line || x.src_text).join('\n'))}>
-                  샘플 목록 불러오기
-                </button>
               </div>
 
               {testRes && (
@@ -409,37 +380,8 @@ export default function AiMngPrompt({ onMsg, confirm, setLoading, refreshKey }) 
                   <div style={{ color: '#9ca3af', marginTop: 4 }}>노란 칸 = 두 버전 결과가 다른 곳</div>
                 </div>
               )}
-
-              {/* 샘플 관리 */}
-              <div style={{ marginTop: 14 }}>
-                <b>저장된 샘플</b> <span style={{ color: '#9ca3af' }}>(프롬프트를 바꿀 때마다 같은 목록으로 비교)</span>
-                <div style={{ display: 'flex', gap: 6, margin: '6px 0' }}>
-                  <ClearableInput value={newSample.src_text}
-                    onChange={e => setNewSample(p => ({ ...p, src_text: e.target.value }))}
-                    onClear={() => setNewSample(p => ({ ...p, src_text: '' }))}
-                    placeholder="원문 (예: 아메리카노(ICE) / [분류] 커피)" className="placeholder-faint"
-                    style={{ ...INPUT_STYLE, width: 240 }} />
-                  <ClearableInput value={newSample.memo}
-                    onChange={e => setNewSample(p => ({ ...p, memo: e.target.value }))}
-                    onClear={() => setNewSample(p => ({ ...p, memo: '' }))}
-                    placeholder="확인하려는 점" className="placeholder-faint"
-                    style={{ ...INPUT_STYLE, width: 200 }} />
-                  <button type="button" className="toolbar-btn new" onClick={addSample}>추가</button>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {samples.map(s => (
-                    <span key={s.sample_id} title={s.memo || ''} style={{
-                      fontSize: 11, padding: '2px 4px 2px 8px', borderRadius: 10, background: '#f3f4f6',
-                      display: 'inline-flex', alignItems: 'center', gap: 4,
-                    }}>
-                      {s.line || s.src_text}
-                      <button type="button" onClick={() => delSample(s.sample_id)}
-                              style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#9ca3af' }}>×</button>
-                    </span>
-                  ))}
-                </div>
-              </div>
             </div>
+            )}
           </>
         )}
       </div>

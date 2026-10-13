@@ -17,9 +17,22 @@
  *     → 재시도해도 같은 번호로 들어가므로 같은 상품이 두 번 등록되지 않는다
  *   · 백엔드는 '이미 있으면 수정, 없으면 등록'으로 처리한다
  * 그래서 실패하면 그대로 다시 저장하면 된다.
+ *
+ * addChg (변경 컬럼 추적) 는 태블릿(QR) 상품 관리(GoodsTabletCret)도 같이 쓴다.
  */
 
 import { apiFetchRaw } from './fetchUtils';
+
+/**
+ * 변경된 컬럼 키 누적(중복 제거) → 행의 `_chg` 배열.
+ * 저장 시 백엔드가 `_chg` 에 든 컬럼만 쓴다 (상품등록: 바뀐 컬럼만 UPDATE / 태블릿 상품 관리: 고친 칸만 저장).
+ * 사용처: GoodsCret, GoodsRetailCret, GoodsTabletCret
+ */
+export const addChg = (prev, keys) => {
+  const s = new Set(prev || []);
+  keys.forEach(k => s.add(k));
+  return [...s];
+};
 
 /** 한 요청에 담을 최대 상품 수 (매장 수가 많으면 아래에서 더 줄인다) */
 export const GOODS_SAVE_CHUNK = 500;

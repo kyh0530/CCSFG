@@ -13,6 +13,7 @@
  *   피드백      : [상품 번역 수정] 사장님이 고친 번역 → 모든 매장 공용 번역으로 올리기
  *                 [매출 브리핑 평가] 모바일 브리핑 👍/👎 + 메시지 → 확인·메모 (AiMngBriefFeedback)
  *   브리핑 단락 : AI 매출 브리핑 단락 마스터 보기·고치기 (시점·조건·우선순위·문구 — AiMngBrief)
+ *   브리핑 설정 : AI 매출 브리핑 전체 설정값 (날짜 범위·다시 만들기·음성·알림·상품 분류 낱말 — AiMngBriefConfig)
  *
  * 백엔드: /api/ai-mng (backend/ai/mng/ai_mng_router.py) — 서버에서도 CC 마스터만 허용(403)
  * 메뉴: m_ai_mng (Mdi.jsx CC_ONLY_MENUS)
@@ -29,6 +30,7 @@ import AiMngGrant from './AiMngGrant';
 import AiMngFeedback from './AiMngFeedback';
 import AiMngBrief from './AiMngBrief';
 import AiMngBriefFeedback from './AiMngBriefFeedback';
+import AiMngBriefConfig from './AiMngBriefConfig';
 import './page-common.css';
 
 const TABS = [
@@ -38,6 +40,7 @@ const TABS = [
   ['grant', '예외·한도'],
   ['feedback', '피드백'],
   ['brief', '브리핑 단락'],
+  ['briefcfg', '브리핑 설정'],
 ];
 
 const Chip = ({ ok, children, title }) => (
@@ -151,6 +154,7 @@ export default function AiMng({ onClose }) {
           </div>
         )}
         {tab === 'brief' && <AiMngBrief {...common} />}
+        {tab === 'briefcfg' && <AiMngBriefConfig {...common} />}
       </div>
 
       <LoadingOverlay show={!!loading} message={typeof loading === 'string' ? loading : '처리 중...'} />

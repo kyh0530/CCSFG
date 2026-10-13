@@ -72,7 +72,7 @@ def get_center_conn_str(cc_id: str = "") -> str:
 
 
 # ──────────────────────────────────────────────
-# SQL 필터 헬퍼 (매장 멀티선택)
+# SQL 필터 헬퍼 (매장 멀티선택 · 지사)
 # ──────────────────────────────────────────────
 
 def build_shop_filter(shop_id_str, col: str = "shop_id"):
@@ -109,6 +109,45 @@ def build_shop_filter(shop_id_str, col: str = "shop_id"):
         return f"AND {col} = ?", ids           # 단일은 seek 유지(성능·하위호환)
     ph = ",".join(["?"] * len(ids))
     return f"AND {col} IN ({ph})", ids
+
+
+def build_bid_filter(b_id, col: str = "shop.b_id", via_shop_of: str = ""):
+    """
+    지사 선택값 → (SQL 프래그먼트, 파라미터 리스트) 변환. build_shop_filter 와 같은 사용법.
+
+      - '' / None / 'ALL' → 조건 없음 (b_id 가 NULL 인 매장·행도 그대로 나온다)
+      - 'B01'             → 그 지사 매장만
+
+    지사는 매장(SHOP.b_id) 기준으로 거른다 (마감 매출 조회 stt_bsn_mst_db 와 같은 기준).
+      - SHOP 을 직접 읽거나 이미 조인한 쿼리: col 에 SHOP 의 b_id 컬럼  → "AND col = ?"
+      - 매출 테이블만 읽는 쿼리: via_shop_of 에 그 테이블 별칭(또는 이름)
+        → "AND EXISTS (SELECT 1 FROM SHOP ... 같은 매장의 b_id = ?)"
+        매출 테이블(stt_bsn_mst 등)의 b_id 는 NULL 인 행이 섞여 있어 직접 비교하지 않는다.
+
+    금지: `b_id = CASE ISNULL(?, '') WHEN '' THEN b_id ELSE ? END`
+      지사를 안 골라도 b_id = b_id 가 되어 b_id 가 NULL 인 매장·행이 통째로 빠진다
+      (2026-10-12 요일 분석이 목·일만 나온 원인).
+
+    사용 화면: 요일·공휴일 매출 분석, 점포 벤치마크, SSSG 동일점포 성장률,
+              취소/반품 등록, 시간대 소분류 등록, 매장마스터 수신관리
+
+    사용 예)
+        bid_frag, bid_p = build_bid_filter(b_id, via_shop_of="m")      # FROM stt_bsn_mst m
+        bid_frag, bid_p = build_bid_filter(b_id, "shop.b_id")          # FROM shop
+        sql = f"... WHERE m.h_id = ? AND m.s_id = ? {bid_frag} AND ..."
+        params = [h_id, s_id] + bid_p + [...]
+    """
+    b = (b_id or '').strip()
+    if not b or b == 'ALL':
+        return "", []
+    if via_shop_of:
+        t = via_shop_of
+        return (
+            "AND EXISTS (SELECT 1 FROM SHOP bsh WITH(NOLOCK)"
+            f" WHERE bsh.h_id = {t}.h_id AND bsh.s_id = {t}.s_id"
+            f" AND bsh.shop_id = {t}.shop_id AND bsh.b_id = ?)"
+        ), [b]
+    return f"AND {col} = ?", [b]
 
 
 # ──────────────────────────────────────────────

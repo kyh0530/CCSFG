@@ -8,7 +8,10 @@
  *   본문 좌측=세트상품 선택 리스트 — GD_SPL_ST='S'인 상품만 표시.
  *   본문 우측=세부옵션 선택 리스트 — 세트상품을 고르기 전엔 비어있고, 고르고 나면 그 세트상품의
  *   goods_special 구성상품만 표시, 클릭할 때마다 누적 추가(다중 가능). 상단바에 조합이 실시간으로 조립되어 보임.
- * 탭2(등록현황): 좌측=목표단품 기준 그룹 목록(목표단품명 검색), 우측=선택한 목표단품의 구성(세트상품+옵션조합) 상세.
+ * 탭2(등록현황): 보기 기준 2가지 (같은 매핑 목록을 묶는 기준만 다름)
+ *   - 목표단품 기준: 좌측=목표단품 목록, 우측=그 목표단품으로 가는 구성(세트상품+옵션조합)
+ *   - 세트상품 기준: 좌측=세트상품 목록, 우측=그 세트상품의 옵션조합별 목표단품
+ *     (탭1 세트상품 목록의 'N건' 배지를 누르면 이 기준으로 바로 열린다)
  *   우측 행 클릭 시 탭1로 불러와 수정.
  * 매장 미선택 시 shop_id='ALL'(브랜드 전체 공통 매핑)로 저장.
  */
@@ -41,6 +44,38 @@ const DETAIL_COLS = [
   { key: 'opt_combo_nm', label: '옵션조합',        width: 220 },
   { key: 'live_yn',      label: '사용',           width: 50,  align: 'center', type: 'checkbox' },
 ];
+
+/* ── 탭2 세트상품 기준: 좌측 세트상품 목록 / 우측 옵션조합별 목표단품 ── */
+const BASE_GROUP_COLS = [
+  { key: 'base_gd_id', label: 'ID',       width: 80, align: 'center' },
+  { key: 'base_gd_nm', label: '세트상품명', width: 170 },
+  { key: 'cnt',        label: '등록조합',   width: 60, type: 'num', noSum: true, align: 'center' },
+];
+
+const BASE_DETAIL_COLS = [
+  { key: 'shop_id',      label: '매장',       width: 70,  align: 'center' },
+  { key: 'opt_combo_nm', label: '옵션조합',    width: 200 },
+  { key: 'target_gd_id', label: '목표단품 ID', width: 90,  align: 'center' },
+  { key: 'target_gd_nm', label: '목표단품명',  width: 170 },
+  { key: 'live_yn',      label: '사용',       width: 50,  align: 'center', type: 'checkbox' },
+];
+
+/* 매핑 목록을 한 기준(목표단품/세트상품)으로 묶어 [{id, nm, cnt}] 로 만든다 — 탭2 두 보기가 같이 쓴다 */
+const groupMapList = (list, idKey, nmKey) => {
+  const map = new Map();
+  for (const r of list) {
+    const g = map.get(r[idKey]);
+    if (g) g.cnt += 1;
+    else map.set(r[idKey], { [idKey]: r[idKey], [nmKey]: r[nmKey], cnt: 1 });
+  }
+  return Array.from(map.values());
+};
+
+const filterGroups = (groups, kw, idKey, nmKey) => {
+  const k = kw.trim().toLowerCase();
+  if (!k) return groups;
+  return groups.filter(r => r[nmKey]?.toLowerCase().includes(k) || r[idKey]?.toLowerCase().includes(k));
+};
 
 const badgeStyle = (bg, fg, border) => ({
   display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -104,8 +139,13 @@ const GoodsKioskOptMapCret = ({ user, onClose }) => {
   /* ── 탭1 본문 리스트 검색 ── */
   const [targetSearch, setTargetSearch] = useState('');
   const [optSearch, setOptSearch] = useState('');
-  /* ── 탭2 검색 ── */
+  /* ── 탭2 검색 · 보기 기준 ('target'=목표단품 기준 / 'base'=세트상품 기준) ── */
   const [listSearch, setListSearch] = useState('');
+  const [listMode, setListMode] = useState('target');
+  const changeListMode = useCallback((mode) => {
+    setListMode(mode);
+    setListSearch('');
+  }, []);
 
   /* ── 목표단품 선택 팝업 (공용 ProductSelectDialog 재사용 - PromotionGoodsModal 등과 동일 패턴) ──
      여기서 고른 상품이 TARGET_GD_ID(POS 완결형, 집계 목적지)가 된다. 세트상품/세부옵션을
@@ -170,6 +210,7 @@ const GoodsKioskOptMapCret = ({ user, onClose }) => {
       setGoodsAll(goods || []);
       setMapList(maps || []);
       setSelectedListTarget(null);
+      setSelectedListBase(null);
     } catch (e) {
       if (e.name !== 'AbortError') showMsg('조회 오류: ' + e.message, 'error');
     } finally {
@@ -200,22 +241,32 @@ const GoodsKioskOptMapCret = ({ user, onClose }) => {
     return map;
   }, [mapList]);
 
+  /* 'N건' 배지 클릭 → 등록현황을 세트상품 기준으로 열고 그 세트상품을 선택 (행 선택은 일으키지 않음) */
+  const openBaseInList = useCallback((baseGdId) => {
+    setListMode('base');
+    setListSearch('');
+    setSelectedListBase(baseGdId);
+    setActiveTab('list');
+  }, []);
+
   const setCols = useMemo(() => [
     { key: 'gd_id', label: 'ID',   width: 70, align: 'center' },
     { key: '_combo_cnt', label: '등록조합', width: 66, align: 'center', noSum: true,
       format: (v, row) => {
         const cnt = baseComboCountMap.get(row.gd_id) || 0;
         return cnt > 0 ? (
-          <span title={`등록된 조합 ${cnt}건`} style={{
-            fontSize: 11, fontWeight: 700, color: '#0f766e', background: '#ccfbf1',
-            border: '1px solid #5eead4', borderRadius: 8, padding: '1px 8px',
-          }}>{cnt}건</span>
+          <span title={`등록된 조합 ${cnt}건 — 누르면 어떤 단품으로 등록됐는지 봅니다`}
+            onClick={(e) => { e.stopPropagation(); openBaseInList(row.gd_id); }}
+            style={{
+              fontSize: 11, fontWeight: 700, color: '#0f766e', background: '#ccfbf1',
+              border: '1px solid #5eead4', borderRadius: 8, padding: '1px 8px', cursor: 'pointer',
+            }}>{cnt}건</span>
         ) : <span style={{ color: '#cbd5e1' }}>-</span>;
       } },
     { key: 'gd_nm', label: '상품명', width: 160,
       format: (v, row) => row.gd_id === selectedCombo?.base_gd_id ? `✓ ${v}` : v },
     { key: 'gd_uc', label: '단가',  width: 70, type: 'num', noSum: true },
-  ], [selectedCombo?.base_gd_id, baseComboCountMap]);
+  ], [selectedCombo?.base_gd_id, baseComboCountMap, openBaseInList]);
 
   const optCols = useMemo(() => [
     { key: 'gd_id', label: 'ID',   width: 70, align: 'center' },
@@ -233,21 +284,11 @@ const GoodsKioskOptMapCret = ({ user, onClose }) => {
   /* ── 탭2: 목표단품 기준 그룹(좌) + 선택한 목표단품의 구성 상세(우) ── */
   const [selectedListTarget, setSelectedListTarget] = useState(null); // target_gd_id
 
-  const targetGroups = useMemo(() => {
-    const map = new Map();
-    for (const r of mapList) {
-      const g = map.get(r.target_gd_id);
-      if (g) g.cnt += 1;
-      else map.set(r.target_gd_id, { target_gd_id: r.target_gd_id, target_gd_nm: r.target_gd_nm, cnt: 1 });
-    }
-    return Array.from(map.values());
-  }, [mapList]);
+  const targetGroups = useMemo(() => groupMapList(mapList, 'target_gd_id', 'target_gd_nm'), [mapList]);
 
-  const filteredTargetGroups = useMemo(() => {
-    if (!listSearch.trim()) return targetGroups;
-    const kw = listSearch.trim().toLowerCase();
-    return targetGroups.filter(r => r.target_gd_nm?.toLowerCase().includes(kw) || r.target_gd_id?.toLowerCase().includes(kw));
-  }, [targetGroups, listSearch]);
+  const filteredTargetGroups = useMemo(
+    () => filterGroups(targetGroups, listSearch, 'target_gd_id', 'target_gd_nm'),
+    [targetGroups, listSearch]);
 
   const selectedListTargetIdx = useMemo(() => {
     if (!selectedListTarget) return null;
@@ -259,6 +300,26 @@ const GoodsKioskOptMapCret = ({ user, onClose }) => {
     if (!selectedListTarget) return [];
     return mapList.filter(r => r.target_gd_id === selectedListTarget);
   }, [mapList, selectedListTarget]);
+
+  /* ── 탭2: 세트상품 기준 그룹(좌) + 선택한 세트상품의 옵션조합별 목표단품(우) ── */
+  const [selectedListBase, setSelectedListBase] = useState(null); // base_gd_id
+
+  const baseGroups = useMemo(() => groupMapList(mapList, 'base_gd_id', 'base_gd_nm'), [mapList]);
+
+  const filteredBaseGroups = useMemo(
+    () => filterGroups(baseGroups, listSearch, 'base_gd_id', 'base_gd_nm'),
+    [baseGroups, listSearch]);
+
+  const selectedListBaseIdx = useMemo(() => {
+    if (!selectedListBase) return null;
+    const idx = filteredBaseGroups.findIndex(r => r.base_gd_id === selectedListBase);
+    return idx >= 0 ? idx : null;
+  }, [selectedListBase, filteredBaseGroups]);
+
+  const baseDetailList = useMemo(() => {
+    if (!selectedListBase) return [];
+    return mapList.filter(r => r.base_gd_id === selectedListBase);
+  }, [mapList, selectedListBase]);
 
   /* ── 조합 편집 동작 ── */
   /* 세부옵션 리스트 클릭 = 토글: 안 골랐으면 추가, 이미 골랐으면(다시 클릭) 제거 */
@@ -561,24 +622,53 @@ const GoodsKioskOptMapCret = ({ user, onClose }) => {
         </>
       ) : (
         <>
-          <div style={{ padding: 8, borderBottom: '1px solid #f1f5f9' }}>
+          <div style={{ padding: 8, borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>보기 기준</span>
+            <button type="button" onClick={() => changeListMode('target')}
+              style={actionBtnStyle(listMode === 'target' ? '#0f766e' : '#fff', listMode === 'target' ? '#fff' : '#334155', listMode === 'target' ? '#0f766e' : '#cbd5e1', false)}>
+              목표단품 기준
+            </button>
+            <button type="button" onClick={() => changeListMode('base')}
+              style={actionBtnStyle(listMode === 'base' ? '#0f766e' : '#fff', listMode === 'base' ? '#fff' : '#334155', listMode === 'base' ? '#0f766e' : '#cbd5e1', false)}>
+              세트상품 기준
+            </button>
             <ClearableInput value={listSearch} onChange={e => setListSearch(e.target.value)} onClear={() => setListSearch('')}
-              placeholder="목표단품명 검색" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 260 }} />
-            <span style={{ fontSize: 11, color: '#1976d2', marginLeft: 10 }}>※ 왼쪽에서 목표단품을 선택하면 오른쪽에 구성이 보입니다. 오른쪽 행을 클릭하면 [등록/수정] 탭으로 불러와 수정할 수 있습니다.</span>
+              placeholder={listMode === 'base' ? '세트상품명 검색' : '목표단품명 검색'} className="placeholder-faint" style={{ ...INPUT_STYLE, width: 220 }} />
+            <span style={{ fontSize: 11, color: '#1976d2' }}>
+              {listMode === 'base'
+                ? '※ 왼쪽에서 세트상품을 선택하면 오른쪽에 옵션조합별로 어떤 단품으로 등록됐는지 보입니다. 오른쪽 행을 클릭하면 [등록/수정] 탭으로 불러와 수정할 수 있습니다.'
+                : '※ 왼쪽에서 목표단품을 선택하면 오른쪽에 구성이 보입니다. 오른쪽 행을 클릭하면 [등록/수정] 탭으로 불러와 수정할 수 있습니다.'}
+            </span>
           </div>
-          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
-            <div style={{ flex: '0 0 40%', minWidth: 0, borderRight: '2px solid #e2e8f0', overflow: 'hidden' }}>
-              <DataGrid menuId={MENU_ID} gridId="dw_target_group" columns={TARGET_GROUP_COLS} data={filteredTargetGroups}
-                onRowClick={(row) => setSelectedListTarget(row.target_gd_id)} selectedRowIndex={selectedListTargetIdx} showFooter={false}
-                emptyMessage={searched ? '등록된 조합이 없습니다.' : '조회 버튼을 눌러 조합 목록을 불러오세요.'} />
+          {listMode === 'base' ? (
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
+              <div style={{ flex: '0 0 40%', minWidth: 0, borderRight: '2px solid #e2e8f0', overflow: 'hidden' }}>
+                <DataGrid menuId={MENU_ID} gridId="dw_base_group" columns={BASE_GROUP_COLS} data={filteredBaseGroups}
+                  onRowClick={(row) => setSelectedListBase(row.base_gd_id)} selectedRowIndex={selectedListBaseIdx} showFooter={false}
+                  emptyMessage={searched ? '등록된 조합이 없습니다.' : '조회 버튼을 눌러 조합 목록을 불러오세요.'} />
+              </div>
+              <div style={{ flex: '0 0 60%', minWidth: 0, overflow: 'hidden' }}>
+                <DataGrid menuId={MENU_ID} gridId="dw_base_detail" columns={BASE_DETAIL_COLS} data={baseDetailList}
+                  onRowClick={selectExistingCombo} showFooter={false}
+                  excelName="키오스크_옵션조합_매핑_세트상품기준"
+                  emptyMessage={selectedListBase ? '등록된 조합이 없습니다.' : '왼쪽에서 세트상품을 선택하세요.'} />
+              </div>
             </div>
-            <div style={{ flex: '0 0 60%', minWidth: 0, overflow: 'hidden' }}>
-              <DataGrid menuId={MENU_ID} gridId="dw_target_detail" columns={DETAIL_COLS} data={targetDetailList}
-                onRowClick={selectExistingCombo} showFooter={false}
-                excelName="키오스크_옵션조합_매핑"
-                emptyMessage={selectedListTarget ? '구성이 없습니다.' : '왼쪽에서 목표단품을 선택하세요.'} />
+          ) : (
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
+              <div style={{ flex: '0 0 40%', minWidth: 0, borderRight: '2px solid #e2e8f0', overflow: 'hidden' }}>
+                <DataGrid menuId={MENU_ID} gridId="dw_target_group" columns={TARGET_GROUP_COLS} data={filteredTargetGroups}
+                  onRowClick={(row) => setSelectedListTarget(row.target_gd_id)} selectedRowIndex={selectedListTargetIdx} showFooter={false}
+                  emptyMessage={searched ? '등록된 조합이 없습니다.' : '조회 버튼을 눌러 조합 목록을 불러오세요.'} />
+              </div>
+              <div style={{ flex: '0 0 60%', minWidth: 0, overflow: 'hidden' }}>
+                <DataGrid menuId={MENU_ID} gridId="dw_target_detail" columns={DETAIL_COLS} data={targetDetailList}
+                  onRowClick={selectExistingCombo} showFooter={false}
+                  excelName="키오스크_옵션조합_매핑"
+                  emptyMessage={selectedListTarget ? '구성이 없습니다.' : '왼쪽에서 목표단품을 선택하세요.'} />
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
 

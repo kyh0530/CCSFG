@@ -86,6 +86,10 @@
    (.toolbar-filters 안에만 적용 → 화면별 필터(.toolbar-extra)에는 영향 없음) */
 .toolbar-filters {
   gap: 0;
+  /* 좁은 폭(POS 업무영역 약 750px)에서 매장 찾기 칸까지 한 줄에 안 들어가면 버튼을 밀어내지 말고
+     다음 줄로 넘긴다. 넓은 화면은 한 줄 그대로. */
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .toolbar-filters .filter-label {
   margin-left: -1px;          /* 인접 셀렉트의 border를 1px 겹쳐 한 줄로 */
@@ -114,6 +118,94 @@
   position: relative;
   z-index: 1;                 /* focus border/shadow가 인접 셀렉트 위로 */
   background-color: #fff;     /* 선택 중인 칸만 흰색으로 또렷하게 */
+}
+
+/* ── 매장 찾기 입력창 (ShopSearchBox.jsx) ──
+   매장 콤보 오른쪽에 붙은 마지막 칸. .filter-select 를 같이 달아 세그먼트 묶음(높이·테두리·
+   오른쪽 끝 둥글림)은 그대로 쓰고, 화살표 대신 돋보기·흰 바탕으로 입력칸임을 드러낸다. */
+.toolbar-shop-search {
+  position: relative;
+}
+.toolbar-shop-search button {
+  z-index: 2;                 /* × 지우기 버튼이 focus 된 입력칸(z-index 1) 밑에 가려지지 않게 */
+}
+.toolbar-filters .toolbar-shop-search-input,
+.toolbar-filters .toolbar-shop-search-input:hover {
+  width: 120px;
+  padding: 4px 6px 4px 24px;
+  cursor: text;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 24 24' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='11' cy='11' r='7' stroke='%236B7280' stroke-width='2.4'/%3E%3Cpath d='M20 20l-3.5-3.5' stroke='%236B7280' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-position: left 8px center;
+}
+.toolbar-filters .toolbar-shop-search-input:disabled {
+  background-color: #f3f4f6;
+  cursor: default;
+}
+.toolbar-shop-search-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 9999;
+  margin-top: 2px;
+  min-width: 260px;
+  max-width: 360px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #c5cee0;
+  border-radius: 5px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.15);
+  padding: 4px 0;
+  font-size: 12px;
+  font-weight: 400;
+}
+.toolbar-shop-search-head {
+  padding: 3px 10px 5px;
+  font-size: 11px;
+  color: #9ca3af;
+  border-bottom: 1px solid #eef1f8;
+  margin-bottom: 2px;
+}
+.toolbar-shop-search-empty {
+  padding: 8px 10px;
+  color: #9ca3af;
+}
+.toolbar-shop-search-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  color: #374151;
+  cursor: pointer;
+}
+.toolbar-shop-search-item.cur {
+  background: #ecfdf5;
+}
+.toolbar-shop-search-item.on {
+  font-weight: 600;
+  color: #111827;
+}
+.toolbar-shop-search-item input {
+  margin: 0;
+  pointer-events: none;
+}
+.toolbar-shop-search-mark {
+  width: 12px;
+  flex-shrink: 0;
+  color: #059669;
+  font-weight: 700;
+}
+.toolbar-shop-search-nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toolbar-shop-search-id {
+  flex-shrink: 0;
+  color: #9ca3af;
+  font-size: 11px;
 }
 
 /* ── 추가 조건 영역 (날짜, 라디오 등) ── */
@@ -1221,6 +1313,50 @@ button.dash-open-chip.active {
 /* 소계행 선택 시 */
 .data-grid tbody tr.subtotal-row.selected {
   background: #FFE082;
+}
+
+/* ── 생산표 묶음 제목 줄·빈 줄 (ProductCret 생산품등록·ProductEntryCret 생산수량 등록) ── */
+.data-grid tbody tr.grid-line-title td {
+  background: #eef2ff;
+  color: #1e3a8a;
+  font-weight: 700;
+}
+.data-grid tbody tr.grid-line-blank td {
+  background: #f9fafb;
+}
+.data-grid tbody tr.grid-line-title.selected td,
+.data-grid tbody tr.grid-line-blank.selected td {
+  background: #dbeafe;
+}
+
+/* ── 확인이 필요한 행 주황 강조 (PrepaidCardRtv 사용 세부 내역의 주문 미연결 사용 건) ── */
+.data-grid tbody tr.grid-row-warn td {
+  background: #fff7ed;
+  color: #9a3412;
+}
+.data-grid tbody tr.grid-row-warn.selected td {
+  background: #fed7aa;
+}
+
+/* ── 행 끌어서 순서 바꾸기 (ProductCret) — 손잡이 + 놓을 위치 선 ── */
+.grid-drag-handle {
+  cursor: grab;
+  color: #9ca3af;
+  font-size: 14px;
+  padding: 0 2px;
+  user-select: none;
+}
+.grid-drag-handle:hover {
+  color: #2563eb;
+}
+.data-grid tbody tr.grid-drop-before td {
+  box-shadow: inset 0 2px 0 #2563eb;
+}
+.data-grid tbody tr.grid-drop-after td {
+  box-shadow: inset 0 -2px 0 #2563eb;
+}
+.data-grid tbody tr.grid-dragging td {
+  opacity: 0.4;
 }
 
 /* ── 매장 전체 선택/해제 버튼 ── */

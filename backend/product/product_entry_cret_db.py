@@ -7,6 +7,10 @@ import pyodbc
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from product.product_cret_db import (
+    PRD_LINE_KD_SQL, PRD_SORT_SQL, GD_PDT_SORT_SQL, GD_PDT_WHERE_SQL,
+)
+
 
 def _convert_value(val):
     if val is None:
@@ -47,42 +51,50 @@ def _prev_date_str(d):
 
 def fetch_producible_goods(conn: pyodbc.Connection,
                            h_id: str, s_id: str, shop_id: str,
-                           prd_dt: str):
+                           prd_dt: str, include_lines: bool = False):
     """
     생산가능 품목(= PRODUCT 마스터 ∪ goods.GD_PDT_YN='Y')을 0수량으로 깔고
     당일 생산내역 + 전일 생산/판매/폐기 통계를 함께 반환한다.
+    순서는 생산품등록에서 정한 생산표 순서 (product_cret_db 공용 정렬식).
+
+    include_lines: 묶음 제목 줄·빈 줄(line_kd 'T'/'B')도 넣을지.
+      webCC 화면만 True. 매장 직접 호출(CubeStation·CDPos)은 기본값 False —
+      이미 배포된 POS 프로그램은 line_kd 를 몰라 제목 줄을 상품으로 보고 수량칸을 띄운다.
 
     반환 키:
-      src('P'=product, 'G'=goods), prd_id, prd_nm, unit_id, prd_uc(단가),
+      src('P'=product, 'G'=goods), prd_id, prd_nm, line_kd(''=품목), unit_id, prd_uc(단가),
       prd_qty(당일생산), prd_no(있으면), memo,
       prev_prd_qty, prev_bsn_qty, prev_stkae_qty
     """
     cur = conn.cursor()
     cur_dt = _to_date_str(prd_dt)
     prev_dt = _prev_date_str(prd_dt)
+    line_where = "" if include_lines else f"AND {PRD_LINE_KD_SQL} = ''"
 
-    sql = """
+    sql = f"""
     ;WITH pdt_src AS (
-        -- PRODUCT 마스터(반제품)
+        -- PRODUCT 마스터(반제품 + 제목 줄·빈 줄)
         SELECT 'P' AS src,
                p.prd_id, p.prd_nm,
+               {PRD_LINE_KD_SQL} AS line_kd,
                'EA' AS unit_id,
                ISNULL(p.prd_add_crg, 0) AS prd_uc,
-               ISNULL(p.sort_no, 0) AS sort_no
+               {PRD_SORT_SQL} AS sort_no
           FROM product p WITH(NOLOCK)
          WHERE p.h_id = ? AND p.s_id = ? AND p.shop_id = ?
            AND ISNULL(p.live_yn, 'Y') = 'Y'
+           {line_where}
         UNION ALL
         -- goods 중 GD_PDT_YN='Y'
         SELECT 'G' AS src,
                g.gd_id AS prd_id, g.gd_nm AS prd_nm,
+               '' AS line_kd,
                ISNULL(g.unit_id, 'EA') AS unit_id,
                ISNULL(g.gd_uc, 0) AS prd_uc,
-               ISNULL(g.sort_no, 9999) AS sort_no
+               {GD_PDT_SORT_SQL} AS sort_no
           FROM goods g WITH(NOLOCK)
          WHERE g.h_id = ? AND g.s_id = ? AND g.shop_id = ?
-           AND ISNULL(g.live_yn, 'Y') = 'Y'
-           AND ISNULL(g.gd_pdt_yn, 'N') = 'Y'
+           AND {GD_PDT_WHERE_SQL}
     ),
     pe_today AS (
         SELECT pe.prd_id,
@@ -108,7 +120,7 @@ def fetch_producible_goods(conn: pyodbc.Connection,
          WHERE sb.h_id = ? AND sb.s_id = ? AND sb.shop_id = ? AND sb.stk_dt = ?
          GROUP BY sb.gd_id
     )
-    SELECT s.src, s.prd_id, s.prd_nm, s.unit_id, s.prd_uc, s.sort_no,
+    SELECT s.src, s.prd_id, s.prd_nm, s.line_kd, s.unit_id, s.prd_uc, s.sort_no,
            ISNULL(t.prd_qty, 0) AS prd_qty,
            t.prd_no, t.memo,
            ISNULL(p.prev_prd_qty,   0) AS prev_prd_qty,

@@ -6,6 +6,7 @@ import { apiFetchRaw } from './fetchUtils';
 import { BRAND } from './mobileUtils';
 import {
   useBriefPlayer, playBrief, playNotice, pauseBrief, nextRate, primeAudio, makeBrief, fmtSec, clearCachedStatus,
+  waitWhile, stopWaiting,
   briefBasisTxt,
   takeBriefOpen,
 } from './briefPlayer';
@@ -147,13 +148,16 @@ const BriefMobile = ({ user, onBack, onMenuOpen }) => {
     if (playing) { pauseBrief(); return; }
     primeAudio();                       // iOS: 누른 순간에 재생기를 깨워 둔다
     setMaking(true); setNote('');
+    const cancelWait = waitWhile(target);   // 응답이 늦으면(새로 만드는 중) '만들고 있어요' + 잔잔한 배경음
     try {
       const d = await makeBrief(target, date, isToday ? slot : null);
+      cancelWait();
       if (d?.trial) setTrialLeft(d.trial_remain ?? 0);
       const b = d?.brief;
       if (!b) {                          // 마감 전·만드는 중·AI 연결 실패 — 안내만
         if (d?.message) setNote(d.message);
         if (d?.notice) playNotice(target, d.notice);
+        else stopWaiting();
         return;
       }
       setDayRows(prev => [b, ...prev.filter(x => x.brief_id !== b.brief_id && x.slot_cd !== b.slot_cd)]);
@@ -161,9 +165,12 @@ const BriefMobile = ({ user, onBack, onMenuOpen }) => {
       if (b.message) setNote(b.message);
       if (b.has_audio) playBrief(b);
       else if (b.notice) playNotice(target, b.notice);
+      else stopWaiting();
     } catch (e) {
+      stopWaiting();
       showMsg(e.message, 'error');
     } finally {
+      cancelWait();
       setMaking(false);
     }
   }, [playing, tkey, date, slot, isToday]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -247,6 +254,7 @@ const BriefMobile = ({ user, onBack, onMenuOpen }) => {
       <MobileToolbar
         user={user} title="AI 매출 브리핑" filters={filters} onFilterChange={setFilters}
         onSearch={load} onBack={onBack} onMenuOpen={onMenuOpen} dateMode="none"
+        skipValidation   /* 매장 빈칸 = 본사(브랜드) 브리핑이라 매장 필수 검사를 건너뛴다 (브랜드 검사는 load 에서) */
       />
       <div style={s.tabs}>
         {[['list', '브리핑 듣기'], ['settings', '설정']].map(([k, nm]) => (

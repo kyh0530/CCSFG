@@ -6,13 +6,33 @@ PB 원본: d_stt_bsn_mst
 - conn 객체를 직접 받아 common_db.get_db() Depends 패턴과 연동
 
 조회 외에 엑셀 일괄 등록(INSERT) / 선택 행 삭제(DELETE) 함수를 함께 제공한다.
-대상 테이블은 STT_BSN_MST 하나뿐이며, 원장(BSN_MST)·상품별 집계(STT_BSN_GD) 등
-다른 테이블은 절대 건드리지 않는다.
+- 등록: STT_BSN_MST 한 테이블만 INSERT
+- 삭제: 선택한 매장·일자의 매출 원장(BSN_*)과 마감 집계(STT_BSN_*) 전체 (→ _SALES_DEL_TABLES)
 """
 
+import logging
 import pyodbc
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Iterable, Optional
+
+log = logging.getLogger(__name__)
+
+# 마감 매출 삭제 때 함께 지우는 본사 서버 매출 테이블 (자식 → 부모 순, STT_BSN_MST 는 맨 마지막)
+#   POS 가 본사로 올리는 매출 테이블 전체 — CubeStation 기준
+#     실시간 전송(realtime_trans.py)  : BSN_MST · BSN_GD · BSN_CRG · BSN_DST
+#     마감 전송(kiosk_settle_trans.py): STT_BSN_MST · GD · CRG · DST · TM · STBMR, BSN_GD_GDS
+#   STT_BSN_MST 를 마지막에 지워, 중간에 실패해도 조회 화면에 행이 남아 다시 삭제할 수 있다.
+#   외상(BSN_CS_TICK)·기타 결제(BSN_ETC_CRG)·고객 포인트·선불카드·재고(STOCK_BOOK)는 대상 아님
+#   (CubeStation 매출삭제 bsn_delete_db.py 와 같은 범위).
+_SALES_DEL_TABLES = (
+    "BSN_GD_GDS", "BSN_DST", "BSN_CRG", "BSN_GD", "BSN_MST",
+    "STT_BSN_GD", "STT_BSN_CRG", "STT_BSN_DST", "STT_BSN_TM", "STT_BSN_STBMR",
+    "STT_BSN_MST",
+)
+# 한 문장에서 지우는 최대 행수 — 행 잠금이 5,000개를 넘어 테이블 잠금으로 번지지 않게 나눠 지운다
+_DEL_CHUNK = 1000
+# 한 번에 삭제할 수 있는 기간 (선택한 행의 가장 이른 일자 ~ 가장 늦은 일자) — 프론트 SttBsnMst.jsx DEL_MAX_DAYS 와 같게
+_DEL_MAX_DAYS = 31
 
 
 def fetch_stt_bsn_mst(
@@ -438,22 +458,65 @@ def bulk_insert_stt_bsn_mst(
     return {"inserted": inserted, "skipped": skipped, "errors": _cap_errors(errors)}
 
 
+def _date_runs(dates: Iterable[date]) -> List[List[date]]:
+    """일자 목록을 연속 구간 [[시작일, 끝일], ...] 으로 묶는다."""
+    runs: List[List[date]] = []
+    for d in sorted(set(dates)):
+        if runs and d == runs[-1][1] + timedelta(days=1):
+            runs[-1][1] = d
+        else:
+            runs.append([d, d])
+    return runs
+
+
+def _delete_sales_range(
+    conn: pyodbc.Connection,
+    h_id: str, s_id: str, shop_id: str,
+    fm_dt: date, to_dt: date,
+    detail: Dict[str, int],
+) -> int:
+    """한 매장의 [fm_dt, to_dt] 매출 테이블 전체 삭제. 지운 행수는 detail 에 누적, STT_BSN_MST 행수 반환.
+
+    테이블마다 _DEL_CHUNK 행씩 지우고 바로 커밋한다. 다시 실행하면 남은 행만 지우므로
+    중간에 실패해도 재시도하면 끝까지 지워진다.
+    """
+    cur = conn.cursor()
+    params = (h_id, s_id, shop_id, _bind_dt(fm_dt), _bind_dt(to_dt + timedelta(days=1)))
+    before = detail["STT_BSN_MST"]
+    for tbl in _SALES_DEL_TABLES:
+        while True:
+            cur.execute(
+                f"DELETE TOP ({_DEL_CHUNK}) FROM {tbl} "
+                " WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? "
+                "   AND BSN_DT >= ? AND BSN_DT < ?",
+                *params,
+            )
+            n = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+            conn.commit()
+            detail[tbl] += n
+            if n < _DEL_CHUNK:
+                break
+    return detail["STT_BSN_MST"] - before
+
+
 def bulk_delete_stt_bsn_mst(
     conn: pyodbc.Connection,
     h_id: str,
     keys: List[Dict[str, Any]],
     default_s_id: str = "",
-    chunk: int = 500,
+    username: str = "",
 ) -> Dict[str, Any]:
-    """선택한 (브랜드, 매장, 일자)의 마감 매출 행 삭제.
+    """선택한 (브랜드, 매장, 일자)의 마감 매출과 그날의 매출 원장·마감 집계 전체 삭제.
 
-    BSN_DT가 datetime이라 시:분이 섞여 있어도 지워지도록 하루 범위로 비교한다.
+    - 대상 테이블: _SALES_DEL_TABLES
+    - 같은 매장의 연속된 일자는 한 구간으로 묶어 지운다 (매장 여러 곳 × 한 달 선택 시 문장 수 절감).
+    - BSN_DT가 datetime이라 시:분이 섞여 있어도 지워지도록 [시작일, 끝일+1) 범위로 비교한다.
+    - 선택 기간이 _DEL_MAX_DAYS 를 넘으면 아무것도 지우지 않고 ValueError.
     """
-    cur = conn.cursor()
-    deleted = 0
     errors: List[str] = []
-    pending = 0
+    detail: Dict[str, int] = {t: 0 for t in _SALES_DEL_TABLES}
 
+    groups: Dict[tuple, List[date]] = {}
     for idx, k in enumerate(keys or [], 1):
         s_id = str(k.get('s_id') or default_s_id or '').strip()
         shop_id = str(k.get('shop_id') or '').strip()
@@ -462,27 +525,35 @@ def bulk_delete_stt_bsn_mst(
         if not s_id or not shop_id or not bsn_dt:
             errors.append(f"{idx}번째: 브랜드·매장·일자 값이 올바르지 않아 건너뜁니다.")
             continue
+        groups.setdefault((s_id, shop_id), []).append(bsn_dt)
 
-        try:
-            cur.execute(
-                "DELETE FROM STT_BSN_MST "
-                " WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ? "
-                "   AND BSN_DT >= ? AND BSN_DT < ?",
-                h_id, s_id, shop_id,
-                _bind_dt(bsn_dt), _bind_dt(bsn_dt + timedelta(days=1)),
-            )
-        except pyodbc.Error as e:
-            errors.append(f"{idx}번째 [{shop_id} {bsn_dt}]: 삭제 실패 - {str(e)[:200]}")
-            continue
+    all_dates = [d for dates in groups.values() for d in dates]
+    if all_dates and (max(all_dates) - min(all_dates)).days + 1 > _DEL_MAX_DAYS:
+        raise ValueError(
+            f"삭제 기간은 최대 {_DEL_MAX_DAYS}일(1개월)입니다. "
+            f"선택한 기간: {min(all_dates)} ~ {max(all_dates)}"
+        )
 
-        cnt = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
-        if cnt == 0:
-            errors.append(f"{idx}번째 [{shop_id} {bsn_dt}]: 해당 자료가 이미 없습니다.")
-        deleted += cnt
-        pending += 1
-        if pending >= chunk:
-            conn.commit()
-            pending = 0
+    for (s_id, shop_id), dates in groups.items():
+        for fm_dt, to_dt in _date_runs(dates):
+            label = f"[{shop_id} {fm_dt}]" if fm_dt == to_dt else f"[{shop_id} {fm_dt}~{to_dt}]"
+            try:
+                cnt = _delete_sales_range(conn, h_id, s_id, shop_id, fm_dt, to_dt, detail)
+            except pyodbc.Error as e:
+                conn.rollback()
+                errors.append(f"{label}: 삭제 실패 - {str(e)[:200]}")
+                continue
 
-    conn.commit()
-    return {"deleted": deleted, "errors": _cap_errors(errors)}
+            days = (to_dt - fm_dt).days + 1
+            if cnt == 0:
+                errors.append(f"{label}: 마감 자료가 이미 없습니다.")
+            elif cnt < days:
+                errors.append(f"{label}: {days}일 중 {days - cnt}일은 마감 자료가 이미 없었습니다.")
+
+    log.warning("[마감 매출 삭제] %s: h_id=%s 매장 %d곳 · 삭제 %s",
+                username, h_id, len(groups), {t: n for t, n in detail.items() if n})
+    return {
+        "deleted": detail["STT_BSN_MST"],
+        "detail": detail,
+        "errors": _cap_errors(errors),
+    }

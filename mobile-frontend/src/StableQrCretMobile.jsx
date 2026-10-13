@@ -8,7 +8,7 @@
  *   테이블 조회 → 카드 QR 스캔(또는 코드 직접입력) → stable.STB_QR_CODE 저장
  *   → 매장 사장이 cubeQR 어드민에서 [테이블 새로고침] → 고객이 카드 스캔하면 주문 진입
  *
- * API: /api/stable-cret/list · /qr-bind · /qr-unbind  (PC 테이블등록과 같은 라우터)
+ * API: /api/stable-cret/list · /stbmr-options · /qr-bind · /qr-unbind  (PC 테이블등록과 같은 라우터)
  */
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import MobileToolbar from './MobileToolbar';
@@ -32,6 +32,7 @@ const StableQrCretMobile = ({ user, onBack, onMenuOpen }) => {
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
   const [data, setData] = useState([]);
+  const [stbmrOptions, setStbmrOptions] = useState([]);   // 테이블 분류 (이름 표시용)
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [tab, setTab] = useState('all');            // 'all' | 'unbound' | 'bound'
@@ -69,11 +70,16 @@ const StableQrCretMobile = ({ user, onBack, onMenuOpen }) => {
     try {
       // ⚠ live_yn 파라미터는 이름과 의미가 반대다 (stable_cret_db.fetch_list 의 CASE).
       //    'N' 을 보내야 활성(live_yn='Y') 테이블만 조회된다. PC 화면도 같은 방식.
-      // hide_dp_n='Y' — 미표시로 지정한 테이블(stb_dp_spc_yn='N')은 카드 붙일 일이 없어 뺀다.
-      const res = await apiFetchRaw('/api/stable-cret/list',
-        { h_id, s_id, shop_id, live_yn: 'N', stbmr_id: '', hide_dp_n: 'Y' },
-        { signal: ctrl.signal });
+      // hide_space='Y' — 공백 칸(stb_dp_spc_yn='Y', 화장실·벽처럼 배치도용 빈칸)은 카드 붙일 일이 없어 뺀다.
+      // 분류명은 PC 테이블등록과 같은 분류 목록 API 로 받아 stbmr_id → 이름으로 붙인다
+      const opts = { signal: ctrl.signal };
+      const [res, stbmr] = await Promise.all([
+        apiFetchRaw('/api/stable-cret/list',
+          { h_id, s_id, shop_id, live_yn: 'N', stbmr_id: '', hide_space: 'Y' }, opts),
+        apiFetchRaw('/api/stable-cret/stbmr-options', { h_id, s_id, shop_id }, opts),
+      ]);
       setData(Array.isArray(res) ? res : (res?.data ?? []));
+      setStbmrOptions(Array.isArray(stbmr) ? stbmr : []);
     } catch (e) {
       if (e.name === 'AbortError') return;
       showMsg('조회 오류: ' + e.message, 'error');
@@ -82,6 +88,12 @@ const StableQrCretMobile = ({ user, onBack, onMenuOpen }) => {
       setLoading(false);
     }
   }, [scope]);
+
+  const stbmrNm = useMemo(() => {
+    const m = {};
+    stbmrOptions.forEach((o) => { if (o.stbmr_id) m[o.stbmr_id] = o.stbmr_nm; });
+    return m;
+  }, [stbmrOptions]);
 
   const totals = useMemo(() => ({
     all: data.length,
@@ -205,12 +217,15 @@ const StableQrCretMobile = ({ user, onBack, onMenuOpen }) => {
           </div>
         ) : shown.map((r) => {
           const bound = hasCard(r);
+          const clsNm = stbmrNm[r.stbmr_id];
           return (
             <div key={r.stb_id} style={st.card}>
+              {/* 테이블명 · 분류 · ID 한 줄 (이름이 길면 이름만 말줄임) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={st.tableNm}>{r.stb_nm || r.stb_id}</div>
-                  <div style={st.tableId}>{r.stb_id}</div>
+                <div style={st.titleRow}>
+                  <span style={st.tableNm}>{r.stb_nm || r.stb_id}</span>
+                  {clsNm && <span style={st.clsChip}>{clsNm}</span>}
+                  {r.stb_nm && <span style={st.tableId}>{r.stb_id}</span>}
                 </div>
                 <span style={bound ? st.chipOn : st.chipOff}>
                   {bound ? '🔗 연결됨' : '미연결'}
@@ -321,8 +336,16 @@ const st = {
     background: '#fff', borderRadius: 12, padding: '12px 14px',
     marginBottom: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
   },
-  tableNm: { fontSize: 15, fontWeight: 700, color: '#0f172a' },
-  tableId: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+  titleRow: { flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 },
+  tableNm: {
+    fontSize: 15, fontWeight: 700, color: '#0f172a', minWidth: 0,
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+  },
+  clsChip: {
+    flexShrink: 0, fontSize: 11, fontWeight: 600, padding: '2px 7px', borderRadius: 6,
+    background: '#f1f5f9', color: '#475569', whiteSpace: 'nowrap',
+  },
+  tableId: { flexShrink: 0, fontSize: 11, color: '#94a3b8', whiteSpace: 'nowrap' },
   chipOn: {
     fontSize: 11, fontWeight: 700, padding: '4px 9px', borderRadius: 999,
     background: '#dcfce7', color: '#15803d', whiteSpace: 'nowrap',

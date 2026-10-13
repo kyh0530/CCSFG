@@ -22,6 +22,36 @@
         (운정점 08-25 복구 = 그 무렵 운정점 온도 그룹 설정이 바뀌었는지 4번으로 확인)
         키오스크는 주문 내용을 로그로 남기지 않아, HOT 미기록분은 원천에서 복원할 수 없다.
 
+   ── 실행 결과 (2026-10-12, 코엑스점 INC07) : 가설 ② 아님, 전송 코드 변환이 원인 ──
+     · 1번: HOT행 08-25까지 하루 52~90행 → 08-26부터 0행. 기타 옵션행은 그대로.
+     · 2번: 08-26 이후 021001(HOT)이 사라지고 020001(에스프레소)이 하루 약 17행 → 약 77행으로 늘어남.
+     · 5번: 본사 HOT(021001)의 연동코드(if_id) = '020001'.
+       마감 전송이 옵션코드를 if_id 로 바꿔 올리므로 HOT 이 에스프레소 코드로 올라간다.
+     · 3번: 키오스크 라인의 옵션없는라인은 하루 0~5건으로 이전과 같음 → 키오스크는 HOT 을 정상 기록.
+     · 4번: 온도 그룹 필수(M), HOT·ICED 모두 기본구성 N → 손님이 직접 고름(가설 ② 해당 없음).
+     ⇒ 매장 로컬에는 HOT 이 남아 있다. 08-26 은 CDPos 전환일이라 그때부터 이 변환을 탔다.
+     · 8번: 연동코드 채워진 상품 4건. 옵션 집계에 걸리는 건 HOT 1건(세트관련 Y).
+       HOT·파인 콜라다(003271→C00004)·시트러스 브리오슈(004421→004416) 3건이
+       같은 시각 2026-09-09 16:11:38.033, 수정자 INC07 로 한 번에 바뀜(한 번의 저장).
+       004417(예비)→004421 은 INCADMIN 08-13.
+     · 매장 로컬(코엑스점 PC, 로컬 SHOP_ID=SHOP1) L1: 온도 그룹 필수(M)·HOT 기본구성 N·품절 아님.
+       L3: 키오스크 온도 대상 라인 중 온도 옵션 없는 라인 08-15~10-11 매일 0건 → 매장엔 HOT 정상 기록.
+       L4: 09-22~28 로컬 옵션행 수가 본사 6번과 정확히 같음, 전송 Y, SHOP_STT_TRS_ST=F(자동 전송).
+       ⇒ 코엑스점은 옵션이 빠진 날 없음. 9/24~26 누락은 운정점만의 일(운정점 별도 확인 필요).
+     · L5: 08-26~09-30 매장 021001 = 2,766행 / 020001 = 0행 → 본사 020001 행은 전부 HOT
+       (보정: db_scripts/bsn_gd_gds_hot_ifid_fix.sql).
+     · 매장 goods: HOT IF_ID=020001, 수정자·수정일이 본사와 같음 → 마스터 수신으로 내려온 값.
+       매장 goods.SHOP_ID=INC01(마스터 수신이 안 옮기는 칸, 매장 PC 처음 설치 때 값).
+     · 09-09 16:11:38.033 저장 = INC07 상품 거의 전부(다른 매장 없음). webCC 저장은 연동 ID 가
+       비면 자기 코드로 채우므로 대부분 연동 ID=자기 코드가 됐고, 이미 값이 있던 3건만 다른 코드가 남음.
+       HOT 은 08-09 12:45 INCADMIN 등록(에스프레소 12:30 등록 직후) → 등록 때부터 020001 이었을 가능성.
+     · 매장 goods 연동 ID≠자기 코드 4건 = 본사 8번과 같은 4건. 4건 모두 GD_DN_YN 비어 있음(업로드 미전송 상태).
+       파인 콜라다는 매장에서 따로 바꿈(A00001, 09-14, 사용 N·품절 P) → 본사에서 고치면 본사 값이 내려와 되살아남.
+     · 판매 라인(bsn_gd, 08-26~ 전 매장): 코엑스점만 파인 콜라다가 C00004 로 올라옴(90라인), 다른 매장
+       (INC02~06)은 003271 그대로, 시트러스 브리오슈는 INC05 만 004421 그대로, 004416(예비) 판매 0
+       → 연동 ID 로 코드가 바뀌는 매장은 현재 코엑스점(CDPos)뿐. 나머지 매장은 영향 없음.
+     · 운정점은 @unj 를 비워 실행해 결과 없음 → 다시 실행 필요.
+
    매장코드는 0번 결과로 채운다. 9/9 진단 기준 코엑스점 = INC07.
    ※ 조회만 한다. 데이터 변경 없음.
 ============================================================ */
@@ -194,6 +224,42 @@ SELECT t.gd_id                       AS 기본품목,
  GROUP BY t.gd_id, ISNULL(g.gd_nm, ''), ISNULL(t.opt_set, '(옵션없음)'), t.주문단말, t.반품
  ORDER BY 1, 6 DESC;
 
+/* 8) 연동코드(if_id)가 채워진 상품 — 마감 전송 때 다른 코드로 바뀌어 올라가는 대상 ------ */
+--    마감 전송은 옵션행의 옵션코드(GDS_ID)·기본품목코드(GD_ID)를 매장 상품의 if_id 로 바꿔 올린다
+--    (CubeStation kiosk_settle_trans.py:384-398). 실시간 매출 전송도 판매 라인 GD_ID 를 if_id 로 바꾼다
+--    (CubeStation realtime_trans_db.py:115 fetch_bsn_gd) → 판매 상품 자체도 다른 코드로 집계될 수 있음.
+--    세트관련=Y 인 상품은 옵션 집계·키오스크 매핑이 어긋난다. 코엑스점 HOT(021001) → 020001 확인(10-12).
+SELECT g.shop_id, g.gd_id, g.gd_nm,
+       g.if_id                                  AS 연동코드,
+       ISNULL(t.gd_nm, '(본사 상품 없음)')        AS 연동코드_상품명,
+       g.live_yn, g.mod_usrid, g.mod_dt,
+       CASE WHEN EXISTS (SELECT 1 FROM goods_special gs WITH(NOLOCK)
+                          WHERE gs.h_id = g.h_id AND gs.s_id = g.s_id AND gs.shop_id = g.shop_id
+                            AND (gs.gds_id = g.gd_id OR gs.gd_id = g.gd_id))
+            THEN 'Y' ELSE '' END                AS 세트관련
+  FROM goods g WITH(NOLOCK)
+  LEFT OUTER JOIN goods t WITH(NOLOCK)
+    ON t.h_id = g.h_id AND t.s_id = g.s_id AND t.shop_id = g.shop_id AND t.gd_id = g.if_id
+ WHERE g.h_id = @h_id AND g.s_id = @s_id AND g.shop_id IN (@coex, @unj)
+   AND g.if_id IS NOT NULL AND g.if_id <> '' AND g.if_id <> g.gd_id
+ ORDER BY g.shop_id, g.gd_id;
+
+/* 9) 브랜드 전 매장 — 연동 ID 가 다른 상품 코드를 가리키는 상품 ---------------------- */
+--    webCC 상품 저장·엑셀 등록은 연동 ID 가 비어 있으면 자기 코드로 채운다
+--    (goods_cret_db.py:548-549, goods_excel_cret_db.py:281-282). 그래서 대부분 연동 ID = 자기 코드이고,
+--    다른 코드가 남은 행은 복사·엑셀 작성 때 따라 들어온 값일 가능성이 크다.
+--    분배로 다른 매장(운정점·하남미사점·ALL)에도 같은 값이 퍼졌는지 본다.
+SELECT g.gd_id, g.gd_nm, g.shop_id,
+       g.if_id                                  AS 연동ID,
+       ISNULL(t.gd_nm, '(같은 매장에 없음)')      AS 연동ID_상품명,
+       g.cret_usrid, g.cret_dt, g.mod_usrid, g.mod_dt
+  FROM goods g WITH(NOLOCK)
+  LEFT OUTER JOIN goods t WITH(NOLOCK)
+    ON t.h_id = g.h_id AND t.s_id = g.s_id AND t.shop_id = g.shop_id AND t.gd_id = g.if_id
+ WHERE g.h_id = @h_id
+   AND g.if_id IS NOT NULL AND g.if_id <> '' AND g.if_id <> g.gd_id
+ ORDER BY g.gd_id, g.shop_id;
+
 
 /* ============================================================
    [매장 로컬 DB(MariaDB) 용] 매장 PC 원격 접속 후 실행 — SELECT 만
@@ -245,3 +311,19 @@ SELECT DATE_FORMAT(s.BSN_DT, '%Y-%m-%d') AS `영업일`,
 --     매장 SHOP_STT_TRS_ST(마감 전송 방법): F 일 때만 마감 시 자동 전송
 SELECT SHOP_ID, IFNULL(SHOP_STT_TRS_ST, 'N') AS SHOP_STT_TRS_ST FROM shop;
 --     그날 마감 전송 결과는 매장 PC cubeStation.log 의 "세트 구성품 전송" / "마감 CC 전송" 줄로 확인
+
+/* L5) 소급 보정 판단 — 08-26~09-30 매장의 HOT·에스프레소 옵션행 수 ---------- */
+--     본사 2번의 08-26 이후 020001 행수(2,765)와 비교한다.
+--     로컬 021001 = 2,765 이고 로컬 020001 = 0 이면, 본사 020001 행은 전부 HOT 이 바뀐 것
+--     → 본사에서 020001 → 021001 로 되돌리는 보정이 안전하다.
+SELECT GDS_ID, COUNT(*) AS `행수`
+  FROM bsn_gd_gds
+ WHERE BSN_DT >= '2026-08-26' AND BSN_DT < '2026-10-01'
+   AND GDS_ID IN ('020001', '021001')
+ GROUP BY GDS_ID;
+
+/* L6) 매장 로컬의 연동 ID — 마감 전송은 본사 값이 아니라 이 값으로 코드를 바꾼다 ---- */
+--     본사에서 연동 ID 를 비운 뒤 마스터 수신이 끝나면 여기서도 사라져야 한다.
+SELECT GD_ID, GD_NM, IF_ID, MOD_USRID, MOD_DT
+  FROM goods
+ WHERE IF_ID IS NOT NULL AND IF_ID <> '' AND IF_ID <> GD_ID;

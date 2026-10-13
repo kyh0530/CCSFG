@@ -24,6 +24,15 @@
  *                    (기본 false — 미지정 시 기존 동작 그대로, 다른 화면에 영향 없음)
  *   - resetOnOpen  : true면 show가 false→true로 바뀔 때마다 이전 검색조건/결과/선택을 초기화
  *                    (기본 false — 미지정 시 기존 동작 그대로, 다른 화면에 영향 없음)
+ *
+ * 체크 방식 (onCheckChange 를 넘기면 켜짐 — 미지정 화면은 기존 동작 그대로):
+ *   - checkedIds    : 체크된 gd_id Set
+ *   - onCheckChange : (rows, checked) => void  — 체크칸 클릭(1건) 또는 [선택 체크]/[선택 해제](여러 건)
+ *   - 체크칸 열 추가, '체크한 상품만' 보기, 푸터 [선택 추가] 대신 [선택 체크]/[선택 해제]
+ *   - title / searchOnOpen(열릴 때 바로 조회) 와 함께 쓴다.
+ *
+ * 사용 화면: LabelPrint, GoodsKioskOptMapCret, PrinterGdCret, PromotionGoodsModal,
+ *            ProductCret(생산품등록 [매장상품 가져오기] — 체크 방식)
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { apiFetchRaw } from './fetchUtils';
@@ -47,7 +56,12 @@ const OVERSCAN = 6;
 /** row 고유 키 — (shop_id, gd_id) 조합 */
 const rowKey = (r) => `${r.shop_id}_${r.gd_id}`;
 
-const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onClose, singleSelect = false, resetOnOpen = false }) => {
+const ProductSelectDialog = ({
+  show, h_id, s_id, shop_id, onAdd, onAddMany, onClose, singleSelect = false, resetOnOpen = false,
+  title = '📦 상품 조회', checkedIds, onCheckChange, searchOnOpen = false,
+}) => {
+  const checkMode = typeof onCheckChange === 'function';
+  const [onlyChecked, setOnlyChecked] = useState(false);
   const [dateType, setDateType] = useState('');
   const [dates, setDates] = useState(getDefaultDates());
   const [keyword, setKeyword] = useState('');
@@ -163,6 +177,18 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, resetOnOpen]);
 
+  // searchOnOpen=true인 화면 전용: 열릴 때 바로 조회
+  useEffect(() => {
+    if (show && searchOnOpen) doSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, searchOnOpen]);
+
+  // 화면에 보이는 행 — 체크 방식의 '체크한 상품만' 외에는 data 그대로
+  const viewRows = useMemo(
+    () => (checkMode && onlyChecked ? data.filter(r => checkedIds?.has(r.gd_id)) : data),
+    [data, checkMode, onlyChecked, checkedIds]
+  );
+
   const categoryText = useMemo(() => {
     if (!category.level) return '전체';
     if (category.level === 'gdmr') return `소분류: ${category.gdmr_nm}`;
@@ -175,8 +201,8 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
     if (fromIdx < 0 || toIdx < 0) return;
     const [lo, hi] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
     const next = new Set();
-    for (let i = lo; i <= hi && i < data.length; i += 1) {
-      next.add(rowKey(data[i]));
+    for (let i = lo; i <= hi && i < viewRows.length; i += 1) {
+      next.add(rowKey(viewRows[i]));
     }
     setSelectedIds(next);
   };
@@ -223,8 +249,8 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
   };
 
   const selectedRows = useMemo(
-    () => data.filter(r => selectedIds.has(rowKey(r))),
-    [data, selectedIds]
+    () => viewRows.filter(r => selectedIds.has(rowKey(r))),
+    [viewRows, selectedIds]
   );
 
   const handleAddSelected = () => {
@@ -233,15 +259,27 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
     // 선택 유지 (반복 추가 가능). 필요 시 초기화로 변경 가능.
   };
 
+  /** 체크 방식: 선택한 줄 한꺼번에 체크/해제 — 상태가 바뀌는 줄만 넘긴다 */
+  const handleCheckSelected = (checked) => {
+    if (selectedRows.length === 0) { setAlertMsg('상품을 선택하세요.\n클릭·드래그로 여러 줄을 고를 수 있습니다.'); return; }
+    const rows = selectedRows.filter(r => !!checkedIds?.has(r.gd_id) !== checked);
+    if (rows.length) onCheckChange(rows, checked);
+  };
+  const checkedCount = useMemo(
+    () => (checkMode ? data.filter(r => checkedIds?.has(r.gd_id)).length : 0),
+    [checkMode, data, checkedIds]
+  );
+
   if (!show) return null;
 
   return (
     <div style={dialogStyle} role="dialog" aria-label="상품 조회">
       {/* 헤더 */}
       <div style={headerStyle}>
-        <span style={{ fontSize: 14, fontWeight: 700 }}>📦 상품 조회</span>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>{title}</span>
         <span style={{ fontSize: 11, color: '#9ca3af', marginLeft: 10 }}>
-          {singleSelect ? '클릭으로 선택 / 더블클릭 즉시 추가' : '클릭·드래그로 선택 / 더블클릭 즉시 추가 / Ctrl·Shift 보조 선택'}
+          {checkMode ? '체크칸을 누르면 바로 반영 / 클릭·드래그로 여러 줄 고른 뒤 아래 버튼으로 한꺼번에'
+            : singleSelect ? '클릭으로 선택 / 더블클릭 즉시 추가' : '클릭·드래그로 선택 / 더블클릭 즉시 추가 / Ctrl·Shift 보조 선택'}
         </span>
         <div style={{ flex: 1 }} />
         <button type="button" onClick={onClose} style={closeBtnStyle} title="닫기">×</button>
@@ -309,11 +347,19 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
 
         <button type="button" onClick={doSearch} style={searchBtnStyle}>조회</button>
         <button type="button" onClick={handleResetFilter} style={resetBtnStyle}>조건 초기화</button>
+        {checkMode && (
+          <label style={{ ...lblStyle, cursor: 'pointer', marginLeft: 4 }}>
+            <input type="checkbox" checked={onlyChecked}
+              onChange={(e) => { setOnlyChecked(e.target.checked); setSelectedIds(new Set()); setAnchorIdx(-1); }} />
+            <span style={lblSpanStyle}>체크한 상품만</span>
+          </label>
+        )}
       </div>
 
       {/* 그리드 */}
       <div style={gridWrapStyle}>
         <div style={gridHeaderStyle}>
+          {checkMode && <div style={{ ...thStyle, width: 50, textAlign: 'center' }}>체크</div>}
           <div style={{ ...thStyle, width: 50, textAlign: 'center' }}>#</div>
           <div style={{ ...thStyle, width: 90 }}>상품코드</div>
           <div style={{ ...thStyle, flex: 2, minWidth: 200 }}>상품명</div>
@@ -327,21 +373,22 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
 
         <div ref={bodyRef} style={gridBodyStyle}>
           {loading && <div style={emptyRowStyle}>불러오는 중…</div>}
-          {!loading && data.length === 0 && (
+          {!loading && viewRows.length === 0 && (
             <div style={emptyRowStyle}>
               {searched ? '조회 결과가 없습니다.' : '상단 조회 버튼을 눌러 데이터를 조회하세요.'}
             </div>
           )}
-          {!loading && data.length > 0 && (() => {
-            const totalH = data.length * ROW_HEIGHT;
+          {!loading && viewRows.length > 0 && (() => {
+            const totalH = viewRows.length * ROW_HEIGHT;
             const visibleCount = Math.max(1, Math.ceil(viewportH / ROW_HEIGHT) + OVERSCAN * 2);
             const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-            const endIdx = Math.min(data.length, startIdx + visibleCount);
+            const endIdx = Math.min(viewRows.length, startIdx + visibleCount);
 
             const rows = [];
             for (let idx = startIdx; idx < endIdx; idx += 1) {
-              const row = data[idx];
+              const row = viewRows[idx];
               const isSel = selectedIds.has(rowKey(row));
+              const isChk = checkMode && !!checkedIds?.has(row.gd_id);
               rows.push(
                 <div
                   key={rowKey(row)}
@@ -357,8 +404,15 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
                     background: isSel ? '#dbeafe' : (idx % 2 ? '#fafafa' : '#fff'),
                     color: isSel ? '#1d4ed8' : '#111',
                   }}
-                  title="클릭 또는 드래그로 선택 / 더블클릭으로 즉시 추가"
+                  title={checkMode ? '클릭 또는 드래그로 선택' : '클릭 또는 드래그로 선택 / 더블클릭으로 즉시 추가'}
                 >
+                  {checkMode && (
+                    <div style={{ ...tdStyle, width: 50, justifyContent: 'center' }}
+                      onMouseDown={(e) => e.stopPropagation()}>
+                      <input type="checkbox" checked={isChk} style={{ cursor: 'pointer', margin: 0 }}
+                        onChange={() => onCheckChange([row], !isChk)} />
+                    </div>
+                  )}
                   <div style={{ ...tdStyle, width: 50, textAlign: 'center', color: '#9ca3af' }}>{idx + 1}</div>
                   <div style={{ ...tdStyle, width: 90 }}>{row.gd_id}</div>
                   <div style={{ ...tdStyle, flex: 2, minWidth: 200, fontWeight: 500 }}>{row.gd_nm}</div>
@@ -386,13 +440,24 @@ const ProductSelectDialog = ({ show, h_id, s_id, shop_id, onAdd, onAddMany, onCl
       {/* 푸터 */}
       <div style={footerStyle}>
         <div style={{ fontSize: 12, color: '#374151' }}>
-          조회 <b>{data.length}</b>건 · 선택 <b style={{ color: '#1976d2' }}>{selectedRows.length}</b>건
+          조회 <b>{data.length}</b>건
+          {checkMode && <> · 체크 <b style={{ color: '#059669' }}>{checkedCount}</b>건</>}
+          {' '}· 선택 <b style={{ color: '#1976d2' }}>{selectedRows.length}</b>건
         </div>
         <div style={{ flex: 1 }} />
         <button type="button" style={closeFtBtnStyle} onClick={onClose}>닫기</button>
-        <button type="button" style={okBtnStyle} onClick={handleAddSelected} disabled={selectedRows.length === 0}>
-          선택 추가
-        </button>
+        {checkMode ? (
+          <>
+            <button type="button" style={closeFtBtnStyle} onClick={() => handleCheckSelected(false)}
+              disabled={selectedRows.length === 0}>선택 해제</button>
+            <button type="button" style={okBtnStyle} onClick={() => handleCheckSelected(true)}
+              disabled={selectedRows.length === 0}>선택 체크</button>
+          </>
+        ) : (
+          <button type="button" style={okBtnStyle} onClick={handleAddSelected} disabled={selectedRows.length === 0}>
+            선택 추가
+          </button>
+        )}
       </div>
 
       <CategorySelectDialog

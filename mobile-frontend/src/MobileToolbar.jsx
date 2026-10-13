@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { apiFetchRaw } from './fetchUtils';
 import AlertDialog from './AlertDialog';
 
@@ -30,9 +30,49 @@ import AlertDialog from './AlertDialog';
  *   - buttons        : { search, save, new, delete } 각 true/false (기본 search만 true)
  *   - onSave, onNew, onDelete : 각 버튼 콜백
  *   - children       : 화면별 추가 UI
+ *
+ * ■ 매장 찾기 입력창: 브랜드·매장 줄 아래 자동 표시 (화면 수정 불필요)
+ *   - 매장이 잠기지 않은 계정(파트너·관리자·본사·브랜드·지사 등)만. 매장 계정(ccu_st S/U)은 없음
+ *   - 이미 받아 둔 매장 목록에서 이름·코드·초성으로 찾아 누르면 그 매장 선택 (API 추가 호출 없음)
  */
 
 const BRAND_COLOR = '#00c896';
+
+/* ── 매장 찾기 규칙 ──
+ * PC frontend/src/ShopSearchBox.jsx 의 filterShops 복사본 (별도 빌드라 import 불가).
+ * 찾는 결과가 PC 와 같아야 하므로 고칠 때는 두 곳을 같이 고칠 것.
+ * 이름·코드 부분 일치(띄어쓰기·대소문자 무시), 초성만 입력하면 이름 초성으로 찾는다.
+ * 정렬: 코드 정확히 일치 → 앞쪽에서 일치할수록 위 → 원래 순서 */
+const CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const toCho = (s) => Array.from(s).map(ch => {
+  const c = ch.charCodeAt(0) - 0xAC00;
+  return (c >= 0 && c < 11172) ? CHO[Math.floor(c / 588)] : ch;
+}).join('');
+const norm = (s) => String(s ?? '').replace(/\s+/g, '').toLowerCase();
+const filterShops = (list, q) => {
+  const k = norm(q);
+  if (!k) return [];
+  const choOnly = /^[ㄱ-ㅎ]+$/.test(k);
+  const at = (str) => { const p = str.indexOf(k); return p < 0 ? null : p; };
+  const hits = [];
+  (list || []).forEach((s, i) => {
+    const nm = norm(s.label);
+    const id = norm(s.value);
+    let pos = null;                       // null = 일치 없음
+    if (choOnly) {
+      pos = at(toCho(nm));
+    } else if (id === k) {
+      pos = -1;                           // 코드 정확히 일치 → 맨 위
+    } else {
+      const a = at(nm);
+      const b = at(id);
+      pos = a === null ? b : (b === null ? a : Math.min(a, b));
+    }
+    if (pos !== null) hits.push({ s, pos, i });
+  });
+  hits.sort((x, y) => (x.pos - y.pos) || (x.i - y.i));
+  return hits.map(h => h.s);
+};
 
 /* ── 날짜 유틸 (로컬 타임존 기준) ── */
 const fmtDate = d => {
@@ -98,6 +138,7 @@ const MobileToolbar = ({
   const [brList, setBrList]       = useState([]);
   const [shopList, setShopList]   = useState([]);
   const [presetIdx, setPresetIdx] = useState(0);
+  const [shopQ, setShopQ]         = useState('');   // 매장 찾기 입력값
   const [alertMsg, setAlertMsg] = useState('');
   const showMsg = (msg) => setAlertMsg(msg);
 
@@ -212,6 +253,14 @@ const MobileToolbar = ({
     if (name === 'b_id')  { next.shop_id = 'ALL'; }
     onFilterChange?.(next);
   }, [filters, onFilterChange, subList]);
+
+  /* ── 매장 찾기 ── */
+  const shopHits = useMemo(() => filterShops(shopList, shopQ), [shopList, shopQ]);
+  const pickShop = useCallback((shopId) => {
+    handleChange('shop_id', shopId);
+    setShopQ('');
+    document.activeElement?.blur?.();     // 키보드 내리기
+  }, [handleChange]);
 
   /* ── 조회 (유효성 검사) ── */
   const handleSearch = useCallback(() => {
@@ -331,6 +380,47 @@ const MobileToolbar = ({
             </select>
           </div>
 
+          {/* 매장 찾기 (매장이 잠기지 않은 계정만) — 누르면 그 매장 선택 */}
+          {!locked.shop_id && (
+            <div style={{ marginBottom: 8 }}>
+              <div style={st.shopSearchWrap}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9ca3af"
+                  strokeWidth="2.4" strokeLinecap="round" style={st.shopSearchIcon}>
+                  <circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.5" y2="16.5" />
+                </svg>
+                <input type="text" value={shopQ}
+                  onChange={e => setShopQ(e.target.value)}
+                  onKeyDown={e => {
+                    // 한글 조합 중 Enter 는 조합 완료 이벤트가 한 번 더 오므로 건너뛴다
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && shopHits.length) pickShop(shopHits[0].value);
+                  }}
+                  placeholder="매장 찾기 (이름·코드·초성)"
+                  disabled={shopList.length === 0}
+                  enterKeyHint="search" autoComplete="off" spellCheck={false}
+                  style={{ ...st.shopSearchInput, ...(shopList.length === 0 ? { background: '#f3f4f6' } : {}) }} />
+                {shopQ && (
+                  <button type="button" onClick={() => setShopQ('')} style={st.shopSearchClear}>✕</button>
+                )}
+              </div>
+              {shopQ.trim() && (
+                <div style={st.shopSearchList}>
+                  {shopHits.length === 0 ? (
+                    <div style={st.shopSearchEmpty}>찾는 매장이 없습니다.</div>
+                  ) : shopHits.map(s => {
+                    const on = s.value === filters.shop_id;
+                    return (
+                      <button type="button" key={s.value} onClick={() => pickShop(s.value)}
+                        style={{ ...st.shopSearchItem, ...(on ? st.shopSearchItemOn : {}) }}>
+                        <span style={st.shopSearchNm}>{on ? '✓ ' : ''}{s.label}</span>
+                        <span style={st.shopSearchId}>{s.value}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 2줄: 날짜 (dateMode에 따라) */}
           {dateMode === 'single' && (
             <div style={st.filterLine}>
@@ -422,6 +512,36 @@ const st = {
     WebkitAppearance: 'none', appearance: 'none',
   },
   dateTilde: { fontSize: 12, color: '#9ca3af', flexShrink: 0 },
+
+  /* ── 매장 찾기 ── */
+  shopSearchWrap: { position: 'relative' },
+  shopSearchIcon: { position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' },
+  shopSearchInput: {
+    width: '100%', padding: '7px 28px 7px 28px',
+    border: '1px solid #d1d5db', borderRadius: 8,
+    fontSize: 12, color: '#111827', background: '#fff', boxSizing: 'border-box',
+  },
+  shopSearchClear: {
+    position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)',
+    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+    fontSize: 16, color: '#9ca3af', lineHeight: 1,
+  },
+  shopSearchList: {
+    marginTop: 4, maxHeight: 220, overflowY: 'auto', WebkitOverflowScrolling: 'touch',
+    border: '1px solid #e5e7eb', borderRadius: 8, background: '#fff',
+  },
+  shopSearchEmpty: { padding: '10px 12px', fontSize: 12, color: '#9ca3af' },
+  shopSearchItem: {
+    display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+    padding: '9px 12px', border: 'none', borderBottom: '1px solid #f3f4f6',
+    background: '#fff', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+  },
+  shopSearchItemOn: { background: '#ecfdf5' },
+  shopSearchNm: {
+    flex: 1, minWidth: 0, fontSize: 13, color: '#111827',
+    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+  },
+  shopSearchId: { flexShrink: 0, fontSize: 11, color: '#9ca3af' },
 
   /* ── 버튼 영역 ── */
   btnRow: { display: 'flex', gap: 6, marginTop: 4 },

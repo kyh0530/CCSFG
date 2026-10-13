@@ -7,7 +7,7 @@ import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import LoadingOverlay from './LoadingOverlay';
 import { useAbort } from './fetchUtils';
-import { fmtDec1 } from './formatUtils';
+import { fmtDec1, numFmt } from './formatUtils';
 
 /**
  * SttBsnMst – 마감 매출 분석
@@ -21,6 +21,7 @@ import { fmtDec1 } from './formatUtils';
  * 계산 필드:
  *   cal_real_amt  = sb_real_amt - sb_dst_amt + sb_trd_amt (매출 금액)
  *   cal_bill_avg  = cal_real_amt / sb_ord_cnt             (빌단가)
+ *                   합계행은 매출 금액 합계 ÷ 빌수 합계 (PB 는 일자별 빌단가 avg)
  *
  * ── 대리점 이상 권한 전용 기능 (PB에는 없는 WebCC 추가 기능) ──
  *   · 조회 탭      : 행을 선택해 마감 매출 삭제
@@ -56,6 +57,9 @@ const dateFmt = (v) => {
   if (!v) return '';
   return String(v).slice(0, 10);
 };
+
+/* ── 한 번에 삭제할 수 있는 기간 (선택 행의 가장 이른 일자 ~ 가장 늦은 일자) — 백엔드 _DEL_MAX_DAYS 와 같게 ── */
+const DEL_MAX_DAYS = 31;
 
 /* ── 컬럼 정의 (PB x좌표 순서 기반, visible=1만 기본 표시) ── */
 const COLUMNS = [
@@ -355,6 +359,14 @@ const SttBsnMst = ({ user = {}, onClose }) => {
       showMsg('삭제할 자료를 선택하세요.\n왼쪽 [선택] 칸을 체크하면 됩니다.', 'warning');
       return;
     }
+    const days = selectedRows.map(r => dateFmt(r.bsn_dt)).sort();
+    const fmDay = days[0];
+    const toDay = days[days.length - 1];
+    const span = Math.round((new Date(toDay) - new Date(fmDay)) / 86400000) + 1;
+    if (span > DEL_MAX_DAYS) {
+      showMsg(`삭제 기간은 최대 ${DEL_MAX_DAYS}일(1개월)입니다.\n선택한 기간: ${fmDay} ~ ${toDay} (${span}일)\n\n기간을 나눠서 삭제하세요.`, 'warning');
+      return;
+    }
     const preview = selectedRows.slice(0, 5)
       .map(r => `· ${r.shop_nm || r.shop_id} / ${dateFmt(r.bsn_dt)}`).join('\n');
     setConfirmDlg({
@@ -362,6 +374,9 @@ const SttBsnMst = ({ user = {}, onClose }) => {
       type: 'error',
       message: `선택한 ${selectedRows.length}건의 마감 매출을 삭제합니다.\n`
              + `${preview}${selectedRows.length > 5 ? `\n· 외 ${selectedRows.length - 5}건` : ''}\n\n`
+             + '그날의 주문·상품·결제·할인 내역과 마감 집계(상품별·결제별·시간대별 등)도 모두 함께 삭제됩니다.\n'
+             + '외상·포인트·선불카드·재고 내역은 지워지지 않습니다.\n'
+             + '매장 POS 에 남아 있는 매출은 그대로이며, POS 에서 마감을 다시 전송하면 다시 올라올 수 있습니다.\n\n'
              + '삭제한 자료는 되돌릴 수 없습니다. 진행할까요?',
       onOk: async () => {
         closeConfirm();
@@ -381,11 +396,14 @@ const SttBsnMst = ({ user = {}, onClose }) => {
             }),
           });
           if (!res) return;
+          const d = res.detail || {};
+          const withMsg = `함께 삭제: 주문 ${numFmt(d.BSN_MST || 0)}건 · 주문 상품 ${numFmt(d.BSN_GD || 0)}줄`
+                        + ` · 결제 ${numFmt(d.BSN_CRG || 0)}건 · 할인 ${numFmt(d.BSN_DST || 0)}건`;
           const errs = res.errors || [];
           if (errs.length > 0) {
-            showMsg(`${res.deleted}건 삭제\n\n처리하지 못한 ${errs.length}건:\n${errs.slice(0, 10).join('\n')}`, 'warning');
+            showMsg(`마감 매출 ${res.deleted}건 삭제\n${withMsg}\n\n확인이 필요한 ${errs.length}건:\n${errs.slice(0, 10).join('\n')}`, 'warning');
           } else {
-            showMsg(`${res.deleted}건을 삭제했습니다.`, 'success');
+            showMsg(`마감 매출 ${res.deleted}건을 삭제했습니다.\n${withMsg}`, 'success');
           }
           await doSearch();
         } catch (e) {
@@ -623,14 +641,31 @@ const SttBsnMst = ({ user = {}, onClose }) => {
     else if (action === 'close') onClose?.();
   }, [doSearch, doDelete, doExcelInsert, onClose]);
 
+  /* ── 빌단가 합계행 = 기간 매출 금액 합계 ÷ 빌수 합계 (행별 빌단가를 더하면 틀림).
+       매출·빌수 열을 숨겨도 맞도록 DataGrid 합계(보이는 열만)가 아닌 data 에서 직접 계산.
+       컬럼 배열이 바뀌면 그리드 설정이 초기화되므로 값은 ref 로 넘긴다 ── */
+  const billTotRef = useRef({ amt: 0, cnt: 0 });
+  billTotRef.current = useMemo(() => data.reduce((acc, r) => {
+    if (r.live_yn === 'N') return acc;
+    acc.amt += Number(r.cal_real_amt) || 0;
+    acc.cnt += Number(r.sb_ord_cnt) || 0;
+    return acc;
+  }, { amt: 0, cnt: 0 }), [data]);
+
   /* ── 그리드 컬럼 ── */
-  const rtvColumns = useMemo(() => (
-    canManage
+  const rtvColumns = useMemo(() => {
+    const cols = COLUMNS.map(c => (c.key === 'cal_bill_avg'
+      ? { ...c, footerValue: () => {
+          const { amt, cnt } = billTotRef.current;
+          return numFmt(cnt > 0 ? Math.round(amt / cnt) : 0);
+        } }
+      : c));
+    return canManage
       ? [{ key: '_sel', label: '선택', width: 46, type: 'checkbox', noSum: true,
            headerTitle: '삭제할 자료를 체크하세요. 더블클릭하면 그 행부터 끝까지 한꺼번에 바뀝니다.' },
-         ...COLUMNS]
-      : COLUMNS
-  ), [canManage]);
+         ...cols]
+      : cols;
+  }, [canManage]);
 
   const excelColumns = useMemo(() => ([
     { key: '_status', label: '상태', width: 60, align: 'center', noSum: true,

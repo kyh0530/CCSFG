@@ -32,26 +32,33 @@ _SUM_COLS = """
 
 
 def stat(kind: str, fm: str, to: str, feature_cd: str = "") -> list:
-    """kind: month(월·기능·엔진·모델) / shop(매장) / partner(대리점) / prompt(프롬프트 버전)"""
-    group = {
-        "month":   ("yyyymm, feature_cd, engine_cd, model_id", "yyyymm DESC, feature_cd, engine_cd"),
-        "shop":    ("cc_id, h_id, s_id, shop_id", "cost_usd DESC, ai_cnt DESC"),
-        "partner": ("p_id", "cost_usd DESC, ai_cnt DESC"),
-        "prompt":  ("feature_cd, prompt_kd, prompt_ver, model_id", "feature_cd, prompt_kd, prompt_ver DESC"),
+    """kind: month(월·기능·엔진·모델) / day(일자·기능·엔진·모델) / shop(매장) / shopday(일자·매장) /
+    partner(대리점) / prompt(프롬프트 버전). 일자별도 yyyymm 범위로 거른 뒤(인덱스) 요청 시각(req_dt)의 날짜로 묶는다."""
+    group = {                                         # (SELECT 할 묶음 칸, GROUP BY, ORDER BY)
+        "month":   ("yyyymm, feature_cd, engine_cd, model_id", None, "yyyymm DESC, feature_cd, engine_cd"),
+        "day":     ("DATE(req_dt) AS ymd, feature_cd, engine_cd, model_id", "ymd, feature_cd, engine_cd, model_id",
+                    "ymd DESC, feature_cd, engine_cd"),
+        "shop":    ("cc_id, h_id, s_id, shop_id", None, "cost_usd DESC, ai_cnt DESC"),
+        "shopday": ("DATE(req_dt) AS ymd, cc_id, h_id, s_id, shop_id", "ymd, cc_id, h_id, s_id, shop_id",
+                    "ymd DESC, cost_usd DESC, ai_cnt DESC"),
+        "partner": ("p_id", None, "cost_usd DESC, ai_cnt DESC"),
+        "prompt":  ("feature_cd, prompt_kd, prompt_ver, model_id", None, "feature_cd, prompt_kd, prompt_ver DESC"),
     }.get(kind)
     if not group:
         raise ValueError("알 수 없는 통계 종류입니다.")
+    sel, grp, order = group[0], group[1] or group[0], group[2]
     where = "yyyymm BETWEEN %s AND %s AND result_st <> 'T'"
     params = [fm, to]
     if feature_cd:
         where += " AND feature_cd = %s"
         params.append(feature_cd)
-    extra = ", MAX(shop_nm) AS shop_nm, MAX(p_id) AS p_id" if kind == "shop" else ""
+    extra = ", MAX(shop_nm) AS shop_nm, MAX(p_id) AS p_id" if kind in ("shop", "shopday") else ""
+    limit = _ROW_LIMIT * 4 if kind in ("day", "shopday") else _ROW_LIMIT   # 날짜 × 매장이라 줄이 많다
     with ai_common_db.conn_ctx() as conn:
         cur = conn.cursor()
         cur.execute(
-            f"SELECT {group[0]}, {_SUM_COLS}{extra} FROM ai_usage_log "
-            f" WHERE {where} GROUP BY {group[0]} ORDER BY {group[1]} LIMIT {_ROW_LIMIT}",
+            f"SELECT {sel}, {_SUM_COLS}{extra} FROM ai_usage_log "
+            f" WHERE {where} GROUP BY {grp} ORDER BY {order} LIMIT {limit}",
             params,
         )
         rows = _rows(cur)

@@ -16,6 +16,7 @@ ai_brief_section.data_query 에는 SQL 문이 아니라 여기 HANDLERS 에 등�
 """
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta
 from statistics import median
 
@@ -132,9 +133,35 @@ def josa(word: str, pair: tuple) -> str:
     return pair[1]
 
 
+_NM_PREFIX = re.compile(r"^[A-Za-z0-9]{1,6}\)\s*")
+
+
+def speak_nm(s: str) -> str:
+    """메뉴·매장 이름을 귀로 듣는 말로 — '다산점(에스프레소바)' → '다산점 에스프레소바', '아메리카노.' → '아메리카노',
+    'INC)초리조 파스타' → '초리조 파스타'. 괄호를 AI 가 지우다 '다산점'(다른 매장)과 섞이던 것 (2026-10-02)."""
+    s = _NM_PREFIX.sub("", (s or "").strip())
+    s = re.sub(r"\s*\(([^()]*)\)\s*", lambda m: f" {m.group(1)} ", s).replace("(", " ").replace(")", " ")
+    s = re.sub(r"[.\s]+$", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def names_txt(names: list) -> str:
     names = [n for n in names if n]
     return ", ".join(names)
+
+
+def about_qty(v) -> int:
+    """어림수 — 296 → 300, 49 → 50, 7 → 7. 지난 평균을 1개 단위까지 말하면 처방처럼 들린다 (2026-10-02 사용자)."""
+    v = float(v or 0)
+    if v < 10:
+        return max(1, int(v + 0.5))
+    step = 5 if v < 100 else 10 if v < 1000 else 50
+    return int(v / step + 0.5) * step
+
+
+_HAS_LETTER = re.compile(r"[가-힣A-Za-z]")
+# 메뉴가 아닌 판매 줄 (컵 선택·포장재·보증금) — 0원이 아니어도 뺀다. 단락 data_params 의 skip_kw 로 바꿀 수 있다
+_PREP_SKIP_KW = "다회용컵,일회용컵,투고컵,개인컵,머그컵,종이컵,텀블러,봉투,쇼핑백,빨대,캐리어,보증금,포장비,배달비,배달팁"
 
 
 def md_txt(d: date) -> str:
@@ -158,17 +185,37 @@ def hol_word(nm: str) -> str:
 
 
 def holiday_note(ctx: "BriefCtx", d: date, c: date, label: str) -> str:
-    """비교하는 두 날 중 한쪽만 평일 휴일이면 '차이가 있을 수 있다' 한 마디. 주말에 겹친 휴일은
-    같은 주말끼리 비교라 그대로 둔다. 둘 다 휴일이면 같은 조건이라 말하지 않는다."""
+    """다룬 날(d)만 휴일이면 '평소와 차이가 있을 수 있다' 한 마디. 둘 다 휴일이면 같은 조건이라 말하지 않는다.
+    비교일(c)만 휴일인 경우는 비교 문장 자체를 바꾼다 (holiday_ref — '추석 휴일이었던 지난주 같은 요일보다…')."""
     hd, hc = ctx.holiday(d), ctx.holiday(c)
-    wd, wc = bool(hd and not hd["weekend"]), bool(hc and not hc["weekend"])
-    if wd and not wc:
+    if hd and not hc:
         w = hol_word(hd["nm"])
         return f"{label}{josa(label, ('은', '는'))} {w}{josa(w, ('이라', '라'))} 평소와 차이가 있을 수 있습니다."
-    if wc and not wd:
-        w = hol_word(hc["nm"])
-        return f"지난주 같은 요일은 {w}{josa(w, ('이라', '라'))} 비교에 차이가 있을 수 있습니다."
     return ""
+
+
+def alt_cmp_txt(p, ref: str) -> str:
+    """'휴일이 아니었던 2주 전 같은 요일보다는 11% 늘었습니다' — 앞 문장(휴일과 비교)과 대비되게 '는'을 붙인다."""
+    t = cmp_txt(p, ref)
+    return t.replace(f"{ref}보다 ", f"{ref}보다는 ", 1).replace(f"{ref}과 ", f"{ref}과는 ", 1).replace(
+        f"{ref}와 ", f"{ref}와는 ", 1)
+
+
+def holiday_ref(ctx: "BriefCtx", d: date, c: date):
+    """지난주 같은 요일(c)이 휴일이고 다룬 날(d)은 휴일이 아니면 → {word, ref_prefix, alt, alt_label}, 아니면 None.
+    주말에 겹친 휴일(추석 토요일 등)도 매출이 평소와 크게 달라 포함한다 (2026-10-02 사용자).
+    alt = 휴일이 아니었던 2주 전(그것도 휴일이면 3주 전) 같은 요일 — 대신 한 번 더 비교할 날. 없으면 None."""
+    hd, hc = ctx.holiday(d), ctx.holiday(c)
+    if not hc or hd:
+        return None
+    w = hol_word(hc["nm"])
+    out = {"word": w, "ref_prefix": f"{w}{josa(w, ('이었던', '였던'))} ", "alt": None, "alt_label": ""}
+    for k in (2, 3):
+        alt = d - timedelta(days=7 * k)
+        if not ctx.holiday(alt):
+            out.update(alt=alt, alt_label=f"{k}주 전")
+            break
+    return out
 
 
 def _hol_runs(hol: dict, today: date) -> list:
@@ -273,7 +320,10 @@ def day_context(ctx: "BriefCtx") -> dict:
 
 def weather_context(ctx: "BriefCtx"):
     """날씨 한 줄 — 오늘 브리핑은 예보('비 예보, 강수확률 80%, 최고 18도'), 지난 날짜는 그날 실측. 못 읽으면 None.
-    분위기에만 쓰고 매출이 오르내린 원인으로 말하지 않는다 (프롬프트)."""
+    분위기에만 쓰고 매출이 오르내린 원인으로 말하지 않는다 (프롬프트).
+    본사(브랜드) 브리핑은 매장 위치가 없어 늘 서울 날씨가 됐다 — 매장이 여러 지역이면 틀린 말이라 넣지 않는다 (2026-10-02)."""
+    if ctx.is_hq:
+        return None
     try:
         if ctx.basis == "DATE":
             w = ctx.wx_hist().get(ds(ctx.data_date))
@@ -403,7 +453,8 @@ class BriefCtx:
                 if rest:
                     found.update(brief_db.goods_names(self.conn, self.h_id, self.s_id, "ALL", rest))
             for g in miss:
-                cache[g] = found.get(g) or {"gd_nm": "", "gdmr_id": None}
+                rec = found.get(g) or {"gd_nm": "", "gdmr_id": None}
+                cache[g] = {**rec, "gd_nm": speak_nm(rec.get("gd_nm"))}
         return {g: cache.get(g) for g in gd_ids}
 
     def nm(self, gd_id) -> str:
@@ -420,17 +471,28 @@ class BriefCtx:
     def cat_keywords(self, cat: str) -> list:
         return [k.strip() for k in str(self.cfg.get(f"CAT_KW_{cat}", "")).split(",") if k.strip()]
 
+    def wx_max_km(self) -> float:
+        try:
+            return float(str(self.cfg.get("WX_STN_MAX_KM") or 20).strip())
+        except ValueError:
+            return 20.0
+
     def wx_hist(self) -> dict:
-        """센터 DB 실측 날씨 (매장 관측소) 최근 200일."""
-        return self._get("wx_hist", lambda: brief_db.weather_hist(
-            self.conn, self.shop.get("stn_id") or "108", ds(self.end_date - timedelta(days=200)),
-            ds(self.data_date)))
+        """센터 DB 실측 날씨 (매장 관측소) 최근 200일. 믿을 만한 관측소가 없으면 빈 dict — 날씨 맥락·날씨 단락이 빠진다."""
+        def load():
+            stn = None if self.is_hq else brief_weather.station_for(self.shop, self.wx_max_km())
+            if not stn:
+                return {}
+            return brief_db.weather_hist(self.conn, stn, ds(self.end_date - timedelta(days=200)), ds(self.data_date))
+        return self._get("wx_hist", load)
 
     def forecast(self, d: date) -> dict:
         def load():
-            nx, ny = brief_weather.grid_of(self.target, self.shop)
+            g = brief_weather.grid_of(self.target, self.shop, self.wx_max_km())
+            if not g:                                 # 매장 위치를 몰라 예보를 말하지 않는다
+                return {}
             days = [self.brief_date - timedelta(days=1), self.brief_date, self.brief_date + timedelta(days=1)]
-            return brief_weather.forecast(nx, ny, days, self.now)
+            return brief_weather.forecast(g[0], g[1], days, self.now)
         return (self._get("fcst", load) or {}).get(ds(d))
 
     def holidays(self) -> dict:
@@ -442,7 +504,7 @@ class BriefCtx:
             except ValueError:
                 ahead = 10
             try:
-                return brief_db.holidays(self.conn, ds(self.data_date - timedelta(days=7)),
+                return brief_db.holidays(self.conn, ds(self.data_date - timedelta(days=28)),   # 대신 비교할 2·3주 전까지
                                          ds(self.brief_date + timedelta(days=max(ahead, 1))))
             except Exception as e:
                 log.warning("공휴일 조회 실패 %s: %s", self.key(), e)
@@ -456,7 +518,7 @@ class BriefCtx:
         """compose(그날 맥락·날씨)가 쓰는 센터 DB 자료를 연결 안에서 미리 읽어 둔다 — 공휴일, 지난 날짜면 그날 실측 날씨.
         (예보는 기상청·MariaDB 캐시라 연결 밖에서 읽어도 된다)"""
         self.holidays()
-        if self.basis == "DATE":
+        if self.basis == "DATE" and not self.is_hq:      # 본사는 날씨를 쓰지 않는다 (weather_context)
             try:
                 self.wx_hist()
             except Exception as e:
@@ -597,6 +659,7 @@ def h_sales_cmp(ctx: BriefCtx, p: dict):
     sales, cnt = cur["amt"], cur["cnt"]
     ticket = sales / cnt if cnt else 0
     p_sales = pct(sales, prev["amt"])
+    href = holiday_ref(ctx, d, c)                     # 지난주 같은 요일이 휴일이면 비교 문장을 바꾼다
     day_word = ctx.day_label
     when = f"{day_word} {time_txt(cut)}까지" if (cut and ctx.basis == "TODAY_NOW") else (
         f"오늘 지금까지" if cut else day_word)
@@ -604,10 +667,24 @@ def h_sales_cmp(ctx: BriefCtx, p: dict):
         "day_txt": day_word, "when_txt": when, "sales": sales, "sales_txt": won(sales),
         "cnt": cnt, "cnt_txt": f"{int(cnt):,}건", "ticket": round(ticket), "ticket_txt": won(ticket),
         "last_week_sales": prev["amt"], "last_week_sales_txt": won(prev["amt"]),
-        "vs_last_week_pct": p_sales, "cmp_txt": cmp_txt(p_sales, ref),
+        "vs_last_week_pct": p_sales, "cmp_txt": cmp_txt(p_sales, (href["ref_prefix"] if href else "") + ref),
         "final_yn": "N" if cut else "Y",
     }
-    data["say"] = (f"{when} 매출은 {amt_cmp(data['sales_txt'], data['cmp_txt'])}. "
+    alt_say = ""
+    if href and p_sales is not None:
+        data["last_week_holiday"] = href["word"]
+        if href["alt"]:                               # 휴일이 아니었던 2·3주 전 같은 요일과도 비교
+            a = href["alt"]
+            altv = ctx.live(a, cut - (d - a)) if cut else ctx.day(a)
+            p_alt = pct(sales, altv["amt"])
+            if p_alt is not None:
+                same = "같은 요일 같은 시각" if cut else "같은 요일"
+                data["vs_alt_pct"] = p_alt
+                data["alt_cmp_txt"] = alt_cmp_txt(p_alt, f"휴일이 아니었던 {href['alt_label']} {same}")
+                alt_say = f" {data['alt_cmp_txt']}."
+        if not alt_say:
+            alt_say = " 휴일과 비교한 것이라 차이가 크게 보일 수 있습니다."
+    data["say"] = (f"{when} 매출은 {amt_cmp(data['sales_txt'], data['cmp_txt'])}.{alt_say} "
                    f"결제는 {data['cnt_txt']}, 객단가는 {data['ticket_txt']}입니다.")
     drop_none_cmp(data, "vs_last_week_pct", ("cmp_txt", "last_week_sales", "last_week_sales_txt"))
     note = holiday_note(ctx, d, c, day_word) if p_sales is not None else ""   # 비교가 있을 때만 휴일 한 마디
@@ -732,6 +809,109 @@ def h_today_outlook(ctx: BriefCtx, p: dict):
         s += f"이고, {data['busy_txt']}가 가장 바빴습니다."
     else:
         s += "입니다."
+    data["say"] = s
+    return data
+
+
+def h_prep_forecast(ctx: BriefCtx, p: dict):
+    """영업 시작 — 오늘 준비용 예측 (2026-10-02 사용자: 아침엔 어제 보고 말고 과거 데이터로 오늘 준비).
+    최근 weeks(4)주 같은 요일 중 휴일·매출 없는 날을 빼고(빠지면 한 주 더 거슬러) →
+    예상 매출(중앙값)·범위·결제 건수, 평소 나간 양(참고치), 바쁜 시간, 요즘 흐름.
+    p: weeks · drink_n(많이 나간 음료 이름 수, 2) · menu_n(음료 외 수량 말할 메뉴 수, 3) · skip_kw(메뉴 아닌 판매 줄 낱말)"""
+    if ctx.is_hq:
+        return None
+    weeks = int(p.get("weeks", 4))
+    drink_n, menu_n = int(p.get("drink_n", 2)), int(p.get("menu_n", 3))
+    today = ctx.brief_date
+    wd = WEEKDAYS[today.weekday()]
+    daily = ctx.daily()
+    days = []
+    for k in range(1, weeks + 3):
+        d = today - timedelta(days=7 * k)
+        v = daily.get(ds(d)) or {}
+        if not ctx.holiday(d) and v.get("amt", 0) > 0:
+            days.append((d, v))
+        if len(days) >= weeks:
+            break
+    if len(days) < 2:
+        return None
+    amts = sorted(v["amt"] for _, v in days)
+    exp = median(amts)
+    lo, hi = amts[0], amts[-1]
+    cnt = round(median(v.get("cnt", 0) for _, v in days))
+    data = {"weekday": wd, "weeks": len(days), "exp_sales": round(exp), "exp_sales_txt": won(exp),
+            "low_sales_txt": won(lo), "high_sales_txt": won(hi).replace("약 ", ""), "exp_cnt": cnt,
+            "exp_cnt_txt": f"{cnt:,}건"}
+    s = (f"오늘 {wd}요일은 {data['exp_sales_txt']} 안팎의 매출이 예상됩니다. 휴일을 뺀 최근 {len(days)}주 {wd}요일은 "
+         f"{data['low_sales_txt']}에서 {data['high_sales_txt']} 사이였고, 결제는 {data['exp_cnt_txt']} 정도였습니다.")
+    # 요즘 흐름: 최근 2주 vs 그 전 2주 (같은 요일)
+    if len(days) >= 4:
+        tr = pct(days[0][1]["amt"] + days[1][1]["amt"], days[2][1]["amt"] + days[3][1]["amt"])
+        if tr is not None and abs(tr) >= 10:
+            data["recent_trend_pct"] = tr
+            s += f" 최근 2주 {wd}요일은 그 전 2주보다 {abs(tr)}% {'많았' if tr > 0 else '적었'}습니다."
+    # 평소 나간 양 — '이만큼 준비하라'가 아니라 참고치 (2026-10-02 사용자: 과거 수량을 그대로 준비하라니 이상하다)
+    #  · 0원 줄(컵 선택·구분용 ★★★)이 수량 1~3위를 차지했다 → 다른 메뉴 단락처럼 금액 0 이하 제외 + 기호 이름·skip_kw 제외
+    #  · 음료는 주문 받고 만든다 → 메뉴별 잔 수 대신 하루 음료 잔 수(컵·얼음·우유 기준)와 많이 나간 이름만
+    #  · 미리 만드는 상품(음료 외)만 메뉴별 수량, 어림수로
+    want = {ds(d) for d, _ in days}
+    qty, amt = {}, {}
+    for r in ctx.items():
+        if r["bsn_dt"] in want:
+            qty[r["gd_id"]] = qty.get(r["gd_id"], 0) + float(r.get("qty") or 0)
+            amt[r["gd_id"]] = amt.get(r["gd_id"], 0) + float(r.get("amt") or 0)
+    cand = sorted((g for g, q in qty.items() if q > 0 and amt.get(g, 0) > 0), key=lambda g: -qty[g])[:300]
+    names = ctx.names(cand)
+    skip = [k.strip().replace(" ", "") for k in str(p.get("skip_kw") or _PREP_SKIP_KW).split(",") if k.strip()]
+    try:
+        drink = set(ctx.cat_minors("DRINK"))
+    except Exception:
+        drink = set()
+    n_days = len(days)
+    drinks, made, drink_qty = [], [], 0.0
+    for g in cand:
+        rec = names.get(g) or {}
+        nm = rec.get("gd_nm") or ""
+        if not _HAS_LETTER.search(nm) or any(k in nm.replace(" ", "") for k in skip):
+            continue
+        if rec.get("gdmr_id") in drink:
+            drink_qty += qty[g]
+            drinks.append(nm)
+        else:
+            made.append((nm, qty[g] / n_days))
+    if drinks and drink_qty / n_days >= 1:
+        dq = about_qty(drink_qty / n_days)
+        data.update({"drink_day_qty": dq, "drink_day_txt": f"{dq:,}잔쯤", "drink_top": drinks[:drink_n],
+                     "drink_top_txt": names_txt(drinks[:drink_n])})
+        s += (f" 평소 {wd}요일엔 음료가 하루 {data['drink_day_txt']} 나갔고, 가장 많이 나간 음료는 "
+              f"{data['drink_top_txt']}입니다.")
+    menu = [{"menu": nm, "qty": about_qty(a), "unit": "개"} for nm, a in made[:menu_n] if a >= 0.5]
+    if menu:
+        data["prep_menu"] = menu
+        data["prep_menu_txt"] = ", ".join(f"{m['menu']} {m['qty']:,}개쯤" for m in menu)
+        s += f" {'음료 말고는' if 'drink_day_txt' in data else f'평소 {wd}요일엔'} {data['prep_menu_txt']} 나갔습니다."
+    if "drink_day_txt" in data or menu:
+        # 금지할 말('준비하세요' 등)을 rule 에 적으면 AI 가 그 말을 따라 쓴다 (brief 138 "10개쯤 준비하시면 좋겠습니다")
+        # → 해야 할 것만 적는다. data_params 의 rule 로 배포 없이 바꿀 수 있다.
+        data["rule"] = str(p.get("rule") or (
+            "이 단락은 오늘 흐름을 미리 알려 주는 정보다. 수량은 '평소 이 요일엔 이 정도 나갔다' 또는 '이 정도 나갈 것 "
+            "같다'처럼 사실과 예상으로만 말하고, 이 단락에는 권유나 할 일을 붙이지 않는다. 이름과 수량은 주어진 글자 "
+            "그대로 쓰고, 더하거나 다시 어림하지 않는다."))
+    busy = _busy_window(ctx, want)
+    if busy:
+        data["busy_txt"] = range_txt(*busy)
+        s += f" 가장 바쁜 시간은 {data['busy_txt']}입니다."
+    try:                                              # 오늘 예보 (오늘 전망 단락이 하던 것 — 준비에 필요)
+        wx = brief_weather.describe(ctx.forecast(today))
+    except Exception:
+        wx = ""
+    if wx:
+        data["weather_txt"] = wx
+        s += f" 오늘 날씨는 {wx}입니다."
+    h = ctx.holiday(today)
+    if h:
+        w = hol_word(h["nm"])
+        s += f" 다만 오늘은 {w}{josa(w, ('이라', '라'))} 평소 {wd}요일과 다를 수 있습니다."
     data["say"] = s
     return data
 
@@ -884,23 +1064,37 @@ def _brand(ctx: BriefCtx, days: int) -> dict:
 
 
 def _shop_names(ctx: BriefCtx) -> dict:
-    return ctx._get("shop_nms", lambda: {r["shop_id"]: (r.get("shop_nm") or r["shop_id"]).strip()
+    return ctx._get("shop_nms", lambda: {r["shop_id"]: speak_nm(r.get("shop_nm") or r["shop_id"])
                                          for r in brief_db.brand_shops(ctx.conn, ctx.h_id, ctx.s_id)})
 
 
 def h_hq_total(ctx: BriefCtx, p: dict):
     d, c = ds(ctx.end_date), ds(ctx.end_date - timedelta(days=7))
-    bd = _brand(ctx, 8)
+    bd = _brand(ctx, 28)                              # 28일 — 부진 경보와 같은 캐시, 휴일이면 2·3주 전과도 비교
     cur = sum((v.get(d) or {}).get("amt", 0) for v in bd.values())
     prev = sum((v.get(c) or {}).get("amt", 0) for v in bd.values())
     shops = sum(1 for v in bd.values() if (v.get(d) or {}).get("amt", 0) > 0)
     if cur <= 0:
         return None
     pw = pct(cur, prev)
+    href = holiday_ref(ctx, ctx.end_date, ctx.end_date - timedelta(days=7))
     data = {"brand": ctx.name, "sales": cur, "sales_txt": won(cur), "vs_last_week_pct": pw,
-            "cmp_txt": cmp_txt(pw, "지난주 같은 요일"), "shop_cnt": shops, "shop_cnt_txt": f"{shops}곳"}
-    data["say"] = (f"{ctx.day_label} {ctx.name or '전체'} 매장 매출 합계는 {amt_cmp(data['sales_txt'], data['cmp_txt'])}. "
-                   f"영업한 매장은 {data['shop_cnt_txt']}입니다.")
+            "cmp_txt": cmp_txt(pw, (href["ref_prefix"] if href else "") + "지난주 같은 요일"),
+            "shop_cnt": shops, "shop_cnt_txt": f"{shops}곳"}
+    alt_say = ""
+    if href and pw is not None:
+        data["last_week_holiday"] = href["word"]
+        if href["alt"]:
+            a = ds(href["alt"])
+            p_alt = pct(cur, sum((v.get(a) or {}).get("amt", 0) for v in bd.values()))
+            if p_alt is not None:
+                data["vs_alt_pct"] = p_alt
+                data["alt_cmp_txt"] = alt_cmp_txt(p_alt, f"휴일이 아니었던 {href['alt_label']} 같은 요일")
+                alt_say = f" {data['alt_cmp_txt']}."
+        if not alt_say:
+            alt_say = " 휴일과 비교한 것이라 차이가 크게 보일 수 있습니다."
+    data["say"] = (f"{ctx.day_label} {ctx.name or '전체'} 매장 매출 합계는 {amt_cmp(data['sales_txt'], data['cmp_txt'])}."
+                   f"{alt_say} 영업한 매장은 {data['shop_cnt_txt']}입니다.")
     drop_none_cmp(data, "vs_last_week_pct", ("cmp_txt",))
     note = (holiday_note(ctx, ctx.end_date, ctx.end_date - timedelta(days=7), ctx.day_label)
             if pw is not None else "")
@@ -931,11 +1125,15 @@ def h_hq_rank(ctx: BriefCtx, p: dict):
         return ", ".join(f"{n} {abs(x)}% {word}" for n, x in lst)
     data = {"up": [{"shop": n, "pct": x} for n, x in up], "down": [{"shop": n, "pct": x} for n, x in down],
             "up_txt": txt(up, "증가"), "down_txt": txt(down, "감소")}
+    href = holiday_ref(ctx, ctx.end_date, ctx.end_date - timedelta(days=7))
+    ref = f"{href['ref_prefix'] if href else ''}지난주 같은 요일보다"   # 휴일과 비교한 순위임을 앞 문장에서 밝힌다
     parts = []
     if up:
-        parts.append(f"지난주 같은 요일보다 많이 오른 매장은 {data['up_txt']}입니다.")
+        parts.append(f"{ref} 많이 오른 매장은 {data['up_txt']}입니다.")
     if down:
-        parts.append(f"많이 내린 매장은 {data['down_txt']}입니다.")
+        parts.append(f"많이 내린 매장은 {data['down_txt']}입니다." if up else f"{ref} 많이 내린 매장은 {data['down_txt']}입니다.")
+    if href:
+        data["last_week_holiday"] = href["word"]
     data["say"] = " ".join(parts)
     return data
 
@@ -957,9 +1155,12 @@ def h_hq_alert(ctx: BriefCtx, p: dict):
         return None
     hits.sort(key=lambda x: x[1])
     hits = hits[:3]
+    # 비율은 '이번 주 매출이 {weeks}주 전 주보다 몇 % 줄었나' — 어제 하루 감소로 오해되지 않게 기간을 붙인다 (2026-10-02)
     data = {"shops": [{"shop": n, "pct": x} for n, x in hits], "weeks": weeks,
-            "shops_txt": ", ".join(f"{n} {abs(x)}% 감소" for n, x in hits)}
-    data["say"] = f"{weeks}주 연속 매출이 줄어든 매장이 있습니다. {data['shops_txt']}입니다."
+            "shops_txt": ", ".join(f"{n} {weeks}주 전보다 주간 매출 {abs(x)}% 감소" for n, x in hits)}
+    data["say"] = (f"{weeks}주 연속 주간 매출이 줄어든 매장이 있습니다. "
+                   + " ".join(f"{n}{josa(n, ('은', '는'))} 최근 한 주 매출이 {weeks}주 전보다 {abs(x)}% 줄었습니다."
+                              for n, x in hits))
     return data
 
 
@@ -1065,6 +1266,8 @@ def h_menu_trend(ctx: BriefCtx, p: dict):
         if down:
             if seq[0] < float(p.get("min_qty", 10)) or not all(seq[i] > seq[i + 1] for i in range(weeks)):
                 continue
+            if seq[-1] <= 0:                          # 지난주 0개 = 판매를 멈춘 메뉴(시즌 메뉴 내림·품절)일 가능성이 커
+                continue                              # '메뉴판 위치를 바꿔 보라'는 제안이 엉뚱해진다 (2026-10-02 파인 콜라다)
             ch = pct(seq[-1], seq[0])
             if ch is None or ch > float(p.get("drop_pct", -30)):
                 continue
@@ -1410,7 +1613,7 @@ def h_weekday_ratio(ctx: BriefCtx, p: dict):
 HANDLERS = {
     # 분석
     "sales_cmp": h_sales_cmp, "top_menu": h_top_menu, "weather_effect": h_weather_effect,
-    "today_outlook": h_today_outlook, "weekly_cmp": h_weekly_cmp, "monthly_cmp": h_monthly_cmp,
+    "today_outlook": h_today_outlook, "prep_forecast": h_prep_forecast, "weekly_cmp": h_weekly_cmp, "monthly_cmp": h_monthly_cmp,
     "record": h_record, "afternoon_outlook": h_afternoon_outlook, "tomorrow_outlook": h_tomorrow_outlook,
     "hq_total": h_hq_total, "hq_rank": h_hq_rank, "hq_alert": h_hq_alert, "hq_menu": h_hq_menu,
     # 제안

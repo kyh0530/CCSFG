@@ -6,7 +6,346 @@
 
 ---
 
+## 2026-10-13
+
+### [2026-10-13.01] 상단 매장 콤보 옆 "매장 찾기" 입력창 (PC 전 화면 + 모바일)
+- **파일**: `frontend/src/ShopSearchBox.jsx`(신규), `frontend/src/PageToolbar.jsx`, `frontend/src/page-common.css`, `frontend/src/mdi.css`, `mobile-frontend/src/MobileToolbar.jsx`
+- **내용**:
+  - 파트너·관리자·본사·브랜드 계정은 매장이 많아 콤보로만 찾기 어렵다는 요청. 매장 콤보 오른쪽에 입력창을 두고 이름·코드·초성(예: `ㄱㄴ` → 강남점)으로 찾아 고른다. 띄어쓰기·대소문자 무시, 코드가 정확히 같으면 맨 위, 앞쪽에서 일치할수록 위.
+  - 표시 대상: 매장이 잠기지 않은 계정 전체(파트너·관리자·본사·브랜드·지사·슈퍼바이저·CC 마스터). 매장·업로드 계정(ccu_st S/U)은 콤보가 잠겨 있으므로 표시 안 함 — 기존 잠금 규칙과 같은 기준.
+  - PC: 공통 툴바 `PageToolbar` 에 붙여 업무 화면 113개와 대시보드 "기본 매장" 바에 화면 수정 없이 적용. ↑↓·Enter·Esc 지원, 한글 조합 중 Enter 두 번 처리 방지. 멀티 선택 화면(`multiShop`: `BsnMstTerm`·`DayBsnRtv`·`RtSalesMix`·`SttBsnGd`)은 고를 때마다 체크 선택/해제, 목록은 열린 채 유지.
+  - 모바일: `MobileToolbar` 필터 패널의 브랜드·매장 줄 아래에 같은 입력창. 누르거나 키보드 [검색]을 누르면 그 매장 선택. 찾는 규칙(`filterShops`)은 PC 와 같은 코드의 복사본(별도 빌드라 import 불가, 두 파일 주석에 동시 수정 안내).
+  - 찾는 범위는 이미 받아 둔 매장 목록(지금 고른 브랜드·지사)뿐이라 API·DB 호출은 늘지 않음. 백엔드 변경 없음.
+  - 좁은 폭(POS 업무영역 약 750px)에서 찾기 칸 때문에 우측 버튼이 잘리지 않도록 `.toolbar-filters` 를 줄바꿈 허용(`flex-wrap`)으로 바꿈 — 넓은 화면은 그대로 한 줄. 포커스된 입력칸(z-index 1)이 × 지우기 버튼을 가리던 것도 CSS 로 보정.
+  - 확인: 빌드 없이 캡처 하네스(가짜 API 매장 61개)로 PC 1300·1024·750px(지사 포함)·기본 매장 바·멀티 선택, 모바일 393px 캡처 및 Enter 선택 결과(shop_id) 확인. 모바일 eslint 지적은 기존 9건 그대로(신규 0).
+
+## 2026-10-12
+
+### [2026-10-12.15] 지사(b_id) 조건 공통화 — `common_db.build_bid_filter` (매장 누락·매출 누락 6곳)
+- **파일**: `backend/common_db.py`, `backend/analysis/day_of_week_rtv_db.py`, `backend/bsnManagement/shop_benchmark_db.py`, `backend/bsnManagement/sssg_analysis_db.py`, `backend/master_data/del_pps_cret_db.py`, `backend/master_data/shop_tm_minor_cret_db.py`, `backend/master_data/shop_master_cret_db.py`
+- **내용**:
+  - 규칙(사용자 확인): **매출 테이블의 b_id 는 NULL**, 지사는 조회용으로 **SHOP.b_id 에만** 있다. 그래서 지사는 항상 매장(SHOP) 기준으로 거른다.
+  - `build_bid_filter(b_id, col, via_shop_of)` 추가 (`build_shop_filter` 와 같은 사용법). 지사 미선택('' / 'ALL')이면 조건 없음, 선택이면 SHOP 쿼리는 `AND shop.b_id = ?`, 매출 테이블은 `AND EXISTS (SHOP 같은 매장의 b_id = ?)`.
+  - 기존 `b_id = CASE ISNULL(?, '') WHEN '' THEN b_id ELSE ? END` 는 지사를 안 골라도 `b_id = b_id` 가 되어 NULL 행이 통째로 빠졌다. 운영 데이터 확인 결과 SHOP.b_id NULL 매장이 여러 브랜드에 있음(J154/JHQ 25개 전부, CC2TEST 10개 중 9개 등).
+  - 화면별 변화: 취소/반품 등록·시간대 소분류 등록(좌측 매장 선택 패널)·매장마스터 수신관리 = 지사 없는 매장이 다시 나옴 / 점포 벤치마크 = 매출 b_id 비교를 SHOP(b) 기준으로 바꿔 매장이 나옴 / SSSG = 지사를 고르면 0건이던 것이 그 지사 매장으로 나옴 / 요일 분석 = 10-12.14 의 임시 `_bid_filter` 를 공통 함수로 교체.
+  - 가짜 연결로 9개 쿼리의 바인딩 개수·cp949 점검 완료(지사 '' / 'B01' 두 경우).
+
+### [2026-10-12.14] 요일·공휴일 매출 분석 — 요일 일부(목·일)만 나오는 문제 수정
+- **파일**: `backend/analysis/day_of_week_rtv_db.py`
+- **내용**: 비포블루밍 강남점 10월 조회 시 목·일·공휴일(10-09)만 나오고 총매출 1,315만(마감 매출 조회는 3,003만). 지사 조건이 `m.b_id = CASE ISNULL(?, '') WHEN '' THEN m.b_id ELSE ? END` 라 지사를 고르지 않아도 `m.b_id = m.b_id` 가 되어 `stt_bsn_mst.b_id` 가 NULL 인 날이 통째로 빠진 것으로 판단(화면 숫자와 빠진 날 합계가 정확히 맞음). 마감 매출 조회(`stt_bsn_mst_db`)처럼 매장(SHOP)의 지사로 거르도록 `_bid_filter` 를 두고 요약·히트맵·객수 3개 조회가 같이 씀(지사 미지정이면 조건 없음, 지정이면 `EXISTS SHOP.b_id`). 바인딩 개수·cp949 점검 완료. 같은 비교식이 `bsnManagement/shop_benchmark_db.py`(매장 벤치마크) 2곳에 남아 있음 — 미수정.
+
+### [2026-10-12.13] goods_tablet DDL — 주석 줄여 4000자 이하로 (DDL 변경관리 적용 구문 오류)
+- **파일**: `backend/master_data/goods_tablet_ddl.sql`
+- **내용**: DDL 변경관리 [적용] 이 CC1·CC2·CCG·CCHM 모두 `'R' 근처의 구문이 잘못되었습니다` 로 실패. DDL 이 4,643자라 `DDL_CHANGE_MST.DDL_SQL`(nvarchar(max)) 을 한 번에 읽을 때 레거시 드라이버가 4096자 경계에서 값을 깨뜨린 것으로 판단(메모리 "nvarchar(max) 4000자씩 나눠 읽기"에 미수정 위험으로 적혀 있던 곳). 사용자 결정으로 DDL 쪽 주석을 줄여 2,427자로 맞춤(컬럼 40개·타입·PK 동일). `ddl_change_mng_db.py` 나눠 읽기 수정은 하지 않음 — 4,000자 넘는 DDL 은 여전히 같은 오류가 난다.
+
+### [2026-10-12.12] goods_tablet DDL — DDL 변경관리 붙여넣기 저장 오류(cp949) 수정
+- **파일**: `backend/master_data/goods_tablet_ddl.sql`
+- **내용**: CC 계정으로 DDL 변경관리에 붙여 넣어 저장하면 `'cp949' codec can't encode character '—'` 로 실패. 주석의 긴 줄표(`—`) 5곳이 원인(로컬 연결 cp949 — 10-12.11 과 같은 이유). `-` 로 바꾸고 파일 전체가 cp949 로 인코딩되는지 확인. 사용처 주석을 PC 화면·고친 칸만 저장·세트 구성품 품절 판정까지 반영하고, 이 파일에 cp949 밖 문자를 넣지 말라는 주의 줄 추가.
+
+### [2026-10-12.11] 태블릿(QR) 상품 관리 PC 조회 오류 수정 — SQL 주석의 em dash(cp949 인코딩 실패)
+- **파일**: `backend/master_data/goods_tablet_cret_db.py`
+- **내용**: 조회 시 `'cp949' codec can't encode character '—'` 로 실패. 10-12.04 에서 목록 SQL 에 넣은 주석의 `—`(U+2014)가 원인 — 로컬(H:) 연결은 `setencoding('cp949')` 라 cp949 에 없는 문자가 SQL 텍스트에 있으면 쿼리 전송 자체가 실패한다(운영 D: 는 utf-8 이라 통과). 주석을 `:` 로 바꿈. backend 전체 SQL 문자열(docstring 제외) AST 전수 검사 결과 남은 것 0건.
+
+### [2026-10-12.10] 세트상품 옵션 매핑설정 — 등록현황에 '세트상품 기준' 보기 추가
+- **파일**: `frontend/src/GoodsKioskOptMapCret.jsx`
+- **요청**: 등록/수정 탭에서 아메리카노가 '4건'으로 보이는데, 그 4건이 각각 어떤 단품으로 등록됐는지 세트상품 기준으로 보고 싶다(등록현황은 목표단품 기준뿐).
+- **내용**:
+  - 등록현황 탭 상단에 **보기 기준** [목표단품 기준 | 세트상품 기준] 버튼. 세트상품 기준이면 좌측=세트상품 목록(등록조합 수), 우측=그 세트상품의 매장·옵션조합·목표단품 ID·목표단품명·사용. 우측 행 클릭 시 기존처럼 [등록/수정]으로 불러와 수정. 검색칸 안내 문구도 기준에 맞춰 바뀜. 엑셀 저장 파일명 `키오스크_옵션조합_매핑_세트상품기준`.
+  - 등록/수정 탭 세트상품 목록의 **'N건' 배지를 누르면** 등록현황이 세트상품 기준으로 열리고 그 세트상품이 선택됨(배지 클릭은 행 선택을 일으키지 않음).
+  - 두 보기의 묶기·검색을 `groupMapList`·`filterGroups` 한 쌍으로 같이 쓰게 정리(기존 목표단품 묶기 코드를 대체, 동작 같음).
+- **확인**: 백엔드 변경 없음(이미 조회하는 매핑 목록에 세트상품·옵션조합·목표단품이 다 있음). esbuild 번들 + 헤드리스 Chrome 1400×820 캡처로 배지 클릭 → 세트상품 기준(아메리카노 4건, 목표단품 4개) 표시 확인. 빌드 없음.
+
+### [2026-10-12.09] 운정점 키오스크 옵션 미기록 — 진단 SQL 작성
+- **파일**: `db_scripts/kiosk_opt_unjeong_check.sql`(신규, 조회 전용)
+- **근거**: 기존 POS(PB cubepos)의 마감 업로드도 옵션 코드를 연동 ID 로 바꾼다(`H:\CUBE\Export.pbl\cubepos\cptransdw2.pbl\d_upload_bsn_gd_gds.srd` 40~45행). 운정점 HOT 연동 ID 도 본사 기준 020001 → 코엑스점과 같은 원인일 수 있음. 단 08-25 이후 정상이면 다른 원인 가능성도 있어 데이터로 판별.
+- **쿼리 구성**: 매장코드는 매장명 '운정'으로 자동 지정. A 일자별 옵션코드(HOT·ICED·020001), B 일자별 판매라인·옵션있는라인·파인 콜라다 코드(C00004 면 그날 CDPos 전송), C 09-20~30 마감 자료와 옵션행, D 운정점 연동 ID≠자기 코드 상품, E 09-16 옵션조합별 라인수.
+- **수정(같은 날)**: B 가 `SUM(CASE WHEN EXISTS(...))` 라 SQL Server Msg 130(집계 안 하위 쿼리 불가) → 옵션 있는 라인을 먼저 묶어 LEFT JOIN 하는 방식으로 바꿈.
+- **결과(운정점=INC06)**: 08-13~24 HOT 0·020001 하루 2~33행(그 밖의 날 020001 0) → 코엑스점과 같은 연동 ID 원인, 020001 147행 전부 HOT. 같은 기간 파인 콜라다 판매도 C00004. 09-24~26 은 판매·마감 자료는 있고 옵션행만 0. 09-16 잔여는 옵션 없이 기록된 25라인·32잔(POS02·POS03).
+- **보정 스크립트 확장**: `bsn_gd_gds_hot_ifid_fix.sql` 을 매장별로 쓰게 바꿈(운정점 INC06 / 08-13~08-24 / 147행 기본값). 되돌림용 표가 이미 있으면 아직 안 담긴 행만 추가하도록 (2) 수정.
+- **실행(사용자)**: 코엑스점 3,557행·운정점 보정 실행 완료(10-12). 남은 것: 운정점 09-24~26 옵션 재전송(매장 PC), 09-16 잔여 POS02·POS03 단말 확인.
+- **확인(운정점 재실행)**: 08-13~24 HOT 복원, 020001 전 기간 0. 09-24~26 은 아직 0(재전송 전), 연동 ID 5건 그대로(브랜드 일괄 정리 전).
+- **운정점 09-24~26 재전송(사용자, 10-12)**: 매장 POS 에서 3일 매출 다시 전송 → 본사 옵션행 888·1,325·1,103행, HOT 75·153·97, 020001 0 으로 복원 확인.
+
+### [2026-10-12.08] 마감 매출 조회 — 빌단가 합계행을 평균으로
+- **파일**: `frontend/src/SttBsnMst.jsx`
+- **내용**: 합계행의 빌단가가 일자별 빌단가를 더한 값(예: 233,566)으로 나오던 것을 **기간 매출 금액 합계 ÷ 빌수 합계**(예: 30,033,940 ÷ 1,424 = 21,091)로 변경. PB 원본(`d_stt_bsn_mst` compute_45)은 `avg(cal_real_amt / sb_ord_cnt for all)` 일자별 단순 평균이지만, 아직 마감 안 된 날·휴무일(빌수 0)이 평균을 끌어내리고 매장·일자별 빌수 차이를 반영하지 못해 가중 평균으로 함. 매출·빌수 열을 숨겨도 값이 맞도록 DataGrid 합계(보이는 열만 집계)가 아닌 조회 data 에서 직접 계산(`footerValue` + ref). 엑셀 다운로드 합계행도 같은 값.
+
+### [2026-10-12.07] 태블릿 상품 관리 — 고친 칸만 저장 · QR 세트 구성품 품절 반영
+- **파일**: `backend/master_data/goods_tablet_cret_db.py`, `backend/master_data/goods_tablet_cret_router.py`, `backend/shop_direct/qr_db.py`, `frontend/src/GoodsTabletCret.jsx`, `frontend/src/goodsSaveUtils.js`, `frontend/src/GoodsCret.jsx`, `frontend/src/GoodsRetailCret.jsx`, `mobile-frontend/src/GoodsTabletCretMobile.jsx`, `docs/manual/index.html`(7.14)
+- **내용** (사용자 결정 3건):
+  - **고친 칸만 저장**: 저장 시 목록에 보이는 상품명·순서·단가·사용(상품 등록 값)을 `goods_tablet` 에 복사하지 않는다. 행마다 `_chg`(고친 컬럼 키) 에 든 컬럼만 MERGE (UPDATE SET·INSERT 컬럼 모두 `_chg` 기준, 컬럼명은 화이트리스트). 안 고친 칸은 NULL → 상품 등록 값을 따름. 태블릿명·배지·순서를 비우면 NULL 로 저장해 다시 상품 등록 값을 따른다. `_chg` 없는 옛 화면 요청·숫자 아닌 순서는 400(커밋 전이라 롤백). PC·모바일 모두 저장 요청에 상품ID + 고친 칸만 보냄.
+  - **`addChg` 공용화**: GoodsCret·GoodsRetailCret 에 똑같이 복사돼 있던 변경 컬럼 누적 함수를 `goodsSaveUtils.js` 로 옮겨 세 화면이 import (동작 변화 없음). 모바일은 별도 프로젝트라 화면 안에 같은 규칙으로 둠.
+  - **QR 세트 구성품 품절**: `/api/shop-direct/qr/menu` 의 `set_items[]` 에 `sold_out`·`prep`(true/false) 추가 — 구성품이 태블릿 상품 관리 S(품절)/P(준비중) 이거나 품절상품 관리 P(품절)/W(준비중) 이면 세트 안에서도 못 고르게. CubeStation 태블릿 세트 구성(`tablet_order_db.apply_set_soldout`)과 같은 필드명·같은 기준(품절상품 관리 값은 구성품에만, 본 상품은 tablet.gd_status 만). goods_tablet 조인은 QR 쪽 별도 조회로 둠 — 세트상품 등록과 공용인 `fetch_spl_detail` 에 넣으면 DDL 미적용 센터에서 세트상품 등록까지 깨짐.
+  - **`tablet` 값 정리**: 고친 칸만 저장하므로 행이 있어도 칸이 NULL 일 수 있어, `tablet.gd_status` 는 NULL 이면 'N'(DDL 규칙), `badge`·`gdt_nm` 빈 값은 null 로 통일. `sort_no`·`live_yn` 은 그대로 null 허용.
+  - **메뉴명**: PC 메뉴는 사용자가 `menu_cc.sql` 에서 "태블릿(QR) 상품 관리"로 바꿈 → 매뉴얼 7.14 제목 맞춤. 모바일 메뉴 행·화면 제목은 "태블릿 상품 관리" 그대로.
+- **cubeQR 팀 전달 필요**: `set_items[].sold_out/prep` 신규, `tablet.badge`·`gdt_nm` 은 null 가능, `tablet.gd_status` 는 항상 N/S/P/B.
+
+### [2026-10-12.06] 코엑스점 HOT 옵션 코드 보정 SQL 작성 (미실행)
+- **파일**: `db_scripts/bsn_gd_gds_hot_ifid_fix.sql`(신규, 사용자 검토 후 직접 실행)
+- **근거**: 매장 PC 확인(L5) 08-26~09-30 HOT(021001) 2,766행·에스프레소(020001) 옵션 0행, 본사 같은 기간 020001 2,765행 → 본사 020001 행은 전부 연동 ID 때문에 바뀐 HOT.
+- **내용**: 코엑스점(INC07) 08-26 이후 `bsn_gd_gds.gds_id` 020001 → 021001 되돌림. 사전 확인(연동 ID 비었는지·대상 행수·PK 충돌 0), 되돌림용 키 기록(`bak_bsn_gd_gds_hot_20261012`), 예상 행수와 다르면 ROLLBACK. 연동 ID 를 먼저 비우고 매장 반영(L6)을 확인한 뒤 실행해야 함(안 그러면 마감마다 020001 이 다시 쌓임).
+- **수정(같은 날)**: 1차 실행이 `@expected=0` 으로 설계대로 ROLLBACK(실제 3,557행 = 09-30까지 2,765 + 10월분). 1-a 주석을 "020001 이 아닌지"로 고침(webCC 는 비운 연동 ID 를 자기 코드로 채움), (2) 되돌림용 표 생성을 이미 있으면 건너뛰게 바꿔 다시 실행해도 안전하게 함. 운영 SQL Server 가 `CONCAT` 미지원이라 PRINT 를 `+ CONVERT(varchar, …)` 로 바꿈.
+
+### [2026-10-12.05] 키오스크 HOT 옵션 미기록(코엑스점) — 원인 확인: HOT 연동코드(if_id)=020001 로 전송 코드 변환
+- **파일**: `db_scripts/kiosk_opt_hot_missing_check.sql`(실행 결과 주석 + 8번 연동코드 점검 쿼리 추가, 조회 전용)
+- **결과(코엑스점 INC07, 사용자 실행)**: HOT(021001) 옵션행 08-25까지 하루 52~90행 → 08-26부터 0행, 같은 기간 020001(에스프레소)이 하루 약 17행 → 약 77행으로 증가. 본사 상품 HOT 의 연동 ID(`goods.if_id`) = `020001`.
+- **원인**: CubeStation 마감 전송(`kiosk_settle_trans.py:384-398`)이 옵션행의 옵션코드·기본품목코드를 매장 상품의 `IF_ID` 로 바꿔 올린다. HOT 이 에스프레소 코드로 올라가 키오스크 옵션조합 매핑(등록 조합은 021001)과 맞지 않음. 08-26 = CDPos 전환일. 키오스크 라인의 옵션 누락은 이전과 같은 수준이라 [2026-10-01.01] 가설 ②(키오스크 기본 구성품 미선택)는 해당 없음.
+- **8번 결과**: 연동 ID 채워진 코엑스점 상품 4건 중 옵션 집계에 걸리는 건 HOT 1건. HOT·파인 콜라다·시트러스 브리오슈 3건이 2026-09-09 16:11:38.033 같은 시각, 수정자 INC07 로 한 번에 저장됨.
+- **주의**: CubeStation '매장 등록 상품 마감 시 CC 전송'(`goods_upload_trans.py`, CubeStation update_list [2026-08-31.06])은 본사 상품코드를 `upper(IF_ID)` 로 잡아 UPSERT → 연동 ID 가 잘못 들어간 상품이 미전송 상태면 다른 본사 상품(예: 020001 에스프레소)을 덮어쓸 수 있음.
+- **매장 로컬(코엑스점 PC) 결과**: 온도 그룹 필수·HOT 기본구성 N·품절 아님. 키오스크 온도 대상 라인 중 온도 옵션 없는 라인이 08-15~10-11 매일 0건 → 매장엔 HOT 정상. 09-22~28 로컬 옵션행 수 = 본사 수, 마감 자동 전송(F). L5(소급 보정 판단)·L6(로컬 연동 ID) 쿼리 추가.
+- **09-09 저장 확인**: 16:11:38.033 에 INC07 상품 거의 전부가 함께 저장됨(다른 매장 없음). webCC 상품 저장·엑셀 등록은 연동 ID 가 비면 자기 코드로 채우므로(`goods_cret_db.py:548-549`, `goods_excel_cret_db.py:281-282`) 대부분 연동 ID=자기 코드, 이미 값이 있던 HOT·파인 콜라다·시트러스 브리오슈만 다른 코드가 남음 → HOT 의 020001 은 9/9 이전(08-09 등록 때로 추정)부터 있던 값. 브랜드 전 매장 점검용 9번 쿼리 추가.
+- **매장 goods 확인**: 연동 ID≠자기 코드 4건이 본사와 같고, 4건 모두 `GD_DN_YN` 이 비어 있음 → CubeStation 매장상품 업로드를 켜면 본사 020001·004421·004416·C00004 를 덮어씀(본사 이름이 그대로라 아직 안 켜진 상태). 파인 콜라다는 매장에서 따로 사용 N·품절 P 로 바꿔 둔 상태라 본사에서 고치면 되살아남.
+- **브랜드 전체 확인(사용자 실행)**: HOT 연동 ID=020001 이 ALL(08-08 INCADMIN 등록)과 전 매장에 분배돼 있음. 파인 콜라다→C00004·야구공빵 세트 004240→C00005·시트러스 브리오슈→004416·(예비)004417→004421 도 전 매장 공통(INCADMIN 08-11·08-13 일괄 수정).
+- **정정**: 실시간 매출 전송도 판매 라인 GD_ID 를 연동 ID 로 바꿈(CubeStation `realtime_trans_db.py:115`). 8번 쿼리 주석의 "실시간 전송은 바꾸지 않음"을 고침. CDPos 매장에서는 시트러스 브리오슈 판매가 본사에 004416(예비)로 쌓였을 수 있음.
+- **판매 라인 확인(사용자 실행, 08-26~ 전 매장)**: 연동 ID 로 코드가 바뀐 매장은 코엑스점뿐(파인 콜라다 90라인 → C00004). 다른 매장은 자기 코드 그대로, 004416(예비) 판매 0 → 시트러스 브리오슈 오집계 없음.
+- **남은 것**: 운정점 재실행(@unj), HOT 연동 ID 정리(ALL+전 매장), 나머지 4개 상품은 인크에 연동 ID 용도 확인 후 결정, 보정 SQL 실행([2026-10-12.06]).
+
+### [2026-10-12.04] 태블릿 상품 관리 PC 화면 추가
+- **파일**: `frontend/src/GoodsTabletCret.jsx`(신규), `frontend/src/Mdi.jsx`, `backend/master_data/goods_tablet_cret_db.py`, `mobile-frontend/src/GoodsTabletCretMobile.jsx`, `외부적용/db스키마/menu_cc.sql`(CP949), `docs/manual/index.html`(7.14)
+- **내용**: cubeQR 요청서 요청 3(선택)의 PC 화면. 모바일과 같은 API(`/api/goods-tablet-cret` list·save)를 쓰는 표 화면으로, 상태·사용·순서·태블릿명·배지를 편집한다(품절상품 관리와 같은 구성: 브랜드·매장 바꾸면 자동 조회, 사용/미사용·분류·검색은 화면에서 거름, 상태·사용 더블클릭 = 아래로 일괄 적용).
+  - **배지**: 칸을 누르면 배지 설정 창(글자 최대 8자·자주 쓰는 글자·배경색 10가지·미리보기). 규칙은 CubeStation 태블릿 상품 옵션 배지 편집기와 같게(`텍스트|#색상`, 마지막 `|` 뒤가 `#` 일 때 색상, 색상 없으면 회색, 흰 배경은 진한 글자). 모바일 미리보기도 같은 규칙으로 맞춤(10-12.01 에서 첫 `|`·초록 기본색이던 것). 이모지 버튼은 넣지 않음(레거시 드라이버의 4바이트 문자 저장 위험).
+  - **분류연동 표시**: 목록 SQL 에 `gdmr_tablet_use_yn`(소분류 QR·태블릿 연동) 추가 — 상품은 연동했는데 분류가 미연동이면 cubeQR 메뉴에 안 나오는 것을 칸과 상단 빨간 건수로 안내. 모바일은 이 필드를 쓰지 않음.
+  - **1024 대응**: 편집 칸(상태·사용·순서·배지)을 앞쪽에 둬 POS 에서 좌측 메뉴를 펼쳐도(업무 영역 약 790px) 배지까지 보이게. 캡처 하네스로 790px·1400px·배지 창·배지 적용 흐름 확인.
+  - **메뉴**: `m_good_tablet_cret` P 행을 상품관리(`m_gd_mng`) 품절상품 관리 다음(1155, 그룹 3)에 추가, 모바일과 같이 QR·태블릿 브랜드 노출. 운영 SYS_MENU 반영은 사용자가 스크립트 실행.
+
+### [2026-10-12.03] 메뉴 — 태블릿 상품 관리(모바일)를 QR 주문 브랜드에도 표시
+- **파일**: `외부적용/db스키마/menu_cc.sql` (CP949 유지)
+- **내용**: `m_good_tablet_cret`(M) 가 `TABLET_YN='Y'` 만 마킹돼 QR 만 쓰는 브랜드에는 메뉴가 안 보였다. cubeQR 메뉴 조회(10-12.01)가 이 화면의 배지·품절·순서·숨김을 읽게 되어 `QR_ORDER_YN='Y'` 도 마킹 (§17 OR 패턴 — QR 또는 태블릿 켠 브랜드에 노출). 운영 SYS_MENU 반영은 사용자가 스크립트 실행. PC 화면은 아직 없어 P 행 없음.
+
+### [2026-10-12.02] goods_tablet DDL — CubeStation 태블릿 상품 옵션 기능 컬럼 전부 추가
+- **파일**: `backend/master_data/goods_tablet_ddl.sql`
+- **내용**: 태블릿 매장도 webCC 에서 설정하도록 합칠 때를 대비해(사용자 지시), CubeStation 매장 로컬 `goods_tablet`(`CubeStation/backend/goods_tablet_cret_db.py`, CubeOrder 가 읽음)의 기능 컬럼을 webCC DDL 에 모두 넣음. 운영 미적용 테이블이라 CREATE 문만 고침(DDL 미실행).
+  - **추가**: 태블릿 분류 `gdmr_id`, 번역명 `gdt_eng_nm/chn/jpn`, 주문서 출력명 `gdt_prt_nm`, 설명 팝업 `gd_desc_yn` + `gdt_desc`·`gdt_desc_eng/chn/jpn`(HTML), 판매 요일 `use_sun~use_sat`·공휴일 `use_hol`, 시간대 `use_time_from/to`, 수량 `min_qty`·`max_qty`·`click_qty`·`first_qty`, 후불 `first_order_yn`·`add_order_yn`, 주문 완료 문구 `order_msg`.
+  - **규칙**: 모든 옵션 컬럼 NULL 허용, NULL 이면 goods 값 또는 CubeStation 기본값(요일·첫/추가주문 Y, 수량 0, 설명 N). `goods` 에 같은 이름이 있는 표시용 문자열은 `gdt_` 접두(`gdt_nm` 과 같은 이유). 설명은 NVARCHAR(MAX) 대신 4000 (레거시 드라이버 4096자 경계 잘림). CubeStation 컬럼 대응표를 DDL 주석에 기록.
+  - **영향 없음**: 태블릿 상품 관리 저장·목록과 cubeQR 메뉴 API 는 기존 5개 컬럼(gdt_nm·badge·gd_status·sort_no·live_yn)만 쓰고 이름도 그대로. 새 컬럼은 아직 읽거나 쓰는 화면·API 없음.
+  - **제외**: 태블릿 전용 분류(tablet_category·tablet_category_gd)·일일 품절수량·설명 강제 표시는 별도 테이블·매장 설정이라 이 테이블에 넣지 않음.
+
+### [2026-10-12.01] cubeQR 메뉴 직접 조회 — 메뉴·상품 이미지 API + 태블릿 표시명 컬럼 gdt_nm
+- **파일**: `backend/shop_direct/qr_router.py`, `backend/shop_direct/qr_db.py`, `backend/master_data/goods_add_fct_cret_db.py`, `backend/master_data/goods_image_cret_router.py`, `backend/master_data/goods_tablet_cret_db.py`, `backend/master_data/goods_tablet_ddl.sql`, `mobile-frontend/src/GoodsTabletCretMobile.jsx`, `docs/manual/index.html`(12.13)
+- **내용**: cubeQR 팀 요청서(Claude Docs "cubeQR 메뉴 직접 조회 — webCC 작업 요청")에 따라 cubeQR 이 사본 저장(어드민 새로고침) 대신 매장 토큰으로 webCC 를 직접 읽도록 API 2개 추가. 인증은 기존 table-board 와 같은 `require_app("CUBEQR")`.
+  - **`GET /api/shop-direct/qr/menu`** (`fetch_qr_menu`): `{ok, categories, goods, set_items}`. 노출 = 상품 "QR 연동"(`goods.tablet_use_yn='Y'`)·사용·판매·특별표시 아님 + 소분류 QR 연동, `goods_tablet` 은 LEFT JOIN 덮어쓰기(숨김 `live_yn='N'` 만 제외, 행 없으면 `tablet: null`). 품절·0원은 거르지 않음. 상품설명 = `goods.memo` + `gd_desc_eng/chn/jpn`. **요청서와 다른 점**: 분류도 `live_yn='Y'`·`gdmr_bsn_yn` 판매인 것만(삭제·판매중지 분류가 QR 에 나오지 않도록, CubeStation 태블릿 메뉴 `tablet_order_db` 와 같은 기준).
+  - **세트 구성**: 세트상품 등록과 같은 `fetch_spl_detail(live_yn='Y')` 를 그대로 호출해 내려준 상품의 세트만 거름(사용안함 구성품 제외·정렬 동일). 구성품 번역명 `gds_eng_nm/chn/jpn` 을 이 함수 SELECT 에 추가(이미 조인하던 구성품 goods 에서 — 세트상품 등록 화면 응답에도 3필드가 늘지만 화면·저장은 쓰지 않음).
+  - **`GET /api/shop-direct/qr/goods-image?gd_id=`**: FTP `{h_id}/{shop_id}/` 의 `goods.gd_img_path`, 비어 있으면 `sys_file_dtl.server_file_nm`. 상품·이미지·파일 없음 → 404, Content-Type 은 파일 앞부분으로 판별, 크기 조절 없음. FTP 받는 동안 센터 DB 를 잡지 않도록 `get_pool_conn` 으로 조회만 짧게. 공용 `_ftp_download` 의 디버그용 FTP 루트 목록(NLST)·출력 제거(호출마다 루트 폴더를 읽던 것).
+  - **태블릿 표시명 `gd_nm` → `gdt_nm`**: `goods.gd_nm` 과 구분(요청서 결정 1). DDL·목록·저장·모바일 화면 함께 변경. 비우면 NULL 저장(상품명 복사 안 함). 모바일 배지 입력에 `추천|#FF6B6B` 안내·미리보기·20자 제한.
+  - **DDL 미실행**: `goods_tablet` 이 운영 센터 DB(CC1·CC2·CCG·CCHM)에 없어 지금 모바일 태블릿 상품 관리도 500. `backend/master_data/goods_tablet_ddl.sql` 을 사용자가 각 센터에 실행해야 함.
+- **배포 순서**: DDL → webCC 백엔드 → cubeQR 팀에 알림 → cubeQR 배포.
+
+## 2026-10-08
+
+### [2026-10-08.02] 마감 매출 조회 — 삭제 기간 최대 1개월(31일) 제한
+- **파일**: `backend/business/stt_bsn_mst_db.py`, `backend/business/stt_bsn_mst_router.py`, `frontend/src/SttBsnMst.jsx`, `docs/manual/index.html`
+- **내용**: 08.01 로 삭제가 그날 매출 원장까지 지우게 되어 한 번에 지우는 양을 제한 (사용자 지시). 선택한 행의 가장 이른 일자 ~ 가장 늦은 일자가 31일을 넘으면 삭제하지 않는다. 화면은 확인창 전에 막고(`DEL_MAX_DAYS`), 백엔드도 아무것도 지우기 전에 `ValueError` → 400 으로 다시 막는다(`_DEL_MAX_DAYS`). 오늘(영업 중) 매출 삭제는 사용자 결정대로 막지 않음.
+
+### [2026-10-08.01] 마감 매출 조회 — 삭제 시 그날 매출 원장·마감 집계 전체 함께 삭제
+- **파일**: `backend/business/stt_bsn_mst_db.py`, `backend/business/stt_bsn_mst_router.py`, `frontend/src/SttBsnMst.jsx`, `docs/manual/index.html`(3.4 선택 행 삭제 안내)
+- **내용**: [삭제]가 `STT_BSN_MST` 만 지워 원장(`BSN_MST`·`BSN_GD`·`BSN_CRG`)이 남고, 실시간·상품별 화면과 숫자가 어긋나던 것을 바꿈 (2026-08-11.01 의 "STT_BSN_MST 만" 범위를 넓힘). 이제 선택한 매장·일자의 매출 테이블 11종을 같이 지운다.
+  - **대상**: `BSN_GD_GDS → BSN_DST → BSN_CRG → BSN_GD → BSN_MST → STT_BSN_GD·CRG·DST·TM·STBMR → STT_BSN_MST`(맨 마지막). POS 가 본사 서버로 올리는 매출 테이블 전체가 근거 — CubeStation `realtime_trans.py`(BSN 4종)·`kiosk_settle_trans.py`(STT 6종 + BSN_GD_GDS), PB 본사 `w_stock_shop_all_rtv.srw` `ue_delete`(주석 처리된 옛 매출 삭제)와 CubeStation `bsn_delete_db.py` 범위와 같음.
+  - **제외**: 외상(`BSN_CS_TICK`)·기타 결제(`BSN_ETC_CRG`)·고객 포인트·선불카드·재고(`STOCK_BOOK`) — CubeStation 매출삭제와 같은 범위. 매장 POS 쪽 DB 는 건드리지 않음.
+  - **잠금·속도**: 테이블마다 `DELETE TOP (1000)` 반복 + 묶음마다 커밋(행 잠금이 테이블 잠금으로 번지는 것 방지). 같은 매장의 연속된 일자는 한 구간으로 묶어 지움(엑셀 등록분 대량 선택 대비). `STT_BSN_MST` 를 마지막에 지워, 중간에 실패해도 조회 화면에 행이 남아 다시 삭제하면 남은 것만 지워진다.
+  - **화면**: 확인창에 함께 지워지는 범위·지워지지 않는 것·POS 재전송 시 다시 올라올 수 있음을 안내, 완료 메시지에 함께 지운 주문·상품·결제·할인 건수 표시. 서버 로그에 삭제자·건수 기록.
+
+## 2026-10-06
+
+### [2026-10-06.08] 생산품등록 — [신규] 추가 방식 라디오 + 하단 생산품·판매상품 건수
+- **파일**: `frontend/src/ProductCret.jsx`
+- **내용**:
+  - `+ 제목 줄`·`+ 빈 줄` 버튼을 없애고 모든 추가를 [신규] 하나로. 툴바에 **'신규 추가 방식'** 라디오(생산품 / 제목 줄 / 빈 줄)를 두고, 고른 종류를 [신규] 누를 때 선택한 줄 아래에 추가한다. 라벨과 라디오는 `toolbar-radio-group` 한 그룹으로 감쌈(BsnMstTerm '정렬:' 과 같은 방식).
+  - 툴바 2줄째 순서: [📦 매장상품 가져오기] → 신규 추가 방식 → 안내 문구.
+  - 그리드 하단 합계 줄 표시: `합계 (N건)` + 생산품명 칸 아래 `생산품 n건(미사용 n) · 판매상품 n건`. 건수는 ref 로 읽는다 — 컬럼 정의를 다시 만들면 `useGridConfig` 가 그리드 설정을 초기화·재조회하기 때문.
+
+### [2026-10-06.07] cubeQR 매장 직접 호출 — 좌석 현황(table-status) 엔드포인트 추가
+- **파일**: `backend/shop_direct/qr_router.py`
+- **내용**: cubeQR 어드민 [좌석 현황]을 webCC 실시간 판매 분석 [테이블] 탭과 같은 화면으로 바꾸면서, 같은 데이터를 매장 QR 토큰으로 받을 수 있게 `GET /api/shop-direct/qr/table-status` 를 추가. `business/rt_sales_mix_db.fetch_table_status` 를 그대로 호출해 `{ok, enabled, shop_nm, minors, seats, summary}` 를 준다(숨김 분류 제외·미분류 가상 분류·공백 칸·요약 기준 모두 [테이블] 탭과 동일). 인증은 기존 table-board 와 같은 `require_app("CUBEQR")` + `get_qr_shop_db`. 기존 `table-board`(주문 판단용)는 그대로. DDL 없음.
+- **배포 순서**: cubeQR 보다 먼저 배포(cubeQR 2026-10-06 #08 이 이 엔드포인트를 부른다).
+
+### [2026-10-06.06] 생산품등록 — 순서 10 단위 + [매장상품 가져오기] 생산 체크 팝업
+- **파일**: `backend/product/product_cret_db.py`, `backend/product/product_cret_router.py`, `frontend/src/ProductCret.jsx`, `frontend/src/ProductSelectDialog.jsx`
+- **내용**:
+  - **순서 10 단위**: 화면 순서 번호를 10, 20, 30 … 으로 매기고 저장도 이 번호로 한다. 번호를 입력하면 그 번호 자리로 옮긴다 — 15 는 10번과 20번 사이, 0 은 맨 위. 옮긴 뒤 바로 10 단위로 다시 매긴다(올릴 때는 같은 번호 줄 앞, 내릴 때는 뒤에 놓아 입력한 번호를 그대로 차지). 번호를 바꾸지 않고 빠져나오면 순서 변경으로 치지 않는다.
+  - **[📦 매장상품 가져오기]**: 매장 상품 목록 팝업에서 체크를 켜고 끄면 `goods.GD_PDT_YN` 을 즉시 저장하고 생산표에 판매상품 줄을 추가·제거한다. 여러 줄을 골라 [선택 체크]/[선택 해제], '체크한 상품만' 보기 지원. 새로 켠 상품은 순서가 비어(9999) 맨 아래에 붙는다. 누른 순서대로 반영되도록 요청을 줄 세워 보낸다.
+  - **판매상품 줄 [삭제]** = 생산 체크 해제(확인 후 즉시 저장, 상품은 그대로). 기존에는 "상품등록에서 해제하라"는 안내만 띄웠다.
+  - **백엔드**: `POST /api/product-cret/goods-pdt` (`set_goods_pdt_yn`) — 상태가 실제로 바뀌는 상품만 PK UPDATE(200개씩 IN), 켜기·끄기 모두 `GD_PDT_SORT_NO` 를 비운다. **goods.MOD_DT·MOD_USRID 미변경**(생산등록은 POS 마스터 다운로드와 무관 — 사용자 확인).
+  - **공용 팝업 재사용**: 새 창을 만들지 않고 `ProductSelectDialog`(상품 조회 공용 창, `/api/label-print/products/list`)에 체크 방식을 옵션으로 추가 — `title`·`checkedIds`·`onCheckChange`·`searchOnOpen`. 이 props 를 안 넘기는 기존 사용처(LabelPrint·GoodsKioskOptMapCret·PrinterGdCret·PromotionGoodsModal)는 동작 그대로. 체크 상태는 생산표의 판매상품 줄로 알 수 있어 조회 API 는 고치지 않음.
+
+### [2026-10-06.05] 선불카드 조회 > 사용 세부 내역 — '주문 미연결 사용 포함' 체크 추가
+- **파일**: `backend/etcRtv/PrepaidCardRtv_db.py`, `backend/etcRtv/PrepaidCardRtv_router.py`, `frontend/src/PrepaidCardRtv.jsx`, `frontend/src/page-common.css`
+- **내용**: POS 결제 창에서 선불카드 금액은 차감됐지만 주문이 저장·전송되지 않아 어느 화면에도 안 보이던 사용 건을, 체크하면 같은 목록에 주황색 행으로 함께 보여준다. 판매 구분 칸에 `주문 없음`(연결 주문 없음) / `주문 취소됨`(연결 주문·결제가 취소됐는데 카드 금액은 남음, 판매번호 표시)으로 구분하고, 체크박스 옆에 미연결 건수·금액을 표시(예: `미연결 1건 · 30,000원`). 체크를 바꾸면 이미 조회한 상태에서는 바로 다시 조회.
+  - 판정: 사용 행(`prepaid_card_entry.PPCE_ST<>'S'`, 미취소 `PPCE_CCL_ST∉(C,D)`, 잔액 조정 `BC_ST='J'` 제외) 중 살아있는 주문이 가리키지 않는 것. 연결 규칙은 PB `f_bsn_apv_set_join_prepaid_card_entry` 와 동일 — 결제 방식 `bsn_crg.BC_ST='S'·BC_CARD_NB=카드·BC_APV_NB=ppce_no`, 할인 방식 매장 `bsn_dst.DST_ID='PPC001'·MEMO=카드·BD_BA_BSN_NO=ppce_no`. 기준은 PB POS 선불카드 조회의 '미승인'(`d_pptc_entry_rtv_pptc_unreceived`). 서버 사용 행의 `bsn_no` 는 갱신되지 않아(PB 2023-11 보류) 쓸 수 없음.
+  - 행마다 서브쿼리 대신 사용 행·연결 키를 각각 1회 조회 후 Python 에서 대조(`fetch_prepaid_usage_orphan`). 체크 시에만 실행.
+  - 함께 수정: '사용 순번'(ppce_no) 칸 추가, 합계 줄에서 판매번호를 더하던 것 제외(`noSum`). 강조 클래스 `grid-row-warn` 은 page-common.css 공용.
+
+### [2026-10-06.04] AI 관리 > 사용량 통계 — '일자·매장별' 보기 추가
+- **파일**: `backend/ai/mng/ai_mng_db.py`, `backend/ai/mng/ai_mng_router.py`, `frontend/src/AiMngStat.jsx`
+- **내용**: 사용자 "매장별도 일자 매장별". `stat(kind='shopday')` — 시작월~끝월로 거른 뒤 `DATE(req_dt)`·매장으로 묶어 최근 날짜부터, 같은 날은 비용 큰 매장부터. 날짜 × 매장이라 줄 상한을 일자별 보기(day·shopday)만 2,000줄로(나머지 500). 화면은 매장별 칸을 공통 `SHOP_KEY_COLS` 로 묶어 재사용, '이번달 사용(원·건)'은 월 한도 값이라 매장별에만. DDL 없음.
+
+### [2026-10-06.03] AI 관리 > 사용량 통계 — '일자·엔진별' 보기 추가
+- **파일**: `backend/ai/mng/ai_mng_db.py`, `backend/ai/mng/ai_mng_router.py`, `frontend/src/AiMngStat.jsx`
+- **내용**: 사용자 "월·엔진별 말고 일자별도 드롭다운에 추가". `stat(kind='day')` — 시작월~끝월(yyyymm 인덱스)로 거른 뒤 요청 시각 `DATE(req_dt)`·기능·엔진·모델로 묶어 최근 날짜부터. 화면은 월·엔진별과 같은 칸에 첫 칸만 '일자'(공통 `ENGINE_COLS` 로 묶음). DDL 없음.
+
+### [2026-10-06.02] 생산품등록 — 생산표 순서 바꾸기(끌기·순서 입력) + 묶음 제목 줄·빈 줄
+- **파일**: `backend/product/product_cret_db.py`, `backend/product/product_cret_router.py`, `backend/product/product_entry_cret_db.py`, `backend/product/product_entry_cret_router.py`, `backend/shop_direct/product_entry_router.py`, `frontend/src/ProductCret.jsx`, `frontend/src/ProductEntryCret.jsx`, `frontend/src/productLineUtils.js`(신규), `frontend/src/page-common.css`, `mobile-frontend/src/ProductEntryCretMobile.jsx`, `mobile-frontend/src/VirtualList.jsx`
+- **배경**: 운영 매장에서 생산 순서를 바꿀 수 없다는 요청. 매장 화이트보드 생산표는 `<마리또조>` 같은 묶음 제목과 빈 칸으로 나뉘어 있다. 생산 체크한 판매상품은 지금까지 `goods.SORT_NO`(POS 상품 버튼 순서)로 정렬돼, 생산 순서를 바꾸려면 POS 화면 배치를 바꿔야 했다.
+- **DDL (사용자 실행)**: `ALTER TABLE GOODS ADD GD_PDT_SORT_NO smallint NULL` (적용 완료) / `ALTER TABLE PRODUCT ADD PRD_LINE_KD char(1) NULL` (NULL=생산품, 'T'=제목 줄, 'B'=빈 줄)
+- **내용**:
+  - **생산품등록 화면**: PRODUCT 생산품 + 생산 체크 판매상품 + 제목·빈 줄을 한 목록으로 보여 준다. ⠿ 손잡이로 끌어 옮기거나 '순서' 칸에 숫자를 넣으면 그 번째 줄로 옮긴다. `+ 제목 줄`·`+ 빈 줄`·신규는 선택한 줄 아래에 추가. 판매상품 줄은 순서만 바꿀 수 있다(이름·단가는 상품등록, 빼기는 '생산' 체크 해제).
+  - **저장**: 생산품·제목·빈 줄은 PRODUCT, 판매상품은 `goods.GD_PDT_SORT_NO`만 PK UPDATE. **goods.MOD_DT·MOD_USRID 는 바꾸지 않는다** — POS 마스터 수신(CubeStation master_sync)과 태블릿 메뉴 새로고침이 MOD_DT 로 변경을 감지하는데, 생산 순서는 POS 로 내려가지 않는 값이다. 순서를 바꾸면 위치 번호와 저장값이 다른 줄을 모두 1..N 으로 다시 저장한다(옛 0/9999 정리).
+  - **조회·저장 매장 선택 필수로 변경**: 생산표 순서는 매장별. 기존 '전체(ALL)' 조회는 매장 구분 없이 섞여 보였고, ALL 저장은 `shop_id='ALL'` 로 UPDATE 해 실제로는 아무 행도 저장되지 않던 문제도 함께 막음(라우터 400).
+  - **정렬식 공용화**: 줄 종류·정렬식·판매상품 조건을 `product_cret_db.py` 상수(`PRD_LINE_KD_SQL`·`PRD_SORT_SQL`·`GD_PDT_SORT_SQL`·`GD_PDT_WHERE_SQL`)로 한 곳에 두고 생산품등록·생산수량 등록이 같이 쓴다. 판매상품 정렬은 `goods.sort_no` → `ISNULL(goods.gd_pdt_sort_no, 9999)`.
+  - **생산수량 등록 PC·모바일**: 정한 순서대로 나오고 제목 줄·빈 줄도 생산표처럼 보인다. PC 는 `_isSubtotal` 로 합계·건수 제외 + 헤더 정렬 잠금, 모바일은 검색할 때 제목·빈 줄 숨김.
+  - **POS(CubeStation·CDPos) 매장 직접 호출**: 순서는 반영, 제목·빈 줄은 넣지 않음(`fetch_producible_goods(include_lines=False)` 기본값) — 배포된 POS 가 제목 줄을 상품으로 보고 수량칸을 띄우지 않도록.
+  - **공용 모듈**: 모바일 `VirtualList` 가 `itemHeight` 에 함수 `(item, idx) => 높이` 도 받도록 확장(다른 사용처 StockAdjustEntryListMobile 은 숫자라 기존 계산 그대로). PC 생산표 줄 판정·줄 스타일은 `productLineUtils.js`, 줄·끌기 CSS 는 `page-common.css`(`grid-line-title`·`grid-line-blank`·`grid-drag-handle`·`grid-drop-before/after`).
+  - 생산 조회(ProductEntryRtv)·삭제 검사는 `product_entry` 기록에서 출발하므로 수량이 없는 제목·빈 줄은 영향 없음.
+
+### [2026-10-06.01] 모바일 테이블 QR카드 등록 — 테이블명 옆에 분류·테이블ID 한 줄 표시
+- **파일**: `mobile-frontend/src/StableQrCretMobile.jsx`
+- **내용**: 사용자 "테이블ID를 테이블명 옆으로 보내고, 테이블명 옆에 분류명도 나오게". 카드 머리를 두 줄(이름 / ID)에서 한 줄 `테이블명 [분류] ID … 연결 상태` 로 바꿔 카드 높이가 약 15px 줄었다. 이름이 길면 이름만 말줄임(…)이고 분류·ID는 그대로 보인다. 분류가 없는 테이블은 분류 칸을 빼고, 이름이 비어 ID 를 이름 자리에 쓰는 경우 ID 를 반복하지 않는다.
+  - 분류명: 목록 API 는 `stbmr_id` 만 주므로 PC 테이블 등록과 같은 `/api/stable-cret/stbmr-options` 를 조회 때 함께 불러(`Promise.all` + 같은 AbortController) ID → 이름으로 붙인다. 백엔드 수정 없음.
+  - 검증: 하네스(가짜 fetch) + esbuild 번들 + 헤드리스 Chrome 393px 캡처로 연결/미연결·긴 이름·분류 없음 행 확인.
+
+## 2026-10-02
+
+### [2026-10-02.19] PC 테이블 등록 — QR카드 연결 현황 컬럼 (QR등록기능 쓰는 매장만)
+- **파일**: `backend/master_data/stable_cret_db.py`, `frontend/src/StableCret.jsx`
+- **내용**: 사용자 "PC 테이블등록 화면에서 QR 연동현황을 볼 수 있나? 매장에 QR 연동하는 곳만 필요하니 컬럼만". [사용] 뒤에 보기 전용 **[QR카드]** 컬럼 — 연결된 카드 코드(모바일과 같은 `발행일3-난수8-검증1` 모양, 초록), 없으면 '미연결'(회색), 공백 칸은 '-'. 연결·해제는 지금처럼 모바일 [테이블 QR카드 등록](카메라 스캔)에서만.
+  - QR 매장 판정: `fetch_list` SELECT 에 `shop_qr_card_on` 추가 — 매장 등록 [QR등록기능 사용](`SHOP.SHOP_QR_CARD_YN='Y'`) + QR 오더 사용(`QR_ORDER_YN='Y'`) + 유형이 매장비서(`SHOP_QR_TYPE='STORESEC'`) 아님. 매장 등록 화면이 이 스위치를 켤 수 있는 조건과 같다. 바인딩 파라미터 추가 없는 상관 서브쿼리(매장 PK)라 API 호출도 늘지 않음. 값이 'Y' 인 매장만 컬럼이 나온다.
+  - 저장(`save_list`)은 `stb_qr_code`·`shop_qr_card_on` 을 쓰지 않으므로 이 화면에서 저장해도 카드 연결은 그대로.
+  - 그리드 컬럼 설정을 저장해 둔 사용자는 새 컬럼([공백]·[QR카드])이 맨 뒤에 붙는다(useGridConfig 규칙).
+  - 검증: `py_compile`, 가짜 커서로 목록 SQL 바인딩 6=6 확인. 하네스 캡처로 QR 매장(컬럼 표시·코드/미연결/공백 '-')과 일반 매장(컬럼 없음) 확인.
+
+### [2026-10-02.18] 테이블 공백 칸 — QR카드 등록 목록에서 제외(필터 반대로 돼 있던 것 수정) · PC 테이블 등록에 [공백] 체크 컬럼
+- **파일**: `backend/master_data/stable_cret_db.py`, `backend/master_data/stable_cret_router.py`, `mobile-frontend/src/StableQrCretMobile.jsx`, `frontend/src/StableCret.jsx`
+- **내용**: 사용자 "stb_dp_spc_yn=Y 는 공백이다. 화장실은 테이블 화면을 그리기 위한 공백이니 QR 테이블 연동에는 안 나오게" + "테이블 등록 화면에 사용 체크 앞에 공백 체크 컬럼".
+  ① **버그 수정**: [2026-09-08.07] 에서 넣은 모바일 QR카드 등록 목록 필터가 `stb_dp_spc_yn='N'` 을 빼고 있었다(‘N’=미표시로 잘못 해석). 실제 뜻은 POS 스키마 주석 `'화면 공백 여부(가상)'` — **'Y' 가 공백 칸**이고, CubeStation 은 일반 테이블을 등록할 때 **'N' 을 기본으로 넣는다**(`CubeStation/backend/stable_db.py`). 그래서 POS 에서 등록한 일반 테이블이 목록에서 빠지고 공백 칸(화장실)은 나오고 있었다. 조건을 `(stb_dp_spc_yn IS NULL OR stb_dp_spc_yn <> 'Y')` 로 바꾸고 파라미터 이름도 `hide_dp_n` → `hide_space` 로 바꿨다(이름이 뜻과 반대라서). 실시간 테이블 현황(rt_sales_mix)의 'Y'=장식 칸 해석과 이제 같다.
+  ② PC 테이블 등록 그리드 [사용] 앞에 **[공백]** 체크 컬럼(`stb_dp_spc_yn`, 체크='Y'/해제='N'). 더블클릭 일괄 적용도 기존 체크 컬럼처럼 동작. 저장: 신규는 'Y'/'N'(기본 'N'), 기존 행은 화면이 'Y'/'N' 을 보낼 때만 UPDATE — 한 번도 안 건드린 NULL 행은 다른 칸을 고쳐 저장해도 NULL 그대로(NULL 바인딩 대신 SET 절을 분기).
+  - 배포 순서 무관: 파라미터 이름이 바뀌어 옛 모바일+새 백엔드, 새 모바일+옛 백엔드 모두 필터 없이 전체가 나올 뿐 오류는 없다. 둘 다 올라가야 공백 칸이 빠진다.
+  - 검증: `py_compile` 통과, 가짜 커서로 목록(hide_space N/Y)·저장(신규 Y/값없음, 기존 Y/NULL) SQL 의 `?` 개수와 파라미터 개수 일치 확인. PC·모바일 화면 esbuild 문법 검사 통과.
+
+### [2026-10-02.17] 모바일 실시간 판매 분석 — KPI 카드 2×2 → 한 줄 4개
+- **파일**: `mobile-frontend/src/RtSalesMixMobile.jsx`
+- **내용**: 사용자 "KPI height 가 너무 크다, 가시성이 약해". 2×2 카드(약 150px)를 4개 한 줄(약 60px)로 바꿔 아래 판매 순위가 더 보이게 했다. 상품·결제·시간대·테이블 네 탭 공통(`KpiGrid`). 값 18→15px, 라벨·값은 넘치면 …, 보조줄은 최대 두 줄. 좁은 칸에 맞게 시간대 탭 라벨 '현재까지 실매출'→'누적 실매출', '누적 영수건수'→'영수건수' (? 도움말 설명은 그대로).
+
+### [2026-10-02.16] 모바일 메뉴 — 리포트 이름 옆 '실시간' / '마감' 배지
+- **파일**: `mobile-frontend/src/DataModeBadge.jsx`(신규), `mobile-frontend/src/App.jsx`, `mobile-frontend/src/FavoriteMenuSection.jsx`
+- **내용**: 사용자 "실시간으로 나오는 것과 마감해서 나오는 것을 헷갈려한다. 메뉴 그룹은 내가 나누고, 리포트마다 실시간·마감 작은 배지 — 화면이 아니라 메뉴에". 매출 리포트 14개가 읽는 테이블을 백엔드 쿼리에서 확인해 분류했다.
+  - 실시간(영수증 원장 bsn_*): 일 매출현황, 실시간 판매 분석, 취소 조회, 결제 조회(메뉴 ID 는 `m_stt_bsn_crg` 지만 실제로는 bsn_mst+bsn_crg), 전매장 실시간 현황.
+  - 마감(집계 stt_bsn_*): 기간매출 조회, 상품 조회, 할인 조회, ABC 상품 분석, 판매부진상품 분석, 요일·공휴일 분석, 날씨매출 분석, 시간대별 심층분석, 본사 기간매출 조회.
+  - 분류표와 배지는 `DataModeBadge.jsx` 한 곳(`REPORT_DATA_MODE`). 좌측 메뉴(App.jsx)·즐겨찾기 목록(FavoriteMenuSection.jsx)에서 메뉴 이름 오른쪽(★ 앞)에 `<DataModeBadge menuId=… />` → 배지가 세로로 줄 맞춰 보임. 실시간=빨간 점 붉은 배지, 마감=회색 배지. 표에 없는 메뉴(등록 화면 등)는 배지 없음.
+  - 처음엔 화면 제목 옆(MobileToolbar)에 붙였다가 사용자 지적으로 메뉴로 옮김 (헤더 쪽 변경은 되돌림, 배포 전).
+  - 새 리포트를 만들거나 화면이 읽는 테이블을 바꾸면 분류표도 같이 고칠 것.
+
+### [2026-10-02.15] 모바일 상품 조회 — 상품 행 누르면 뜨던 상세 시트 제거
+- **파일**: `mobile-frontend/src/SttBsnGdMobile.jsx`
+- **내용**: 사용자 "클릭했을 때 나오는 세부내역은 값이 대부분 없으니 제거". 상품 행을 누르면 열리던 바텀시트(매출 요약·주문/수량·세금/할인·채널/결제·기타)와 그 전용 컴포넌트(DetailSection·DetailRow)·스타일을 지웠다. 상품 행은 누름 동작 없음, 분류별 보기에서 분류 행을 눌러 그 분류 상품만 보는 기능은 유지.
+  - 시트에서만 쓰던 계산값(실단가·수량 비중·할인 합계)도 빼고 비중 계산만 남김. 매출합계 ? 도움말에서 "공급가액·부가세액은 행을 누르면 확인"·수량%·실단가 설명을 지우고 비중 설명을 상품·분류 공통으로 고침.
+  - 하네스 캡처로 상품 행 눌러도 시트 안 뜸·분류 눌러 좁히기 정상 확인.
+
+### [2026-10-02.14] 모바일 상품 조회 — 카드 → 그리드 · 분류별(대/중/소) 매출 보기 추가
+- **파일**: `mobile-frontend/src/SttBsnGdMobile.jsx`, `mobile-frontend/src/MobileDataGrid.jsx`
+- **내용**: 사용자 "카드가 너무 커서 보기 불편, 그리드로. 상품분류별 매출도 보고 싶다".
+  ① 상품 카드(한 화면에 2개 남짓)를 공용 `MobileDataGrid` 표로 바꿨다. 상품명(아래 줄 소분류) · 수량 · 매출액 · 비중(막대). 헤더를 누르면 정렬(처음은 매출액 큰 순), 행을 누르면 기존 상세 시트. 위 정렬 칩은 헤더 정렬로 대체.
+  ② [상품별 | 분류별] 전환 + 분류별에서 [대분류/중분류/소분류] 선택. 분류 행을 누르면 그 분류 상품만 상품별로 보여주고 위에 "분류명 ✕" 칩으로 해제.
+  ③ 분류별 집계는 이미 받은 상품 행을 화면에서 묶는다 → **백엔드 변경·추가 DB 조회 없음**. 상단 분류·0원 제외·합계 바와 숫자가 맞는다. 중·대분류 이름은 기존 분류 드롭다운 목록(goods-higher / 대분류 미선택 때 받은 goods-major)에서 찾는다. PC 분류별 탭 API(tab2-class)는 단계 바꿀 때마다 DB 를 다시 조회하고 상단 분류·0원 제외가 안 맞아 쓰지 않았다.
+  ④ 버그 수정: 상단 분류를 서버로 넘기던 것을 빼고 화면에서 거른다 (PC 상품조회 탭1과 동일, 메모리 `project_sttbsngd_class_filter`). 넘기면 쿼리의 LEFT JOIN ON절 때문에 선택 분류 밖 상품이 '미등록 상품'·미분류로 섞여 나왔다. 비중은 거른 뒤 보이는 상품 기준으로 계산.
+  ⑤ 버그 수정: 기본 날짜를 `toISOString`(UTC)으로 만들어 오전 9시 전에는 오늘이 어제로 잡히던 것을 로컬 날짜로.
+  ⑥ `MobileDataGrid` 에 선택 옵션 추가(기존 사용 화면 동작 그대로): 컬럼 `render(row)`·`firstDir`, `defaultSort`·`fit`(좌우 스크롤 없이 폭 맞춤·… 처리)·`fontSize`·`bottomSpacer`.
+  - 빌드 없이 하네스(가짜 API + esbuild + 헤드리스 Chrome 393px)로 상품별·소/중분류·분류 눌러 좁히기·대분류 필터·상세 시트 캡처 확인.
+
+### [2026-10-02.13] CLAUDE.md — 같은 로직 중복 구현 금지·공통 모듈 원칙 추가
+- **파일**: `CLAUDE.md`
+- **내용**: 사용자 "CubeStation 의 공통 모듈 우선 원칙을 webCC 에 맞게 각색해서 추가". CubeStation CLAUDE.md 절대 금지 7번을 바탕으로, 절대 금지 원칙 5번(요약)과 §4 하위 절 "같은 로직 중복 구현 금지 → 공통 모듈"(상세)을 추가.
+  - webCC 에 맞게 바꾼 점: 확인 범위를 `backend/`·`frontend/src/`·`mobile-frontend/src/` 로, 백엔드·PC·모바일 공통 모듈 위치 표 추가. PC·모바일은 따로 빌드해 JS 를 공유할 수 없으므로 둘이 같이 쓰는 규칙·계산은 백엔드에 한 번(바코드 자동생성 예). 다른 저장소(CubeStation·신화)와 겹치는 로직은 원본을 정하고 복사본에 원본 주석(`receipt_parser.py` 예).
+  - 사례: ❌ 순매출 공식이 14개 파일에 따로 있어 하나씩 고친 일과 객단가 추이 `sbt_st='STS'` 누락(2026-10-01.03), ✅ `PanelFold.jsx`(2026-09-30.33)·`goodsSaveUtils.js`.
+
+### [2026-10-02.12] AI 관리 > 프롬프트 — 저장된 샘플 목록 제거 · 샘플 테스트는 지원하는 기능만
+- **파일**: `frontend/src/AiMngPrompt.jsx`, `backend/ai/mng/ai_mng_router.py`
+- **내용**: 사용자 "샘플 목록은 사용 안 할 것 같다. 제거".
+  ① 화면에서 [저장된 샘플](추가·삭제)·[샘플 목록 불러오기]·처음 열 때 샘플로 테스트 칸 채우기를 뺐다 (샘플 목록 조회 호출도 없앰). 테스트 원문은 직접 넣는다.
+  ② `/prompt/kinds` 가 `testable`(샘플 테스트 지원 기능 = `_TESTERS`)을 넘기고, 지원하지 않는 기능(AI 매출 브리핑)은 샘플 테스트 칸 자체를 숨김. 저장 안내도 "[사용 시작]을 누르면 적용됩니다"로.
+  백엔드의 샘플 API(`/sample/*`)와 공통 DB 샘플 표는 그대로 둠 (화면만 안 씀, DDL 없음).
+
+### [2026-10-02.11] AI 매출 브리핑 — 날씨는 위치를 믿을 수 있을 때만 (관측소 6곳 밖 매장은 지난 날짜 날씨 생략)
+- **파일**: `backend/ai/brief/brief_weather.py`, `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_db.py`, `backend/ai/brief/brief_store.py`, `docs/AI_매출브리핑_설계.md`
+- **내용**: 사용자 "관측소 6곳에 해당하지 않으면 날씨가 안 나오는 게 좋겠다" (수원·파주 매장에 서울 관측소 날씨가 나가던 것).
+  ① 지난 날짜 실측 날씨(일일 보고 날씨·날씨 영향·비 오는 날 메뉴 등): `station_for` — 매장 좌표가 있으면 지정 관측소(없으면 가장 가까운 곳)가 `WX_STN_MAX_KM`(기본 20km) 안일 때만, 좌표가 없으면 매장 등록에서 관측소를 직접 고른 매장만. 미지정을 서울(108)로 보던 것 폐지 (`shop_info` 가 `stn_set` 을 넘김).
+  ② 오늘 예보: 매장 좌표 → 그 동네 격자는 그대로(정확), 좌표가 없으면 위 관측소 격자, 그것도 없으면 예보 생략 (예전엔 서울).
+  ③ [브리핑 설정] > 브리핑 내용에 "지난 날씨 쓰는 거리"(5~50km) 추가. 측정 예: 코엑스·가산·다산 → 서울, 수원(약 35km)·파주 운정 → 생략, 광주 → 광주.
+
+### [2026-10-02.10] AI 매출 브리핑 — 실제 이력 점검 반영 (비교 없을 때 끝인사·본사 날씨·새 매장 영업 시작·지난 날짜 '오늘'·시간대 말)
+- **파일**: `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_sections.py`, `docs/AI_매출브리핑_설계.md`
+- **내용**: 사용자 "내용 점검" (brief 377~380 등).
+  ① 비교할 지난 기록이 없을 때(새 매장·새 브랜드, 휴일 비교) 끝인사 흐름을 '비슷(flat)'이 아닌 `none` 으로 — 비포블루밍 본사가 비교도 없는데 "꾸준한 매출로 안정적인 모습"이라고 했다(방향 "지난주와 비슷하다"). none 은 평가 없이 응원만(본사 전용 방향 2개, rule 에도 한 줄).
+  ② 본사 브리핑은 날씨를 넣지 않음 — 매장 위치가 없어 늘 서울 예보·서울 관측소였다(전국 매장 브랜드면 틀린 말). 지난 날짜 본사 실측 날씨 조회도 생략.
+  ③ 새 매장 영업 시작: 오늘 예상(같은 요일 기록·최소 영업 14일)을 못 만들면 어제 보고(하루 매출·인기 메뉴, 일일 보고 단락)로 대신 — 강남점이 어제 매출이 있는데 "들려 드릴 매출 기록이 없습니다" 안내를 들었다.
+  ④ 일일 보고 끝인사 rule 에 "그날은 data_day 로 부르고 그날을 돌아보며 다음 영업을 응원" — 끝인사에서 지난 날을 '오늘'이라 불렀다(강남점 10/1). 금지할 말은 적지 않음(따라 씀).
+  ⑤ 시간대 말 보정 확대: '오늘 아침 …' → '오늘 …', '저녁 마감 보고'·'아침 브리핑' → '마감 보고'·'브리핑' (첫 80자, 뒤에 숫자가 오는 시각 '오늘 오후 2시'는 그대로).
+
+### [2026-10-02.09] AI 관리 — [브리핑 설정] 탭 추가 (AI 매출 브리핑 전체 설정값 보기·고치기)
+- **파일**: `frontend/src/AiMngBriefConfig.jsx`(신규), `frontend/src/AiMng.jsx`, `backend/ai/mng/ai_mng_router.py`, `backend/ai/brief/brief_store.py`, `backend/ai/brief/brief_core.py`, `docs/AI_매출브리핑_설계.md`
+- **내용**: 사용자 "ai_brief_config 도 설정 화면이 필요하겠다" (음료 분류 낱말을 SQL 로 고쳐야 했던 것).
+  ① 화면: AI 관리 > [브리핑 설정] — 묶음별 카드(날짜와 다시 만들기 / 브리핑 내용 / 음성 / 알림 / 상품 분류 낱말). 바꾼 칸은 노란 표시 + 상단 "바꾼 설정 n개 [저장][되돌리기]", 칸마다 기본값·[기본값으로], DB 에 행이 없으면 "지금 기본값으로 동작 중". 음성 모델을 바꾸면 그 모델에 없는 목소리는 첫 목소리로. 낱말은 글자 수(200자) 표시.
+  ② 백엔드: `GET /api/ai-mng/brief-config/list` · `POST /brief-config/save` (CC 마스터). 화면에 내는 키·이름·범위·설명은 코드 `brief_store.CFG_SPEC`, 값만 DB (`config_save` = INSERT … ON DUPLICATE KEY UPDATE, 저장 즉시 캐시 비움). 검증 `brief_core.clean_config` — 숫자 범위, 시각 HH:MM(00:00~10:00), 낱말 쉼표 정리·중복 제거·20자/200자, 음성 모델(엔진·모델 탭에 있고 사용 중)·목소리 짝. 화면에 없는 키는 저장 거부.
+  ③ 안 쓰는 값은 화면에서 뺌: BIZ_HOURS_SRC(미결), GEN_LEAD_MIN(배치 없앤 뒤 안 씀), HISTORY_DAYS(카드가 쓰지 않음). HOLIDAY_AHEAD_DAYS 를 코드 기본값(10)에 추가.
+  DDL 없음 (기존 테이블). PC 빌드 + 백엔드 배포 필요.
+
+### [2026-10-02.08] SMS 발송내역 — 수신번호 가운데 4자리 마스킹 · 누르면 전체 번호
+- **파일**: `backend/crm/sms_send_router.py`, `frontend/src/SmsSend.jsx`
+- **내용**: 사용자 "알림톡 내역 전체 조회에서는 중간 4자리 * 처리, 클릭했을 때 전화번호 보이게 / 다른 행을 누르면 앞의 것은 다시 가려지게 / 클릭마다 백엔드 확인은 비효율".
+  ① 고객 정보관리(`CustomerCret`)와 같은 방식: 원본 열람 권한자(`can_unmask`: 본사·관리자·파트너·매장관리자·고객관리권한)는 `/api/sms-send/history` 가 원본을 주고 화면이 가운데를 가림(010-****-7440). 비권한자는 서버가 `mask_tel` 로 가린 값만 받음. 응답에 `can_unmask` 추가.
+  ② 화면: 상세 보기에서 행을 누르면(방향키 이동 포함) 그 한 행만 하이픈 붙은 전체 번호를 파란 글씨로, 다른 행을 누르면 앞 행은 다시 가려짐. 클릭 때 서버 호출 없음. 엑셀은 화면 그대로(가린 번호, 선택 행만 전체).
+  ③ 처음엔 클릭마다 1건 원본을 조회하는 API(`/history-tel`)로 만들었다가 사용자 지적으로 뺌.
+
+### [2026-10-02.07] AI 매출 브리핑 — 영업 시작 '평소 나간 양'을 참고치로 (컵 선택 0원 상품 제외·음료는 하루 잔 수)
+- **파일**: `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_core.py`, `db_scripts/ai_brief_prep_alter.sql`, `docs/AI_매출브리핑_설계.md`
+- **내용**: 사용자 "과거 데이터의 수량을 그대로 준비하라고 하니 브리핑이 이상하다" (실제 이력 brief_id 137, 가산점).
+  ① 원인: `h_prep_forecast` 가 수량 순만 봐서 0원 줄(다회용컵 296·★★★★★★★★ 93·투고컵 71 — 결제 244건보다 많은 음료마다 붙는 컵 선택)이 1~3위. 다른 메뉴 단락(`amt > 0`)과 달리 금액을 안 걸렀다. 또 AI 가 단락 이름 '오늘 준비'를 보고 평균을 "챙기시고 미리 준비해두세요" 지시로 바꿨다.
+  ② 수정: 금액 0 이하·기호뿐인 이름·`skip_kw`(다회용컵·투고컵·쇼핑백·빨대·보증금 등, data_params 로 변경 가능) 제외. 음료(CAT_KW_DRINK 소분류)는 메뉴별 잔 수 대신 하루 음료 잔 수 + 많이 나간 음료 이름(`drink_n` 2), 음료 외 메뉴만 수량(`menu_n` 3, `top_n` 은 안 씀). 수량은 어림수(`about_qty` 296→300). 데이터 `rule` 에 "지시하지 말고 평소 이 정도 나갔다고, 더하거나 다시 어림하지 않는다"(DB 프롬프트 수정 없이 동작).
+  ③ 같은 브리핑에서 본 것: 판매 줄어드는 메뉴는 지난주 0개면 제외(파인 콜라다 42→0 — 판매 중단일 가능성, 메뉴판 제안이 엉뚱). AI 가 금지한 시간대 인사("좋은 아침입니다")를 쓰면 "안녕하세요"로 바꿈(`fix_time_greeting`, 앞부분만).
+  ④ 설치 스크립트 기본값: 이름 '오늘 예상'·말투 '오늘 흐름을 미리 알려 주는 차분한 톤'·`{"weeks": 4, "drink_n": 2, "menu_n": 3}` (이미 설치한 DB 는 브리핑 단락 화면에서 바꾼다).
+  ⑤ 배포 후 실측(brief 138 다산점): 컵·기호 줄은 빠지고 음료 하루 잔 수·이름으로 나왔으나 AI 가 여전히 "10개쯤 준비하시면 좋겠습니다". rule 에 금지 표현('준비하세요')을 적은 게 오히려 따라 쓰게 만듦 → 해야 할 것만 적는 문장("사실과 예상으로만, 권유·할 일을 붙이지 않는다")으로 바꾸고, data_params 의 `rule` 로 배포 없이 바꿀 수 있게 함.
+
+### [2026-10-02.06] AI 매출 브리핑 — 단계별 걸린 시간 기록 · 만드는 동안 대기 안내 + 잔잔한 배경음
+- **파일**: `db_scripts/ai_brief_timing_alter.sql`(신규), `db_scripts/ai_brief_mariadb_create.sql`, `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_store.py`, `mobile-frontend/src/briefPlayer.js`, `mobile-frontend/src/BriefCard.jsx`, `mobile-frontend/src/BriefMobile.jsx`, `mobile-frontend/public/brief_wait.mp3`(신규), `mobile-frontend/tools/make_brief_wait_bgm.py`(신규)
+- **내용**: 사용자 "브리핑은 버튼을 누를 때 만들어지니 성능을 신경 쓰자 / 운전 중 듣는 경우가 많으니 기다리는 동안 안내 멘트와 잔잔한 배경음".
+  ① 시간 기록: 새 표 대신 `ai_brief_log` 에 `db_ms`(센터 DB 집계)·`ai_ms`·`tts_ms`·`total_ms` 컬럼 추가(사용자 결정, 스크립트 실행 필요). 브리핑 저장과 따로 UPDATE(`save_timing`, mod_dt 유지)라 컬럼이 없어도 브리핑은 영향 없음. 확인 SQL(시점별 평균·오래 걸린 10건)은 스크립트 아래.
+  ② 대기 안내: 안내 음성 공통 파일에 WAIT "브리핑을 만들고 있어요. 잠시만 기다려 주세요." 추가(목소리별 1회).
+  ③ 배경음: 저작권 없는 자체 합성 로파이 루프(Fmaj7-Em7-Dm9-Cmaj7, 72BPM, 53초, 417KB, 최대 -15dBFS — iOS 는 코드로 소리 크기를 못 줄여 파일을 작게). 생성 스크립트 `tools/make_brief_wait_bgm.py`(numpy+lameenc) — 마음에 안 들면 같은 이름 파일로 바꾸면 끝(상업 이용 허락된 음원).
+  재생: [듣기] 후 0.7초 안에 응답이 오면(저장된 브리핑) 아무 소리 없이 바로 재생, 늦으면 같은 재생기에서 안내 → 배경음 반복 → 브리핑으로 이어짐(화면이 꺼져도 소리가 끊기지 않게 한 재생기). 실패·안내만이면 배경음 멈추고 안내 음성.
+
+### [2026-10-02.05] AI 매출 브리핑 — 영업 시작(매장)을 '어제 보고'에서 '오늘 준비'로
+- **파일**: `backend/ai/brief/brief_sections.py`, `db_scripts/ai_brief_prep_alter.sql`(신규)
+- **내용**: 사용자 "매장 아침 브리핑은 어제 판매 보고 말고 과거 데이터로 prep 할 수 있게 예측성 데이터". 새 집계 함수 `prep_forecast` — 휴일·매출 없는 날을 뺀 최근 4주 같은 요일로 오늘 예상 매출(중앙값)·범위·결제 건수, 많이 나갈 메뉴 준비량(같은 요일 평균 수량, 음료 분류면 '잔'), 가장 바쁜 시간, 요즘 흐름(최근 2주 vs 그 전 2주 ±10% 이상), 오늘이 휴일이면 주의 한 마디. 예: "오늘 목요일은 약 320만 원 안팎의 매출이 예상됩니다… 많이 나갈 메뉴는 아메리카노 약 120잔, 카페 라떼 약 55잔…".
+  DB 스크립트(사용자 실행): 단락 PREP_FORECAST '오늘 준비' 추가(우선 3·맨 앞), 하루 매출·인기 메뉴·기록 알림·날씨 영향은 영업 시작에서 빼고 일일 보고에만(어제 매출은 어제 날짜를 골라 일일 보고로), '오늘 전망'은 사용 안 함. 본사 브리핑·지난달 결산·지난주 요약·제안 단락은 그대로.
+
+### [2026-10-02.04] AI 매출 브리핑 — 지난주 같은 요일이 휴일이면 비교 문장을 바꾸고 휴일 아닌 날과도 비교
+- **파일**: `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_core.py`
+- **내용**: 사용자 "지난주 같은 요일이 공휴일이면 '지난주 같은 요일은 휴일이라…'처럼 다르게". 지금까지는 매출 문장 뒤에 한 마디만 붙였다.
+  `holiday_ref`: 지난주 같은 요일이 휴일(주말에 겹친 추석 등 포함)이고 다룬 날은 아니면 → 비교 문장 자체를 "약 365만 원으로 **추석 휴일이었던 지난주 같은 요일보다** 82% 늘었습니다" + "**휴일이 아니었던 2주 전 같은 요일보다는** 11% 늘었습니다"(2주 전도 휴일이면 3주 전, 둘 다 없으면 "휴일과 비교한 것이라 차이가 크게 보일 수 있습니다"). 하루 매출(영업 시작·중간·마감·일일 — 중간 보고는 같은 시각까지)·본사 전체 매출·매장 순위 문장.
+  끝인사 흐름(`closing_trend`)은 휴일 아닌 날 비교(`vs_alt_pct`)로 판단 — 휴일 때문에 줄어 보인 날을 '아쉬웠다'로 다독이지 않게. 다룬 날 자체가 휴일이면 '비슷'. 휴일 조회 범위를 28일 전부터로.
+
+### [2026-10-02.03] AI 매출 브리핑 화면 — 본사 아이디로 매장 빈칸(본사 전체) 조회가 "매장을 선택하세요"로 막히던 것
+- **파일**: `mobile-frontend/src/BriefMobile.jsx`
+- **내용**: 공통 조회줄 `MobileToolbar` 가 [조회] 때 매장 선택을 필수로 검사해, 본사 아이디로 매장을 골랐다가 본사 전체(매장 빈칸)로 돌아가 조회하면 막혔다. 브리핑 화면은 매장 빈칸 = 본사(브랜드) 브리핑이고 브랜드 검사는 자체 `load` 에서 하므로 `skipValidation` 지정.
+
+### [2026-10-02.02] AI 매출 브리핑 — 본사 끝인사 반복·지난 날짜 '어제/오늘'·매장명 섞임·숫자 대상 바뀜·메뉴명 마침표
+- **파일**: `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_store.py`
+- **내용**: 사용자가 준 실제 브리핑 이력(본사·코엑스점 10건)에서 확인.
+  ① 끝인사 반복("매장들과 함께 이 흐름/추세를 이어가시길…"): 방향 문장(guide)에 따라 쓸 만한 표현이 들어 있어 AI 가 옮겼다 → 방향은 '무엇을 전할지'만, 시점·흐름마다 2~4개 중 무작위. 최근 끝인사(`recent_closings`, 최근에 만든 브리핑의 마지막 두 문장 5개)를 AI 입력에 넣고 같은 표현·문장 틀 금지. 최근 문장의 숫자는 검증 허용 목록에서 제외.
+  ② 지난 날짜 일일 보고에서 그날을 '어제/오늘'이라고 함(9/28 "어제는 7개 매장…", 9/25 "오늘은 추석") → 입력 `data_day`(어제/오늘/9월 28일) + 프롬프트 "그날을 어제·오늘이라 하지 않는다".
+  ③ '다산점(에스프레소바)'의 괄호를 AI 가 지우다 다른 매장 '다산점'과 섞임 → 이름을 미리 말하기 좋게(`speak_nm`: 괄호 → 띄어 쓰기, 끝 마침표 '아메리카노.' 제거, 'INC)' 같은 앞 꼬리 제거) — 매장명·메뉴명 모두. 프롬프트 "이름은 그대로, 줄이거나 합치지 않는다".
+  ④ 부진 지점 "3주 연속… 36% 감소"를 AI 가 "어제는 36% 감소"로 바꿈 → 문장을 "코엑스점은 최근 한 주 매출이 3주 전보다 36% 줄었습니다"로 기간을 붙이고, 프롬프트 "숫자는 원래 대상·기간과 함께 옮긴다".
+  (정규식 패치 중 `\1` 이 제어문자로 들어간 줄을 발견해 고침 — 제어문자 검사 통과)
+
+### [2026-10-02.01] AI 관리 > 엔진·모델 — 저장·취소 버튼을 위로
+- **파일**: `frontend/src/AiMngEngine.jsx`, `db_scripts/ai_brief_mariadb_create.sql`
+- **내용**: 사용자 요청 — 모델·기능 편집의 [저장]·[취소]를 아래에서 각 머리 줄(모델은 [모델 추가] 옆, 기능은 오른쪽 끝)로 옮김 (편집 중일 때만). 기능 표가 넓으면 칸이 늘어나 오른쪽 버튼이 화면 밖으로 밀려서 두 칸을 반반으로 고정(`minWidth: 0`, 표는 안에서 스크롤). 설치 스크립트의 SALES_BRIEF 메모·시점 설명 예전 이름(아침·점심 후·마감) → 영업 시작·중간 보고·마감 보고·일일 보고.
+
+---
+
 ## 2026-10-01
+
+### [2026-10-01.27] AI 매출 브리핑 — 제안 문장을 기본 문구 그대로 읽지 않고 매번 새 표현으로
+- **파일**: `backend/ai/brief/brief_core.py`
+- **내용**: 사용자 "'요즘 반응이 좋으니 재료를 넉넉히 준비하고 잘 보이는 곳에 올려보세요'가 여러 날 똑같이 나와 고정인 줄 알았다" — 제안 단락(SUG_MENU_UP 등)의 기본 문구를 AI 가 "말투만 입혀" 전하라는 지시 + 낮은 온도(0.2)로 거의 그대로 읽었다. 프롬프트 v0 [구성]을 "뜻은 그대로, 문장은 그대로 읽지 말고 매번 새로운 표현으로"로 바꾸고, DB 의 예전 프롬프트 버전이어도 지키도록 AI 입력의 제안 단락마다 `suggestion_rule` 을 넣음. AI 를 못 쓴 날(기본 문장)은 기본 문구 그대로.
 
 ### [2026-10-01.26] AI 매출 브리핑 — 중간 보고: 설정 시각 전 차단·'몇 시 몇 분까지 집계' 말하기, 만든 시각 보존 버그
 - **파일**: `backend/ai/brief/brief_core.py`, `backend/ai/brief/brief_router.py`, `backend/ai/brief/brief_sections.py`, `backend/ai/brief/brief_store.py`, `mobile-frontend/src/briefPlayer.js`, `mobile-frontend/src/BriefCard.jsx`, `mobile-frontend/src/BriefMobile.jsx`

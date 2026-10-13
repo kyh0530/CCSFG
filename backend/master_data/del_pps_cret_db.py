@@ -4,6 +4,7 @@ del_pps / del_pps_minor 테이블 CRUD + 매장 선택 + 다매장 분배
 """
 import pyodbc
 from decimal import Decimal
+from common_db import build_bid_filter
 
 
 def _convert_value(val):
@@ -92,17 +93,18 @@ def fetch_minor_dddw(conn: pyodbc.Connection,
 def fetch_shop_sel_list(conn: pyodbc.Connection,
                         h_id: str, s_id: str, b_id: str):
     """매장 선택 패널용 목록"""
-    sql = """
+    bid_sql, bid_params = build_bid_filter(b_id, "shop.b_id")
+    sql = f"""
     SELECT shop.h_id, shop.s_id, shop.b_id, shop.shop_id, shop.shop_nm,
         ISNULL(shop.sort_no, 888) AS sort_no, 'N' AS use_yn
     FROM shop WITH(NOLOCK)
     WHERE shop.h_id = ? AND shop.s_id = ?
         AND shop.live_yn = 'Y'
-        AND shop.b_id = CASE ISNULL(?, '') WHEN '' THEN shop.b_id ELSE ? END
+        {bid_sql}
     ORDER BY shop.s_id, ISNULL(shop.sort_no, 888), shop.shop_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, b_id, b_id))
+    cur.execute(sql, (h_id, s_id, *bid_params))
     return _rows_to_dicts(cur)
 
 

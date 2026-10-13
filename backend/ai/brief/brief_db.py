@@ -48,9 +48,10 @@ def _ph(n: int) -> str:
 
 # ── 매장·브랜드 ──────────────────────────────────────
 def shop_info(conn, h_id: str, s_id: str, shop_id: str) -> dict:
-    """매장명·관측소·좌표·개업일·상품 마스터 기준. 좌표 컬럼(근태 기능 때 추가)이 없는 센터는 좌표 없이."""
+    """매장명·관측소·좌표·개업일·상품 마스터 기준. 좌표 컬럼(근태 기능 때 추가)이 없는 센터는 좌표 없이.
+    stn_set = 매장 등록에서 관측소를 직접 골랐는지 (미지정이면 실측 날씨를 서울로 대신하지 않는다 — brief_weather.station_for)."""
     cur = conn.cursor()
-    base = ("shop_nm, ISNULL(stn_id, '108') AS stn_id, shop_open_dt, "
+    base = ("shop_nm, stn_id, shop_open_dt, "
             "ISNULL(goods_report_st, 'S') AS goods_report_st")
     try:
         cur.execute(f"SELECT TOP 1 {base}, shop_lat, shop_lng FROM shop WITH(NOLOCK) "
@@ -66,7 +67,9 @@ def shop_info(conn, h_id: str, s_id: str, shop_id: str) -> dict:
     r["goods_shop"] = shop_id if (r.get("goods_report_st") or "S") == "S" else "ALL"
     for k in ("shop_lat", "shop_lng"):
         r[k] = float(r[k]) if r.get(k) not in (None, "") else None
-    r["stn_id"] = (r.get("stn_id") or "108").strip() or "108"
+    raw = str(r.get("stn_id") or "").strip()
+    r["stn_set"] = bool(raw)
+    r["stn_id"] = raw or "108"
     return r
 
 

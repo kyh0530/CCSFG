@@ -15,6 +15,7 @@
 
 import { useState, useRef, useCallback } from 'react';
 import { useAbort } from './fetchUtils';
+import DataModeBadge from './DataModeBadge';
 
 const FavoriteMenuSection = ({ favorites, setFavorites, onMenuClick, activePage }) => {
   const [dragIdx, setDragIdx] = useState(null);
@@ -182,6 +183,7 @@ const FavoriteMenuSection = ({ favorites, setFavorites, onMenuClick, activePage 
               }}>
                 {fav.menu_nm}
               </span>
+              <DataModeBadge menuId={fav.menu_id} />
 
               {/* ★ 삭제 버튼 */}
               <span

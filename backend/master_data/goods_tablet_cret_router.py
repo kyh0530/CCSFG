@@ -61,5 +61,7 @@ def post_save(
     try:
         return save_goods_tablet(conn, body.h_id, body.s_id, body.shop_id,
                                   body.rows, username)
+    except ValueError as e:   # 입력값 오류 (순서 숫자 아님·옛 화면) — 커밋 전이라 반납 시 롤백
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { apiFetchRaw } from './fetchUtils';
 import {
-  useBriefPlayer, playBrief, playNotice, pauseBrief, nextRate, primeAudio, makeBrief,
+  useBriefPlayer, playBrief, playNotice, pauseBrief, nextRate, primeAudio, makeBrief, waitWhile, stopWaiting,
   getCachedStatus, setCachedStatus, clearCachedStatus, fmtSec, briefTargetOf, briefBasisTxt,
 } from './briefPlayer';
 import { useBriefFeedback, FeedbackButtons, FeedbackMessage } from './BriefFeedback';
@@ -53,13 +53,16 @@ const BriefCard = ({ user, onOpen }) => {
     if (brief && player.briefId === brief.brief_id && player.playing) { pauseBrief(); return; }
     primeAudio();                  // iOS: 누른 순간에 재생기를 깨워 둔다 (만드는 동안 기다린 뒤 재생하려고)
     setMaking(true); setMsg('');
+    const cancelWait = waitWhile(target);   // 응답이 늦으면(새로 만드는 중) '만들고 있어요' + 잔잔한 배경음
     try {
       const d = await makeBrief(target, status.today_date, curSlot);
+      cancelWait();
       if (d?.trial) setTrialLeft(d.trial_remain ?? 0);
       const b = d?.brief;
       if (!b) {                          // 마감 전·만드는 중·AI 연결 실패 — 안내만
         if (d?.message) setMsg(d.message);
         if (d?.notice) playNotice(target, d.notice);
+        else stopWaiting();
         return;
       }
       setBrief(b);
@@ -69,10 +72,13 @@ const BriefCard = ({ user, onOpen }) => {
         setMsg(b.message || '음성 없이 글로만 남은 브리핑입니다.');
         if (b.brief_text) setShowText(true);
         if (b.notice) playNotice(target, b.notice);
+        else stopWaiting();
       }
     } catch (e) {
+      stopWaiting();
       setMsg(e.message);
     } finally {
+      cancelWait();
       setMaking(false);
     }
   }, [brief, player.briefId, player.playing, status, curSlot]);  // eslint-disable-line react-hooks/exhaustive-deps

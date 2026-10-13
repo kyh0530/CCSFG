@@ -288,6 +288,7 @@ document.addEventListener("DOMContentLoaded", () => {
     <li><a href="#g-promo"      class="sub">7.11 프로모션 등록</a></li>
     <li><a href="#g-optmap"     class="sub">7.12 세트상품 옵션 매핑설정</a></li>
     <li><a href="#g-printer"    class="sub">7.13 프린터상품 등록</a></li>
+    <li><a href="#g-tablet"     class="sub">7.14 태블릿(QR) 상품 관리</a></li>
 
     <li><a href="#shopmng" class="section">8. 매장관리</a></li>
     <li><a href="#sh-shop"        class="sub">8.1 매장 등록</a></li>
@@ -592,9 +593,12 @@ document.addEventListener("DOMContentLoaded", () => {
 <ul>
   <li>조회 그리드 맨 앞 <strong>[선택]</strong> 체크박스로 행을 고른 뒤 상단 <strong>[삭제]</strong>를 누릅니다.</li>
   <li>체크박스를 <strong>더블클릭</strong>하면 그 행부터 마지막 행까지 한꺼번에 선택/해제됩니다.</li>
+  <li>마감 매출과 함께 <strong>그날의 주문·상품·결제·할인 내역과 상품별·결제별·시간대별 마감 집계도 모두 삭제</strong>됩니다. 외상·포인트·선불카드·재고 내역은 지워지지 않습니다.</li>
+  <li>한 번에 삭제할 수 있는 기간은 <strong>최대 1개월(31일)</strong>입니다. 선택한 행의 가장 이른 날짜부터 가장 늦은 날짜까지가 31일을 넘으면 나눠서 삭제하세요.</li>
+  <li>매장 POS 에 남아 있는 매출은 그대로입니다. POS 에서 그날 마감을 다시 전송하면 마감 자료가 다시 올라올 수 있습니다.</li>
 </ul>
 <div class="warn"><strong>⚠ 이미 등록된 (매장 + 일자)는 덮어쓰지 않고 건너뜁니다.</strong> 사유가 미리보기에 표시됩니다. 다시 올리려면 조회 탭에서 그 행을 <strong>삭제한 뒤</strong> 등록하세요. 마감 매출은 되돌리기 어려워 일부러 덮어쓰지 않도록 만들었습니다. 엑셀 파일 안에 같은 (매장 + 일자)가 두 번 있으면 <strong>첫 행만</strong> 등록됩니다.</div>
-<div class="note"><strong>💡 이 화면의 등록·삭제는 마감 매출 자료만 대상</strong>입니다. 실제 판매 원본(영수증)과 상품별 집계는 건드리지 않습니다.</div>
+<div class="note"><strong>💡 엑셀 등록은 마감 매출 자료만 만들고, 삭제는 그날 매출 전체를 지웁니다.</strong> 엑셀로 올린 날은 판매 원본(영수증)이 없으니 마감 자료만 지워지고, POS 로 판매한 날은 판매 원본까지 함께 지워집니다.</div>
 
 <h3 id="s-gd">3.5 상품 조회</h3>
 <p>상품 단위 판매 통계입니다. 어떤 상품이 얼마나 팔렸는지 가장 상세하게 볼 수 있는 화면입니다.</p>
@@ -1702,6 +1706,20 @@ document.addEventListener("DOMContentLoaded", () => {
     <li>확인창에 "주의: 고른 매장의 매장코드는 … 지금 보고 있는 매장과 다릅니다."가 나오면 같은 사업자번호의 다른 매장일 수 있습니다. 매장이 맞는지 다시 확인하세요.</li>
   </ul>
 </div>
+
+<h3 id="g-tablet">7.14 태블릿(QR) 상품 관리</h3>
+<p>테이블 태블릿·QR 주문 메뉴에 보이는 <strong>상품의 상태·순서·이름·배지</strong>를 정합니다. 모바일 <a href="#m-tablet">12.13 태블릿 상품 관리</a>와 같은 내용을 PC 표로 한꺼번에 고칩니다. 바꾼 내용은 QR 주문 화면에도 1분 안에 반영됩니다.</p>
+<ol class="step">
+  <li>브랜드와 <strong>매장</strong>을 고르면 바로 조회됩니다. 상품 등록(7.1/7.2)에서 <strong>태블릿/QR 연동</strong>을 체크한 상품만 나옵니다.</li>
+  <li><strong>상태</strong>(정상/품절/준비중/공백), <strong>사용</strong>, <strong>순서</strong>, <strong>태블릿명</strong>을 표에서 바로 고칩니다. 태블릿명을 비우면 원래 상품명이 나오고, 상품명을 바꾸면 같이 바뀝니다.</li>
+  <li><strong>배지</strong> 칸을 누르면 배지 설정 창이 열립니다. 글자(최대 8자)와 배경색을 고르고 [적용]을 누릅니다.</li>
+  <li><strong>[저장]</strong>을 누르면 <strong>고친 칸만</strong> 저장됩니다.</li>
+</ol>
+<div class="note"><strong>💡 고치지 않은 순서·사용은 상품 등록 값을 따릅니다</strong> — 표에 처음 보이는 순서·사용은 상품 등록에 있는 값입니다. 여기서 고치지 않으면 저장되지 않으므로, 나중에 상품 등록에서 순서를 바꾸면 태블릿·QR 순서도 같이 바뀝니다. 고친 순서를 지우고 저장하면 다시 상품 등록 순서를 따릅니다.</div>
+<div class="note"><strong>💡 세트 구성품이 품절이면 세트에서도 고를 수 없습니다</strong> — 구성품 상품을 이 화면에서 품절·준비중으로 바꾸거나 7.7 품절상품 관리에서 품절·준비중으로 두면, QR 주문의 세트 선택 창에서 그 구성품을 고를 수 없습니다.</div>
+<div class="tip"><strong>💡 한꺼번에 바꾸기</strong> — 상태나 사용 칸을 더블클릭하면 그 행부터 마지막 행까지 같은 값으로 바뀝니다. 위쪽 분류·검색으로 먼저 범위를 좁힌 뒤 쓰세요.</div>
+<div class="note"><strong>💡 품절·준비중·공백은 QR 주문에서 이렇게 보입니다</strong> — 품절·준비중은 "주문 불가"로 보이고 주문할 수 없습니다. 공백은 QR 메뉴에서 숨겨집니다.</div>
+<div class="warn"><strong>⚠ 분류연동이 "미연동"인 상품은 QR 메뉴에 나오지 않습니다</strong> — 7.4 상품분류 등록에서 그 분류의 <strong>QR·태블릿 연동</strong>을 켜세요. 미연동 상품이 있으면 위쪽에 빨간 글씨로 건수가 표시됩니다.</div>
 
 <hr>
 <!-- ══════════════════════════════════════════ -->
@@ -2867,15 +2885,15 @@ document.addEventListener("DOMContentLoaded", () => {
 <div class="note"><strong>💡 판매 상품으로 등록된 품목은 저장 시 재고에도 자동 반영</strong>됩니다. 반제품(직접 팔지 않는 중간 산출물)은 생산 기록으로만 남습니다.</div>
 
 <h3 id="m-tablet">12.13 태블릿 상품 관리</h3>
-<p>테이블 태블릿을 쓰는 매장에서 <strong>태블릿에 보이는 상품의 상태와 순서</strong>를 현장에서 바꿉니다.</p>
+<p>테이블 태블릿·QR 주문을 쓰는 매장에서 <strong>태블릿·QR 메뉴에 보이는 상품의 상태와 순서</strong>를 현장에서 바꿉니다. 바꾼 내용은 QR 주문 화면에도 1분 안에 반영됩니다.</p>
 <table>
   <thead><tr><th>항목</th><th>설명</th></tr></thead>
   <tbody>
-    <tr><td><strong>상태</strong></td><td><strong>정상</strong> / <strong>품절</strong> / <strong>준비중</strong> / <strong>공백</strong>(자리만 비워둠)</td></tr>
-    <tr><td>사용여부</td><td>끄면 태블릿에서 사라집니다.</td></tr>
+    <tr><td><strong>상태</strong></td><td><strong>정상</strong> / <strong>품절</strong> / <strong>준비중</strong> / <strong>공백</strong>(자리만 비워둠). 품절·준비중은 QR 주문에서 "주문 불가"로 보이고, 공백은 QR 메뉴에서 숨겨집니다.</td></tr>
+    <tr><td>사용여부</td><td>끄면 태블릿·QR 메뉴에서 사라집니다.</td></tr>
     <tr><td>순서</td><td>태블릿 화면에 표시되는 순서</td></tr>
-    <tr><td>태블릿명</td><td>태블릿에만 다르게 보여줄 이름. 비우면 원래 상품명이 표시됩니다.</td></tr>
-    <tr><td>배지</td><td>신메뉴·추천 등 강조 표시</td></tr>
+    <tr><td>태블릿명</td><td>태블릿·QR 에만 다르게 보여줄 이름. 비우면 원래 상품명이 표시되고, 상품명을 바꾸면 같이 바뀝니다.</td></tr>
+    <tr><td>배지</td><td>신메뉴·추천 등 강조 표시. <code>추천|#FF6B6B</code> 처럼 <code>|</code> 뒤에 색상을 붙이면 그 색으로 보입니다 (20자까지).</td></tr>
   </tbody>
 </table>
 <div class="note"><strong>💡 태블릿 사용으로 지정된 상품만</strong> 이 화면에 나옵니다. 목록에 없으면 상품 등록(7.1/7.2)에서 태블릿 사용을 먼저 켜세요.</div>

@@ -15,6 +15,7 @@ sssg_analysis_db.py  –  SSSG 동일점포 매출 성장률 DB 함수
 import pyodbc
 from decimal import Decimal
 from datetime import datetime
+from common_db import build_bid_filter
 
 
 def _safe_num(val):
@@ -47,7 +48,7 @@ WITH same_stores AS (
         FROM stt_bsn_mst WITH(NOLOCK)
         WHERE h_id = ?
           AND (s_id = ? OR ? = '')
-          AND (b_id = ? OR ? = '')
+          {bid_sql}
           AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
           AND sb_dt BETWEEN ? AND ?
           AND sb_real_amt - sb_dst_amt > 0
@@ -57,7 +58,7 @@ WITH same_stores AS (
         FROM stt_bsn_mst WITH(NOLOCK)
         WHERE h_id = ?
           AND (s_id = ? OR ? = '')
-          AND (b_id = ? OR ? = '')
+          {bid_sql}
           AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
           AND sb_dt BETWEEN ? AND ?
           AND sb_real_amt - sb_dst_amt > 0
@@ -109,11 +110,13 @@ def fetch_sssg_all(conn: pyodbc.Connection,
 
     반환: { summary: {...}, monthly: [...], shops: [...] }
     """
+    # 지사는 매장(SHOP) 기준 - 매출 테이블 b_id 는 NULL
+    bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="stt_bsn_mst")
     params = [
-        # same_stores 기준기간 (9개)
-        h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, fm_dt, to_dt,
-        # same_stores 비교기간 (9개)
-        h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, cmp_fm_dt, cmp_to_dt,
+        # same_stores 기준기간
+        h_id, s_id, s_id, *bid_params, shop_id, shop_id, fm_dt, to_dt,
+        # same_stores 비교기간
+        h_id, s_id, s_id, *bid_params, shop_id, shop_id, cmp_fm_dt, cmp_to_dt,
         # curr UNION 브랜치 (3개)
         h_id, fm_dt, to_dt,
         # prev UNION 브랜치 (3개)
@@ -121,7 +124,7 @@ def fetch_sssg_all(conn: pyodbc.Connection,
     ]
 
     cur = conn.cursor()
-    cur.execute(_SQL_ALL, params)
+    cur.execute(_SQL_ALL.format(bid_sql=bid_sql), params)
     rows = cur.fetchall()
 
     # ── Python 집계 ─────────────────────────────────────────────────────────

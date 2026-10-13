@@ -34,13 +34,19 @@ def _rows_to_list(cur):
 # ─────────────────────────────────────────────
 # 탭1: 사용 세부 내역 (d_bsn_mst_etc_rtv)
 # ─────────────────────────────────────────────
-def fetch_prepaid_usage_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
-    """선불카드 사용 세부 내역 조회"""
+def fetch_prepaid_usage_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str,
+                               inc_orphan: bool = False):
+    """선불카드 사용 세부 내역 조회
+
+    inc_orphan=True 면 주문에 연결되지 않은 사용(차감) 건(fetch_prepaid_usage_orphan)을
+    같은 날짜·매장 묶음 끝에 끼워 넣는다 (orphan_st 로 구분).
+    """
     cur = conn.cursor()
     sql = """
         SELECT bsn_crg.bc_amt       AS bsn_crg_bc_amt,
                bsn_crg.bc_no        AS bsn_crg_bc_no,
                bsn_crg.bc_card_nb   AS bsn_crg_bc_card_nb,
+               bsn_crg.bc_apv_nb    AS ppce_no,
                bsn_mst.bsn_dt,
                bsn_mst.bsn_no,
                bsn_mst.stb_id,
@@ -75,6 +81,7 @@ def fetch_prepaid_usage_detail(conn: pyodbc.Connection, h_id: str, s_id: str, sh
                          AND pos.shop_id = shop.shop_id
                          AND pos.pos_id = b_crg_pos_id), b_crg_pos_id) AS pos_nm,
                shop.shop_nm AS shop_shop_nm,
+               shop.sort_no AS shop_sort_no,
                (SELECT memo FROM prepaid_card WITH(NOLOCK)
                 WHERE h_id = shop.h_id AND s_id = 'ALL' AND ppc_no = bsn_crg.bc_card_nb) AS pc_nemo,
                (SELECT ppc_mst_tel FROM prepaid_card WITH(NOLOCK)
@@ -101,7 +108,157 @@ def fetch_prepaid_usage_detail(conn: pyodbc.Connection, h_id: str, s_id: str, sh
         ORDER BY bsn_mst.bsn_dt, shop.sort_no, shop.shop_nm, bsn_mst.bsn_no
     """
     cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
-    return _rows_to_list(cur)
+    rows = _rows_to_list(cur)
+    if not inc_orphan:
+        return rows
+
+    rows += fetch_prepaid_usage_orphan(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+    # 위 SQL 정렬(일자 → 매장 순서 → 매장명 → 판매번호)을 유지하고, 미연결 건은 같은 일자·매장 끝에 둔다
+    rows.sort(key=lambda r: (
+        r.get('bsn_dt') or '',
+        r['shop_sort_no'] if r.get('shop_sort_no') is not None else -1,
+        r.get('shop_shop_nm') or '',
+        1 if r.get('orphan_st') else 0,
+        r.get('bsn_no') or 0,
+        r.get('b_crg_dt') or '',
+    ))
+    return rows
+
+
+def _ppce_key(ppc_no, ppce_no) -> tuple:
+    """(카드번호, 사용 순번) 연결 키. 순번은 bsn_crg.bc_apv_nb(문자)·bsn_dst.bd_ba_bsn_no(숫자) 모양이 달라 숫자로 맞춘다."""
+    no = str(ppce_no if ppce_no is not None else '').strip()
+    try:
+        no = str(int(Decimal(no)))
+    except Exception:
+        pass
+    return ((ppc_no or '').strip(), no)
+
+
+def fetch_prepaid_usage_orphan(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
+    """주문에 연결되지 않은 선불카드 사용(차감) 내역 — 탭1 '주문 미연결 사용 포함' 체크 시.
+
+    POS 결제 창에서 카드를 차감(prepaid_card_entry 사용 행 INSERT)한 뒤 주문이 저장·전송되지 않으면
+    차감만 남아 사용 세부 내역(bsn_mst + bsn_crg)에는 나오지 않는다.
+
+    연결 규칙 (PB f_bsn_apv_set_join_prepaid_card_entry · CubeStation common_pay 와 동일):
+      · 결제 방식: bsn_crg.BC_ST='S' AND BC_CARD_NB = 카드번호 AND BC_APV_NB = ppce_no
+      · 할인 방식(매장 shop_ppc_crg_st='D'): bsn_dst.DST_ID='PPC001' AND MEMO = 카드번호 AND BD_BA_BSN_NO = ppce_no
+      서버 사용 행의 bsn_no 는 갱신되지 않아(PB 2023-11 보류, CubeStation 0) 연결에 쓸 수 없다.
+    미연결 판정: 사용 행(PPCE_ST<>'S', PB 미승인 d_pptc_entry_rtv_pptc_unreceived 기준) 중
+      살아있는 주문(bsn_mst·결제/할인 행 모두 LIVE_YN='Y')이 가리키지 않는 것.
+    제외: 취소된 사용(PPCE_CCL_ST C/D — 잔액 원복됨), webCC 잔액 조정 감액(BC_ST='J').
+    orphan_st: NONE = 가리키는 주문 없음 / CCL = 가리키는 주문(결제·할인 행)이 취소됨 → bsn_no 에 그 주문번호.
+
+    행마다 상관 서브쿼리를 돌리지 않도록 ① 사용 행 ② 같은 기간·매장의 연결 키를 각각 1회 조회해 Python 에서 대조한다.
+    같은 판정의 로컬 DB 버전: CubeStation prepaid_db.find_ghost_uses — 규칙을 바꾸면 함께 확인.
+    """
+    cur = conn.cursor()
+    # ① 사용 행 (탭1 컬럼 이름으로 맞춤)
+    cur.execute("""
+        SELECT shop.shop_nm   AS shop_shop_nm,
+               shop.sort_no   AS shop_sort_no,
+               pce.bsn_dt,
+               pce.ppc_no     AS bsn_crg_bc_card_nb,
+               pce.ppce_no,
+               pce.ppce_amt   AS bsn_crg_bc_amt,
+               pce.ppce_dt    AS b_crg_dt,
+               pce.live_yn,
+               ISNULL((SELECT pos_nm
+                       FROM pos WITH(NOLOCK)
+                       WHERE pos.h_id = shop.h_id
+                         AND pos.s_id = shop.s_id
+                         AND pos.shop_id = shop.shop_id
+                         AND pos.pos_id = pce.cret_usrid), pce.cret_usrid) AS pos_nm,
+               pc.memo        AS pc_nemo,
+               pc.ppc_mst_tel
+        FROM prepaid_card_entry AS pce WITH(NOLOCK)
+        JOIN shop WITH(NOLOCK)
+            ON pce.h_id = shop.h_id
+           AND pce.shop_id = shop.shop_id
+        LEFT JOIN prepaid_card AS pc WITH(NOLOCK)
+            ON pc.h_id = pce.h_id
+           AND pc.s_id = 'ALL'
+           AND pc.ppc_no = pce.ppc_no
+        WHERE pce.h_id = ?
+          AND pce.s_id = 'ALL'
+          AND shop.s_id = CASE ISNULL(?, '') WHEN '' THEN shop.s_id ELSE ISNULL(?, '') END
+          AND pce.shop_id = CASE ? WHEN 'ALL' THEN pce.shop_id ELSE ? END
+          AND shop.live_yn = 'Y'
+          AND pce.bsn_dt BETWEEN ? AND ?
+          AND pce.ppce_st <> 'S'
+          AND pce.live_yn = 'Y'
+          AND (pce.ppce_ccl_st IS NULL OR pce.ppce_ccl_st NOT IN ('C', 'D'))
+          AND (pce.bc_st IS NULL OR pce.bc_st <> 'J')
+        ORDER BY pce.bsn_dt, shop.sort_no, shop.shop_nm, pce.ppce_dt
+    """, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    uses = _rows_to_list(cur)
+    if not uses:
+        return []
+
+    # ② 같은 기간·매장에서 선불카드 사용을 가리키는 결제·할인 행 (취소 포함, ref_live 로 구분)
+    scope = """
+          shop.h_id = ?
+          AND shop.s_id = CASE ISNULL(?, '') WHEN '' THEN shop.s_id ELSE ISNULL(?, '') END
+          AND shop.shop_id = CASE ? WHEN 'ALL' THEN shop.shop_id ELSE ? END
+          AND shop.live_yn = 'Y'
+          AND bsn_mst.bsn_dt BETWEEN ? AND ?
+    """
+    cur.execute(f"""
+        SELECT bsn_crg.bc_card_nb AS ppc_no,
+               bsn_crg.bc_apv_nb  AS ppce_no,
+               bsn_mst.bsn_no,
+               CASE WHEN bsn_crg.live_yn = 'Y' AND bsn_mst.live_yn = 'Y' THEN 'Y' ELSE 'N' END AS ref_live
+        FROM shop WITH(NOLOCK)
+        JOIN bsn_mst WITH(NOLOCK)
+            ON bsn_mst.h_id = shop.h_id
+           AND bsn_mst.s_id = shop.s_id
+           AND bsn_mst.shop_id = shop.shop_id
+        JOIN bsn_crg WITH(NOLOCK)
+            ON bsn_crg.h_id = bsn_mst.h_id
+           AND bsn_crg.s_id = bsn_mst.s_id
+           AND bsn_crg.shop_id = bsn_mst.shop_id
+           AND bsn_crg.bsn_dt = bsn_mst.bsn_dt
+           AND bsn_crg.bsn_no = bsn_mst.bsn_no
+        WHERE {scope}
+          AND bsn_crg.bc_st = 'S'
+        UNION ALL
+        SELECT bsn_dst.memo,
+               CAST(bsn_dst.bd_ba_bsn_no AS VARCHAR(20)),
+               bsn_mst.bsn_no,
+               CASE WHEN (bsn_dst.live_yn IS NULL OR bsn_dst.live_yn = 'Y') AND bsn_mst.live_yn = 'Y'
+                    THEN 'Y' ELSE 'N' END
+        FROM shop WITH(NOLOCK)
+        JOIN bsn_mst WITH(NOLOCK)
+            ON bsn_mst.h_id = shop.h_id
+           AND bsn_mst.s_id = shop.s_id
+           AND bsn_mst.shop_id = shop.shop_id
+        JOIN bsn_dst WITH(NOLOCK)
+            ON bsn_dst.h_id = bsn_mst.h_id
+           AND bsn_dst.s_id = bsn_mst.s_id
+           AND bsn_dst.shop_id = bsn_mst.shop_id
+           AND bsn_dst.bsn_dt = bsn_mst.bsn_dt
+           AND bsn_dst.bsn_no = bsn_mst.bsn_no
+        WHERE {scope}
+          AND bsn_dst.dst_id = 'PPC001'
+    """, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt) * 2)
+
+    refs = {}   # 연결 키 → (살아있는 주문이 가리키는지, 주문번호)
+    for ppc_no, ppce_no, bsn_no, ref_live in cur.fetchall():
+        key = _ppce_key(ppc_no, ppce_no)
+        if ref_live == 'Y' or key not in refs:
+            refs[key] = (ref_live == 'Y', bsn_no)
+
+    orphans = []
+    for r in uses:
+        ref = refs.get(_ppce_key(r['bsn_crg_bc_card_nb'], r['ppce_no']))
+        if ref and ref[0]:
+            continue   # 살아있는 주문에 연결됨 → 사용 세부 내역에 이미 나옴
+        r['ppce_no'] = str(r['ppce_no'])
+        r['bsn_no'] = ref[1] if ref else None
+        r['orphan_st'] = 'CCL' if ref else 'NONE'
+        orphans.append(r)
+    return orphans
 
 
 # ─────────────────────────────────────────────

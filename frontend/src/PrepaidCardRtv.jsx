@@ -25,16 +25,22 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 const MENU_ID = 'PrepaidCardRtv';
 
-/* ── 탭1: 사용 세부 내역 컬럼 ── */
+/* ── 탭1: 사용 세부 내역 컬럼 ──
+ * '주문 미연결 사용 포함' 체크 시 섞여 나오는 미연결 행은 orphan_st 로 구분 (백엔드 fetch_prepaid_usage_orphan)
+ *   NONE = 차감만 되고 주문 없음 / CCL = 연결된 주문이 취소됨 (판매번호 = 그 주문)
+ */
+const ORPHAN_LABEL = { NONE: '주문 없음', CCL: '주문 취소됨' };
 const COLS_TAB1 = [
   { key: 'shop_shop_nm',       label: '매장명',       width: 120 },
   { key: 'bsn_dt',             label: '일자',         width: 100, type: 'date',   format: (v) => v ? v.substring(0, 10) : '' },
-  { key: 'bsn_no',             label: '판매번호',     width: 70,  type: 'num' },
+  { key: 'bsn_no',             label: '판매번호',     width: 70,  type: 'num', noSum: true },
   { key: 'bsn_crg_bc_card_nb', label: 'PP카드 번호',  width: 150, align: 'center' },
+  { key: 'ppce_no',            label: '사용 순번',    width: 70,  align: 'center' },
   { key: 'bsn_crg_bc_amt',     label: 'PP카드금액',   width: 100, type: 'num' },
   { key: 'b_crg_dt',           label: '결제 시간',    width: 140, type: 'date',   format: (v) => v ? v.replace('T', ' ').substring(0, 19) : '' },
-  { key: 'b_st',               label: '판매 구분',    width: 70,  align: 'center',
-    format: (v) => ({ N: '정상', R: '반품', H: '이동' }[v] || v || '') },
+  { key: 'b_st',               label: '판매 구분',    width: 95,  align: 'center',
+    format: (v, row) => (row?.orphan_st ? ORPHAN_LABEL[row.orphan_st] || '주문 미연결'
+      : ({ N: '정상', R: '반품', H: '이동' }[v] || v || '')) },
   { key: 'b_amt',              label: '총 판매금액',  width: 100, type: 'num' },
   { key: 'b_real_amt',         label: '매출 금액',    width: 100, type: 'num' },
   { key: 'b_rcb_amt',          label: '총 결제 금액', width: 100, type: 'num' },
@@ -303,6 +309,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
 
   /* 탭1 필터 state */
   const [tab1CardFilter, setTab1CardFilter] = useState('');
+  const [tab1IncOrphan, setTab1IncOrphan] = useState(false);   // 주문 미연결 사용(차감) 건 포함
 
   /* ── 탭별 데이터 ── */
   const [dataTab1, setDataTab1] = useState([]);
@@ -472,6 +479,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
         case 'usage': {
           const data = await apiFetch(`${API_BASE}/usageDetail`, {
             ...base, fm_dt: dates.fromDate, to_dt: dates.toDate,
+            inc_orphan: tab1IncOrphan ? 'Y' : 'N',
           });
           if (!data) return;
           setRawTab1(data);
@@ -530,7 +538,21 @@ const PrepaidCardRtv = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [filters, dates, activeTab, allDateSearch, apiFetch]);
+  }, [filters, dates, activeTab, allDateSearch, tab1IncOrphan, apiFetch]);
+
+  /* ── 탭1 '주문 미연결 사용 포함' 체크 변경 시, 이미 조회한 상태면 바로 다시 조회 ── */
+  const incOrphanMountedRef = useRef(false);
+  useEffect(() => {
+    if (!incOrphanMountedRef.current) { incOrphanMountedRef.current = true; return; }
+    if (searched && activeTab === 'usage') doSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab1IncOrphan]);
+
+  /* 탭1 미연결 건수·금액 (체크박스 옆 안내) */
+  const tab1OrphanSum = useMemo(() => {
+    const rows = dataTab1.filter(r => r.orphan_st);
+    return { cnt: rows.length, amt: rows.reduce((s, r) => s + (Number(r.bsn_crg_bc_amt) || 0), 0) };
+  }, [dataTab1]);
 
   /* ── 저장 ── */
   const doSave = useCallback(async () => {
@@ -1475,6 +1497,23 @@ const PrepaidCardRtv = ({ user, onClose }) => {
             placeholder="PP카드 검색" className="placeholder-faint"
             style={{ ...INPUT_STYLE, width: 180 }}
           />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 12, fontWeight: 600, cursor: 'pointer' }}
+            title={'POS 결제 창에서 선불카드 금액은 빠졌지만 주문이 저장·전송되지 않아\n'
+              + '위 목록에 나오지 않는 사용 건을 함께 보여줍니다. (POS 선불카드 조회의 \'미승인\' 내역)\n'
+              + '· 주문 없음: 차감만 되고 연결된 주문이 없음\n'
+              + '· 주문 취소됨: 연결된 주문(결제)이 취소됐는데 카드 금액은 돌려주지 않음\n'
+              + '취소된 사용과 잔액 조정은 제외됩니다. 오늘 주문은 POS 전송 전이면 잠시 미연결로 보일 수 있습니다.'}>
+            <input type="checkbox" checked={tab1IncOrphan}
+              onChange={(e) => setTab1IncOrphan(e.target.checked)} />
+            주문 미연결 사용 포함
+          </label>
+          {tab1IncOrphan && searched && (
+            <span style={{ fontSize: 11, color: tab1OrphanSum.cnt ? '#c2410c' : '#6b7280' }}>
+              {tab1OrphanSum.cnt
+                ? `미연결 ${numFmt(tab1OrphanSum.cnt)}건 · ${numFmt(tab1OrphanSum.amt)}원`
+                : '미연결 사용 건이 없습니다.'}
+            </span>
+          )}
         </div>
       )}
 
@@ -1732,6 +1771,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
                 : (searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.')
           }
           cancelField={activeTab === 'entry' ? 'live_yn' : undefined}
+          rowClassName={activeTab === 'usage' ? (row) => (row.orphan_st ? 'grid-row-warn' : '') : undefined}
           onCellChange={activeTab === 'cret' ? handleCretCellChange
             : activeTab === 'adjust' ? handleAdjCellChange : undefined}
           onRowClick={activeTab === 'adjust' ? (row) => setAdjSelUid(row?._uid ?? null) : undefined}

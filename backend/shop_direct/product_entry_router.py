@@ -88,7 +88,11 @@ def get_list(
     conn: pyodbc.Connection = Depends(get_shop_db),
 ):
     """생산가능 품목(PRODUCT ∪ goods.GD_PDT_YN='Y')을 0수량으로 깔고
-    당일 생산내역 + 전일 생산/판매/폐기 통계를 함께 반환."""
+    당일 생산내역 + 전일 생산/판매/폐기 통계를 함께 반환.
+
+    순서는 생산품등록의 생산표 순서를 따르되, 묶음 제목 줄·빈 줄은 넣지 않는다
+    (include_lines 기본 False) — 배포된 CubeStation·CDPos 가 제목 줄을 상품으로 보고
+    수량칸을 띄우지 않도록. POS 에도 보이려면 POS 쪽 화면 수정 후 켠다."""
     try:
         prd_dt_obj = _parse_prd_dt(prd_dt)
         data = fetch_producible_goods(conn, ctx["h_id"], ctx["s_id"], ctx["shop_id"], prd_dt_obj)

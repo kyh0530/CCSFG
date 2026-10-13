@@ -4,6 +4,8 @@
  * 일자 선택 → 생산가능 품목(PRODUCT ∪ goods.GD_PDT_YN='Y') 전체를 0수량으로 깔고
  * 생산량을 일괄 입력. 저장 시 0수량 행 skip, suser_id는 로그인 사용자로 고정.
  * 저장 후 goods.GD_PDT_YN='Y' 항목은 STOCK_BOOK.stk_pdt_qty에 자동 반영.
+ * 목록 순서·묶음 제목 줄·빈 줄은 [생산품등록]에서 정한 생산표 그대로 (line_kd 'T'/'B').
+ *   제목·빈 줄은 _isSubtotal 로 표시 → DataGrid 합계·건수 제외 + 헤더 정렬 잠금(생산표 모양 유지).
  */
 import { useState, useCallback, useRef, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
@@ -13,6 +15,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
 import { numFmt } from './formatUtils';
+import { isItemLine as isItem, lineRowClass } from './productLineUtils';
 
 const MENU_ID = 'm_product_entry_cret';
 
@@ -20,8 +23,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const COLUMNS = [
   { key: 'src',            label: '구분',     width: 50,  align: 'center',
-    format: (v) => v === 'P' ? '반제품' : '판매' },
-  { key: 'prd_id',         label: '품목 ID',   width: 95,  align: 'center' },
+    format: (v, row) => (!isItem(row) ? '' : v === 'P' ? '반제품' : '판매') },
+  { key: 'prd_id',         label: '품목 ID',   width: 95,  align: 'center',
+    format: (v, row) => (isItem(row) ? v : '') },
   { key: 'prd_nm',         label: '품목명',    width: 220 },
   { key: 'unit_id',        label: '단위',     width: 50,  align: 'center' },
   { key: 'prd_uc',         label: '단가',     width: 80,  type: 'num', noSum: true },
@@ -31,11 +35,11 @@ const COLUMNS = [
     cellStyle: () => ({ color: '#6b7280' }) },
   { key: 'prev_stkae_qty', label: '전일\n폐기', width: 75,  type: 'num', noSum: true,
     cellStyle: () => ({ color: '#6b7280' }) },
-  { key: 'prd_qty',        label: '생산량',   width: 90,  type: 'num', editable: true,
+  { key: 'prd_qty',        label: '생산량',   width: 90,  type: 'num', editable: isItem,
     cellStyle: (row) => ((row?.prd_qty || 0) > 0 ? { color: '#1d4ed8', fontWeight: 600 } : {}) },
   { key: 'prd_amt',        label: '금액',     width: 100, type: 'num',
-    format: (v, row) => numFmt(Math.round((row?.prd_qty || 0) * (row?.prd_uc || 0))) },
-  { key: 'memo',           label: '메모',     width: 200, editable: true },
+    format: (v, row) => (isItem(row) ? numFmt(Math.round((row?.prd_qty || 0) * (row?.prd_uc || 0))) : '') },
+  { key: 'memo',           label: '메모',     width: 200, editable: isItem },
 ];
 
 const ProductEntryCret = ({ user, onClose }) => {
@@ -75,15 +79,20 @@ const ProductEntryCret = ({ user, onClose }) => {
     try {
       const rows = await apiFetch('/api/product-entry-cret/list', params);
       if (!rows) return;
-      setData((rows || []).map(r => ({
-        ...r,
-        prd_qty: Number(r.prd_qty || 0),
-        prd_uc:  Number(r.prd_uc  || 0),
-        prev_prd_qty:   Number(r.prev_prd_qty   || 0),
-        prev_bsn_qty:   Number(r.prev_bsn_qty   || 0),
-        prev_stkae_qty: Number(r.prev_stkae_qty || 0),
-        _uid: ++uidRef.current,
-      })));
+      setData((rows || []).map(r => (r.line_kd
+        // 제목·빈 줄 — 숫자 칸은 비워 둔다
+        ? { ...r, unit_id: '', prd_uc: null, prd_qty: null,
+            prev_prd_qty: null, prev_bsn_qty: null, prev_stkae_qty: null,
+            _isSubtotal: true, _uid: ++uidRef.current }
+        : {
+          ...r,
+          prd_qty: Number(r.prd_qty || 0),
+          prd_uc:  Number(r.prd_uc  || 0),
+          prev_prd_qty:   Number(r.prev_prd_qty   || 0),
+          prev_bsn_qty:   Number(r.prev_bsn_qty   || 0),
+          prev_stkae_qty: Number(r.prev_stkae_qty || 0),
+          _uid: ++uidRef.current,
+        })));
       setSearched(true);
     } catch (e) {
       if (e.name === 'AbortError') return;
@@ -179,7 +188,7 @@ const ProductEntryCret = ({ user, onClose }) => {
   /* ── 신규 = 전체 0 초기화 ── */
   const doNew = () => {
     if (data.length === 0) { showMsg('먼저 조회하세요.', 'warning'); return; }
-    setData(prev => prev.map(r => ({ ...r, prd_qty: 0, memo: '', _dirty: true })));
+    setData(prev => prev.map(r => (isItem(r) ? { ...r, prd_qty: 0, memo: '', _dirty: true } : r)));
   };
 
   const handleButton = useCallback((action) => {
@@ -222,6 +231,7 @@ const ProductEntryCret = ({ user, onClose }) => {
           showFooter={true}
           emptyMessage={searched ? '생산가능 품목이 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
           onCellChange={handleCellChange}
+          rowClassName={lineRowClass}
         />
       </div>
 

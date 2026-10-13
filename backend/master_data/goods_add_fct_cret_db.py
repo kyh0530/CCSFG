@@ -124,6 +124,9 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
     구성품은 상품(goods)을 끌어다 등록한 것이라, 상품등록에서 사용안함으로 내린 상품은
     좌측 상품 목록에도 안 나오고 매장에서도 안 팔린다. 세트 구성에만 남아 있으면 혼란스러워
     조회 단계에서 제외한다.
+
+    사용처: 세트상품 등록 화면(/api/goods-add-fct/spl/detail), cubeQR 메뉴 조회(shop_direct/qr_db.fetch_qr_menu).
+    구성품 번역명(gds_eng_nm 등)은 구성품 원본 상품(goods)의 다국어 상품명 — cubeQR 외국어 화면용.
     """
     sql = """
     SELECT
@@ -141,7 +144,10 @@ def fetch_spl_detail(conn: pyodbc.Connection, h_id: str, s_id: str,
         -- 분류 내 선택 개수 제어 (태블릿·QR 연동): 제한수량 검증/제한수량/상품별1개만
         ISNULL(gsm.gdsmr_odr_chk_yn, 'N')     AS gsm_odr_chk_yn,
         ISNULL(gsm.gdsmr_odr_cnt, 0)          AS gsm_odr_cnt,
-        ISNULL(gsm.gdsmr_one_odr_chk_yn, 'N') AS gsm_one_odr_chk_yn
+        ISNULL(gsm.gdsmr_one_odr_chk_yn, 'N') AS gsm_one_odr_chk_yn,
+        ISNULL(g.gd_eng_nm, '') AS gds_eng_nm,
+        ISNULL(g.gd_chn_nm, '') AS gds_chn_nm,
+        ISNULL(g.gd_jpn_nm, '') AS gds_jpn_nm
     FROM goods_special gs WITH(NOLOCK)
     LEFT OUTER JOIN goods_special_minor gsm WITH(NOLOCK)
         ON gs.h_id = gsm.h_id AND gs.s_id = gsm.s_id

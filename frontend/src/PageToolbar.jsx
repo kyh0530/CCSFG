@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetchRaw } from './fetchUtils';
+import ShopSearchBox from './ShopSearchBox';
 
 /**
  * PageToolbar – 모든 업무 화면 공통 상단 툴바
@@ -21,6 +22,10 @@ import { apiFetchRaw } from './fetchUtils';
  *       · 매장 권한(ccu_st S/U)은 잠금이 우선 → 멀티선택 무시하고 단일 고정 표시
  *   - hideButtons: true면 우측 5개 고정 버튼(신규/조회/삭제/저장/닫기) 영역을 그리지 않음 (기본 false)
  *       · 업무 화면이 아닌 곳(대시보드 기본 매장 바 PrefShopBar)에서 브랜드·매장 선택만 재사용할 때
+ *
+ * 매장 찾기 입력창(ShopSearchBox): 매장 콤보 오른쪽에 자동 표시 (화면 수정 불필요)
+ *   - 매장이 잠기지 않은 계정(파트너·관리자·본사·브랜드·지사 등)만. 매장 계정(ccu_st S/U)은 없음
+ *   - 이미 받아 둔 매장 목록에서 이름·코드·초성으로 찾는다 (API 추가 호출 없음)
  */
 
 const PageToolbar = ({
@@ -314,6 +319,16 @@ const PageToolbar = ({
                 ))}
               </select>
             </label>
+          )}
+
+          {/* 매장 찾기 (매장이 잠기지 않은 계정만) — 단일은 그 매장 선택, 멀티는 체크 토글 */}
+          {!locked.shop_id && (
+            <ShopSearchBox
+              shopList={shopList}
+              multi={multiShop}
+              selected={multiShop ? selectedShops : [filters.shop_id || 'ALL']}
+              onPick={(v) => (multiShop ? toggleShop(v) : handleChange('shop_id', v))}
+            />
           )}
         </div>
 

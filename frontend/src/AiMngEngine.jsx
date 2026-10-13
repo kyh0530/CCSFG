@@ -118,10 +118,18 @@ export default function AiMngEngine({ onMsg, confirm, setLoading, refreshKey, he
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
         {/* 모델 */}
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <b>모델</b>
-            <button type="button" className="toolbar-btn new" onClick={() => setMForm({ ...EMPTY_MODEL })}>모델 추가</button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {mForm && (
+                <>
+                  <button type="button" className="toolbar-btn save" onClick={saveModel} disabled={!mForm.model_id}>저장</button>
+                  <button type="button" className="toolbar-btn close" onClick={() => setMForm(null)}>취소</button>
+                </>
+              )}
+              <button type="button" className="toolbar-btn new" onClick={() => setMForm({ ...EMPTY_MODEL })}>모델 추가</button>
+            </div>
           </div>
           <div style={{ height: 180 }}>
             <DataGrid menuId={MENU_ID} gridId="model" columns={MODEL_COLS} data={models} showFooter={false}
@@ -181,18 +189,23 @@ export default function AiMngEngine({ onMsg, confirm, setLoading, refreshKey, he
                 <ClearableInput value={mForm.memo || ''} onChange={e => setMForm(f => ({ ...f, memo: e.target.value }))}
                   onClear={() => setMForm(f => ({ ...f, memo: '' }))} style={{ ...INPUT_STYLE, width: 260 }} />
               </Row>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="toolbar-btn save" onClick={saveModel} disabled={!mForm.model_id}>저장</button>
-                <button type="button" className="toolbar-btn close" onClick={() => setMForm(null)}>취소</button>
-              </div>
             </div>
           )}
         </div>
 
         {/* 기능 */}
-        <div>
-          <b>기능</b>
-          <div style={{ height: 180, marginTop: 4 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4,
+                        minHeight: 26 }}>
+            <b>기능</b>
+            {fForm && (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button type="button" className="toolbar-btn save" onClick={saveFeature}>저장</button>
+                <button type="button" className="toolbar-btn close" onClick={() => setFForm(null)}>취소</button>
+              </div>
+            )}
+          </div>
+          <div style={{ height: 180 }}>
             <DataGrid menuId={MENU_ID} gridId="feature" columns={FEATURE_COLS} data={features} showFooter={false}
                       onRowClick={(r) => setFForm({ ...r })} emptyMessage="기능이 없습니다." />
           </div>
@@ -261,10 +274,6 @@ export default function AiMngEngine({ onMsg, confirm, setLoading, refreshKey, he
                 <ClearableInput value={fForm.memo || ''} onChange={e => setFForm(f => ({ ...f, memo: e.target.value }))}
                   onClear={() => setFForm(f => ({ ...f, memo: '' }))} style={{ ...INPUT_STYLE, width: 260 }} />
               </Row>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="toolbar-btn save" onClick={saveFeature}>저장</button>
-                <button type="button" className="toolbar-btn close" onClick={() => setFForm(null)}>취소</button>
-              </div>
             </div>
           )}
         </div>

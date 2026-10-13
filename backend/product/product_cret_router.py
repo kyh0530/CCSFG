@@ -13,6 +13,7 @@ from product.product_cret_db import (
     fetch_product_list,
     save_products,
     delete_product,
+    set_goods_pdt_yn,
 )
 
 router = APIRouter(prefix="/api/product-cret", tags=["생산품마스터"])
@@ -57,12 +58,42 @@ def save_list(
     username = _get_username(request)
     if not body.rows:
         raise HTTPException(status_code=400, detail="저장할 데이터가 없습니다.")
+    if not shop_id or shop_id == 'ALL':
+        raise HTTPException(status_code=400, detail="매장을 선택하세요.")
     try:
         return save_products(conn, h_id, s_id, shop_id, body.rows, username)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e
+
+
+class GoodsPdtRequest(BaseModel):
+    gd_ids: List[str]
+    pdt_yn: str          # 'Y' 생산 체크 / 'N' 해제
+
+
+@router.post("/goods-pdt")
+def set_goods_pdt(
+    request: Request,
+    body: GoodsPdtRequest,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """[매장상품 가져오기] 팝업 — 판매상품 생산 체크 켜기/끄기 (goods.MOD_DT 미변경)"""
+    _get_username(request)
+    if not shop_id or shop_id == 'ALL':
+        raise HTTPException(status_code=400, detail="매장을 선택하세요.")
+    if body.pdt_yn not in ('Y', 'N'):
+        raise HTTPException(status_code=400, detail="pdt_yn 은 Y 또는 N 이어야 합니다.")
+    if not body.gd_ids:
+        raise HTTPException(status_code=400, detail="상품을 선택하세요.")
+    try:
+        return set_goods_pdt_yn(conn, h_id, s_id, shop_id, body.gd_ids, body.pdt_yn)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"생산 체크 저장 오류: {e}") from e
 
 
 class ProductDeleteRequest(BaseModel):

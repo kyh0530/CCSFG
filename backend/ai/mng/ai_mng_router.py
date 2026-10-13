@@ -1,6 +1,6 @@
 """AI 관리 (CC 전용) - FastAPI 라우터 (/api/ai-mng)
 
-화면: frontend/src/AiMng.jsx (탭: 사용량 통계 / 프롬프트 / 엔진·모델 / 예외·한도 / 수정 피드백 / 브리핑 단락)
+화면: frontend/src/AiMng.jsx (탭: 사용량 통계 / 프롬프트 / 엔진·모델 / 예외·한도 / 피드백 / 브리핑 단락 / 브리핑 설정)
 
 전 매장의 AI 비용·품질을 바꾸는 설정이라 CC 마스터만 쓴다.
 메뉴 숨김(Mdi.jsx CC_ONLY_MENUS)과 별개로 여기서도 403 으로 막는다 (ddl_change_mng_router.py 와 같은 이중 방어).
@@ -14,7 +14,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from ai.brief import brief_core as bcore, brief_store as bstore
-from ai.core import ai_common_db, ai_config, ai_prompt, ai_scope
+from ai.core import ai_common_db, ai_config, ai_prompt, ai_scope, ai_tts
 from ai.core.ai_common_db import AiDbError
 from ai.core.ai_engine import AiBusyError, AiEngineError
 from ai.mng import ai_mng_db as db
@@ -101,7 +101,7 @@ def get_health(request: Request):
 @router.get("/stat")
 def get_stat(
     request: Request,
-    kind: str = Query("month", description="month / shop / partner / prompt"),
+    kind: str = Query("month", description="month / day / shop / shopday / partner / prompt"),
     fm: str = Query("", description="시작 연월 YYYYMM"),
     to: str = Query("", description="끝 연월 YYYYMM"),
     feature_cd: str = Query("", description="기능 (비우면 전체)"),
@@ -154,6 +154,7 @@ def get_prompt_kinds(request: Request):
             active[f] = {}
     for k in kinds:
         k["versions"] = active.get(k["feature_cd"], {}).get(k["prompt_kd"], {"ACTIVE": None, "count": 0})
+        k["testable"] = k["feature_cd"] in _TESTERS     # 샘플 테스트를 지원하는 기능만 화면에 테스트 칸을 낸다
     return {"kinds": kinds}
 
 
@@ -395,6 +396,35 @@ def post_brief_section_save(request: Request, payload: Dict[str, Any] = Body(...
         raise HTTPException(status_code=404, detail="단락이 없습니다.")
     fields = _db_call(bcore.clean_section, cur, payload)
     n = _db_call(bstore.section_update, cd, fields, _username(session))
+    return {"ok": True, "changed": n}
+
+
+# ── AI 매출 브리핑 설정값 (브리핑 설정 탭) ─────────────────
+# ai_brief_config — 화면에 내는 키·이름·범위는 코드(brief_store.CFG_SPEC), 값만 DB. 저장하면 다음 브리핑부터 적용.
+@router.get("/brief-config/list")
+def get_brief_config_list(request: Request):
+    _require_cc_master(request)
+    rows = _db_call(bstore.config_rows)
+    items = []
+    for s in bstore.CFG_SPEC:
+        r = rows.get(s["key"]) or {}
+        dflt = bstore.CFG_DEFAULTS.get(s["key"], "")
+        items.append({**s, "value": r["cfg_val"] if r.get("cfg_val") is not None else dflt, "default": dflt,
+                      "saved": bool(r), "mod_usrid": r.get("mod_usrid"), "mod_dt": r.get("mod_dt")})
+    tts = [{"model_id": m["model_id"], "model_nm": m.get("model_nm") or m["model_id"], "use_yn": m.get("use_yn") or "N",
+            "voices": ai_tts.voices_of(m["model_id"])}
+           for m in _db_call(db.model_list) if m.get("engine_cd") in bcore.TTS_ENGINES]
+    return {"items": items, "tts_models": tts}
+
+
+@router.post("/brief-config/save")
+def post_brief_config_save(request: Request, payload: Dict[str, Any] = Body(...)):
+    session = _require_cc_master(request)
+    vals = payload.get("values") or {}
+    if not isinstance(vals, dict) or not vals:
+        raise HTTPException(status_code=400, detail="바꾼 설정이 없습니다.")
+    clean = _db_call(bcore.clean_config, vals)
+    n = _db_call(bstore.config_save, clean, _username(session))
     return {"ok": True, "changed": n}
 
 

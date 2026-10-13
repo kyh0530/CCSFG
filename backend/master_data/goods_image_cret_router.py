@@ -89,16 +89,12 @@ def _ftp_delete(server_filename: str, folder: str):
 
 
 def _ftp_download(server_filename: str, folder: str) -> bytes:
-    """FTP 파일 다운로드"""
+    """FTP 파일 다운로드. 폴더·파일이 없으면 ftplib.error_perm(550).
+
+    사용처: 이 화면 image-download, cubeQR 상품 이미지(shop_direct/qr_router goods-image).
+    """
     ftp = _ftp_connect()
     try:
-        pwd = ftp.pwd()
-        print(f"[ftp-download] pwd={pwd}, folder={folder}, file={server_filename}")
-        try:
-            dirs = ftp.nlst()
-            print(f"[ftp-download] root dirs: {dirs[:30]}")
-        except Exception as e2:
-            print(f"[ftp-download] nlst error: {e2}")
         ftp.cwd(folder)
         buf = io.BytesIO()
         ftp.retrbinary(f'RETR {server_filename}', buf.write)
