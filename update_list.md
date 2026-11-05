@@ -15,7 +15,7 @@
 
 ### [2026-11-05.07] [CCSFG] webCC 와 저장소·지침 분리
 - **파일**: `CLAUDE.md`, git 원격 설정
-- **내용**: 사용자 지시 — CCSFG 와 webCC 는 별개 프로그램, 소스를 앞으로 계속 따로 관리. git `origin` 을 `cubetech2014/CCSFG.git` 로 바꾸고(GitHub 저장소는 사용자가 생성 필요) 옛 원격은 `webcc` 로 이름 바꿔 push 차단. CLAUDE.md 맨 위에 '별개 프로그램' 절 추가, 제목 CCSFG 로, §19 이력 위치를 이 저장소 `update_list.md` 로 바로잡음(종전 문구는 webCC 경로).
+- **내용**: 사용자 지시 — CCSFG 와 webCC 는 별개 프로그램, 소스를 앞으로 계속 따로 관리. git `origin` 을 `kyh0530/CCSFG.git` 로 바꾸고(GitHub 저장소 kyh0530/CCSFG) 옛 원격은 `webcc` 로 이름 바꿔 push 차단. CLAUDE.md 맨 위에 '별개 프로그램' 절 추가, 제목 CCSFG 로, §19 이력 위치를 이 저장소 `update_list.md` 로 바로잡음(종전 문구는 webCC 경로).
 
 ### [2026-11-05.06] [CCSFG] 환경관리 > 고객포인트 검증(#180) · 고객통합(#179) · 화면 디자인 관리(#169)
 - **파일**: `backend/business/customer_pnt_check_db.py`·`customer_pnt_check_router.py`(GET `/api/customer-pnt-check/detail`, POST `/recompute`·`/save`), `backend/business/customer_merge_db.py`·`customer_merge_router.py`(GET `/api/customer-merge/preview`, POST `/execute`), `backend/business/__init__.py`, `frontend/src/CustomerPntCheck.jsx`, `frontend/src/CustomerMergeCret.jsx`, `frontend/src/ComponentCret.jsx`, `frontend/src/ShopCfgCret.jsx`(`initialGroup` — 처음 열 그룹), `frontend/src/Mdi.jsx`(PAGE_MAP `m_cs_pnt_check`·`m_customer_merge_cret`·`m_component_cret`), `docs/tools/perfaudit.py`, `backend/pbdw/srd/` d_customer_pnt_check_main·d_customer_entry_pnt_check_detail·d_customer_merge_cret·d_customer_entry_merge_cret·d_component_cret·d_component_img_main·d_pos_dddw_rtv + `srd_bundle.py`(225개), 매뉴얼 `frontend/public/manual/screens/m_cs_pnt_check.html`·`m_customer_merge_cret.html`·`m_component_cret.html`·`index.html`

@@ -2,7 +2,7 @@
 
 ## ⚠ CCSFG 와 webCC 는 별개의 프로그램 (2026-11-05 사용자 지시)
 - **CCSFG**(신화푸드 Cube-Center 웹, 이 저장소 `E:\PROJECTS\CCSFG`)와 **webCC** 는 **서로 다른 프로그램**이다. CCSFG 는 2026-10-13 webCC 커밋 `246564e` 에서 갈라져 나왔고, 앞으로 소스를 **계속 따로** 관리한다.
-- 저장소: `origin` = `https://github.com/cubetech2014/CCSFG.git`. 옛 원격 `webcc`(`cubetech2014/webCC`)는 push 를 막아 두었다 — **webCC 저장소에 push·PR 금지**, webCC 변경을 가져오거나(merge·cherry-pick) CCSFG 변경을 webCC 로 옮기는 일은 사용자가 지시할 때만.
+- 저장소: `origin` = `https://github.com/kyh0530/CCSFG.git`. 옛 원격 `webcc`(`cubetech2014/webCC`)는 push 를 막아 두었다 — **webCC 저장소에 push·PR 금지**, webCC 변경을 가져오거나(merge·cherry-pick) CCSFG 변경을 webCC 로 옮기는 일은 사용자가 지시할 때만.
 - 이력·문서는 이 저장소 것만 쓴다: 수정 이력 `update_list.md`(저장소 루트), 매뉴얼 `frontend/public/manual/`, 개발 이력 `backend/dev_history_data.py`. webCC 쪽 파일(`H:\a.dev\webCC\…`)에 CCSFG 작업을 적지 않는다.
 - 아래 본문은 webCC 지침에서 시작했다. 본문에 'webCC' 라고 적힌 규칙은 CCSFG 에 그대로 적용하되, 경로·서버·하위 경로·저장소는 CCSFG 것으로 읽는다.
 
