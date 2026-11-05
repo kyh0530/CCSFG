@@ -8,7 +8,7 @@
  * - 다른 계정/서버로 다시 로그인한 경우를 막기 위해 username·cc_id 를 함께 저장하고 불일치 시 무시한다.
  */
 
-export const PREF_SHOP_KEY = 'webcc_prefShop';
+export const PREF_SHOP_KEY = 'ccsfg_prefShop';
 
 /** 현재 로그인 사용자의 기본 매장을 읽는다. 없거나 다른 계정 값이면 null */
 export const loadPrefShop = (user) => {

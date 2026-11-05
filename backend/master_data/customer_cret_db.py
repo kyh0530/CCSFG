@@ -7,6 +7,7 @@
   - 서버 검색 + 건수 상한(TOP) — PB의 전체 retrieve 후 클라이언트 Filter() 방식 금지(대량 노출 방지)
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 from master_data.customer_minor_cret_db import get_or_create_default_minor
@@ -68,7 +69,7 @@ def fetch_minor_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     ORDER BY ISNULL(sort_no, 888), csmr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id)))
     rows = _rows_to_dicts(cur)
     # ALL 조회 시 매장별 동일 csmr_id 중복 제거
     seen = {}
@@ -142,7 +143,7 @@ def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
         to_dt, to_dt,
     )
     cur = conn.cursor()
-    cur.execute(sql, params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))
     rows = _rows_to_dicts(cur)
 
     truncated = len(rows) > MAX_LIST_ROWS

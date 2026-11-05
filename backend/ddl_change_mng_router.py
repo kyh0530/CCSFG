@@ -13,7 +13,7 @@ import ddl_change_mng_db as db
 
 router = APIRouter(prefix="/api/ddl-change-mng", tags=["DB 변경관리(DDL)"])
 
-_CC_MASTER_AUTH_TYPES = ("admin", "bixdev", "master", "date_pw")
+from common_db import CC_AUTH_TYPES as _CC_MASTER_AUTH_TYPES  # [CCSFG] CC 계정 종류 공통 (common_db)
 
 
 def _require_cc_master(request: Request) -> str:

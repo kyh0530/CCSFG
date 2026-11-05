@@ -14,6 +14,7 @@ from business.stt_bsn_crg_db import (
     fetch_crg_online,
     fetch_crg_vat,
     fetch_crg_odr_st,
+    fetch_cash_rct,
 )
 
 router = APIRouter(prefix="/api/stt_bsn_crg", tags=["stt_bsn_crg"])
@@ -126,3 +127,27 @@ def get_crg_odr_st(
         return fetch_crg_odr_st(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"판매유형별 결제내역 조회 오류: {e}") from e
+
+
+# ── PB 탭 '현금영수증 조회' (2026-10-26) ──
+@router.get("/cash-rct")
+def get_cash_rct(
+    request: Request,
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query(...,   description="브랜드 ID (필수, PB f_msg(402))"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """현금영수증 조회 — 식별번호는 가림, 계정 범위(매장 계정은 자기 매장만) 검사"""
+    from main import _get_current_session   # 순환 참조 방지
+    from common_db import check_session_scope
+    _get_username(request)
+    check_session_scope(_get_current_session(request), h_id, s_id or "", shop_id or "ALL")
+    if not s_id:
+        raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")
+    try:
+        return fetch_cash_rct(conn, h_id, s_id, shop_id or "ALL", fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"현금영수증 조회 오류: {e}") from e

@@ -10,6 +10,7 @@ daypart_analysis_db.py  –  데이파트(시간대별) 매출 심층분석 DB �
 """
 
 import pyodbc
+from common_db import build_shop_seek_filter  # [CCSFG 2026-10-21] 매장 ALL → 브랜드 매장 IN
 import logging
 from decimal import Decimal
 
@@ -39,7 +40,7 @@ def _rows_to_dicts(cur):
 # ─────────────────────────────────────────────
 # 동적 FROM + WHERE 절 생성 (stt_bsn_tm 기준)
 # ─────────────────────────────────────────────
-def _build_from_where(h_id, s_id, b_id, shop_id, fm_dt, to_dt):
+def _build_from_where(h_id, s_id, b_id, shop_id, fm_dt, to_dt, conn=None):
     """
     동적 FROM + WHERE 절 생성 – 인덱스 Seek 가능하도록 최적화
     - shop_id 지정: stt_bsn_tm 직접 필터
@@ -66,7 +67,12 @@ def _build_from_where(h_id, s_id, b_id, shop_id, fm_dt, to_dt):
     if has_shop:
         where.append("a.shop_id = ?")
         where_params.append(shop_id)
-    elif has_bid:
+    elif conn is not None and s_id:
+        # [CCSFG 2026-10-21 성능] 매장 ALL → 브랜드 매장 목록 IN (STT_BSN_TM (H,S,SHOP,BSN_DT) Seek, 결과 같음 — docs/perf-audit.md)
+        frag, sp = build_shop_seek_filter(conn, h_id, s_id, "ALL", "a.shop_id")
+        where.append(frag[len("AND "):])
+        where_params.extend(sp)
+    if not has_shop and has_bid:
         from_clause = (
             "stt_bsn_tm a WITH(NOLOCK) "
             "INNER JOIN shop sh WITH(NOLOCK) "
@@ -90,7 +96,7 @@ def fetch_hourly_sales(conn: pyodbc.Connection, h_id: str, s_id: str,
     """
     cur = conn.cursor()
     from_clause, where_clause, from_params, where_params = _build_from_where(
-        h_id, s_id, b_id, shop_id, fm_dt, to_dt)
+        h_id, s_id, b_id, shop_id, fm_dt, to_dt, conn)
 
     sql = f"""
         SELECT
@@ -152,7 +158,7 @@ def fetch_daypart_summary(conn: pyodbc.Connection, h_id: str, s_id: str,
     """
     cur = conn.cursor()
     from_clause, where_clause, from_params, where_params = _build_from_where(
-        h_id, s_id, b_id, shop_id, fm_dt, to_dt)
+        h_id, s_id, b_id, shop_id, fm_dt, to_dt, conn)
 
     sql = f"""
         SELECT
@@ -209,7 +215,7 @@ def fetch_heatmap(conn: pyodbc.Connection, h_id: str, s_id: str,
     """
     cur = conn.cursor()
     from_clause, where_clause, from_params, where_params = _build_from_where(
-        h_id, s_id, b_id, shop_id, fm_dt, to_dt)
+        h_id, s_id, b_id, shop_id, fm_dt, to_dt, conn)
 
     sql = f"""
         SELECT

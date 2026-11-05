@@ -25,12 +25,13 @@ def get_staff_list(
     h_id:    str = Query(...,   description="본사 ID"),
     s_id:    str = Query(...,   description="브랜드 ID"),
     shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    include_retired: str = Query("N", description="Y=퇴사자 포함 (봉사료 지급 등록 직원 불러오기)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """직원 드롭다운용 목록 조회"""
     _get_username(request)
     try:
-        return fetch_staff_list(conn, h_id, s_id, shop_id)
+        return fetch_staff_list(conn, h_id, s_id, shop_id, include_retired == "Y")
     except HTTPException:
         raise
     except Exception as e:

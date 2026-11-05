@@ -3,7 +3,58 @@ menu_db.py  –  SYS_MENU 테이블 DB 접근 계층
 - auth_db.py 와 동일한 패턴 (pyodbc 직접 사용)
 - 추후 권한/본사별 필터링 확장 가능
 - [변경] MENU_GROUP 컬럼 추가 → 사이드바 구분선 지원
+- [CCSFG] 메뉴 템플릿 키를 menu_template_h_id() 하나로 관리 (webCC 는 'ALL' 고정)
 """
+
+import os
+
+# ── SYS_MENU 템플릿 키 (CCSFG) ──
+# webCC 와 같은 DB 의 SYS_MENU 를 쓰므로 CCSFG 메뉴는 H_ID='CCSFG' 로 따로 둔다 (db_scripts/ccsfg_menu.sql).
+# 메뉴 트리(menu_router)·보안그룹 메뉴 매칭(sct_dp_cret_db)이 같이 쓴다. .env WEBCC_MENU_H_ID 로 바꿀 수 있다.
+# main.py 가 load_dotenv 보다 라우터를 먼저 import 하므로 환경변수는 호출 시점에 읽는다.
+MENU_TEMPLATE_S_ID = "ALL"
+
+
+def menu_template_h_id() -> str:
+    return (os.getenv("WEBCC_MENU_H_ID", "CCSFG") or "CCSFG").strip()
+
+
+def _env_hidden_tops(db_conn, h_id: str, ccu_st: str) -> set:
+    """
+    [CCSFG] 본사 수발주·재고 유형에 따라 꺼지는 대메뉴 ID (PB uo_menu.wf_add_lv1 그대로)
+    - 메뉴ID 는 PB 메뉴 객체명 (db_scripts/ccsfg_menu.sql)
+    - 기본값은 PB 로그인과 같게: SORDER_ENV_ST 'B', STOCK_ENV_ST 'N' (w_login.srw)
+      · 수발주관리HQ(m_hq_sorder): SORDER_ENV_ST 가 H·T 가 아니면 숨김
+      · 수발주관리(m_newsorder)   : SORDER_ENV_ST 가 S·B·T 가 아니면 숨김
+      · SORDER_ENV_ST <> 'T' 이고 관리자(ccu_st='A')가 아니면
+          STOCK_ENV_ST <> 'H' → 재고관리HQ(m_stock_hq) 숨김, = 'H' → 재고관리(m_stock) 숨김
+      예) 신화푸드 SHINHWA·SFGTEST 는 둘 다 'H' → 수발주관리·재고관리 숨김
+    """
+    try:
+        cur = db_conn.cursor()
+        cur.execute(
+            """
+            SELECT ISNULL(SORDER_ENV_ST, 'B'), ISNULL(STOCK_ENV_ST, 'N')
+              FROM Headquarters WITH(NOLOCK)
+             WHERE h_id = ?
+            """,
+            h_id,
+        )
+        row = cur.fetchone()
+    except Exception as e:
+        print(f"[WARN] Headquarters 수발주·재고 유형 조회 실패: {e}")
+        return set()
+    sorder_st = ((row[0] if row else 'B') or 'B').strip().upper()
+    stock_st = ((row[1] if row else 'N') or 'N').strip().upper()
+
+    hidden = set()
+    if sorder_st not in ('H', 'T'):
+        hidden.add('m_hq_sorder')
+    if sorder_st not in ('S', 'B', 'T'):
+        hidden.add('m_newsorder')
+    if sorder_st != 'T' and (ccu_st or '').strip().upper() != 'A':
+        hidden.add('m_stock_hq' if stock_st != 'H' else 'm_stock')
+    return hidden
 
 
 def _resolve_user_bsn_type(rtv_st: str) -> str:
@@ -23,6 +74,38 @@ def _resolve_user_bsn_type(rtv_st: str) -> str:
     if _v == "R":
         return "RETAIL"
     return ""
+
+
+def _bundle_rows(cur, platform: str, user_bsn: str, current_h_id: str, current_s_id: str, has_brand: bool) -> list:
+    """menu_bundle.MENU_ROWS 를 SYS_MENU 조회 결과와 같은 모양으로 — 업종·옵션 거르기는 fetch_menus SQL 과 같은 규칙"""
+    from menu_bundle import MENU_ROWS
+    b_type, b_opt = 'FOOD', {'QR': 'N', 'TABLET': 'N', 'KIOSK': 'N'}
+    if has_brand:
+        cur.execute(
+            "SELECT TOP 1 ISNULL(BSN_TYPE,'FOOD'), ISNULL(QR_ORDER_YN,'N'), ISNULL(TABLET_YN,'N'), ISNULL(KIOSK_YN,'N') "
+            "FROM SUBSIDIARY WITH(NOLOCK) WHERE H_ID = ? AND S_ID = ?",
+            current_h_id, current_s_id,
+        )
+        r = cur.fetchone()
+        if r:
+            b_type = (r[0] or 'FOOD').strip()
+            b_opt = {'QR': (r[1] or 'N').strip(), 'TABLET': (r[2] or 'N').strip(), 'KIOSK': (r[3] or 'N').strip()}
+    # 업종 비교값: 접속 ID 지정 > 브랜드 업종 (브랜드 없으면 지정 없을 때 전체)
+    want = user_bsn or (b_type if has_brand else 'ALL')
+    out = []
+    for (pf, menu_id, menu_nm, parent_yn, parent_id, sort_no, menu_group, shop_rtv_yn,
+         bsn_types, qr, tablet, kiosk) in MENU_ROWS:
+        if pf != platform:
+            continue
+        if not (want == 'ALL' or bsn_types == 'ALL' or bsn_types == want):
+            continue
+        if has_brand and 'Y' in (qr, tablet, kiosk) and not (
+                (qr == 'Y' and b_opt['QR'] == 'Y') or (tablet == 'Y' and b_opt['TABLET'] == 'Y')
+                or (kiosk == 'Y' and b_opt['KIOSK'] == 'Y')):
+            continue
+        out.append((menu_id, menu_nm, parent_yn, parent_id, '', sort_no, menu_group, shop_rtv_yn))
+    out.sort(key=lambda r: (r[5], r[0]))
+    return out
 
 
 def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "P", ccu_st: str = "",
@@ -141,6 +224,11 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
         )
     rows = cur.fetchall()
 
+    # [CCSFG 2026-11-05] 센터 DB 에 CCSFG 메뉴 행이 없으면(신규 DB 서버 등) 프로그램에 넣어 둔 기본 메뉴를 쓴다.
+    #   PB 는 메뉴가 프로그램 안(m_main_menu)에 있어 어느 DB 에서도 CC·CCSFG 가 전체 메뉴를 썼다.
+    if not rows and h_id == menu_template_h_id():
+        rows = _bundle_rows(cur, platform, user_bsn, current_h_id, current_s_id, has_brand)
+
     is_shop = ccu_st in ('S', 'U')
 
     # ── 화면보안(SECURITY_DISPLAY) 숨김 메뉴 ID 집합 ──
@@ -165,6 +253,9 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
         except Exception as _e:
             print(f"[WARN] security_display 조회 실패: {_e}")
 
+    # ── [CCSFG] 본사 설정값으로 꺼지는 대메뉴 (PB uo_menu.wf_add_lv1) ──
+    env_hidden_ids = _env_hidden_tops(db_conn, _hid, ccu_st) if _hid else set()
+
     # ── 1) 대분류 / 소분류 분리 ──
     parents = []
     children_map = {}          # { parent_id: [child, ...] }
@@ -185,6 +276,10 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
 
         # 화면보안 숨김 메뉴 제외
         if menu_id in hidden_menu_ids:
+            continue
+
+        # 본사 수발주·재고 유형으로 꺼진 대메뉴 제외 (대메뉴가 빠지면 소메뉴도 붙을 곳이 없어 같이 빠진다)
+        if menu_id in env_hidden_ids:
             continue
 
         if parent_yn == "Y":

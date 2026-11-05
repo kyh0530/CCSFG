@@ -5,6 +5,7 @@ stt_bsn_mst_compare_db.py  –  기간 대비 분석 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 from typing import List, Dict, Any, Optional
 
@@ -135,7 +136,7 @@ def fetch_bsn_compare(
     ]
 
     cur = conn.cursor()
-    cur.execute(sql, params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))
 
     columns = [desc[0] for desc in cur.description]
     rows = []

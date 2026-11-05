@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객 포인트 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerPntRtv.jsx (틀 CustomerPickRtv.jsx) · 예전 화면 w_customer_pnt_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">고객 포인트 현황</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 고객 포인트 현황 · 최종 수정 2026-10-21</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>고객 한 명의 <b>포인트가 언제 쌓이고 쓰였는지</b> 처음부터 모두 볼 때</li>
+    <li>그 고객이 <b>어떤 상품을 샀는지</b> 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다.</li>
+    <li>왼쪽 위에서 <b>고객 분류</b>를 고르거나 <b>고객명</b>·<b>전화번호</b> 일부를 넣습니다.</li>
+    <li><b>고객ID</b> 일부로 찾을 수도 있고, <b>전체 · 가입 · 탈퇴</b>를 골라 거를 수 있습니다. 라디오는 누르는 즉시 다시 찾습니다.</li>
+    <li>Enter 를 누르거나 <span class="btn go">조회</span>를 누르면 왼쪽에 고객 목록이 나옵니다. 한 명만 나오면 바로 골라집니다.</li>
+    <li>왼쪽 목록에서 고객을 누르면 오른쪽에 내역이 나옵니다.</li>
+    <li><b>구매 상품 합계</b> 탭은 기간을 고르고 <span class="btn">기간 조회</span>를 누릅니다. 처음 기간은 오늘입니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 탭 결과가 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>왼쪽 고객 목록</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>ID · 고객명 · 전화번호</td><td>이름과 전화는 <b>일부를 가려서</b> 보입니다. 예: 홍*동, 010-****-5678</td></tr>
+    <tr><td>유효 포인트</td><td>지금 쓸 수 있는 포인트</td></tr>
+  </table>
+
+  <h3>일자별 포인트 입출 내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>위쪽 한 줄</td><td>고른 고객의 정보 (총적립P·총사용P·유효P·가입 매장·누적 구매 등)</td></tr>
+    <tr><td>아래 표</td><td>포인트가 쌓이거나 쓰인 거래 한 건씩: 매출일자·시간·판매번호·브랜드·매장·매출금액·적립P·사용P·유효P</td></tr>
+    <tr><td>원인(ID)</td><td>포인트가 생긴 이유. <b>자동 소멸</b>은 기간이 지나 없어진 포인트입니다</td></tr>
+    <tr><td>실적용일</td><td>포인트가 실제로 반영된 날</td></tr>
+    <tr><td>맨 아래 줄</td><td>건수와 매출금액·적립P·사용P 합계</td></tr>
+  </table>
+
+  <h3>구매 상품 합계</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>상품 줄</td><td>기간 동안 산 상품의 수량·판매 총액·할인 금액·판매 금액과 비율</td></tr>
+    <tr><td>굵은 줄 (매장명)</td><td>그 매장에서 산 것의 소계</td></tr>
+    <tr><td>맨 아래 줄</td><td>전체 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>고객이 많으면 1만 명까지만 보입니다. 이름이나 전화번호로 좁혀 주세요.</li>
+    <li><b>원본 보기</b>는 고객 정보를 볼 권한이 있는 계정(본사·관리자 등)에게만 보입니다.</li>
+    <li>매장 계정은 내 매장 고객만 찾고 볼 수 있습니다.</li>
+    <li>포인트 입출 내역은 기간과 상관없이 그 고객의 <b>모든 브랜드</b> 내역이 나옵니다.</li>
+    <li><b>자동 소멸</b> 줄은 매출일자가 하루 뒤로 보입니다. 예전 프로그램과 같습니다.</li>
+    <li>구매 상품 합계는 브랜드를 꼭 골라야 합니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

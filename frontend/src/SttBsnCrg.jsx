@@ -1,21 +1,21 @@
 /**
  * SttBsnCrg.jsx – 결제분석
  *
- * PB 원본: w_stt_bsn_crg (5개 탭)
- *   탭1: 결제별 합산 분석 (d_stt_bsn_crg_term)
- *   탭2: 결제별 일자 분석 (d_stt_bsn_crg_day)
- *   탭3: 온라인 결제 분석 (d_bsn_crg_online_dtl)
- *   탭4: 결제별 면과세 분석 (d_stt_bsn_mst_vat)
- *   탭5: 판매유형별 결제내역 (d_bsn_mst_rtv_odr_st_term)
+ * PB 원본: w_stt_bsn_crg (탭 4개) + webCC 추가 탭 2개
+ *   기간 분석 (d_stt_bsn_crg_term) · 일별 분석 (d_stt_bsn_crg_day) · 온라인 결제 분석 (d_bsn_crg_online_dtl)
+ *   · 현금영수증 조회 (d_bsn_crg_cash_rct_rtv, PbGrid, 식별번호 가림 — 2026-10-26 추가)
+ *   webCC 추가: 결제별 면과세 분석 (d_stt_bsn_mst_vat) · 판매유형별 결제내역 (d_bsn_mst_rtv_odr_st_term)
+ * 2026-10-26 docs/ccsfg-compare-bsn.md #15: 탭 이름 PB 로, 일별 분석 '포인트 금액·횟수'(PB) — 온라인은 PB 처럼 기타에 포함
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
+import { PbGrid } from './pbdw/PbReport';
 
 const MENU_ID = 'stt_bsn_crg';
 
@@ -158,8 +158,8 @@ const COLS_TAB2 = [
   { key: 'sbc_cnt_d',        label: '횟수',       width: 70,  type: 'num' },
   { key: 'sbc_real_amt_g',   label: '상품권 금액',width: 110, type: 'num' },
   { key: 'sbc_cnt_g',        label: '횟수',       width: 70,  type: 'num' },
-  { key: 'sbc_real_amt_o',   label: '온라인 금액',width: 110, type: 'num' },
-  { key: 'sbc_cnt_o',        label: '횟수',       width: 70,  type: 'num' },
+  { key: 'sbc_real_amt_p',   label: '포인트 금액',width: 110, type: 'num' },
+  { key: 'sbc_cnt_p',        label: '횟수',       width: 70,  type: 'num' },
   { key: 'sbc_real_amt_e',   label: '식권 금액',  width: 110, type: 'num' },
   { key: 'sbc_cnt_e',        label: '횟수',       width: 70,  type: 'num' },
   { key: 'sbc_real_amt_r',   label: '미수 금액',  width: 110, type: 'num' },
@@ -220,11 +220,14 @@ const COLS_TAB5 = [
   { key: '_sum_amt',   label: '총판매금액',   width: 120, type: 'num' },
 ];
 
+const DW_CASH_RCT = 'd_bsn_crg_cash_rct_rtv';
+
 /* ─── 탭 정의 ─── */
 const TABS = [
-  { key: 'tab1', label: '결제별 합산 분석',   endpoint: '/tab1-term',    cols: COLS_TAB1, gridId: 'dw_1', needSid: false, needShop: false },
-  { key: 'tab2', label: '결제별 일자 분석',   endpoint: '/tab2-day',     cols: COLS_TAB2, gridId: 'dw_2', needSid: true,  needShop: false },
+  { key: 'tab1', label: '기간 분석',          endpoint: '/tab1-term',    cols: COLS_TAB1, gridId: 'dw_1', needSid: false, needShop: false },
+  { key: 'tab2', label: '일별 분석',          endpoint: '/tab2-day',     cols: COLS_TAB2, gridId: 'dw_2', needSid: true,  needShop: false },
   { key: 'tab3', label: '온라인 결제 분석',   endpoint: '/tab3-online',  cols: COLS_TAB3, gridId: 'dw_3', needSid: true,  needShop: false },
+  { key: 'cash', label: '현금영수증 조회',    endpoint: '/cash-rct',     pbdw: DW_CASH_RCT, gridId: 'dw_4c', needSid: true, needShop: false },
   { key: 'tab4', label: '결제별 면과세 분석', endpoint: '/tab4-vat',     cols: COLS_TAB4, gridId: 'dw_4', needSid: false, needShop: false },
   { key: 'tab5', label: '판매유형별 결제내역', endpoint: '/tab5-odr-st', cols: COLS_TAB5, gridId: 'dw_5', needSid: true,  needShop: true },
 ];
@@ -244,6 +247,10 @@ const SttBsnCrg = ({ user, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
   const showMsg = (msg) => setAlertMsg(msg);
+  const [cashSpec, setCashSpec] = useState(null);   // 현금영수증 조회 — PB 표 배치
+  useEffect(() => {
+    apiFetchRaw('/api/pbdw/specs', { dws: DW_CASH_RCT }).then((d) => d && setCashSpec(d[DW_CASH_RCT])).catch(() => {});
+  }, []);
 
   /* ── 조회 ── */
   const doSearch = useCallback(async (tabIdx) => {
@@ -260,6 +267,11 @@ const SttBsnCrg = ({ user, onClose }) => {
       });
       if (!raw) return;
 
+      if (tab.pbdw) {   // PB 표 그대로 ({ dw, args, rows })
+        setTabData((prev) => ({ ...prev, [tab.key]: raw }));
+        if (!raw.rows?.length) showMsg('조회 결과가 없습니다.');
+        return;
+      }
       /* ★ 조회 직후 계산 필드 추가 (format 함수 대신) */
       const enrich = ENRICH[tab.key];
       const data = enrich ? enrich(raw) : raw;
@@ -296,7 +308,7 @@ const SttBsnCrg = ({ user, onClose }) => {
   };
 
   const currentTab = TABS[activeTab];
-  const currentData = tabData[currentTab.key] || [];
+  const currentData = currentTab.pbdw ? [] : (tabData[currentTab.key] || []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh',
@@ -331,7 +343,12 @@ const SttBsnCrg = ({ user, onClose }) => {
       </div>
 
       {/* ── 그리드 영역 ── */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: currentTab.pbdw ? 'auto' : 'hidden' }}>
+        {currentTab.pbdw ? (
+          cashSpec && tabData[currentTab.key]
+            ? <PbGrid spec={cashSpec} data={tabData[currentTab.key]} />
+            : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>
+        ) : (
         <DataGrid
           key={currentTab.key}
           menuId={MENU_ID}
@@ -341,6 +358,7 @@ const SttBsnCrg = ({ user, onClose }) => {
           showFooter
           excelName={`결제분석_${currentTab.label}`}
         />
+        )}
       </div>
 
       <LoadingOverlay show={loading} />

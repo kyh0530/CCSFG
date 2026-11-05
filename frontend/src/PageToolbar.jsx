@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetchRaw } from './fetchUtils';
 import ShopSearchBox from './ShopSearchBox';
+import { isCcUser as isCcAccount } from './ccUser';
 
 /**
  * PageToolbar – 모든 업무 화면 공통 상단 툴바
@@ -37,6 +38,7 @@ const PageToolbar = ({
   children,
   multiShop = false,
   hideButtons = false,
+  hideShop = false,   // [CCSFG] 매장 조건이 없는 화면(PB 가 브랜드 단위로만 조회) — 매장 선택·찾기 숨김. 사용: BsnMstShopTermAnls
 }) => {
   // ★ 각 드롭다운별 독립 AbortController (서로 취소 방지)
   const subCtrlRef = useRef(null);
@@ -74,7 +76,7 @@ const PageToolbar = ({
   const branch_yn = user.branch_yn || 'N';
   // CC 마스터 계정(master/admin/date_pw/bixdev): 모든 본사·브랜드를 자유롭게 전환 가능해야 함
   // → user.h_id를 디폴트로 쓰지 않고 사용자가 선택한 brand의 h_id (filters.h_id)만 사용
-  const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const isCcUser = isCcAccount(user);
   const h_id = filters.h_id || (isCcUser ? '' : user.h_id) || '';
 
   /*
@@ -269,7 +271,7 @@ const PageToolbar = ({
           )}
 
           {/* 매장 (shop_id) */}
-          {multiShop && !locked.shop_id ? (
+          {hideShop ? null : multiShop && !locked.shop_id ? (
             /* ── 멀티선택: 체크박스 드롭다운 (filters.shop_id는 'ALL'/'S001'/'S001,S002' 문자열 유지) ── */
             <div className="filter-label" title="매장 (멀티 선택)" ref={shopBoxRef} style={{ position: 'relative' }}>
               {/* 트리거는 네이티브 select와 동일 박스(.filter-select) 사용 — 화살표는 클래스 배경이미지가 제공 */}
@@ -322,7 +324,7 @@ const PageToolbar = ({
           )}
 
           {/* 매장 찾기 (매장이 잠기지 않은 계정만) — 단일은 그 매장 선택, 멀티는 체크 토글 */}
-          {!locked.shop_id && (
+          {!hideShop && !locked.shop_id && (
             <ShopSearchBox
               shopList={shopList}
               multi={multiShop}

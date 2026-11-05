@@ -8,6 +8,7 @@ CC보안그룹메뉴 등록 (m_sct_dp_cret) DB 모듈
 import pyodbc
 from datetime import datetime
 from decimal import Decimal
+from menu_db import menu_template_h_id, MENU_TEMPLATE_S_ID
 
 
 def _rows_from_cursor(cur) -> list:
@@ -54,16 +55,16 @@ def fetch_menu_with_sct(conn: pyodbc.Connection, h_id: str, sct_id: str) -> list
                m.parent_id,
                m.sort_no,
                m.PLATFORM_ST AS platform_st,
-               CASE WHEN d.sctd_menu_nm IS NOT NULL AND d.live_yn = 'N' THEN 'Y' ELSE 'N' END AS hidden,
+               CASE WHEN d.sctd_menu_nm IS NOT NULL AND d.live_yn = 'Y' THEN 'Y' ELSE 'N' END AS hidden,
                CASE WHEN d.sctd_menu_nm IS NOT NULL AND ISNULL(d.sctd_file_save_yn,'Y') = 'N' THEN 'Y' ELSE 'N' END AS excel_off
           FROM sys_menu m WITH(NOLOCK)
           LEFT JOIN security_display d WITH(NOLOCK)
             ON d.h_id = ? AND d.sct_id = ? AND d.sctd_menu_nm = m.menu_id
-         WHERE m.h_id = 'ALL' AND m.s_id = 'ALL'
+         WHERE m.h_id = ? AND m.s_id = ?
            AND m.PLATFORM_ST IN ('P', 'M')
            AND ISNULL(m.live_yn, 'Y') = 'Y'
          ORDER BY m.PLATFORM_ST, m.sort_no
-    """, (h_id, sct_id))
+    """, (h_id, sct_id, menu_template_h_id(), MENU_TEMPLATE_S_ID))
     return _rows_from_cursor(cur)
 
 
@@ -91,7 +92,9 @@ def save_sct_dp(conn: pyodbc.Connection, h_id: str, sct_id: str,
         # 둘 다 N이면 제한 없음 → row 불필요
         if hidden != "Y" and excel_off != "Y":
             continue
-        live_yn = "N" if hidden == "Y" else "Y"
+        # [CCSFG] PB 규약: live_yn='Y' = 숨김 (PB w_sct_dp_cret 저장, uo_menu 조회, menu_db.fetch_menus 와 동일).
+        #   webCC 원본은 반대('N'=숨김)로 저장해 메뉴 트리와 어긋났다 → 엑셀만 막은 메뉴가 트리에서 사라짐.
+        live_yn = "Y" if hidden == "Y" else "N"
         file_save_yn = "N" if excel_off == "Y" else "Y"
         cur.execute("""
             INSERT INTO security_display

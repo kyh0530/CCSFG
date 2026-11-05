@@ -22,6 +22,7 @@ import CustomerSelectDialog from './CustomerSelectDialog';
 import { apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import * as XLSX from 'xlsx';
+import { isCcUser } from './ccUser';
 
 const MENU_ID = 'm_customer_cret';
 
@@ -279,7 +280,7 @@ const normalizeDate = (v) => {
 
 const CustomerCret = ({ user, onClose }) => {
   // 원본(언마스킹) 열람·편집 권한: 전체관리자(A)/본사(H)/파트너(P)/매장관리자
-  const canUnmask = ['admin', 'bixdev', 'master', 'date_pw'].includes(user?.auth_type)
+  const canUnmask = isCcUser(user)
     || ['A', 'H', 'P'].includes(user?.ccu_st)
     || user?.shop_admin_yn === 'Y' || user?.dpte_admin_yn === 'Y';
 
@@ -1173,7 +1174,7 @@ const CustomerCret = ({ user, onClose }) => {
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         {activeTab === 'list' ? (
-          <DataGrid
+          <DataGrid excelMask
             menuId={MENU_ID} gridId="dw_1" columns={columns}
             data={data}
             onCellChange={canUnmask ? handleCellChange : undefined}
@@ -1251,7 +1252,7 @@ const CustomerCret = ({ user, onClose }) => {
                 </button>
               </div>
               <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid
+                <DataGrid excelMask
                   menuId={MENU_ID} gridId="dw_bulk" columns={bulkColumns}
                   data={bulkData}
                   onCellChange={canUnmask ? handleBulkCellChange : undefined}
@@ -1262,7 +1263,7 @@ const CustomerCret = ({ user, onClose }) => {
             </div>
           )
         ) : (
-          <DataGrid
+          <DataGrid excelMask
             menuId={MENU_ID} gridId="dw_points" columns={POINTS_COLUMNS}
             data={pointsData}
             onCellChange={canUnmask ? handlePointsCellChange : undefined}

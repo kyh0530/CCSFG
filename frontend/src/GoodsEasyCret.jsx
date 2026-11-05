@@ -96,7 +96,7 @@ const cssToPbColor = (hex) => {
 };
 
 /* ── 상단(제목·조회조건)·우측 패널(상품 마스터·설정) 접힘 상태 — 1024×768 POS 에서 매번 다시 접지 않도록 브라우저에 기억 ── */
-const PANEL_KEY = 'webcc_plu_panels';
+const PANEL_KEY = 'ccsfg_plu_panels';
 const loadPanels = () => {
   try { return JSON.parse(localStorage.getItem(PANEL_KEY)) || {}; } catch { return {}; }
 };
@@ -653,10 +653,11 @@ const GoodsEasyCret = ({ user, onClose }) => {
     }
     if (isTransform) {
       // 가상분류: goods에서 공백상품 조회 후 transform에 추가
+      // [CCSFG 2026-10-29] 공백상품이 없으면 만든다 (PB w_goods_easy_cret_plu.wf_spc_gd_cret — SPC+3자리)
       try {
-        const spacer = await apiFetch(`${API}/spacer-goods`, {
+        const spacer = await apiFetch(`${API}/spacer-goods/ensure?` + new URLSearchParams({
           h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-        });
+        }), null, { method: 'POST' });
         if (!spacer) return;
         const newItem = {
           _isNew: true,

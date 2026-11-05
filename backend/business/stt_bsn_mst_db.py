@@ -103,6 +103,7 @@ def fetch_stt_bsn_mst(
             m.SB_VCR_IN_AMT,
             m.SB_MLT_AMT,
             ISNULL(m.SB_ETC_IN_AMT, 0) AS SB_ETC_IN_AMT,
+            m.SB_TRN_DT,          -- [CCSFG] PB d_stt_bsn_mst '전송 일시'
             m.CRET_DT,
             sh.SHOP_NM,
             sh.S_ID

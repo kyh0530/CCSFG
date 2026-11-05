@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객통합 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerMergeCret.jsx · 예전 화면 w_customer_merge_cret (d_customer_merge_cret) · 아이디 CC·CCSFG 전용 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">고객통합</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 고객통합 · 최종 수정 2026-11-05</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box warn"><b>관리 담당자 전용</b>
+  <ul>
+    <li>같은 손님이 여러 번 가입되어 있을 때 하나로 합치는 정비 화면입니다. 아이디 CC·CCSFG 계정만 열 수 있습니다.</li>
+    <li>합치면 되돌릴 수 없습니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>묶는 기준을 고릅니다. <b>전화번호로 묶기</b> 또는 <b>이름+전화번호로 묶기</b>.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 통합을 신청한 고객과 전화번호가 같은 고객들이 묶음으로 나옵니다. 아직 바뀐 것은 없습니다(미리보기).</li>
+    <li>묶음마다 <b>기준</b> 줄(파란 줄)에 합친 뒤 값이, <b>합쳐짐</b> 줄에 사용 안 함이 될 고객이 보입니다.</li>
+    <li>합칠 묶음의 기준 줄을 눌러 체크합니다. <span class="btn">전체 선택/해제</span>도 있습니다.</li>
+    <li><span class="btn">저장</span>을 누르고 확인하면 체크한 묶음만 합쳐집니다.</li>
+  </ol>
+
+  <h2>합치면 이렇게 됩니다</h2>
+  <table>
+    <tr><th>고객</th><th>바뀌는 것</th></tr>
+    <tr><td>기준 고객</td><td>유효·적립 포인트에 다른 고객의 유효 포인트를, 방문 수·매출에 다른 고객 값을 더합니다 (예: 1,000 + 300 → 1,300)</td></tr>
+    <tr><td>합쳐진 고객</td><td>유효 포인트 0, 사용 안 함, 통합ID = 기준 고객</td></tr>
+    <tr><td>포인트 내역</td><td>포인트가 옮겨진 내역이 오늘 날짜로 남습니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>기준 고객은 통합을 신청한 고객이 먼저, 그다음 고객ID 순으로 정해집니다.</li>
+    <li>혼자인 고객은 묶음에 나오지 않습니다.</li>
+    <li>조회 뒤에 고객 자료가 바뀌었으면 저장할 때 '다시 미리보기' 안내가 나옵니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

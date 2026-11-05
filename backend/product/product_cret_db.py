@@ -6,6 +6,7 @@ PRODUCT 테이블 CRUD (반제품 생산 마스터 - goods와 별개)
 두 테이블의 순서 번호를 한 번호 체계로 섞어 정렬해 매장 화이트보드 생산표 모양을 그대로 옮긴다.
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -85,8 +86,8 @@ def fetch_product_list(conn: pyodbc.Connection,
      ORDER BY shop_id, sort_no, prd_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id,
-                      h_id, s_id, shop_id, shop_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id,
+                      h_id, s_id, shop_id, shop_id)))
     return _rows_to_dicts(cur)
 
 

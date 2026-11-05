@@ -92,6 +92,24 @@ const COLS_TAB2 = [
 ];
 
 // ══════════════════════════════════════════════
+// [CCSFG 2026-10-21] 분류별 할인 분석 (PB tabpage_3 d_bsn_dst_term_dstmr) — 칸·순서 PB 그대로
+// ══════════════════════════════════════════════
+const COLS_DSTMR = [
+  { key: 'dst_nm',         label: '할인분류명',      width: 140 },
+  { key: 'sort_no',        label: '순번',            width: 60,  align: 'center' },
+  { key: 'sdd_ea_rt',      label: '상품 평균',       width: 80,  type: 'num', noSum: true },
+  { key: 'sdd_ea_amt_ttl', label: '상품 할인액',     width: 100, type: 'num' },
+  { key: 'sdd_ea_cnt',     label: '횟수',            width: 70,  type: 'num' },
+  { key: 'sdd_tt_rt',      label: '주문평균',        width: 80,  type: 'num', noSum: true },
+  { key: 'sdd_tt_amt_ttl', label: '주문할인액',      width: 100, type: 'num' },
+  { key: 'sdd_tt_cnt',     label: '횟수',            width: 70,  type: 'num' },
+  { key: 'sbd_cnt',        label: '상품+주문',       width: 80,  type: 'num' },
+  { key: 'sbd_per',        label: '평균',            width: 70,  type: 'num', noSum: true },
+  { key: 'sbd_real_amt',   label: '할인합계',        width: 110, type: 'num' },
+  { key: 'dst_id',         label: '분류코드',        width: 80 },
+];
+
+// ══════════════════════════════════════════════
 // 탭3: 직원할인
 // ══════════════════════════════════════════════
 const COLS_TAB3 = [
@@ -99,12 +117,14 @@ const COLS_TAB3 = [
   { key: 'dsc_dst_nm',      label: '할인명',         width: 100 },
   { key: 'sdd_bsn_dt',      label: '영업일',         width: 90,  format: dateFmt },
   { key: 'sdd_bsn_no',      label: '주문번호',       width: 70,  align: 'center' },
+  { key: 'sdd_bd_suser_id', label: '사번',           width: 70 },   // [CCSFG] PB d_bsn_dst_term_day_emp
   { key: 'suser_nm',        label: '직원명',         width: 80 },
   { key: 'sdd_bd_per',      label: '할인율',         width: 70,  format: pctFmt, align: 'right' },
   { key: 'sdd_bd_bs_amt',   label: '기준금액',       width: 100, type: 'num' },
   { key: 'sdd_bd_amt',      label: '할인금액',       width: 100, type: 'num' },
   { key: 'sdd_memo',        label: '메모',           width: 120 },
   { key: 'sdd_cret_dt',     label: '등록일시',       width: 130, format: dtFmt },
+  { key: 'sdd_pos_id',      label: 'POS',            width: 60,  align: 'center' },   // [CCSFG] PB d_bsn_dst_term_day_emp
 ];
 
 // ══════════════════════════════════════════════
@@ -144,15 +164,16 @@ const COLS_TAB5 = [
   { key: 'cs_nm',           label: '고객명',         width: 80 },
   { key: 'sdd_memo',        label: '할인 원인',      width: 120 },
   { key: 'suser_nm',        label: '직원명',         width: 80 },
-  { key: 'b_real_amt',      label: '결제 금액',      width: 100, type: 'num' },
+  { key: 'b_rcb_amt',       label: '결제 금액',      width: 100, type: 'num' },   // [CCSFG] PB b_rcb_amt (전에는 b_real_amt 가 나옴)
   { key: 'b_cash_amt',      label: '현금',           width: 80,  type: 'num' },
   { key: 'b_cash_rct_yn',   label: '현/영',          width: 50,  align: 'center' },
   { key: 'b_crt_amt',       label: '카드',           width: 80,  type: 'num' },
   { key: 'b_vcr_amt',       label: '상품권',         width: 80,  type: 'num' },
-  { key: 'b_rcb_amt',       label: '후불',           width: 80,  type: 'num' },
+  { key: 'b_tick_amt',      label: '후불',           width: 80,  type: 'num' },   // [CCSFG] PB b_tick_amt (전에는 결제 금액이 나옴)
   { key: 'b_pnt_amt',       label: '간편결제',       width: 80,  type: 'num' },
   { key: 'b_oln_amt',       label: '계좌 입금',      width: 80,  type: 'num' },
   { key: 'b_etc_amt',       label: 'PP카드',         width: 80,  type: 'num' },
+  { key: 'b_svc_crg_amt',   label: '봉사료',         width: 80,  type: 'num' },   // [CCSFG] PB d_dst_bm_rtv
   { key: 'cret_usrid',      label: '등록ID',         width: 80 },
   { key: 'cret_dt',         label: '등록일',         width: 130, format: dtFmt },
   { key: 'mod_usrid',       label: '수정ID',         width: 80 },
@@ -181,6 +202,7 @@ const COLS_DETAIL = [
 const TABS = [
   { key: 'tab1', label: '할인 분석' },
   { key: 'tab2', label: '일간 할인 분석' },
+  { key: 'dstmr', label: '분류별 할인 분석' },   // [CCSFG] PB tabpage_3
   { key: 'tab3', label: '직원할인' },
   { key: 'tab4', label: '할인 상품 분석' },
   { key: 'tab5', label: '할인 주문 분석' },
@@ -223,6 +245,7 @@ const BsnDstTerm = ({ user, onClose }) => {
   // ── 각 탭 데이터 ──
   const [tab1Data, setTab1Data] = useState([]);
   const [tab2Data, setTab2Data] = useState([]);
+  const [dstmrData, setDstmrData] = useState([]);   // [CCSFG] 분류별 할인 분석
   const [tab3Data, setTab3Data] = useState([]);
   const [tab4Data, setTab4Data] = useState([]);
   const [tab5Data, setTab5Data] = useState([]);
@@ -271,6 +294,12 @@ const BsnDstTerm = ({ user, onClose }) => {
             cal_weekday: weekdayFmt(r.bsn_dt),
           }));
           setTab2Data(data);
+          break;
+        }
+        case 'dstmr': {
+          const data = await apiFetch(`${API_BASE}/tab-dstmr`, { ...base, sbd_st: sbdSt });
+          if (!data) return;
+          setDstmrData(data);
           break;
         }
         case 'tab3': {
@@ -384,8 +413,8 @@ const BsnDstTerm = ({ user, onClose }) => {
           label="기간"
         />
 
-        {/* 탭1,2에서만 전체조회/서비스만 라디오 표시 */}
-        {(activeTab === 'tab1' || activeTab === 'tab2') && (
+        {/* 탭1,2·분류별에서만 전체조회/서비스만 라디오 표시 (PB 도 세 탭이 ls_sbd_st 사용) */}
+        {(activeTab === 'tab1' || activeTab === 'tab2' || activeTab === 'dstmr') && (
           <div className="toolbar-radio-group">
             <label>
               <input type="radio" name="sbd_st" value="A"
@@ -529,6 +558,18 @@ const BsnDstTerm = ({ user, onClose }) => {
               data={tab2Data}
               showFooter
               excelName="일간할인분석"
+            />
+          )}
+
+          {/* [CCSFG] 분류별 할인 분석 */}
+          {activeTab === 'dstmr' && (
+            <DataGrid
+              menuId={MENU_ID}
+              gridId="dstmr"
+              columns={COLS_DSTMR}
+              data={dstmrData}
+              showFooter
+              excelName="분류별할인분석"
             />
           )}
 

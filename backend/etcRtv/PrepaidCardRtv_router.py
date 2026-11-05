@@ -7,7 +7,7 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from typing import List, Optional
-from common_db import get_db
+from common_db import get_db, CC_AUTH_TYPES  # [CCSFG] CC 계정 종류 공통
 from etcRtv.PrepaidCardRtv_db import (
     fetch_prepaid_usage_detail,
     fetch_prepaid_entry_detail,
@@ -45,7 +45,7 @@ def _session(request: Request) -> dict:
 
 def _is_cc_account(session: dict) -> bool:
     """CC 마스터 계정 — cc_user 테이블에 없어 권한 컬럼이 없으므로 모든 검사를 통과시킨다."""
-    return session.get("auth_type") in ("master", "date_pw", "admin", "bixdev")
+    return session.get("auth_type") in CC_AUTH_TYPES
 
 
 def _require_ppcard_admin(session: dict, action: str) -> None:

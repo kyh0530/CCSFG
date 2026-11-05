@@ -7,8 +7,17 @@ dead_stock_db.py – 판매부진 상품(Dead Stock) 분석 리포트 DB 함수
   - 미판매 기간 최대 365일
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, date, timedelta
+import calendar
+
+
+def _months_ago(d: date, n: int) -> date:
+    """SQL DATEADD(MONTH, -n, d) 와 같음 (말일 넘치면 그 달 말일)"""
+    y, m = divmod(d.year * 12 + d.month - 1 - int(n), 12)
+    m += 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
 def _serialize(rows, columns):
@@ -47,12 +56,15 @@ def _fetch_base_data(conn, h_id, s_id, shop_id, period_months):
     WHERE s.H_ID = ?
       AND s.S_ID = ?
       AND s.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN s.SHOP_ID ELSE ? END
-      AND s.BSN_DT >= DATEADD(MONTH, -?, CAST(GETDATE() AS DATE))
-      AND s.BSN_DT < CAST(DATEADD(DAY, 1, CAST(GETDATE() AS DATE)) AS DATETIME)
+      AND s.BSN_DT >= ? AND s.BSN_DT < ?
       AND s.LIVE_YN = 'Y'
     GROUP BY s.GD_ID
     """
-    cur.execute(sql_sales, [h_id, s_id, shop_id, shop_id, period_months])
+    # [CCSFG 2026-10-26 성능] 기간을 서버 식(DATEADD(…, -?, GETDATE()))으로 넘기면 범위를 몰라 상품 순 인덱스로 브랜드 전 기간을 훑음
+    #   → 날짜를 값으로 계산해 넘기고 기본 키(매장·일자 순, INDEX(1))로 찾게 한다
+    today = date.today()
+    fm, to = _months_ago(today, period_months or 0), today + timedelta(days=1)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_sales, [h_id, s_id, shop_id, shop_id, fm, to]))
     sales_map = {}
     for row in cur.fetchall():
         sales_map[row[0]] = float(row[1]) if isinstance(row[1], Decimal) else (row[1] or 0)
@@ -67,10 +79,10 @@ def _fetch_base_data(conn, h_id, s_id, shop_id, period_months):
       AND S_ID = ?
       AND SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP_ID ELSE ? END
       AND LIVE_YN = 'Y'
-      AND BSN_DT >= DATEADD(YEAR, -1, CAST(GETDATE() AS DATE))
+      AND BSN_DT >= ?
     GROUP BY GD_ID
     """
-    cur.execute(sql_last, [h_id, s_id, shop_id, shop_id])
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_last, [h_id, s_id, shop_id, shop_id, _months_ago(today, 12)]))
     last_sal_map = {}
     for row in cur.fetchall():
         val = row[1]
@@ -107,7 +119,7 @@ def _fetch_base_data(conn, h_id, s_id, shop_id, period_months):
       AND g.LIVE_YN = 'Y'
       AND ISNULL(g.GD_BSN_YN, 'Y') = 'Y'
     """
-    cur.execute(sql_goods, [h_id, s_id, shop_id, shop_id])
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_goods, [h_id, s_id, shop_id, shop_id]))
     cols = [desc[0] for desc in cur.description]
     goods_list = _serialize(cur.fetchall(), cols)
 
@@ -348,6 +360,6 @@ def fetch_categories(conn, h_id, s_id, shop_id):
     ORDER BY SORT_NO, GDH_NM
     """
     cur = conn.cursor()
-    cur.execute(sql, [h_id, s_id, shop_id, shop_id])
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id]))
     columns = [desc[0] for desc in cur.description]
     return _serialize(cur.fetchall(), columns)

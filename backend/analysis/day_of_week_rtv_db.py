@@ -9,7 +9,7 @@ day_of_week_rtv_db.py  –  요일/공휴일 매출 분석 DB 함수
 
 import pyodbc
 from decimal import Decimal
-from common_db import build_bid_filter
+from common_db import build_bid_filter, apply_shop_seek_sql
 
 
 def _safe_val(val):
@@ -136,7 +136,7 @@ def fetch_dow_summary(conn: pyodbc.Connection,
         fm_dt, to_dt,
     ]
     cur = conn.cursor()
-    cur.execute(sql, *params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, *params))
     rows = _to_dicts(cur)
 
     # 요일별 / 공휴일 분리
@@ -242,7 +242,7 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
         fm_dt,                    # GROUP BY의 DATEPART(week, ?)
     ]
     cur = conn.cursor()
-    cur.execute(sql, *params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, *params))
     return _to_dicts(cur)
 
 
@@ -325,7 +325,7 @@ def fetch_dow_customer(conn: pyodbc.Connection,
         fm_dt, to_dt,
     ]
     cur = conn.cursor()
-    cur.execute(sql, *params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, *params))
     rows = _to_dicts(cur)
 
     # 파이썬에서 정렬 (월=2→0, 화=3→1, ... 일=1→6, 공휴일=99→9)

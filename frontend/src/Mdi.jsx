@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
-import { useAbort, apiFetchRaw } from './fetchUtils';
+import { useAbort, apiFetchRaw, setActiveScreen } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
 import PrefShopBar from './PrefShopBar';
 import { loadPrefShop, savePrefShop } from './prefShop';
+import { CCSFG_MENU_ALIAS, CCSFG_ICON_ALIAS, CCSFG_UNUSED_MENUS } from './ccsfgMenuMap';
+import { isCcUser, isCcOwner as isCcOwnerUser } from './ccUser';
+import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView } from './sqlView';
+import SqlViewDialog from './SqlViewDialog';
 import './mdi.css';
+import './page-common.css';  // 오른쪽 버튼 메뉴(context-menu) — [SQL 보기]
 import './weather_widget.css';  // 날씨
 
 /* ── 업무 화면 컴포넌트 매핑 ──
@@ -24,6 +29,38 @@ const BsnMstMonth = lazy(() => import('./BsnMstMonth'));
 const BsnMstTerm = lazy(() => import('./BsnMstTerm'));
 const SttBsnTm = lazy(() => import('./SttBsnTm'));
 const BsnCclTermAnalysis = lazy(() => import('./BsnCclTermAnalysis'));
+const BsnSvcCrgTermRtv = lazy(() => import('./BsnSvcCrgTermRtv'));  // [CCSFG] 봉사료 분석 (PB w_bsn_svc_crg_term_rtv)
+const BsnMstStbmr = lazy(() => import('./BsnMstStbmr'));  // [CCSFG] 테이블 매출분석 (PB w_bsn_mst_stbmr)
+const BsnMstShopTermAnls = lazy(() => import('./BsnMstShopTermAnls'));  // [CCSFG] 매장별 분석 (PB w_bsn_mst_shop_term_anls)
+const BsnGapAnalisys = lazy(() => import('./BsnGapAnalisys'));  // [CCSFG] 마감&실시간 차이 분석 (PB w_bsn_gap_analisys)
+const BsnMstTermAnalysis = lazy(() => import('./BsnMstTermAnalysis'));  // [CCSFG] 기간 대비 분석 (PB w_bsn_mst_term_analysis)
+const SttBsnMstShopDay = lazy(() => import('./SttBsnMstShopDay'));  // [CCSFG] 매장별 일자분석 (PB w_stt_bsn_mst_shop_day)
+const BsnFreeform = lazy(() => import('./BsnFreeform'));  // [CCSFG] 영업일보 (PB w_bsn_freeform)
+const CustomerStyleRtv = lazy(() => import('./CustomerStyleRtv'));  // [CCSFG] 방문객 유형 분석 (PB w_customer_style_rtv)
+const BsnMstCustomBillRtv = lazy(() => import('./BsnMstCustomBillRtv'));  // [CCSFG] 육류빌/식사빌 현황 (PB w_bsn_mst_custom_bill_rtv)
+const SvVisitEntryRtv = lazy(() => import('./SvVisitEntryRtv'));  // [CCSFG] 슈퍼바이저 관리 (PB w_sv_visit_entry_rtv)
+const BsnGoodsBomRtv = lazy(() => import('./BsnGoodsBomRtv'));
+const SorderBsnMstMix = lazy(() => import('./SorderBsnMstMix'));  // [CCSFG] 매장별 매입비율 (PB w_sorder_bsn_mst_mix_rpt)
+const CustomerCretRtv = lazy(() => import('./CustomerCretRtv'));  // [CCSFG] 가입 고객 분석 (PB w_customer_cret_rtv)
+const CustomerBsnGoodsRtv = lazy(() => import('./CustomerBsnGoodsRtv'));  // [CCSFG] 구매 내역 분석 (PB w_customer_bsn_goods_rtv)
+const CustomerUseStyleRtv = lazy(() => import('./CustomerUseStyleRtv'));  // [CCSFG] 고객 이벤트 내역 (PB w_customer_use_style_rtv)
+const CustomerBaseMng = lazy(() => import('./CustomerBaseMng'));  // [CCSFG] 고객 기본 설정 (PB w_customer_base_mng)
+const CustomerShopRtv = lazy(() => import('./CustomerShopRtv'));  // [CCSFG] 고객 방문 분석 (PB w_customer_shop_rtv)
+const CustomerMngRtv = lazy(() => import('./CustomerMngRtv'));  // [CCSFG] 고객 포인트 소멸 (PB w_customer_mng_rtv)
+const CustomerShopTickRtv = lazy(() => import('./CustomerShopTickRtv'));  // [CCSFG] 매장 선/미수 현황 (PB w_customer_shop_tick_rtv)
+const CustomerTickRtv = lazy(() => import('./CustomerTickRtv'));  // [CCSFG] 고객 선/미수 현황 (PB w_customer_tick_rtv)
+const CustomerShopPntRtv = lazy(() => import('./CustomerShopPntRtv'));  // [CCSFG] 매장 포인트 현황 (PB w_customer_shop_pnt_rtv)
+const CustomerPntRtv = lazy(() => import('./CustomerPntRtv'));  // [CCSFG] 고객 포인트 현황 (PB w_customer_pnt_rtv)
+const BsnGdPcostCret = lazy(() => import('./BsnGdPcostCret'));  // [CCSFG] 상품 이익률 분석 (PB w_bsn_gd_pcost_cret)
+const BsnMstTermAvgRpt = lazy(() => import('./BsnMstTermAvgRpt'));  // [CCSFG] 매장별 실적분석 (PB w_bsn_mst_term_avg_rpt)
+const BsnTargetCret = lazy(() => import('./BsnTargetCret'));  // [CCSFG] 영업 목표 분석 (PB w_bsn_target_cret)
+const MainExpenseRtv = lazy(() => import('./MainExpenseRtv'));  // [CCSFG] 수도광열비 분석 (PB w_main_expense_rtv)
+const ShopMoneyRtv = lazy(() => import('./ShopMoneyRtv'));  // [CCSFG] 시재금 현황 (PB w_shop_money_rtv)
+const ShopBankbookRtv = lazy(() => import('./ShopBankbookRtv'));  // [CCSFG] 통장거래 현황 (PB w_shop_bankbook_rtv)
+const SuserDtlRtv = lazy(() => import('./SuserDtlRtv'));  // [CCSFG] 직원 현황 (PB w_suser_dtl_rtv)
+const CardLoanCompare = lazy(() => import('./CardLoanCompare'));  // [CCSFG] 카드승인 입금 현황 (PB w_card_loan_compare)
+const DevHistory = lazy(() => import('./DevHistory'));  // [CCSFG] 개발 이력 (CC 계정 전용, 메뉴 DB 없음)  // [CCSFG] 레시피 분석 (PB w_bsn_goods_bom_rtv)
+const BsnGdMngRtv = lazy(() => import('./BsnGdMngRtv'));  // [CCSFG] 상품 영업 분석 (PB w_bsn_gd_mng_rtv)
 const BsnDstTerm = lazy(() => import('./BsnDstTerm'));
 const SttBsnCrgCard = lazy(() => import('./SttBsnCrgCard'));
 const SttBsnGd = lazy(() => import('./SttBsnGd'));
@@ -124,6 +161,35 @@ const ExpenseEntryCret = lazy(() => import('./ExpenseEntryCret'));
 const ExpenseCret = lazy(() => import('./ExpenseCret'));
 const ExpensePnlRtv = lazy(() => import('./ExpensePnlRtv'));
 const ExpensePnlTrend = lazy(() => import('./ExpensePnlTrend'));
+const ExpenseEntryDayRtv = lazy(() => import('./ExpenseEntryDayRtv'));  // [CCSFG] 일자별 분석 (PB w_expense_entry_day)
+const ExpenseEntryShopRtv = lazy(() => import('./ExpenseEntryShopRtv'));  // [CCSFG] 매장별 입출금 분석 (PB w_expense_entry_shop_rtv)
+const SuwExpenseRtv = lazy(() => import('./SuwExpenseRtv'));  // [CCSFG] 일용직 근태조회 (PB w_suw_expense_cret)
+const SuaCret = lazy(() => import('./SuaCret'));  // [CCSFG] 일용직 관리 (PB w_sua_cret)
+const SuwCret = lazy(() => import('./SuwCret'));  // [CCSFG] 근태 일정 등록 (PB w_suw_cret)
+const SuserSalaryAnalysis = lazy(() => import('./SuserSalaryAnalysis'));  // [CCSFG] 인건비 관리 (PB w_suser_salary_analysis)
+const GiftsetStockRtv = lazy(() => import('./GiftsetStockRtv'));  // [CCSFG] 선물세트 재고분석 (PB w_hq_goods_bom_giftset_rtv)
+const GiftsetStockCret = lazy(() => import('./GiftsetStockCret'));  // [CCSFG] 선물세트 재고관리 (PB w_hq_goods_bom_giftset_cret)
+const GoodsRenameCret = lazy(() => import('./GoodsRenameCret'));  // [CCSFG] 상품명칭 등록 (PB w_goods_rename_cret)
+const UnitCret = lazy(() => import('./UnitCret'));  // [CCSFG] 단위 등록 (PB w_unit_cret)
+const GoodsPatternCret = lazy(() => import('./GoodsPatternCret'));  // [CCSFG] 상품 유형 등록 (PB w_goods_pattern_cret)
+const GoodsRstCret = lazy(() => import('./GoodsRstCret'));  // [CCSFG] 상품 예약 등록 (PB w_goods_rst_cret)
+const ShopptCret = lazy(() => import('./ShopptCret'));  // [CCSFG] 매장 유형 등록 (PB w_shoppt_cret)
+const ShopAssetCret = lazy(() => import('./ShopAssetCret'));  // [CCSFG] 매장 자산 등록 (PB w_shop_asset_cret)
+const ShopSvCret = lazy(() => import('./ShopSvCret'));  // [CCSFG] 슈퍼바이저 관리 (PB w_shop_sv_cret)
+const ShopInfoRtv = lazy(() => import('./ShopInfoRtv'));  // [CCSFG] 매장 정보 조회 (PB w_shop_info_cret)
+const CommoncdCret = lazy(() => import('./CommoncdCret'));  // [CCSFG] 공통코드 등록 (PB w_commoncd_cret)
+const VanCret = lazy(() => import('./VanCret'));  // [CCSFG] VAN 등록 (PB w_van_cret)
+const CardInfoCret = lazy(() => import('./CardInfoCret'));  // [CCSFG] 카드사 등록 (PB w_card_info_cret)
+const CustomerStyleCret = lazy(() => import('./CustomerStyleCret'));  // [CCSFG] 방문객 유형 등록 (PB w_customer_style_cret)
+const BsnCloseSuw = lazy(() => import('./BsnCloseSuw'));  // [CCSFG] 근태 마감 관리 (PB w_bsn_close_suw)
+const PosPrinterCret = lazy(() => import('./PosPrinterCret'));  // [CCSFG] 포스 프린터 관리 (PB w_pos_printer_cret)
+const PrintFormEventCret = lazy(() => import('./PrintFormEventCret'));  // [CCSFG] 영수증 이벤트 관리 (PB w_print_form_cret)
+const PrintFormAmtCret = lazy(() => import('./PrintFormAmtCret'));  // [CCSFG] 영수증 금액 이벤트(매장) (PB w_print_form_amt_cret)
+const BsnClose = lazy(() => import('./BsnClose'));  // [CCSFG] 등록 마감 관리 (PB w_bsn_close)
+const CustomerPntCheck = lazy(() => import('./CustomerPntCheck'));  // [CCSFG] 고객포인트 검증 (PB w_customer_pnt_check)
+const CustomerMergeCret = lazy(() => import('./CustomerMergeCret'));  // [CCSFG] 고객통합 (PB w_customer_merge_cret)
+const ComponentCret = lazy(() => import('./ComponentCret'));  // [CCSFG] 화면 디자인 관리 → 매장 POS 설정 화면 버튼 (PB w_component_cret)
+const ExpenseEntryIdRtv = lazy(() => import('./ExpenseEntryIdRtv'));  // [CCSFG] 계정/일자별 분석 (PB w_expense_entry)
 /*재고관리*/
 const StockRtv = lazy(() => import('./StockRtv'));
 const StockTermRtv = lazy(() => import('./StockTermRtv'));
@@ -142,6 +208,14 @@ const ProductEntryRtv = lazy(() => import('./ProductEntryRtv'));
 const ShopCfgCret = lazy(() => import('./ShopCfgCret'));  // 매장 옵션 설정 (CUBE_ACCDT)
 const PosCommonCret = lazy(() => import('./PosCommonCret'));  // POS 공용 마스터 (CUBE_ACCDT)
 const AiMng = lazy(() => import('./AiMng'));  // AI 관리 (CC 전용, 공통 DB MariaDB)
+
+/* [CCSFG] 메뉴ID(PB 메뉴 객체명) → 화면. webCC 키와 이름이 다른 메뉴는 ccsfgMenuMap.js 별칭으로 찾는다 */
+const resolvePage = (menuId) => (menuId in CCSFG_MENU_ALIAS
+  ? PAGE_MAP[CCSFG_MENU_ALIAS[menuId]]   // 별칭 우선. null 이면 연결 안 함(준비중)
+  : PAGE_MAP[menuId]);
+
+/* [CCSFG] 날씨 위젯 (webCC 전용) 끔 */
+const SHOW_WEATHER = false;
 
 /* CC 아이디 전용 메뉴 (auth_type이 rule-based인 경우만 표시) */
 const CC_ONLY_MENUS = new Set(['m_delivery_templete', 'm_pos_common_cret', 'm_ai_mng']);
@@ -163,6 +237,37 @@ const PAGE_MAP = {
   m_bsn_mst_shop_term_rtv: BsnMstShopTerm,
   m_stt_bsn_tm: SttBsnTm,
   m_bsn_ccl_term_analysis: BsnCclTermAnalysis,
+  m_bsn_svc_crg_term_rtv: BsnSvcCrgTermRtv,   // [CCSFG] PB 메뉴ID 그대로
+  m_bsn_mst_stbmr: BsnMstStbmr,               // [CCSFG]
+  m_bsn_mst_shop_term_anls: BsnMstShopTermAnls, // [CCSFG]
+  m_bsn_gap_analisys: BsnGapAnalisys,         // [CCSFG]
+  m_bsn_mst_term_analysis: BsnMstTermAnalysis, // [CCSFG]
+  m_stt_bsn_mst_shop_day: SttBsnMstShopDay,   // [CCSFG]
+  m_bsn_freeform: BsnFreeform,                // [CCSFG]
+  m_customer_style_rtv: CustomerStyleRtv,     // [CCSFG]
+  m_bsn_mst_custom_bill_rtv: BsnMstCustomBillRtv, // [CCSFG]
+  m_sv_visit_entry_rtv: SvVisitEntryRtv,       // [CCSFG]
+  m_bsn_goods_bom_rtv: BsnGoodsBomRtv,         // [CCSFG]
+  m_sorder_bsn_mst_mix_rpt: SorderBsnMstMix,   // [CCSFG]
+  m_customer_cret_rtv: CustomerCretRtv,        // [CCSFG]
+  m_customer_bsn_goods_rtv: CustomerBsnGoodsRtv, // [CCSFG]
+  m_customer_use_style_rtv: CustomerUseStyleRtv, // [CCSFG]
+  m_customer_base_mng: CustomerBaseMng, // [CCSFG]
+  m_customer_shop_rtv: CustomerShopRtv,        // [CCSFG]
+  m_customer_mng_rtv: CustomerMngRtv,          // [CCSFG]
+  m_customer_shop_tick_rtv: CustomerShopTickRtv, // [CCSFG]
+  m_customer_tick_rtv: CustomerTickRtv, // [CCSFG]
+  m_customer_shop_pnt_rtv: CustomerShopPntRtv, // [CCSFG]
+  m_customer_pnt_rtv: CustomerPntRtv, // [CCSFG]
+  m_bsn_gd_pcost_cret: BsnGdPcostCret, // [CCSFG] 조회만 (정산·원가 저장은 §25 S 결과 후)
+  m_bsn_mst_term_avg_rpt: BsnMstTermAvgRpt, // [CCSFG] 실적보고만 (인건비·구매비 등록은 §25 S 결과 후)
+  m_bsn_target_cret: BsnTargetCret, // [CCSFG] 목표 조회·소모품 분석 (목표 등록은 §25 S 결과 후)
+  m_main_expense_rtv: MainExpenseRtv, // [CCSFG] 현황·매장별 통합 조회 (등록은 §25 S 결과 후)
+  m_shop_money_rtv: ShopMoneyRtv, // [CCSFG] 현금흐름·시재금 현황·보유액 조회 (보유액 저장은 §25 S 결과 후)
+  m_shop_bankbook_rtv: ShopBankbookRtv, // [CCSFG] 거래 내역·계좌별 잔액 조회 (저장·통장 등록은 §25 S 결과 후)
+  m_suser_dtl_rtv: SuserDtlRtv, // [CCSFG] 직원 내역 조회 (직원 권한설정 저장은 §25 S 결과 후)
+  m_card_loan_compare: CardLoanCompare, // [CCSFG] 일자별 비교 내역 (카드사 입금은 ERP 연결 서버 SH_KRP)
+  m_bsn_gd_mng_rtv: BsnGdMngRtv,              // [CCSFG]
   m_bsn_dst_term: BsnDstTerm,
   m_stt_bsn_crg_acq: SttBsnCrgCard,
   m_stt_bsn_gd: SttBsnGd,
@@ -233,6 +338,7 @@ const PAGE_MAP = {
   m_goods_image_cret: GoodsImageCret,
   m_promotion_cret: PromotionCret,
   m_delivery_templete: BmTemplateConfig,
+  ccsfg_dev_history: DevHistory,   // [CCSFG] 사이드바 하단 [개발 이력](CC 계정만)이 openSheet 로 직접 호출 — 메뉴 DB 없음
   m_ddl_change_mng: DdlChangeMng,  // 사이드바 메뉴 없음 — 대시보드 우상단 "DDL 관리" 버튼이 openSheet로 직접 호출
   m_qr_card_issue: QrCardIssue,    // 사이드바 메뉴 없음 — 대시보드 우상단 "QR 발행" 버튼이 openSheet로 직접 호출
   m_sct_dp_cret: SctDpCret,
@@ -252,6 +358,35 @@ const PAGE_MAP = {
   m_expense_cret: ExpenseCret,
   m_expense_pnl_rtv: ExpensePnlRtv,
   m_expense_pnl_trend: ExpensePnlTrend,
+  m_expense_entry_day: ExpenseEntryDayRtv, // [CCSFG]
+  m_expense_entry_shop_rtv: ExpenseEntryShopRtv, // [CCSFG]
+  m_suw_expense_cret: SuwExpenseRtv, // [CCSFG]
+  m_sua_cret: SuaCret, // [CCSFG]
+  m_suw_cret: SuwCret, // [CCSFG]
+  m_suser_salary_analysis: SuserSalaryAnalysis, // [CCSFG] 인건비 관리 (PB 메뉴 m_인건비관리 — ccsfgMenuMap 별칭) 1단계
+  m_hq_goods_bom_giftset_cret: GiftsetStockRtv, // [CCSFG] 선물세트 재고분석 (PB 메뉴 이름은 cret, 여는 창은 조회 w_hq_goods_bom_giftset_rtv)
+  m_68: GiftsetStockCret, // [CCSFG] 선물세트 재고관리 (PB 메뉴 m_68 → w_hq_goods_bom_giftset_cret)
+  m_goods_rename_cret: GoodsRenameCret, // [CCSFG] 상품명칭 등록
+  m_unit_cret: UnitCret, // [CCSFG] 단위 등록
+  m_goods_pattern_cret: GoodsPatternCret, // [CCSFG] 상품 유형 등록
+  m_goods_rst_cret: GoodsRstCret, // [CCSFG] 상품 예약 등록 (PB 메뉴 m_goods_add_fct_cret — ccsfgMenuMap 별칭) 1단계
+  m_shoppt_cret: ShopptCret, // [CCSFG] 매장 유형 등록
+  m_shop_asset_cret: ShopAssetCret, // [CCSFG] 매장 자산 등록
+  m_shop_sv_cret: ShopSvCret, // [CCSFG] 슈퍼바이저 관리
+  m_shop_info_rtv: ShopInfoRtv, // [CCSFG] 매장 정보 조회 (메뉴 m_매장정보조회 → ccsfgMenuMap)
+  m_commoncd_mng: CommoncdCret, // [CCSFG] 공통코드 등록
+  m_van_cret: VanCret, // [CCSFG] VAN 등록
+  m_card_info_cret: CardInfoCret, // [CCSFG] 카드사 등록
+  m_customer_style_cret: CustomerStyleCret, // [CCSFG] 방문객 유형 등록
+  m_bsn_close_suw: BsnCloseSuw, // [CCSFG] 근태 마감 관리
+  m_bsn_close: BsnClose, // [CCSFG] 등록 마감 관리
+  m_cs_pnt_check: CustomerPntCheck, // [CCSFG] 고객포인트 검증 (CC·CCSFG 계정만)
+  m_customer_merge_cret: CustomerMergeCret, // [CCSFG] 고객통합 (CC·CCSFG 계정만)
+  m_component_cret: ComponentCret, // [CCSFG] 화면 디자인 관리 (매장 POS 설정 › 화면 버튼)
+  m_pos_printer_cret: PosPrinterCret, // [CCSFG] 포스 프린터 관리
+  m_63: PrintFormEventCret, // [CCSFG] 영수증 이벤트 관리 (PB 메뉴 ID m_63)
+  m_print_event_amt: PrintFormAmtCret, // [CCSFG] 영수증 금액 이벤트(매장)
+  m_expense_entry: ExpenseEntryIdRtv, // [CCSFG]
   m_stock_rtv: StockRtv,
   m_stock_term_rtv: StockTermRtv,
   m_prs_sorder_rtv: PrsSorderRtv,
@@ -347,7 +482,8 @@ const defaultIcon = (
 );
 
 /* 사이드바 하단 사용자 매뉴얼 링크 */
-const MANUAL_URL = 'https://www.cube-tech.co.kr/manual/webcc';
+// [CCSFG] 사용자 매뉴얼은 CCSFG 사이트 안에 함께 배포 (frontend/public/manual, 규칙 CLAUDE.md §21)
+const MANUAL_URL = `${import.meta.env.BASE_URL}manual/index.html`;
 const manualIcon = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
@@ -390,8 +526,8 @@ const SidebarToggleIcon = ({ collapsed }) => (
 
 
 /* ── sessionStorage 키 ── */
-const SS_TABS = 'webcc_openTabs';
-const SS_ACTIVE = 'webcc_activeTab';
+const SS_TABS = 'ccsfg_openTabs';
+const SS_ACTIVE = 'ccsfg_activeTab';
 
 const loadSavedTabs = () => {
   try {
@@ -410,6 +546,27 @@ const MDI = ({ user, onLogout }) => {
   const [weather, setWeather] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [closeAllConfirm, setCloseAllConfirm] = useState(false);
+  // [CCSFG] CC 계정 [SQL 보기] — 지금 화면 메뉴 ID 를 렌더 중에 알려 둔다(새 화면이 처음 조회할 때부터 그 화면으로 기록되도록, 화면 effect 보다 먼저)
+  const ccSql = isCcOwnerUser(user);   // 아이디가 정확히 CC·CCSFG 인 계정만 (2026-10-16 사용자 지시)
+  setSqlViewContext({ cc: ccSql, screen: ccSql ? (activeTabId || '') : '' });
+  setActiveScreen(activeTabId || '');   // [조회 중단] — 지금 화면에서 보낸 요청만 취소하도록 (fetchUtils)
+  const [sqlOpen, setSqlOpen] = useState(false);
+  const [sqlMenu, setSqlMenu] = useState(null);   // 공통 오른쪽 버튼 메뉴 위치 (표(DataGrid) 밖: PB 양식·차트 등)
+  useEffect(() => {
+    if (!ccSql) return undefined;
+    const onOpen = () => { setSqlMenu(null); setSqlOpen(true); };
+    const onCtx = (e) => {
+      if (e.defaultPrevented) return;                                    // DataGrid 등 자체 메뉴가 있는 곳
+      const el = e.target instanceof Element ? e.target : null;
+      if (!el || !el.closest('.page-content') || el.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (String(window.getSelection?.() || '')) return;                  // 글자 선택 중이면 브라우저 메뉴(복사)
+      e.preventDefault();
+      setSqlMenu({ x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener(SQL_VIEW_EVENT, onOpen);
+    document.addEventListener('contextmenu', onCtx);
+    return () => { window.removeEventListener(SQL_VIEW_EVENT, onOpen); document.removeEventListener('contextmenu', onCtx); };
+  }, [ccSql]);
   // 대시보드 "기본 매장" (대리점·admin 전용) — 새로 여는 화면의 브랜드·매장 초기값으로 사용
   const [prefShop, setPrefShop] = useState(() => loadPrefShop(user));
 
@@ -453,8 +610,10 @@ const MDI = ({ user, onLogout }) => {
   /* ── 기본 매장 → sessionStorage 동기화 (이번 로그인 동안만 유지) ── */
   useEffect(() => { savePrefShop(user, prefShop); }, [prefShop]);
 
-  /* ── 날씨 API 호출 (로그인 시 1회) ── */
+  /* ── 날씨 API 호출 (로그인 시 1회) ──
+     [CCSFG] 날씨 위젯은 webCC 전용 기능(PB 없음) → 조회·표시하지 않음 */
   useEffect(() => {
+    if (!SHOW_WEATHER) return undefined;
     const ctrl = new AbortController();
     (async () => {
       try {
@@ -478,8 +637,7 @@ const MDI = ({ user, onLogout }) => {
         if (!data) return; // aborted
         let menuData = Array.isArray(data) ? data : [];
         // CC 아이디 전용 메뉴 필터링 (rule-based 로그인이 아닌 경우 제거)
-        const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
-        if (!isCcUser) {
+        if (!isCcUser(user)) {
           menuData = menuData.map(p => ({
             ...p,
             children: (p.children || []).filter(c => !CC_ONLY_MENUS.has(c.id)),
@@ -522,7 +680,7 @@ const MDI = ({ user, onLogout }) => {
   const isShopDashboard = !isPartnerDashboard && user?.shop_id && user.shop_id !== 'ALL';
   // CC 마스터(개발자) 로그인 계정 — 규칙 기반 로그인(CC/CC2/CCAK 등). main.py의 _auth_rule_based와 동일 기준.
   // 매장 고정 계정(ccu_st S/U)이어도 DashboardShop이 뜰 수 있어, 대시보드 종류와 무관하게 판정한다.
-  const isCcMaster = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const isCcMaster = isCcUser(user);
 
   /* ── 대시보드 "기본 매장" (대리점·admin 계정 전용) ──
      여기서 고른 브랜드·지사·매장으로 user 를 덮어써(pageUser) 업무 화면에 넘긴다.
@@ -544,7 +702,7 @@ const MDI = ({ user, onLogout }) => {
 
   // DDL 관리·QR 발행 버튼은 CC 아이디 전용 — CC2·CCAK·CCG 등 다른 CC 마스터 계정에는 숨김
   // (세션 username 은 입력 그대로 저장되므로 대소문자 무시 비교)
-  const isCcOwner = isCcMaster && (user?.username || '').trim().toUpperCase() === 'CC';
+  const isCcOwner = isCcOwnerUser(user);
 
   // CC 아이디 전용 버튼 — 기본 매장 바가 있으면 바 우측, 없으면 대시보드 우상단
   const ccMasterButtons = isCcOwner && (
@@ -575,14 +733,10 @@ const MDI = ({ user, onLogout }) => {
         <div className="sidebar-logo">
           {!sidebarCollapsed && (
             <>
-              <span className="logo-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
-                </svg>
-              </span>
-              <span className="logo-text-wrap">
-                CubeCenter
-                {user.cc_id && <span className="logo-server">{user.cc_id.toLowerCase()}</span>}
+              {/* [CCSFG] SFG 워드마크 (공식 로고 수령 시 교체) */}
+              <span className="logo-text-wrap sfg-logo">
+                <span className="sfg-wordmark">SFG</span>
+                <span className="logo-server">CUBE-CENTER{user.cc_id ? ` · ${user.cc_id.toUpperCase()}` : ''}</span>
               </span>
             </>
           )}
@@ -596,7 +750,7 @@ const MDI = ({ user, onLogout }) => {
         </div>
 
         {/* ── 날씨 위젯 ── */}
-        {weather && weather.avg_ta != null && (
+        {SHOW_WEATHER && weather && weather.avg_ta != null && (
           <div className="sidebar-weather">
             <span className="weather-icon">
               {{ SUNNY: '☀️', CLOUDY: '☁️', RAIN: '🌧️', SNOW: '❄️', HEAVY_RAIN: '⛈️' }[weather.weather_cd] || '☀️'}
@@ -654,7 +808,7 @@ const MDI = ({ user, onLogout }) => {
                   }}
                   title={p.name}
                 >
-                  <span className="menu-icon">{menuIcons[p.id] || defaultIcon}</span>
+                  <span className="menu-icon">{menuIcons[p.id] || menuIcons[CCSFG_ICON_ALIAS[p.id]] || defaultIcon}</span>
                 </div>
               ) : (
                 /* ── 펼친 상태: 기존과 동일 ── */
@@ -664,7 +818,7 @@ const MDI = ({ user, onLogout }) => {
                     onClick={() => setExpandedMenu(expandedMenu === p.id ? null : p.id)}
                   >
                     <div className="menu-parent-left">
-                      <span className="menu-icon">{menuIcons[p.id] || defaultIcon}</span>
+                      <span className="menu-icon">{menuIcons[p.id] || menuIcons[CCSFG_ICON_ALIAS[p.id]] || defaultIcon}</span>
                       <span className="menu-label">{p.name}</span>
                     </div>
                     <ChevronIcon open={expandedMenu === p.id} />
@@ -676,11 +830,15 @@ const MDI = ({ user, onLogout }) => {
                                && c.menu_group !== arr[i - 1].menu_group && (
                           <div className="menu-divider" />
                         )}
-                        <div className={`menu-item ${activeTabId === c.id ? 'active' : ''}${!PAGE_MAP[c.id] ? ' not-ready' : ''}`}
+                        <div className={`menu-item ${activeTabId === c.id ? 'active' : ''}${!resolvePage(c.id) ? ' not-ready' : ''}${CCSFG_UNUSED_MENUS.has(c.id) ? ' unused' : ''}`}
+                             title={CCSFG_UNUSED_MENUS.has(c.id) ? '신화푸드 메뉴 사용 조사(2026-10-13)에서 미사용으로 답한 메뉴입니다.' : undefined}
                              onClick={() => openSheet(c)}>
                           <span className="menu-item-dot" />
                           {c.name}
-                          {!PAGE_MAP[c.id] && <span className="menu-not-ready-icon">🔒</span>}
+                          {/* [2026-10-23 사용자 지시] 메뉴 사용 조사 '미사용' 메뉴는 🔒 대신 '미사용' 표시 (ccsfgMenuMap.CCSFG_UNUSED_MENUS) */}
+                          {CCSFG_UNUSED_MENUS.has(c.id)
+                            ? <span className="menu-unused-badge">미사용</span>
+                            : (!resolvePage(c.id) && <span className="menu-not-ready-icon">🔒</span>)}
                         </div>
                       </React.Fragment>
                     ))}
@@ -693,12 +851,28 @@ const MDI = ({ user, onLogout }) => {
 
         {/* ── 사이드바 하단: 사용자 매뉴얼 (새 창) ── */}
         <div className="sidebar-footer">
+          {/* [CCSFG] 개발 이력 — 아이디가 정확히 CC·CCSFG 인 계정(isCcOwner)에게만. 서버도 아니면 403 (dev_history_router.py) */}
+          {isCcOwner && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => openSheet({ id: 'ccsfg_dev_history', name: '개발 이력' })}
+              onKeyDown={(e) => { if (e.key === 'Enter') openSheet({ id: 'ccsfg_dev_history', name: '개발 이력' }); }}
+              className={`menu-parent sidebar-manual-link${sidebarCollapsed ? ' collapsed-parent' : ''}`}
+              title="개발 이력 — 예전 프로그램과 달라진 점 (아이디 CC·CCSFG 전용)"
+            >
+              <div className="menu-parent-left">
+                <span className="menu-icon">🛠</span>
+                {!sidebarCollapsed && <span className="menu-label">개발 이력</span>}
+              </div>
+            </div>
+          )}
           <a
             href={MANUAL_URL}
             target="_blank"
             rel="noopener noreferrer"
             className={`menu-parent sidebar-manual-link${sidebarCollapsed ? ' collapsed-parent' : ''}`}
-            title="webCC 사용자 매뉴얼 (새 창)"
+            title="사용자 매뉴얼 (새 창)"
           >
             <div className="menu-parent-left">
               <span className="menu-icon">{manualIcon}</span>
@@ -789,7 +963,7 @@ const MDI = ({ user, onLogout }) => {
 
           {/* 업무 탭 컨텐츠 */}
           {openTabs.map(tab => {
-            const PageComponent = PAGE_MAP[tab.id];
+            const PageComponent = resolvePage(tab.id);
             return (
               <div
                 key={tab.id}
@@ -847,6 +1021,17 @@ const MDI = ({ user, onLogout }) => {
         onConfirm={closeAllSheets}
         onCancel={() => setCloseAllConfirm(false)}
       />
+
+      {/* [CCSFG] CC 계정 전용 — 오른쪽 버튼 [SQL 보기] (표 밖 영역) + 팝업 */}
+      {sqlMenu && (
+        <>
+          <div className="context-menu-overlay" onClick={() => setSqlMenu(null)} onContextMenu={(e) => { e.preventDefault(); setSqlMenu(null); }} />
+          <div className="context-menu" style={{ left: sqlMenu.x, top: sqlMenu.y }}>
+            <div className="context-menu-item" onClick={openSqlView}>🧾 SQL 보기</div>
+          </div>
+        </>
+      )}
+      <SqlViewDialog show={sqlOpen} onClose={() => setSqlOpen(false)} />
     </div>
   );
 };

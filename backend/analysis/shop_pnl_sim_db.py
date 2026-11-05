@@ -7,6 +7,7 @@
 """
 from decimal import Decimal
 import pyodbc
+from common_db import apply_shop_seek_sql, ym_bounds  # [CCSFG 2026-10-26] 매장 목록 IN · 월 → 날짜 범위 (원장 Seek)
 
 
 def _convert_row(columns, row):
@@ -82,7 +83,8 @@ def fetch_monthly_revenue(conn: pyodbc.Connection,
        cal_real_amt = sb_real_amt - sb_dst_amt + sb_trd_amt
     """
     cur = conn.cursor()
-    cur.execute("""
+    fm, nx = ym_bounds(ym)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, """
         SELECT ISNULL(SUM(sb_real_amt - sb_dst_amt + ISNULL(sb_trd_amt,0)), 0) AS real_amt,
                ISNULL(SUM(sb_dst_amt), 0)                                    AS dst_amt,
                COUNT(*)                                                       AS cnt
@@ -91,8 +93,8 @@ def fetch_monthly_revenue(conn: pyodbc.Connection,
           AND  s_id = ?
           AND  shop_id = CASE ISNULL(?, 'ALL')
                            WHEN 'ALL' THEN shop_id ELSE ? END
-          AND  CONVERT(VARCHAR(6), bsn_dt, 112) = ?
-    """, h_id, s_id, shop_id, shop_id, ym)
+          AND  bsn_dt >= ? AND bsn_dt < ?
+    """, [h_id, s_id, shop_id, shop_id, fm, nx]))
     columns = [desc[0] for desc in cur.description]
     row = cur.fetchone()
     if not row:
@@ -134,9 +136,9 @@ def fetch_actual_material_cost(conn: pyodbc.Connection,
               AND  s_id = ?
               AND  shop_id = CASE ISNULL(?, 'ALL')
                                WHEN 'ALL' THEN shop_id ELSE ? END
-              AND  CONVERT(VARCHAR(6), ord_dt, 112) = ?
+              AND  ord_dt >= ? AND ord_dt < ?
               AND  ord_st = 'C'
-        """, h_id, s_id, shop_id, shop_id, ym)
+        """, h_id, s_id, shop_id, shop_id, *ym_bounds(ym))
         columns = [desc[0] for desc in cur.description]
         row = cur.fetchone()
         if not row:

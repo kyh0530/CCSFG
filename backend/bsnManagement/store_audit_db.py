@@ -5,6 +5,7 @@ store_audit_db.py – Store Audit DB 함수
 - Q컬럼: Y(합격), N(불합격), NULL(미체크)
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 from collections import OrderedDict
 
@@ -115,7 +116,7 @@ def _fetch_check_rows(conn: pyodbc.Connection,
       AND C.SA_ST = ?
       AND C.SAE_DT BETWEEN ? AND ?
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt)))
     columns = [desc[0] for desc in cur.description]
     rows = []
     for row in cur.fetchall():
@@ -151,7 +152,7 @@ def fetch_audit_summary(conn: pyodbc.Connection,
       AND C.SA_ST = ?
       AND C.SAE_DT BETWEEN ? AND ?
     """
-    cur.execute(sql_rate, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_rate, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt)))
     r = cur.fetchone()
     total_checked = r[0] or 0
     pass_cnt = r[1] or 0
@@ -169,7 +170,7 @@ def fetch_audit_summary(conn: pyodbc.Connection,
       AND C.SA_ST = ?
       AND C.SAE_DT BETWEEN DATEADD(MONTH, -1, ?) AND DATEADD(DAY, -1, ?)
     """
-    cur.execute(sql_prev, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, fm_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_prev, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, fm_dt)))
     rp = cur.fetchone()
     prev_total = rp[0] or 0
     prev_pass = rp[1] or 0
@@ -190,8 +191,8 @@ def fetch_audit_summary(conn: pyodbc.Connection,
               AND SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SHOP_ID ELSE ? END
            ) AS total_shops
     """
-    cur.execute(sql_shop, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt,
-                           h_id, shop_id, shop_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_shop, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt,
+                           h_id, shop_id, shop_id)))
     rs = cur.fetchone()
     done_shops = rs[0] or 0
     total_shops = rs[1] or 0
@@ -261,7 +262,7 @@ def fetch_audit_by_shop(conn: pyodbc.Connection,
             ORDER BY C2.SAE_DT DESC, C2.CRET_DT DESC) AS last_auditor
     FROM SHOP_AUDIT_CHECK C WITH(NOLOCK)
     JOIN SHOP S WITH(NOLOCK)
-         ON S.H_ID = C.H_ID AND S.SHOP_ID = C.SHOP_ID
+         ON S.H_ID = C.H_ID AND S.S_ID = C.S_ID AND S.SHOP_ID = C.SHOP_ID   -- [CCSFG 2026-10-26] 브랜드까지 (같은 매장 ID 다른 브랜드 중복 방지)
     WHERE C.H_ID = ?
       AND C.S_ID = ?
       AND C.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN C.SHOP_ID ELSE ? END
@@ -270,7 +271,7 @@ def fetch_audit_by_shop(conn: pyodbc.Connection,
     GROUP BY S.SHOP_ID, S.SHOP_NM, C.H_ID, C.S_ID, C.SHOP_ID, C.SA_ST
     ORDER BY pass_rate DESC
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, sa_st, fm_dt, to_dt)))
     return _serialize(cur)
 
 
@@ -314,8 +315,8 @@ def fetch_audit_no_resp_shops(conn: pyodbc.Connection,
     ORDER BY ISNULL(SUM(C.TOTAL_CNT), 0) ASC,
              S.SHOP_NM
     """
-    cur.execute(sql, (total_days, s_id, sa_st, fm_dt, to_dt,
-                      h_id, shop_id, shop_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (total_days, s_id, sa_st, fm_dt, to_dt,
+                      h_id, shop_id, shop_id)))
     return _serialize(cur)
 
 

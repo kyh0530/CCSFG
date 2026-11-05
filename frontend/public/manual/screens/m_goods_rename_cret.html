@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품명칭 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GoodsRenameCret.jsx · 예전 화면 w_goods_rename_cret (d_goods_rename_cret · 엑셀 d_goods_rename_cret_excel_external) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">상품명칭 등록</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › 상품명칭 등록 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>여러 매장에서 이름이 조금씩 다른 상품을 하나의 <b>대표상품명</b>으로 묶을 때</li>
+    <li>상품에 그룹상품명·분류1~4 를 붙여 분석에 쓸 때</li>
+    <li>엑셀로 한꺼번에 넣을 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 화면에서 고치기</h2>
+  <ol>
+    <li><b>브랜드</b>를 고릅니다(꼭 골라야 합니다). 매장은 비우면 본사 상품과 모든 매장 상품이 나옵니다.</li>
+    <li>필요하면 <b>매장전체조회</b>(문 닫은 매장도), 전체·사용·중지 상품을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><b>대표상품명·그룹상품명·분류1~4</b> 칸을 고칩니다. 고친 줄은 상태가 '수정'이 됩니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <p><b>조회구분</b>에서 '스페이스 미포함'·'스페이스만'을 고르면 상품 ID 에 빈칸이 있는지로 거릅니다.</p>
+
+  <h2>따라 하기 — 엑셀로 넣기</h2>
+  <ol>
+    <li><span class="btn">엑셀 형식 다운</span>으로 빈 양식을 받습니다. 매장 ID 가 필요하면 <span class="btn">매장ID 다운</span>을 누릅니다.</li>
+    <li>2행부터 채웁니다: <b>A 매장ID</b>(본사 상품은 ALL) · <b>B 상품ID</b> · C 대표상품명 · D 그룹상품명 · E~H 분류1~4.</li>
+    <li>브랜드를 고르고 <span class="btn">엑셀 업로드</span> → 파일을 고릅니다.</li>
+    <li>맞는 상품은 '수정', 못 찾은 줄은 빨간 '에러'로 표에 나옵니다. 바뀐 줄만 보입니다.</li>
+    <li>빨간 줄이 있으면 저장되지 않습니다. 엑셀을 고쳐 다시 올리거나, 빨간 줄을 누르고 <span class="btn">삭제</span>로 뺍니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <p>매장ID·상품ID 의 빈칸과 대·소문자는 무시하고 맞춥니다.</p>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>상태</td><td>수정(고침) · 에러(엑셀에서 못 찾은 줄, 빨간 글자)</td></tr>
+    <tr><td>매장명</td><td>'본사 상품'이면 본사에서 만든 상품</td></tr>
+    <tr><td>대표상품명</td><td>분석에서 여러 상품을 하나로 묶어 보는 이름</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>상품명·ID·판매 단가는 여기서 바꿀 수 없습니다(상품 등록 화면에서).</li>
+    <li>[삭제]는 엑셀에서 들어온 빨간 줄을 표에서 빼는 것입니다. 상품은 지워지지 않습니다.</li>
+    <li>대표상품명·그룹상품명·분류3·분류4 는 한글 25자, 분류1·분류2 는 한글 50자까지 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장 상품만 고칠 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

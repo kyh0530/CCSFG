@@ -15,7 +15,7 @@ sssg_analysis_db.py  –  SSSG 동일점포 매출 성장률 DB 함수
 import pyodbc
 from decimal import Decimal
 from datetime import datetime
-from common_db import build_bid_filter
+from common_db import brand_ids_for_seek, build_bid_filter, build_shop_seek_filter
 
 
 def _safe_num(val):
@@ -40,63 +40,63 @@ def _pct(curr, prev):
 # 단일 쿼리: same_stores 1회 + UNION ALL로 curr/prev 한 번에 조회
 # Python에서 summary / monthly / shops 모두 집계
 # ───────────────────────────────────────────────────────────────────────────
+# [CCSFG 2026-10-26] 브랜드별로 나눠 (H, S, SHOP, SB_DT) 탐색 — 매장 'ALL' 은 브랜드 매장 목록 IN(build_shop_seek_filter).
+#   바로잡음: 전에는 당기·전기 집계에 브랜드 조건이 없고 SHOP 을 shop_id 로만 조인해, 다른 본사·브랜드에 같은 매장 ID 가 있으면
+#   그 매출이 섞이거나 두 번 더해질 수 있었다 → 본사·브랜드·매장으로 조인.
+#   바로잡음: 기간을 SB_DT(마감 시각)로 걸러 종료일 매출이 빠지고 자정 넘은 마감은 다음 날로 잡혔다 → BSN_DT(영업일, 기본 키)
 _SQL_ALL = """
 WITH same_stores AS (
     SELECT a.shop_id
     FROM (
         SELECT DISTINCT shop_id
         FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ?
-          AND (s_id = ? OR ? = '')
+        WHERE h_id = ? AND s_id = ?
+          {shop_sql}
           {bid_sql}
-          AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
-          AND sb_dt BETWEEN ? AND ?
+          AND bsn_dt BETWEEN ? AND ?
           AND sb_real_amt - sb_dst_amt > 0
     ) a
     INNER JOIN (
         SELECT DISTINCT shop_id
         FROM stt_bsn_mst WITH(NOLOCK)
-        WHERE h_id = ?
-          AND (s_id = ? OR ? = '')
+        WHERE h_id = ? AND s_id = ?
+          {shop_sql}
           {bid_sql}
-          AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
-          AND sb_dt BETWEEN ? AND ?
+          AND bsn_dt BETWEEN ? AND ?
           AND sb_real_amt - sb_dst_amt > 0
     ) b ON a.shop_id = b.shop_id
 )
 , raw AS (
     SELECT
         'curr' AS period,
-        LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6) AS ym,
+        LEFT(CONVERT(VARCHAR, t.bsn_dt, 112), 6) AS ym,
         t.shop_id,
         SUM(t.sb_real_amt - t.sb_dst_amt) AS amt,
         SUM(t.sb_vst_cnt)  AS vst,
         SUM(t.sb_ord_cnt)  AS ord
-    FROM stt_bsn_mst t WITH(NOLOCK)
-    INNER JOIN same_stores ss ON ss.shop_id = t.shop_id
-    WHERE t.h_id = ?
-      AND t.sb_dt BETWEEN ? AND ?
-    GROUP BY LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6), t.shop_id
+    FROM same_stores ss
+    INNER JOIN stt_bsn_mst t WITH(NOLOCK) ON t.h_id = ? AND t.s_id = ? AND t.shop_id = ss.shop_id
+    WHERE t.bsn_dt BETWEEN ? AND ?
+    GROUP BY LEFT(CONVERT(VARCHAR, t.bsn_dt, 112), 6), t.shop_id
 
     UNION ALL
 
     SELECT
         'prev' AS period,
-        LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6) AS ym,
+        LEFT(CONVERT(VARCHAR, t.bsn_dt, 112), 6) AS ym,
         t.shop_id,
         SUM(t.sb_real_amt - t.sb_dst_amt) AS amt,
         SUM(t.sb_vst_cnt)  AS vst,
         SUM(t.sb_ord_cnt)  AS ord
-    FROM stt_bsn_mst t WITH(NOLOCK)
-    INNER JOIN same_stores ss ON ss.shop_id = t.shop_id
-    WHERE t.h_id = ?
-      AND t.sb_dt BETWEEN ? AND ?
-    GROUP BY LEFT(CONVERT(VARCHAR, t.sb_dt, 112), 6), t.shop_id
+    FROM same_stores ss
+    INNER JOIN stt_bsn_mst t WITH(NOLOCK) ON t.h_id = ? AND t.s_id = ? AND t.shop_id = ss.shop_id
+    WHERE t.bsn_dt BETWEEN ? AND ?
+    GROUP BY LEFT(CONVERT(VARCHAR, t.bsn_dt, 112), 6), t.shop_id
 )
 SELECT r.period, r.ym, r.shop_id, s.shop_nm,
        r.amt, r.vst, r.ord
 FROM raw r
-LEFT JOIN SHOP s WITH(NOLOCK) ON s.shop_id = r.shop_id
+LEFT JOIN SHOP s WITH(NOLOCK) ON s.h_id = ? AND s.s_id = ? AND s.shop_id = r.shop_id
 ORDER BY r.period, r.ym, r.shop_id
 """
 
@@ -112,20 +112,19 @@ def fetch_sssg_all(conn: pyodbc.Connection,
     """
     # 지사는 매장(SHOP) 기준 - 매출 테이블 b_id 는 NULL
     bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="stt_bsn_mst")
-    params = [
-        # same_stores 기준기간
-        h_id, s_id, s_id, *bid_params, shop_id, shop_id, fm_dt, to_dt,
-        # same_stores 비교기간
-        h_id, s_id, s_id, *bid_params, shop_id, shop_id, cmp_fm_dt, cmp_to_dt,
-        # curr UNION 브랜치 (3개)
-        h_id, fm_dt, to_dt,
-        # prev UNION 브랜치 (3개)
-        h_id, cmp_fm_dt, cmp_to_dt,
-    ]
-
     cur = conn.cursor()
-    cur.execute(_SQL_ALL.format(bid_sql=bid_sql), params)
-    rows = cur.fetchall()
+    rows = []
+    for sid in brand_ids_for_seek(conn, h_id, s_id):          # 브랜드가 비면 브랜드별로 나눠 조회 (§22)
+        shop_sql, shop_params = build_shop_seek_filter(conn, h_id, sid, shop_id, "shop_id")
+        params = [
+            h_id, sid, *shop_params, *bid_params, fm_dt, to_dt,           # same_stores 기준기간
+            h_id, sid, *shop_params, *bid_params, cmp_fm_dt, cmp_to_dt,   # same_stores 비교기간
+            h_id, sid, fm_dt, to_dt,                                      # curr
+            h_id, sid, cmp_fm_dt, cmp_to_dt,                              # prev
+            h_id, sid,                                                    # SHOP 이름
+        ]
+        cur.execute(_SQL_ALL.format(bid_sql=bid_sql, shop_sql=shop_sql), params)
+        rows += cur.fetchall()
 
     # ── Python 집계 ─────────────────────────────────────────────────────────
     # curr_shop[shop_id] = {amt, vst, ord, shop_nm}

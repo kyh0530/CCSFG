@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객 기본 설정 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerBaseMng.jsx · 예전 화면 w_customer_base_mng (d_customer_use_style_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">고객 기본 설정</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 고객 기본 설정 · 최종 수정 2026-10-26</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>고객 포인트를 주거나 쓰는 <b>원인</b>(예: 생일 적립, 이벤트 적립)을 만들거나 고칠 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>화면을 열면 본사의 포인트 원인이 나옵니다. 다시 보려면 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>새로 만들려면 <span class="btn">신규</span>를 누릅니다. 표 맨 아래에 줄이 생깁니다.</li>
+    <li><b>명칭</b>은 꼭 넣어야 합니다. <b>유형</b>(이벤트적립·포인트사용), <b>포인트</b>, <b>순서</b>, <b>Memo</b>도 넣을 수 있습니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누른 뒤 확인합니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>ID</td><td>포인트 원인 번호. 새 줄에서 비워 두면 저장할 때 S00001, S00002 … 로 정해집니다</td></tr>
+    <tr><td>유형</td><td>이벤트적립 = 포인트를 줌, 포인트사용 = 포인트를 씀</td></tr>
+    <tr><td>포인트</td><td>이 원인으로 주거나 쓰는 포인트</td></tr>
+    <tr><td>사용</td><td>✔ = 쓰는 원인, 끄면 쓰지 않는 원인</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>ID 는 새 줄에서만 넣을 수 있습니다. 저장한 뒤에는 바꿀 수 없습니다.</li>
+    <li>명칭은 한글 25자, Memo 는 한글 100자까지 넣을 수 있습니다. 포인트·순서는 숫자만 넣습니다.</li>
+    <li>여기서 만든 원인은 본사의 모든 브랜드·매장에 같이 쓰입니다.</li>
+    <li>쓰지 않는 원인은 지우기보다 <b>사용</b> ✔ 를 끄는 것이 안전합니다. 이미 그 원인으로 쌓인 내역이 있을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

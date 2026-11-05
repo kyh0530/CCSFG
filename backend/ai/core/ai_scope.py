@@ -11,7 +11,7 @@ import os
 
 from ai.core.ai_errors import AiDenied
 
-CC_AUTH_TYPES = {"master", "date_pw", "admin", "bixdev"}
+from common_db import CC_AUTH_TYPES  # [CCSFG] CC 계정 종류 공통 (common_db)
 
 
 def is_cc_master(session: dict) -> bool:

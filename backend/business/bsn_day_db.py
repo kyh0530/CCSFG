@@ -10,7 +10,7 @@ import pyodbc
 from datetime import date
 from typing import Any, Dict, List
 
-from common_db import build_shop_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절
+from common_db import build_shop_filter, build_shop_seek_filter, apply_shop_seek_sql  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절 / [CCSFG 2026-10-21] 원장은 매장 ALL → 브랜드 매장 IN (Seek)
 
 
 def _rows_to_dict(cursor: pyodbc.Cursor) -> List[Dict[str, Any]]:
@@ -30,7 +30,7 @@ def fetch_day_bsn(
     - live_yn='N' 이면 취소 행 (프론트 cancelField)
     """
     # 매장 필터: 'ALL'/단일/멀티(콤마) 모두 처리 (build_shop_filter → IN 절)
-    shop_cond, shop_params = build_shop_filter(shop_id)
+    shop_cond, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id)
     params = [h_id, s_id] + shop_params + [bsn_dt]
 
     sql = f"""
@@ -71,7 +71,53 @@ def fetch_day_bsn(
                   AND  pos.pos_id  = bsn_mst.b_crg_pos_id
             ), bsn_mst.b_crg_pos_id)           AS b_crg_pos_id,
             bsn_mst.live_yn,
-            NULLIF(RTRIM(bsn_mst.stb_id), '')  AS stb_id
+            NULLIF(RTRIM(bsn_mst.stb_id), '')  AS stb_id,
+            -- [CCSFG 2026-10-23] PB d_bm_day 보이는 칸 중 없던 것 (docs/ccsfg-compare-bsn.md 1번, 39개). 위 칸은 모바일(DayBsnRtvMobile)도 써서 그대로 둠
+            ISNULL(bsn_mst.b_vos_amt, 0)       AS b_vos_amt,
+            ISNULL(bsn_mst.b_taxf_amt, 0)      AS b_taxf_amt,
+            ISNULL(bsn_mst.b_trd_amt, 0)       AS b_trd_amt,
+            ISNULL(bsn_mst.b_rcb_amt, 0)       AS b_rcb_amt,
+            ISNULL(bsn_mst.b_svc_crg_amt, 0)   AS b_svc_crg_amt,
+            bsn_mst.b_cash_rct_yn,
+            (SELECT ISNULL(del_nm, '원인미정') FROM del_pps WITH(NOLOCK)           -- PB 와 같은 하위 쿼리(취소 원인 이름)
+              WHERE del_pps.h_id = bsn_mst.h_id AND del_pps.s_id = bsn_mst.s_id
+                AND del_pps.del_id = bsn_mst.del_id AND del_pps.shop_id = 'ALL') AS del_id,
+            bsn_mst.stbmr_id,
+            bsn_mst.b_tax_st,
+            bsn_mst.b_tb_use_yn,
+            bsn_mst.b_crg_st,
+            bsn_mst.cs_id,
+            bsn_mst.cs_card_nb,
+            bsn_mst.b_bf_stb_id,
+            bsn_mst.b_bf_stb_st,
+            bsn_mst.b_suser_id,
+            bsn_mst.b_crg_suser_id,
+            ISNULL((
+                SELECT pos_nm FROM pos WITH(NOLOCK)
+                WHERE  pos.h_id    = bsn_mst.h_id
+                  AND  pos.s_id    = bsn_mst.s_id
+                  AND  pos.shop_id = bsn_mst.shop_id
+                  AND  pos.pos_id  = bsn_mst.b_odr_pos_id
+            ), bsn_mst.b_odr_pos_id)           AS b_odr_pos_id,
+            bsn_mst.b_bf_no,
+            bsn_mst.b_bf_spt_no,
+            bsn_mst.b_tick_crg_st,
+            CONVERT(VARCHAR(19), bsn_mst.b_tick_crg_dt, 120) AS b_tick_crg_dt,
+            bsn_mst.csa_id,
+            bsn_mst.css_id,
+            bsn_mst.b_trn_yn,
+            CONVERT(VARCHAR(19), bsn_mst.b_trn_dt, 120)      AS b_trn_dt,
+            bsn_mst.b_rtn_st,
+            bsn_mst.b_rtn_id,
+            CONVERT(VARCHAR(19), bsn_mst.b_rtn_bsn_dt, 120)  AS b_rtn_bsn_dt,
+            bsn_mst.b_rtn_bsn_no,
+            bsn_mst.b_rtn_pt,
+            bsn_mst.memo,
+            bsn_mst.info,
+            bsn_mst.cret_usrid,
+            CONVERT(VARCHAR(19), bsn_mst.cret_dt, 120)       AS cret_dt,
+            bsn_mst.mod_usrid,
+            CONVERT(VARCHAR(19), bsn_mst.mod_dt, 120)        AS mod_dt
         FROM bsn_mst WITH(NOLOCK)
         WHERE h_id = ?
           AND s_id = ?
@@ -101,14 +147,7 @@ def fetch_dtl_goods(
         bsn_gd.SHOP_ID,
         shop.shop_nm                                        AS shop_shop_nm,
         shop.sort_no                                        AS shop_sort_no,
-        ISNULL((
-            SELECT b_vst_cnt FROM bsn_mst WITH(NOLOCK)
-            WHERE  bsn_mst.h_id    = bsn_gd.h_id
-              AND  bsn_mst.s_id    = bsn_gd.s_id
-              AND  bsn_mst.shop_id = bsn_gd.shop_id
-              AND  bsn_mst.bsn_dt  = bsn_gd.bsn_dt
-              AND  bsn_mst.bsn_no  = bsn_gd.bsn_no
-        ), 0)                                               AS b_vst_cnt,
+        ISNULL(bsn_mst.b_vst_cnt, 0)                        AS b_vst_cnt,
         CONVERT(varchar(10), bsn_gd.BSN_DT, 120)           AS bsn_dt,
         bsn_gd.BSN_NO,
         bsn_gd.BG_NO,
@@ -123,7 +162,19 @@ def fetch_dtl_goods(
         bsn_gd.BG_UC,
         bsn_gd.BG_AMT,
         bsn_gd.BG_GD_DST_AMT,
+        bsn_gd.DST_PER,
         bsn_gd.BG_DST_AMT,
+        bsn_gd.BG_DST_YN,
+        -- [CCSFG 2026-10-29 고객 요청] 상품 줄 고객ID 가 비면 영수증(bsn_mst) 고객ID — POS 는 고객을 영수증에 저장
+        CASE WHEN bsn_gd.CS_ID IS NOT NULL AND bsn_gd.CS_ID <> '' THEN bsn_gd.CS_ID ELSE bsn_mst.cs_id END AS cs_id,
+        bsn_gd.BG_ORD_SORT_NO,
+        bsn_gd.MEMO,
+        goods.GD_KR_NM                                     AS goods_gd_kr_nm,
+        goods.GD_UNIT_NM                                   AS goods_gd_unit_nm,
+        goods.GD_KEEP_DESC                                 AS goods_gd_keep_desc,
+        goods.GD_ORIGIN_NM                                 AS goods_gd_origin_nm,
+        goods.GD_REGION_NM                                 AS goods_gd_region_nm,
+        goods.GD_REGION_DTL_NM                             AS goods_gd_region_dtl_nm,
         bsn_gd.BG_REAL_AMT - bsn_gd.BG_DST_AMT            AS bg_real_amt,
         bsn_gd.BG_VOS_AMT,
         bsn_gd.BG_TAX_AMT,
@@ -178,6 +229,12 @@ def fetch_dtl_goods(
         ON  shop.h_id    = bsn_gd.h_id
         AND shop.s_id    = bsn_gd.s_id
         AND shop.shop_id = bsn_gd.shop_id
+    LEFT OUTER JOIN bsn_mst WITH(NOLOCK)                    -- 객수·고객ID (기본 키로 1행)
+        ON  bsn_mst.h_id    = bsn_gd.h_id
+        AND bsn_mst.s_id    = bsn_gd.s_id
+        AND bsn_mst.shop_id = bsn_gd.shop_id
+        AND bsn_mst.bsn_dt  = bsn_gd.bsn_dt
+        AND bsn_mst.bsn_no  = bsn_gd.bsn_no
     LEFT OUTER JOIN goods WITH(NOLOCK)
         ON  goods.h_id    = bsn_gd.h_id
         AND goods.s_id    = bsn_gd.s_id
@@ -195,12 +252,9 @@ def fetch_dtl_goods(
              bsn_gd.bsn_dt, bsn_gd.bsn_no, bsn_gd.bg_no
     """
     cur = conn.cursor()
-    cur.execute(
-        sql,
-        shop_id,                                          # goods.shop_id CASE용
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [shop_id,                                          # goods.shop_id CASE용
         h_id, s_id, shop_id, shop_id,                   # WHERE 조건
-        f"{fm_dt} 00:00:00", f"{to_dt} 23:59:59",
-    )
+        f"{fm_dt} 00:00:00", f"{to_dt} 23:59:59"]))
     return _rows_to_dict(cur)
 
 
@@ -244,6 +298,7 @@ def fetch_dtl_discount(
         bsn_dst.BD_CCL_YN,
         bsn_dst.BD_APV_YN,
         bsn_dst.BD_BS_AMT,
+        bsn_dst.CS_ID,
         bsn_dst.LIVE_YN,
         bsn_dst.MEMO,
         bsn_dst.CRET_USRID,
@@ -305,8 +360,11 @@ def fetch_dtl_charge(
         bsn_crg.BC_TAXF_AMT,
         bsn_crg.BC_SVC_CRG_AMT,
         bsn_crg.BC_PNT_AMT,
+        bsn_crg.ACQ_ID,
         bsn_crg.ACQ_NM,
         bsn_crg.ISU_NM,
+        bsn_crg.BC_OTD_NM,
+        bsn_crg.MEMO,
         bsn_crg.BC_CARD_NB,
         CONVERT(varchar(19), bsn_crg.BC_APV_DT, 120)       AS bc_apv_dt,
         bsn_crg.BC_APV_NB,
@@ -336,11 +394,8 @@ def fetch_dtl_charge(
              bsn_crg.bsn_dt, bsn_crg.bsn_no, bsn_crg.bc_no
     """
     cur = conn.cursor()
-    cur.execute(
-        sql,
-        h_id, s_id, shop_id, shop_id,
-        f"{fm_dt} 00:00:00", f"{to_dt} 23:59:59",
-    )
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id,
+        f"{fm_dt} 00:00:00", f"{to_dt} 23:59:59"]))
     return _rows_to_dict(cur)
 
 

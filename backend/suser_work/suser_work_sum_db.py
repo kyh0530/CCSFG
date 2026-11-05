@@ -23,6 +23,7 @@
 from decimal import Decimal
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 
 
 def fetch_work_summary(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
@@ -115,13 +116,13 @@ def fetch_work_summary(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
                   CASE WHEN u.SORT_NO  IS NULL THEN 1 ELSE 0 END, u.SORT_NO,  u.SUSER_NM,
                   a.SUSER_ID
     """
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         h_id, s_id, shop_id, shop_id, from_dt, to_dt,
         suser_id, suser_id, suser_shop_id, suser_shop_id,
         susermr_emp_id, susermr_emp_id,
         h_id, s_id,          # SUSER JOIN
         h_id, s_id,          # SHOP JOIN
-    ))
+    )))
     columns = [desc[0] for desc in cur.description]
     rows = []
     for row in cur.fetchall():

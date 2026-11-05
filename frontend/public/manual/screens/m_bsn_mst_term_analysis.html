@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>기간 대비 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMstTermAnalysis.jsx · 예전 화면 w_bsn_mst_term_analysis -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">기간 대비 분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 기간 대비 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>이번 주·이번 달·올해 매출을 <b>지난 기간과 비교</b>할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다. 매장은 전체로 두어도 됩니다.</li>
+    <li><b>기준일</b>을 고릅니다. 처음에는 오늘입니다. 이 날짜가 들어 있는 주·달·해가 비교 기준이 됩니다.</li>
+    <li>위쪽 탭에서 <b>주간</b> / <b>월간</b> / <b>연간</b> 중 하나를 누릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다. 탭 오른쪽에 기준 기간이 나옵니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>어떤 기간을 비교하나요</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>주간</td><td>기준일이 있는 주(일요일~토요일)를 <b>전주 · 전월 · 전년</b>의 같은 때와 비교</td></tr>
+    <tr><td>월간</td><td>기준일이 있는 달(1일~말일)을 <b>전월 · 전년</b>과 비교</td></tr>
+    <tr><td>연간</td><td>기준일이 있는 해(1월~12월)를 <b>전년 · 전전년</b>과 비교</td></tr>
+  </table>
+
+  <h3>칸</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>판매횟수 ~ 반품금액</td><td>판매횟수 · 판매총액 · 매출금액 · 상품할인 · 주문할인 · 현금결제 · 카드결제 · 포장/배달/매장 횟수 · 방문객수 · 반품횟수 · 반품금액</td></tr>
+    <tr><td>증감율</td><td>바로 아랫줄보다 몇 % 늘었는지. 예: 윗줄 110, 아랫줄 100 → 10%. 판매횟수·판매총액·매출금액만 계산합니다. 아랫줄이 0 이면 0 으로 나옵니다.</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>마감한 날</b>의 매출만 나옵니다. 아직 마감하지 않은 날은 빠집니다.</li>
+    <li>증감율은 <b>바로 위아래 줄끼리</b> 비교합니다. 그래서 주간 탭의 두 번째 증감율은 '전월과 비교한 전주'입니다. 예전 프로그램과 같습니다.</li>
+    <li>탭을 바꿔도 저절로 다시 조회하지 않습니다. 기준일이나 매장을 바꿨으면 그 탭에서 조회를 다시 누르세요.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

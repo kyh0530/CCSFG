@@ -64,7 +64,7 @@ const COLUMNS = [
   */
   { key: 'SUW_ABS_YN', label: '결근', width: 50, type: 'select', editable: true,
     options: [{ value: 'Y', label: 'Y' }, { value: 'N', label: 'N' }, { value: '', label: '' }] },
-  { key: 'MEMO', label: '메모', width: 150, editable: true },
+  { key: 'MEMO', label: '메모', width: 150, editable: true, maxBytes: 200 },   // [CCSFG] SUSER_WORK.MEMO varchar(200) (sys.columns)
   /* ── 모바일 출퇴근 위치·기기 정보 (읽기전용, 시스템 기록) ──
      기기번호는 폰마다 한 번 발급해 저장해두는 고유번호(UUID).
      같은 번호가 서로 다른 직원 행에 보이면 한 폰으로 찍은 것 → 대리출석 색출.

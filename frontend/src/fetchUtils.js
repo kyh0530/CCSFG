@@ -23,13 +23,46 @@
  */
 
 import { useRef, useEffect, useCallback } from 'react';
+import { sqlViewHeaders } from './sqlView';
+
+/* ── [CCSFG 2026-10-16] 조회 중단 — 진행 중인 요청을 화면별로 기억했다가 [조회 중단]으로 취소 ──
+ *  - Mdi.jsx 가 지금 열린 화면(메뉴 ID)을 렌더 중에 알려 준다: setActiveScreen(id)
+ *  - apiFetchRaw 는 요청마다 내부 AbortController 를 만들어 '보낸 화면'과 함께 등록 (호출한 쪽 signal 이 끊기면 같이 끊김)
+ *  - LoadingOverlay 의 [조회 중단] → abortScreenRequests(): 지금 화면의 **조회(GET) 요청만** 취소 (다른 탭·저장 요청은 그대로)
+ *    저장(POST 등) 중에 끊으면 서버는 저장했는데 화면은 실패로 보일 수 있어 끊지 않는다 — 진행 중인 것이 저장뿐이면 버튼도 안 보임
+ *  - 취소된 요청은 AbortError(메시지 USER_ABORT_MSG)로 끝난다 → useAbort.apiFetch 는 null, 오류 창은 errorText 가 '조회를 중단했습니다.'
+ *  ※ 브라우저가 기다리기를 멈추는 것이다. 서버에서 이미 시작된 DB 조회는 끝날 때까지(최대 conn.timeout 120초) 돈다.
+ */
+export const USER_ABORT_MSG = '조회를 중단했습니다.';
+let activeScreen = '';
+const inflight = new Map();   // AbortController → { screen: 보낸 화면 ID, get: 조회(GET) 요청인지 }
+
+export const setActiveScreen = (id) => { activeScreen = id || ''; };
+
+/** 지금 화면에 끊을 수 있는(조회) 요청이 있는지 — [조회 중단] 버튼 표시용 */
+export const hasAbortableRequests = (screen = activeScreen) => {
+  for (const v of inflight.values()) if (v.screen === screen && v.get) return true;
+  return false;
+};
+
+export const abortScreenRequests = (screen = activeScreen) => {
+  let n = 0;
+  inflight.forEach((v, ctrl) => {
+    if (v.screen === screen && v.get) {
+      try { ctrl.abort(new DOMException(USER_ABORT_MSG, 'AbortError')); } catch { ctrl.abort(); }
+      inflight.delete(ctrl);
+      n += 1;
+    }
+  });
+  return n;
+};
 
 /**
  * API 호출 (단독 사용 – AbortController 직접 관리 시)
  * @param {string} url - API 경로 (예: '/api/xxx/list')
  * @param {Object|null} params - URLSearchParams로 변환할 쿼리 파라미터 (GET용, null이면 생략)
- * @param {Object} options - fetch 옵션 오버라이드 (method, body, headers, signal 등)
- * @returns {Promise<any>} 응답 JSON
+ * @param {Object} options - fetch 옵션 오버라이드 (method, body, headers, signal 등), responseType: 'blob' 이면 Blob 반환
+ * @returns {Promise<any>} 응답 JSON (responseType 'blob' 이면 Blob)
  * @throws {Error} HTTP 에러 시 detail 메시지 포함
  */
 export async function apiFetchRaw(url, params = null, options = {}) {
@@ -48,7 +81,32 @@ export async function apiFetchRaw(url, params = null, options = {}) {
     };
   }
 
-  const res = await fetch(fullUrl, fetchOpts);
+  // [CCSFG] CC 계정만: 지금 화면 메뉴 ID → 서버가 조회 SQL 을 화면별로 기록 ([SQL 보기], sqlView.js)
+  const sv = sqlViewHeaders();
+  if (sv['X-Screen-Id'] && !(options.headers && options.headers['X-Screen-Id'])) {
+    fetchOpts.headers = { ...(fetchOpts.headers || {}), ...sv };
+  }
+
+  // 조회 중단용 등록 — 호출한 쪽의 signal 도 그대로 따른다
+  const ctrl = new AbortController();
+  const outer = options.signal;
+  if (outer) {
+    if (outer.aborted) ctrl.abort(outer.reason);
+    else outer.addEventListener('abort', () => ctrl.abort(outer.reason), { once: true });
+  }
+  inflight.set(ctrl, { screen: activeScreen, get: String(options.method || 'GET').toUpperCase() === 'GET' });
+  fetchOpts.signal = ctrl.signal;
+
+  let res;
+  try {
+    res = await fetch(fullUrl, fetchOpts);
+  } catch (e) {
+    inflight.delete(ctrl);
+    if (ctrl.signal.aborted && ctrl.signal.reason?.message === USER_ABORT_MSG) {
+      throw new DOMException(USER_ABORT_MSG, 'AbortError');
+    }
+    throw e;
+  }
 
   if (!res.ok) {
     // 세션 만료: /auth/me 는 최초 진입 시 정상적으로 401이 날 수 있어 조용히 처리
@@ -63,10 +121,21 @@ export async function apiFetchRaw(url, params = null, options = {}) {
     } else if (detail && typeof detail === 'object') {
       detail = JSON.stringify(detail);
     }
+    inflight.delete(ctrl);
     throw new Error(detail || `HTTP ${res.status}`);
   }
 
-  return res.json();
+  try {
+    // [CCSFG 2026-11-04] options.responseType === 'blob' → 파일 받기 (사용: ShopInfoRtv 첨부파일)
+    return options.responseType === 'blob' ? await res.blob() : await res.json();
+  } catch (e) {
+    if (ctrl.signal.aborted && ctrl.signal.reason?.message === USER_ABORT_MSG) {
+      throw new DOMException(USER_ABORT_MSG, 'AbortError');
+    }
+    throw e;
+  } finally {
+    inflight.delete(ctrl);
+  }
 }
 
 /**

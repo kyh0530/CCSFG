@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POS PLU 구성 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GoodsEasyCret.jsx (webCC 상품 PLU 관리 — PB w_goods_easy_cret_plu 기능 포함) · 메뉴 m_posplu구성 → ccsfgMenuMap 별칭 m_goods_easy_cret.
+     2026-10-29: 가상분류 공백 추가 때 공백상품이 없으면 SPC+3자리로 자동 생성(PB wf_spc_gd_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">POS PLU 구성</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › POS PLU 구성 · 최종 수정 2026-10-29</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>POS 화면에 보이는 상품 버튼(PLU)의 순서·색·크기를 정할 때</li>
+    <li>분류(소분류) 버튼의 순서와, 한 화면에 상품 버튼을 몇 칸·몇 줄 보일지 정할 때</li>
+    <li>여러 분류의 상품을 모아 보여 주는 PLU(가상)분류를 만들 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 상품 버튼 배치</h2>
+  <ol>
+    <li>브랜드·매장을 고르고 <span class="btn go">조회</span>를 누릅니다. 위쪽에 분류 버튼이 나옵니다.</li>
+    <li>분류를 누르면 그 분류의 상품 버튼이 POS 화면 모양 그대로 나옵니다.</li>
+    <li>상품 버튼을 끌어 다른 자리에 놓으면 순서가 바뀝니다. 분류 버튼도 끌어서 순서를 바꿀 수 있습니다.</li>
+    <li>상품을 고르고 <span class="btn">공백생성</span>을 누르면 그 뒤에 빈 칸이 생깁니다.</li>
+    <li>오른쪽 설정에서 <b>가로·세로</b>(한 줄 칸수 3~8칸, 줄수), <b>바탕·글자색</b>, <b>상품 글자크기</b>를 고릅니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — PLU(가상)분류</h2>
+  <ol>
+    <li>분류명 칸에 이름을 넣고 <span class="btn">추가</span>를 누르면 PLU(가상)분류가 생깁니다.</li>
+    <li>그 분류를 고른 뒤 왼쪽 상품 목록에서 상품을 끌어다 놓거나 두 번 누르면 들어갑니다. 상품 목록은 대·중·소분류와 상품명/ID/바코드로 거를 수 있습니다.</li>
+    <li>빈 칸이 필요하면 <span class="btn">공백생성</span>을 누릅니다. 매장에 공백 상품이 없으면 자동으로 하나 만들어 씁니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>일반 분류의 상품은 여기서 지우지 않고 화면에서 숨기기만 합니다. PLU(가상)분류는 상품을 넣고 뺄 수 있습니다.</li>
+    <li>POS 선택 칸에서 기기를 고르면 그 기기에 나오는 분류만 보입니다(옆의 ? 도움말 참고).</li>
+    <li>다른 매장(또는 본사 기준)의 PLU 구성을 가져와 넣을 수도 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

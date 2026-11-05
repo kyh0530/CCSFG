@@ -6,6 +6,7 @@ bsn_mst_shop_term_db.py  –  본사 기간매출 조회 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -115,7 +116,7 @@ def fetch_shop_term(conn: pyodbc.Connection,
      ORDER BY SBD.sort_no, SBD.s_nm, shop.SORT_NO, shop.shop_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, s_id, b_id, b_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -329,3 +330,34 @@ def fetch_daily_sum(conn: pyodbc.Connection,
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, s_id, memo, fm_dt, to_dt))
     return _rows_to_list(cur)
+
+
+# ──────────────────────────────────────────────
+# PB 탭 '매장별 시간대 매출' 복원 (2026-10-26, docs/ccsfg-compare-bsn.md #17)
+#   PB w_bsn_mst_shop_term tabpage_3: d_bsn_mst_shop_tm_term(기간합계) / _day(일자별), 인자 (h, s, shop, sbt_st, 시작, 끝)
+#   sbt_st: 결제시간 'STS'(PB 기본) / 주문시간 'STO'. 교차표(열 = 시간대 분류 tmmr_nm, 값 10개) → pbdw_db.crosstab
+#   브랜드가 비면 PB 처럼 본사 전체 — 원장(STT_BSN_TM)을 매장으로 찾게 브랜드별로 나눠 조회(common_db.brand_ids_for_seek)
+# ──────────────────────────────────────────────
+DW_TM = {"sum": "d_bsn_mst_shop_tm_term", "day": "d_bsn_mst_shop_tm_term_day"}
+TM_VALUES = ["sbt_real_amt", "sbt_ord_cnt", "sbt_vst_cnt", "sbt_ccl_cnt", "sbt_rcb_amt",
+             "sbt_cash_amt", "sbt_crt_amt", "sbt_etc_amt", "sbt_ccl_amt", "dst_amt"]   # PB values 순서
+
+
+def fetch_shop_tm(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, sbt_st: str, fm_dt: str, to_dt: str, kind: str) -> dict:
+    from common_db import brand_ids_for_seek, shop_ids_for_seek
+    from pbdw import pbdw_db
+    dw = DW_TM[kind]
+    src = []
+    for sid in brand_ids_for_seek(conn, h_id, s_id):
+        ids = shop_ids_for_seek(conn, h_id, sid, shop_id)
+        if not ids:
+            continue
+        args = {"h_id": h_id, "s_id": sid, "shop_id": shop_id, "sbt_st": sbt_st, "fm_dt": fm_dt, "to_dt": to_dt}
+        src += pbdw_db.retrieve(conn, dw, args, seek_shops=ids if shop_id == "ALL" else None, by_name=True)
+    for r in src:
+        if hasattr(r.get("bsn_dt"), "isoformat"):
+            r["bsn_dt"] = r["bsn_dt"].isoformat()[:10]
+        if r.get("tmmr_nm") is None:
+            r["tmmr_nm"] = ""
+    rows = ["shop_nm", "bsn_dt"] if kind == "day" else ["shop_nm"]   # PB rows = shop_shop_nm(, stt_bsn_tm_bsn_dt)
+    return pbdw_db.crosstab(src, rows, ["tmmr_nm"], TM_VALUES)

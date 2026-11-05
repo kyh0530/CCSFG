@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCSFG 디자인 시안 v2</title>
+<!--
+  CCSFG 디자인 시안 v2 — 정적 페이지, 브라우저로 바로 열기
+  · 확정(2026-10-13): 로그인 B안 + 메인·세부 화면 B 테마(깊은 녹색 상단 띠·금색 가는 선·명조 제목, 작업 영역은 밝게). A안은 보관용
+  · 기준: 신화푸드 홈페이지 https://gosfg.co.kr (CI 컬러 #184221·#A5A099, 베이지 #C8C0B5,
+          본문 NanumSquare / 제목 나눔명조 — 사이트 CSS 에서 확인)
+  · 화면: #login 로그인 A(중후·성장) / #login-b 로그인 B(고급 외식·사업 방향 배경) / #main 메인(PB w_mdi_main 구성) / #detail 세부(일 매출 현황, PB w_bsn_mst_day)
+  · 숫자·매장명은 모두 예시. 로고는 공식 파일 수령 전까지 글자 워드마크로 대신함.
+  · v1(어두운 녹색 사이드바): ccsfg-sample-day-bsn.html
+-->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/moonspam/NanumSquare@2.0/nanumsquare.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&display=swap">
+<style>
+:root {
+  --sfg-primary: #184221;      /* CI 다크 그린 */
+  --sfg-primary-hover: #10301A;
+  --sfg-primary-soft: #EDF3EE; /* 선택 메뉴·선택 행 */
+  --sfg-primary-faint: #F5F8F5;
+  --sfg-beige: #C8C0B5;        /* 사이트 보조색: 구분선·강조선 */
+  --sfg-beige-soft: #F1EEE9;
+  --sfg-gray: #A5A099;         /* CI 웜 그레이 */
+  --sfg-bg: #F7F6F4;
+  --sfg-surface: #FFFFFF;
+  --sfg-border: #E4E0DA;
+  --sfg-text: #1A1A1A;
+  --sfg-muted: #6E6A64;
+  --sfg-danger: #B42318;
+  --sfg-font: 'NanumSquare', 'Malgun Gothic', sans-serif;
+  --sfg-serif: 'Nanum Myeongjo', 'NanumMyeongjo', serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { font-family: var(--sfg-font); color: var(--sfg-text); background: var(--sfg-bg);
+       font-size: 13px; font-variant-numeric: tabular-nums; }
+button { font-family: inherit; cursor: pointer; }
+.view { display: none; height: 100vh; }
+.view.on { display: flex; }
+
+/* ── 시안 전환 바 (시안 확인용, 실제 화면 아님) ── */
+.mock-switch { position: fixed; right: 14px; bottom: 14px; z-index: 50; display: flex; gap: 4px;
+  background: #fff; border: 1px solid var(--sfg-border); border-radius: 8px; padding: 4px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.mock-switch a { font-size: 12px; padding: 5px 10px; border-radius: 5px; color: var(--sfg-muted); text-decoration: none; }
+.mock-switch a.on { background: var(--sfg-primary); color: #fff; }
+
+/* ═════════════ 로그인 공통 부품 ═════════════ */
+.wordmark { font-family: var(--sfg-serif); font-weight: 800; letter-spacing: 2px; color: var(--sfg-primary); }
+.wordmark { font-size: 34px; }
+.field { margin-top: 18px; }
+.field label { display: block; font-size: 12px; color: var(--sfg-muted); margin-bottom: 6px; font-weight: 700; }
+.field input, .field select { width: 100%; height: 44px; border: 1px solid var(--sfg-border); border-radius: 6px;
+  padding: 0 14px; font-size: 14px; font-family: inherit; background: #fff; }
+.field input:focus, .field select:focus { outline: none; border-color: var(--sfg-primary); box-shadow: 0 0 0 3px rgba(24,66,33,.10); }
+.login-opts { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--sfg-muted); }
+.login-opts .checks { display: flex; gap: 14px; }
+.login-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.login-opts input { accent-color: var(--sfg-primary); }
+.login-opts .link { color: var(--sfg-primary); text-decoration: none; font-weight: 700; }
+.login-err { margin-top: 14px; padding: 9px 12px; border-radius: 6px; background: #FDF1F0; color: var(--sfg-danger); font-size: 12px; }
+.login-err span { color: #C9A7A3; }
+.btn-primary { margin-top: 22px; width: 100%; height: 48px; border: none; border-radius: 6px; background: var(--sfg-primary);
+  color: #fff; font-size: 15px; font-weight: 800; letter-spacing: 1px; }
+.btn-primary:hover { background: var(--sfg-primary-hover); }
+
+/* ═════════════ 로그인 A안 (중후 · 성장) ═════════════ */
+#login { --gold: #C9B48A; background: #F6F3EE; }
+.la-left { flex: 1.5; position: relative; overflow: hidden; color: #EFE9DD;
+  background: linear-gradient(135deg, #0E2814 0%, #153A1D 55%, #184221 100%);
+  display: flex; flex-direction: column; justify-content: space-between; padding: 44px 64px 40px; }
+.la-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.la-top, .la-copy, .la-mods { position: relative; z-index: 1; }
+.la-top { display: flex; align-items: center; gap: 16px; }
+.la-left .wordmark { color: #F4EFE4; font-size: 30px; }
+.la-sep { width: 1px; height: 18px; background: rgba(201,180,138,.5); }
+.la-sys { font-size: 12px; letter-spacing: 6px; color: var(--gold); font-weight: 700; }
+.la-eyebrow { font-size: 11px; letter-spacing: 4px; color: var(--gold); font-weight: 700; }
+.la-eyebrow.dark { color: #8C7A55; }
+.la-copy { margin-top: -60px; max-width: 520px; }
+.la-copy h2 { margin-top: 18px; font-family: var(--sfg-serif); font-weight: 800; font-size: 52px; line-height: 1.28;
+  color: #F7F2E8; letter-spacing: -1px; text-shadow: 0 2px 18px rgba(0,0,0,.25); }
+.la-bar { margin-top: 26px; width: 64px; height: 4px; background: var(--gold); }
+.la-copy p { margin-top: 22px; font-size: 15px; line-height: 1.85; color: rgba(239,233,221,.78); }
+.la-mods { display: flex; gap: 0; border-top: 1px solid rgba(201,180,138,.35); padding-top: 18px; max-width: 640px; }
+.la-mods div { flex: 1; padding: 0 14px; border-left: 1px solid rgba(201,180,138,.22); }
+.la-mods div:first-child { padding-left: 0; border-left: none; }
+.la-mods b { display: block; font-size: 14px; font-weight: 800; color: #F4EFE4; }
+.la-mods span { display: block; margin-top: 3px; font-size: 11px; letter-spacing: 2px; color: var(--gold); }
+
+.la-right { width: 520px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  background: #F6F3EE; border-left: 4px solid var(--gold); }
+.la-form { width: 380px; }
+.la-form h1 { margin-top: 10px; font-family: var(--sfg-serif); font-size: 38px; font-weight: 800; color: #12301A; letter-spacing: -.5px; }
+.la-sub { margin-top: 8px; font-size: 13px; color: var(--sfg-muted); }
+.la-field { margin-top: 24px; }
+.la-field label { display: block; font-size: 12px; font-weight: 800; color: #3A3733; margin-bottom: 8px; }
+.la-field input { width: 100%; height: 50px; border: 1px solid #D8D1C5; border-bottom: 2px solid #12301A; background: #fff;
+  padding: 0 16px; font-size: 15px; font-family: inherit; color: var(--sfg-text); border-radius: 2px; }
+.la-field input:focus { outline: none; border-color: var(--sfg-primary); border-bottom-color: var(--gold); box-shadow: 0 0 0 3px rgba(24,66,33,.08); }
+#login .login-opts { margin-top: 14px; }
+.la-btn { margin-top: 24px; width: 100%; height: 56px; border: none; border-radius: 2px; background: #12301A; color: #F4EFE4;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 22px;
+  font-size: 16px; font-weight: 800; letter-spacing: 4px; box-shadow: 0 10px 24px rgba(18,48,26,.25); }
+.la-btn .arr { color: var(--gold); font-size: 20px; letter-spacing: 0; transition: transform .2s; }
+.la-btn:hover { background: var(--sfg-primary); }
+.la-btn:hover .arr { transform: translateX(4px); }
+.la-foot { margin-top: 40px; padding-top: 16px; border-top: 1px solid #E2DBCF; font-size: 11px; color: #9C968E; line-height: 1.7; }
+
+/* ═════════════ 로그인 B안 (고급 외식) ═════════════ */
+#login-b { --gold: #C9B48A; --gold-deep: #A8925F; --ivory: #FAF7F1; background: var(--ivory); }
+.lb-left { flex: 1.25; position: relative; overflow: hidden; background: #184221; color: #EFE9DD;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 44px 64px 40px; }
+.lb-sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lb-top, .lb-copy, .lb-biz { position: relative; z-index: 1; }
+.lb-top { display: flex; align-items: baseline; gap: 16px; }
+.lb-left .wordmark { color: #F4EFE4; font-size: 30px; }
+.lb-group { font-size: 11px; letter-spacing: 5px; color: var(--gold); }
+.lb-rule { display: flex; align-items: center; gap: 14px; color: var(--gold); font-family: var(--sfg-serif); font-size: 13px; letter-spacing: 3px; max-width: 360px; }
+.lb-rule i { flex: 1; height: 1px; background: var(--gold); opacity: .5; }
+.lb-copy { margin-top: -150px; }
+.lb-copy h2 { margin-top: 22px; font-family: var(--sfg-serif); font-weight: 800; font-size: 46px; line-height: 1.35; color: #F7F2E8; letter-spacing: -.5px; }
+.lb-copy p { margin-top: 18px; font-size: 14px; line-height: 1.9; color: rgba(239,233,221,.72); }
+.lb-biz { display: flex; border-top: 1px solid rgba(201,180,138,.35); padding-top: 18px;
+  margin: 0 -64px -40px; padding: 18px 64px 40px; background: linear-gradient(180deg, rgba(24,66,33,.82), #184221 60%); }
+.lb-biz div { flex: 1; padding-right: 18px; }
+.lb-biz div + div { padding-left: 18px; border-left: 1px solid rgba(201,180,138,.25); }
+.lb-biz b { display: block; font-family: var(--sfg-serif); font-size: 15px; color: var(--gold); font-weight: 800; letter-spacing: 1px; }
+.lb-biz span { display: block; margin-top: 6px; font-size: 11.5px; color: rgba(239,233,221,.6); line-height: 1.6; }
+
+.lb-right { width: 500px; flex-shrink: 0; position: relative; display: flex; align-items: center; justify-content: center; }
+.lb-card { width: 360px; padding: 34px 34px 26px; background: #fff; text-align: center;
+  border: 1px solid #E6DFD2; outline: 1px solid #E6DFD2; outline-offset: 6px; }
+.lb-orn { display: flex; align-items: center; gap: 12px; color: var(--gold-deep); font-size: 11px; letter-spacing: 3px; }
+.lb-orn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.lb-orn.small { margin-bottom: 10px; font-size: 10px; }
+.lb-sys { margin-top: 18px; font-size: 11px; letter-spacing: 6px; color: var(--sfg-gray); }
+.lb-card h1 { margin-top: 8px; font-family: var(--sfg-serif); font-size: 26px; font-weight: 800; color: var(--sfg-primary); letter-spacing: 1px; }
+.lb-field { margin-top: 22px; text-align: left; }
+.lb-field label { display: block; font-size: 11px; letter-spacing: 2px; color: var(--sfg-gray); font-weight: 700; }
+.lb-field input { width: 100%; height: 38px; border: none; border-bottom: 1px solid #D9D1C3; background: transparent;
+  font-size: 15px; font-family: inherit; padding: 0 2px; color: var(--sfg-text); }
+.lb-field input:focus { outline: none; border-bottom: 1.5px solid var(--gold-deep); }
+#login-b .login-opts { margin-top: 16px; }
+.lb-btn { margin-top: 24px; width: 100%; height: 48px; border: none; background: var(--sfg-primary); color: #F4EFE4;
+  font-family: var(--sfg-serif); font-size: 16px; font-weight: 800; letter-spacing: 8px; position: relative; }
+.lb-btn::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(201,180,138,.55); pointer-events: none; }
+.lb-btn:hover { background: var(--sfg-primary-hover); }
+.lb-brands { margin-top: 26px; font-size: 11px; color: #A39C91; line-height: 1.9; font-family: var(--sfg-serif); }
+.lb-foot { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 10.5px; color: #B0A99E; }
+
+/* ═════════════ 공통 앱 틀 (메인·세부) ═════════════ */
+.app { flex-direction: column; }
+.topbar { height: 56px; flex-shrink: 0; background: var(--sfg-surface); border-bottom: 1px solid var(--sfg-border);
+  display: flex; align-items: center; padding: 0 20px; gap: 18px; position: relative; }
+.topbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--sfg-primary); }
+.topbar .wordmark { font-size: 22px; }
+.topbar .sys { font-size: 12px; color: var(--sfg-gray); letter-spacing: 1px; padding-left: 14px; border-left: 1px solid var(--sfg-border); }
+.topbar .spacer { flex: 1; }
+.topbar .user { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--sfg-muted); }
+.topbar .user b { color: var(--sfg-text); font-size: 13px; }
+.topbar .chip { padding: 3px 8px; border-radius: 10px; background: var(--sfg-beige-soft); color: #7A7268; font-size: 11px; font-weight: 700; }
+.btn-ghost { height: 30px; padding: 0 12px; border: 1px solid var(--sfg-border); background: #fff; border-radius: 5px; font-size: 12px; color: var(--sfg-muted); }
+
+.body { flex: 1; min-height: 0; display: flex; }
+.side { width: 212px; flex-shrink: 0; background: var(--sfg-surface); border-right: 1px solid var(--sfg-border);
+  overflow-y: auto; padding: 12px 10px; }
+.side .grp { margin-bottom: 2px; }
+.side .p { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; font-weight: 700; font-size: 13px; color: #3A3733; }
+.side .p .ic { width: 22px; height: 22px; border-radius: 5px; background: var(--sfg-beige-soft); color: #8C867E;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.side .p.open { color: var(--sfg-primary); }
+.side .p.open .ic { background: var(--sfg-primary); color: #fff; }
+.side .p .chev { margin-left: auto; color: var(--sfg-gray); font-size: 11px; }
+.side .c { padding: 7px 10px 7px 42px; border-radius: 5px; font-size: 12.5px; color: var(--sfg-muted); position: relative; }
+.side .c:hover { background: var(--sfg-bg); color: var(--sfg-text); }
+.side .c.on { background: var(--sfg-primary-soft); color: var(--sfg-primary); font-weight: 800; }
+.side .c.on::before { content: ''; position: absolute; left: 30px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--sfg-primary); }
+.side .c.lock { color: #B9B4AD; }
+.side .c.lock::after { content: '준비중'; position: absolute; right: 8px; top: 8px; font-size: 10px; color: #C4BFB8; }
+.side .div { height: 1px; background: var(--sfg-border); margin: 4px 10px 4px 42px; }
+
+.work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabs { height: 38px; flex-shrink: 0; display: flex; align-items: flex-end; gap: 2px; padding: 0 12px; background: var(--sfg-bg); border-bottom: 1px solid var(--sfg-border); }
+.tab { height: 30px; padding: 0 12px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sfg-muted);
+  border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; }
+.tab.on { background: #fff; border-color: var(--sfg-border); color: var(--sfg-text); font-weight: 800; position: relative; top: 1px; }
+.tab.on::before { content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 2px; background: var(--sfg-primary); border-radius: 6px 6px 0 0; }
+.tab .x { color: var(--sfg-gray); }
+.page { flex: 1; min-height: 0; overflow: auto; background: #fff; display: flex; flex-direction: column; }
+
+/* 툴바 (PageToolbar 위치) */
+.toolbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--sfg-border); flex-wrap: wrap; }
+.toolbar label { font-size: 12px; color: var(--sfg-muted); font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.sel, .inp { height: 30px; border: 1px solid var(--sfg-border); border-radius: 5px; padding: 0 10px; font-size: 12.5px; font-family: inherit; background: #fff; color: var(--sfg-text); }
+.toolbar .grow { flex: 1; }
+.radio { display: inline-flex; border: 1px solid var(--sfg-border); border-radius: 5px; overflow: hidden; }
+.radio span { padding: 6px 10px; font-size: 12px; color: var(--sfg-muted); }
+.radio span.on { background: var(--sfg-primary-soft); color: var(--sfg-primary); font-weight: 800; }
+.tbtn { height: 30px; min-width: 52px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--sfg-border); background: #fff; font-size: 12px; color: #4A4640; font-weight: 700; }
+.tbtn.dis { color: #C9C4BD; }
+.tbtn.go { background: var(--sfg-primary); border-color: var(--sfg-primary); color: #fff; }
+
+/* ── 메인(대시보드) ── */
+.dash { padding: 16px; background: var(--sfg-bg); flex: 1; display: grid; gap: 14px;
+  grid-template-columns: 1.6fr 1fr 1fr; grid-template-rows: auto 1fr; }
+.card { background: #fff; border: 1px solid var(--sfg-border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.card h3 { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.card h3::before { content: ''; width: 3px; height: 13px; background: var(--sfg-primary); border-radius: 2px; }
+.card h3 .unit { margin-left: auto; font-size: 11px; color: var(--sfg-gray); font-weight: 400; }
+.kpis { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.kpi { background: #fff; border: 1px solid var(--sfg-border); border-radius: 10px; padding: 14px 16px; }
+.kpi .l { font-size: 11px; color: var(--sfg-muted); font-weight: 700; }
+.kpi .v { margin-top: 6px; font-size: 22px; font-weight: 800; letter-spacing: -.5px; }
+.kpi .v small { font-size: 12px; font-weight: 400; color: var(--sfg-muted); margin-left: 2px; }
+.kpi .s { margin-top: 4px; font-size: 11px; color: var(--sfg-muted); }
+.up { color: var(--sfg-primary); font-weight: 800; } .dn { color: var(--sfg-danger); font-weight: 800; }
+.bars .row { display: grid; grid-template-columns: 96px 1fr 64px; align-items: center; gap: 8px; height: 22px; font-size: 12px; }
+.bars .nm { color: #4A4640; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bars .track { height: 10px; background: var(--sfg-beige-soft); border-radius: 5px; overflow: hidden; }
+.bars .fill { height: 100%; background: var(--sfg-primary); border-radius: 5px; }
+.bars .row:nth-child(n+4) .fill { background: #5E7A63; }
+.bars .row:nth-child(n+7) .fill { background: var(--sfg-gray); }
+.bars .amt { text-align: right; font-weight: 700; }
+.donut-wrap { display: flex; align-items: center; gap: 16px; }
+.legend { font-size: 12px; display: grid; gap: 8px; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.legend b { margin-left: 6px; }
+.top5 li { list-style: none; display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--sfg-border); font-size: 12px; }
+.top5 li:last-child { border-bottom: none; }
+.top5 .rk { width: 20px; height: 20px; border-radius: 50%; background: var(--sfg-beige-soft); color: #7A7268; font-weight: 800; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.top5 li:first-child .rk { background: var(--sfg-primary); color: #fff; }
+.notice li { list-style: none; display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--sfg-bg); font-size: 12px; }
+.notice .d { color: var(--sfg-gray); width: 72px; flex-shrink: 0; }
+.notice .new { font-size: 10px; color: #fff; background: var(--sfg-danger); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; font-size: 11px; }
+.cal .h { text-align: center; color: var(--sfg-gray); font-weight: 700; padding-bottom: 2px; }
+.cal .d { border: 1px solid var(--sfg-border); border-radius: 5px; padding: 4px 6px; min-height: 40px; }
+.cal .d .n { color: var(--sfg-muted); }
+.cal .d .a { text-align: right; font-weight: 800; margin-top: 4px; }
+.cal .d.sun .n { color: var(--sfg-danger); }
+.cal .d.today { border-color: var(--sfg-primary); background: var(--sfg-primary-faint); }
+.cal .d.empty { border: none; }
+
+/* ── 세부(그리드) ── */
+.grid-wrap { flex: 1; min-height: 0; overflow: auto; }
+table.g { border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 100%; }
+table.g th { position: sticky; top: 0; background: #F4F2EE; color: #4A4640; font-weight: 800; height: 32px; padding: 0 10px;
+  border-bottom: 1px solid var(--sfg-beige); border-right: 1px solid #ECE8E2; white-space: nowrap; text-align: center; }
+table.g td { height: 29px; padding: 0 10px; border-bottom: 1px solid #EFEDE9; border-right: 1px solid #F3F1EE; white-space: nowrap; }
+table.g tbody tr:hover td { background: var(--sfg-primary-faint); }
+table.g tbody tr.row-sel td { background: var(--sfg-primary-soft); }
+table.g td.n { text-align: right; } table.g td.c { text-align: center; }
+table.g td.neg { color: var(--sfg-danger); }
+table.g tfoot td { position: sticky; bottom: 0; background: #F4F2EE; font-weight: 800; border-top: 1px solid var(--sfg-beige); height: 32px; }
+.statusbar { height: 30px; flex-shrink: 0; border-top: 1px solid var(--sfg-border); display: flex; align-items: center; gap: 16px; padding: 0 16px; font-size: 11.5px; color: var(--sfg-muted); }
+
+/* ═════════════ 업무 화면 B 테마 (로그인 B안과 같은 결) ═════════════
+   · 녹색은 상단 띠·주요 버튼·선택 표시에만. 작업 영역은 아이보리·흰색으로 밝게
+   · 금색 가는 선, 명조 제목, 메뉴판식 이중 테두리 */
+.app { --gold: #C9B48A; --gold-deep: #A8925F; --ivory: #FBF8F2; --line: #E6DFD2; }
+
+/* 상단 띠 */
+.app .topbar { height: 58px; background: #184221; border-bottom: none; }
+.app .topbar::after { height: 1px; background: var(--gold); opacity: .8; }
+.app .topbar .wordmark { color: #F4EFE4; font-size: 24px; }
+.app .topbar .sys { color: var(--gold); border-left-color: rgba(201,180,138,.4); letter-spacing: 5px; font-size: 11px; }
+.app .topbar .user { color: rgba(239,233,221,.7); }
+.app .topbar .user b { color: #F4EFE4; font-family: var(--sfg-serif); }
+.app .topbar .chip { background: transparent; border: 1px solid rgba(201,180,138,.6); color: var(--gold); }
+.app .btn-ghost { background: transparent; border-color: rgba(201,180,138,.45); color: #EFE9DD; }
+
+/* 사이드 메뉴 */
+.app .side { background: var(--ivory); border-right: 1px solid var(--line); padding-top: 16px; }
+.app .side .p { font-family: var(--sfg-serif); font-size: 14px; color: #3A3733; letter-spacing: .3px; }
+.app .side .p .ic { background: transparent; border: 1px solid var(--line); color: var(--gold-deep); font-family: var(--sfg-font); }
+.app .side .p.open { color: #184221; }
+.app .side .p.open .ic { background: #184221; border-color: #184221; color: var(--gold); }
+.app .side .c.on { background: #fff; color: #184221; box-shadow: inset 0 0 0 1px var(--line); }
+.app .side .c.on::before { width: 6px; height: 6px; margin-top: -3px; border-radius: 0; transform: rotate(45deg); background: var(--gold-deep); }
+.app .side .div { background: linear-gradient(90deg, var(--line), transparent); }
+
+/* 열린 화면 탭 */
+.app .tabs { background: #F3EEE5; border-bottom-color: var(--line); }
+.app .tab.on { border-color: var(--line); color: #184221; font-family: var(--sfg-serif); }
+.app .tab.on::before { background: var(--gold); height: 2px; }
+.app .page { background: #FFFDF9; }
+
+/* 툴바 */
+.app .toolbar { background: #fff; border-bottom: 1px solid var(--line); }
+.app .sel, .app .inp, .app .tbtn, .app .radio { border-color: #DDD5C7; border-radius: 2px; }
+.app .radio span.on { background: #184221; color: #F4EFE4; }
+.app .tbtn.go { background: #184221; border-color: #184221; color: #F4EFE4; letter-spacing: 2px;
+  box-shadow: inset 0 0 0 2px #184221, inset 0 0 0 3px rgba(201,180,138,.7); }
+
+/* 메인 */
+.app .dash { background: #F6F2EA; padding: 18px 20px; gap: 16px; }
+.dash-head { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.dash-head h2 { font-family: var(--sfg-serif); font-size: 24px; font-weight: 800; color: #184221; letter-spacing: -.3px; }
+.dash-head .orn { color: var(--gold-deep); font-size: 11px; letter-spacing: 4px; padding-bottom: 5px; }
+.dash-head .date { margin-left: auto; font-size: 12px; color: var(--sfg-muted); padding-bottom: 4px; }
+.app .card, .app .kpi { background: #fff; border: 1px solid var(--line); border-radius: 2px;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 4px #EEE7DA; }
+.app .card h3 { font-family: var(--sfg-serif); font-size: 15px; color: #184221; }
+.app .card h3::before { width: 6px; height: 6px; border-radius: 0; transform: rotate(45deg); background: var(--gold-deep); }
+.app .card h3 .unit { color: #B0A99E; font-family: var(--sfg-font); }
+.app .kpi { position: relative; padding: 16px 18px; }
+.app .kpi::before { content: ''; position: absolute; left: 18px; top: 0; width: 28px; height: 2px; background: var(--gold); }
+.app .kpi .l { letter-spacing: 1px; }
+.app .kpi .v { font-family: var(--sfg-serif); font-size: 26px; color: #12301A; }
+.app .up { color: #184221; } .app .dn { color: var(--sfg-danger); }
+.app .bars .track { background: #F3EEE5; border-radius: 0; height: 9px; }
+.app .bars .fill { border-radius: 0; background: #184221; }
+.app .bars .row:nth-child(n+4) .fill { background: #4F7457; }
+.app .bars .row:nth-child(n+7) .fill { background: var(--gold); }
+.app .top5 .rk { border-radius: 2px; background: #F3EEE5; color: #7A7268; }
+.app .top5 li:first-child .rk { background: #184221; color: var(--gold); }
+.app .top5 li { border-bottom-color: #EEE7DA; }
+.app .cal .d { border-color: #EEE7DA; border-radius: 0; }
+.app .cal .d.today { border-color: var(--gold-deep); background: #FBF6EA; }
+.app .notice li { border-bottom-color: #F1ECE3; }
+.app .notice .new { background: #184221; color: var(--gold); border-radius: 0; }
+
+/* 세부(그리드) */
+.app table.g th { background: #F6F1E7; color: #3A3733; border-bottom: 1px solid var(--gold); border-right-color: #EEE7DA; }
+.app table.g td { border-bottom-color: #F1ECE3; border-right-color: #F6F2EB; }
+.app table.g tbody tr:hover td { background: #FBF8F1; }
+.app table.g tbody tr.row-sel td { background: #EEF3EF; box-shadow: inset 0 1px 0 #D5E2D7, inset 0 -1px 0 #D5E2D7; }
+.app table.g tfoot td { background: #F6F1E7; border-top: 1px solid var(--gold); font-family: var(--sfg-serif); color: #12301A; }
+.app .statusbar { background: var(--ivory); border-top-color: var(--line); }
+</style>
+</head>
+<body>
+
+<!-- ═════════════ 로그인 A안: 중후 · 성장하는 진취적 시스템 ═════════════
+     배경: 격자 + 오른쪽으로 갈수록 높아지는 기둥(성장) + 기둥 위를 지나 화면 밖으로 뻗는 상승 궤적 화살표(진취)
+     모듈 목록은 CCSFG 1차 메뉴(대메뉴) 기준 -->
+<section class="view" id="login">
+  <div class="la-left">
+    <svg class="la-art" viewBox="0 0 900 900" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <defs>
+    <linearGradient id="laBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3E7449" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#1D4A27" stop-opacity=".05"/>
+    </linearGradient>
+    <linearGradient id="laBarHi" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C9B48A" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#C9B48A" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="laGlow" cx=".85" cy=".2" r=".7">
+      <stop offset="0" stop-color="#2F6239" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#0E2814" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="laGrid" width="45" height="45" patternUnits="userSpaceOnUse">
+      <path d="M45 0 H0 V45" fill="none" stroke="#C9B48A" stroke-width=".5" opacity=".09"/>
+    </pattern>
+    <marker id="laArrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#C9B48A"/>
+    </marker>
+  </defs>
+      <rect width="900" height="900" fill="url(#laGlow)"/>
+      <rect width="900" height="900" fill="url(#laGrid)"/>
+      <rect x="300" y="750.0" width="34" height="70.0" fill="url(#laBar)"/>
+      <line x1="300" y1="750.0" x2="334" y2="750.0" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="347" y="738.8" width="34" height="81.2" fill="url(#laBar)"/>
+      <line x1="347" y1="738.8" x2="381" y2="738.8" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="394" y="716.0" width="34" height="104.0" fill="url(#laBar)"/>
+      <line x1="394" y1="716.0" x2="428" y2="716.0" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="441" y="685.0" width="34" height="135.0" fill="url(#laBar)"/>
+      <line x1="441" y1="685.0" x2="475" y2="685.0" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="488" y="646.9" width="34" height="173.1" fill="url(#laBar)"/>
+      <line x1="488" y1="646.9" x2="522" y2="646.9" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="535" y="602.7" width="34" height="217.3" fill="url(#laBar)"/>
+      <line x1="535" y1="602.7" x2="569" y2="602.7" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="582" y="552.8" width="34" height="267.2" fill="url(#laBar)"/>
+      <line x1="582" y1="552.8" x2="616" y2="552.8" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="629" y="497.7" width="34" height="322.3" fill="url(#laBar)"/>
+      <line x1="629" y1="497.7" x2="663" y2="497.7" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="676" y="437.6" width="34" height="382.4" fill="url(#laBar)"/>
+      <line x1="676" y1="437.6" x2="710" y2="437.6" stroke="#C9B48A" stroke-width="1.2" opacity="0.6"/>
+      <rect x="723" y="372.8" width="34" height="447.2" fill="url(#laBarHi)"/>
+      <line x1="723" y1="372.8" x2="757" y2="372.8" stroke="#C9B48A" stroke-width="2" opacity="0.95"/>
+      <rect x="770" y="303.5" width="34" height="516.5" fill="url(#laBarHi)"/>
+      <line x1="770" y1="303.5" x2="804" y2="303.5" stroke="#C9B48A" stroke-width="2" opacity="0.95"/>
+      <rect x="817" y="230.0" width="34" height="590.0" fill="url(#laBarHi)"/>
+      <line x1="817" y1="230.0" x2="851" y2="230.0" stroke="#C9B48A" stroke-width="2" opacity="0.95"/>
+      <line x1="0" y1="820" x2="900" y2="820" stroke="#C9B48A" stroke-width="1" opacity=".45"/>
+      <path d="M257.0 740.0 C287.0 740.0 287.0 704.0 317.0 704.0 C364.0 704.0 364.0 670.0 411.0 670.0 C458.0 670.0 458.0 600.9 505.0 600.9 C552.0 600.9 552.0 506.8 599.0 506.8 C646.0 506.8 646.0 391.6 693.0 391.6 C740.0 391.6 740.0 257.5 787.0 257.5 C827.5 257.5 827.5 134.0 868.0 134.0" fill="none" stroke="#C9B48A" stroke-width="2" stroke-linecap="round" marker-end="url(#laArrow)"/>
+      <circle cx="317.0" cy="704.0" r="4" fill="#123419" stroke="#C9B48A" stroke-width="1.6"/>
+      <circle cx="411.0" cy="670.0" r="4" fill="#123419" stroke="#C9B48A" stroke-width="1.6"/>
+      <circle cx="505.0" cy="600.9" r="4" fill="#123419" stroke="#C9B48A" stroke-width="1.6"/>
+      <circle cx="599.0" cy="506.8" r="4" fill="#123419" stroke="#C9B48A" stroke-width="1.6"/>
+      <circle cx="693.0" cy="391.6" r="4" fill="#123419" stroke="#C9B48A" stroke-width="1.6"/>
+      <circle cx="787.0" cy="257.5" r="4" fill="#123419" stroke="#C9B48A" stroke-width="1.6"/>
+    </svg>
+    <div class="la-top"><span class="wordmark">SFG</span><span class="la-sep"></span><span class="la-sys">CUBE-CENTER</span></div>
+    <div class="la-copy">
+      <div class="la-eyebrow">SHINHWA FOOD GROUP · STORE MANAGEMENT</div>
+      <h2>신화푸드<br>매장관리 시스템</h2>
+      <div class="la-bar"></div>
+      <p>매장의 숫자가 쌓여 내일의 성장이 됩니다.<br>매출부터 고객·근태·상품까지, 하나의 시스템에서.</p>
+    </div>
+    <div class="la-mods">
+      <div><b>매출·영업</b><span>분석</span></div>
+      <div><b>경영</b><span>관리</span></div>
+      <div><b>고객</b><span>관리</span></div>
+      <div><b>근태·입출금</b><span>관리</span></div>
+      <div><b>상품·매장</b><span>관리</span></div>
+    </div>
+  </div>
+
+  <div class="la-right">
+    <div class="la-form">
+      <div class="la-eyebrow dark">SIGN IN</div>
+      <h1>로그인</h1>
+      <p class="la-sub">신화푸드 Cube-Center 계정으로 로그인하세요.</p>
+      <div class="la-field"><label>아이디</label><input type="text" value="sfgtest"></div>
+      <div class="la-field"><label>비밀번호</label><input type="password" value="12345678"></div>
+      <div class="login-opts">
+        <span class="checks"><label><input type="checkbox" checked> 아이디 저장</label></span>
+        <a class="link" href="#login">비밀번호 변경</a>
+      </div>
+      <div class="login-err">아이디 또는 비밀번호가 올바르지 않습니다. <span>(오류 표시 예시)</span></div>
+      <button type="button" class="la-btn"><span>로그인</span><span class="arr">→</span></button>
+      <div class="la-foot">© 신화푸드그룹 · Cube-Center Web<br>권장 환경: Chrome / Edge 최신 버전, 1280×800 이상</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════ 로그인 B안: 고급 외식 · 사업 방향 배경 ═════════════
+     문구 출처: gosfg.co.kr 메인 "고객과 함께 성장하는 기업" 소개 단락, 사업 영역(외식 서비스 / 호텔·연회 / 제조·유통)
+     배경: 지평선에서 떠오르는 해 + 퍼지는 빛줄기 + 바깥으로 뻗어 나가는 가지(매장·사업 확장) + 능선 — 금색 가는 선, 한식 파인다이닝 톤
+     (그림 생성: 시안 작업용 스크립트) -->
+<section class="view" id="login-b">
+  <div class="lb-left">
+    <svg class="lb-sky" viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+    <filter id="lbGrain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0"/></filter>
+    <radialGradient id="lbSunGlow" cx="0.700" cy="0.824" r=".75">
+      <stop offset="0" stop-color="#3C7046" stop-opacity=".95"/>
+      <stop offset=".35" stop-color="#245A30" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#184221" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lbSunFill" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#E6D3A8" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#C9B48A" stop-opacity=".06"/>
+    </radialGradient>
+    <linearGradient id="lbRay" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#C9B48A" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#C9B48A" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+      <rect width="800" height="900" fill="url(#lbSunGlow)"/>
+      <rect width="800" height="900" filter="url(#lbGrain)"/>
+      <g stroke="#C9B48A" stroke-linecap="round">
+        <line x1="431.3" y1="723.9" x2="-529.3" y2="588.9" stroke-width=".7" opacity="0.10"/>
+        <line x1="433.8" y1="710.9" x2="-508.0" y2="478.5" stroke-width=".7" opacity="0.11"/>
+        <line x1="437.6" y1="698.1" x2="-475.5" y2="370.9" stroke-width=".7" opacity="0.11"/>
+        <line x1="442.7" y1="685.9" x2="-432.3" y2="267.2" stroke-width=".7" opacity="0.12"/>
+        <line x1="449.1" y1="674.2" x2="-378.6" y2="168.4" stroke-width=".7" opacity="0.13"/>
+        <line x1="456.6" y1="663.2" x2="-315.2" y2="75.6" stroke-width=".7" opacity="0.13"/>
+        <line x1="465.1" y1="653.1" x2="-242.6" y2="-10.2" stroke-width=".7" opacity="0.14"/>
+        <line x1="474.7" y1="643.9" x2="-161.7" y2="-88.2" stroke-width=".7" opacity="0.15"/>
+        <line x1="485.2" y1="635.7" x2="-73.2" y2="-157.5" stroke-width=".7" opacity="0.16"/>
+        <line x1="496.4" y1="628.6" x2="21.9" y2="-217.4" stroke-width=".7" opacity="0.16"/>
+        <line x1="508.3" y1="622.7" x2="122.6" y2="-267.3" stroke-width=".7" opacity="0.17"/>
+        <line x1="520.8" y1="618.1" x2="227.9" y2="-306.7" stroke-width=".7" opacity="0.18"/>
+        <line x1="533.6" y1="614.7" x2="336.7" y2="-335.1" stroke-width=".7" opacity="0.18"/>
+        <line x1="546.7" y1="612.7" x2="447.7" y2="-352.3" stroke-width=".7" opacity="0.19"/>
+        <line x1="560.0" y1="612.0" x2="560.0" y2="-358.0" stroke-width=".7" opacity="0.20"/>
+        <line x1="573.3" y1="612.7" x2="672.3" y2="-352.3" stroke-width=".7" opacity="0.20"/>
+        <line x1="586.4" y1="614.7" x2="783.3" y2="-335.1" stroke-width=".7" opacity="0.19"/>
+        <line x1="599.2" y1="618.1" x2="892.1" y2="-306.7" stroke-width=".7" opacity="0.18"/>
+        <line x1="611.7" y1="622.7" x2="997.4" y2="-267.3" stroke-width=".7" opacity="0.18"/>
+        <line x1="623.6" y1="628.6" x2="1098.1" y2="-217.4" stroke-width=".7" opacity="0.17"/>
+        <line x1="634.8" y1="635.7" x2="1193.2" y2="-157.5" stroke-width=".7" opacity="0.16"/>
+        <line x1="645.3" y1="643.9" x2="1281.7" y2="-88.2" stroke-width=".7" opacity="0.16"/>
+        <line x1="654.9" y1="653.1" x2="1362.6" y2="-10.2" stroke-width=".7" opacity="0.15"/>
+        <line x1="663.4" y1="663.2" x2="1435.2" y2="75.6" stroke-width=".7" opacity="0.14"/>
+        <line x1="670.9" y1="674.2" x2="1498.6" y2="168.4" stroke-width=".7" opacity="0.13"/>
+        <line x1="677.3" y1="685.9" x2="1552.3" y2="267.2" stroke-width=".7" opacity="0.13"/>
+        <line x1="682.4" y1="698.1" x2="1595.5" y2="370.9" stroke-width=".7" opacity="0.12"/>
+        <line x1="686.2" y1="710.9" x2="1628.0" y2="478.5" stroke-width=".7" opacity="0.11"/>
+        <line x1="688.7" y1="723.9" x2="1649.3" y2="588.9" stroke-width=".7" opacity="0.11"/>
+      </g>
+      <circle cx="560" cy="742" r="122" fill="none" stroke="#C9B48A" stroke-width=".6" opacity=".35"/>
+      <circle cx="560" cy="742" r="108" fill="url(#lbSunFill)" stroke="#C9B48A" stroke-width="1.2" opacity=".9"/>
+      <g fill="none" stroke="#C9B48A" stroke-linecap="round">
+        <path d="M596.9 640.5 Q560 420 700 40" stroke-width="1.1" opacity=".75"/>
+        <path d="M594.4 449.9 Q581.8 413.5 560.1 388.9" stroke-width=".7" opacity=".55"/>
+        <circle cx="560.1" cy="388.9" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="560.1" cy="388.9" r="5" stroke-width=".5" opacity=".4"/>
+        <path d="M613.6 331.1 Q633.5 304.7 657.8 290.4" stroke-width=".7" opacity=".55"/>
+        <circle cx="657.8" cy="290.4" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="657.8" cy="290.4" r="5" stroke-width=".5" opacity=".4"/>
+        <path d="M643.0 213.2 Q638.7 187.2 626.9 168.0" stroke-width=".7" opacity=".55"/>
+        <circle cx="626.9" cy="168.0" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="626.9" cy="168.0" r="5" stroke-width=".5" opacity=".4"/>
+        <circle cx="700" cy="40" r="2.6" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <path d="M632.3 661.7 Q700 520 820 210" stroke-width="1.1" opacity=".75"/>
+        <path d="M691.3 529.7 Q689.9 491.2 676.2 461.4" stroke-width=".7" opacity=".55"/>
+        <circle cx="676.2" cy="461.4" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="676.2" cy="461.4" r="5" stroke-width=".5" opacity=".4"/>
+        <path d="M728.4 440.7 Q752.7 418.4 779.2 408.7" stroke-width=".7" opacity=".55"/>
+        <circle cx="779.2" cy="408.7" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="779.2" cy="408.7" r="5" stroke-width=".5" opacity=".4"/>
+        <path d="M765.4 349.1 Q763.8 322.8 754.0 302.5" stroke-width=".7" opacity=".55"/>
+        <circle cx="754.0" cy="302.5" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="754.0" cy="302.5" r="5" stroke-width=".5" opacity=".4"/>
+        <circle cx="820" cy="210" r="2.6" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <path d="M655.4 691.3 Q760 640 840 470" stroke-width="1.1" opacity=".75"/>
+        <path d="M731.3 635.2 Q744.1 598.9 742.4 566.1" stroke-width=".7" opacity=".55"/>
+        <circle cx="742.4" cy="566.1" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="742.4" cy="566.1" r="5" stroke-width=".5" opacity=".4"/>
+        <path d="M768.5 591.9 Q797.6 576.4 825.7 573.8" stroke-width=".7" opacity=".55"/>
+        <circle cx="825.7" cy="573.8" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="825.7" cy="573.8" r="5" stroke-width=".5" opacity=".4"/>
+        <path d="M800.2 544.8 Q803.0 518.5 796.6 496.9" stroke-width=".7" opacity=".55"/>
+        <circle cx="796.6" cy="496.9" r="2.2" fill="#C9B48A" stroke="none" opacity=".9"/>
+        <circle cx="796.6" cy="496.9" r="5" stroke-width=".5" opacity=".4"/>
+        <circle cx="840" cy="470" r="2.6" fill="#C9B48A" stroke="none" opacity=".9"/>
+      </g>
+      <path d="M0 770 C 120 735, 230 752, 340 728 S 560 700, 680 735 S 770 748, 800 742 L800 900 L0 900 Z" fill="#1C4A26" opacity="0.55"/>
+      <path d="M0 770 C 120 735, 230 752, 340 728 S 560 700, 680 735 S 770 748, 800 742" fill="none" stroke="#C9B48A" stroke-width=".8" opacity="0.36"/>
+      <path d="M0 812 C 150 784, 260 800, 400 780 S 620 770, 800 792 L800 900 L0 900 Z" fill="#173F20" opacity="0.85"/>
+      <path d="M0 812 C 150 784, 260 800, 400 780 S 620 770, 800 792" fill="none" stroke="#C9B48A" stroke-width=".8" opacity="0.42"/>
+      <path d="M0 852 C 180 836, 320 846, 470 832 S 690 830, 800 842 L800 900 L0 900 Z" fill="#133619" opacity="1"/>
+      <path d="M0 852 C 180 836, 320 846, 470 832 S 690 830, 800 842" fill="none" stroke="#C9B48A" stroke-width=".8" opacity="0.45"/>
+    </svg>
+
+    <div class="lb-top">
+      <span class="wordmark">SFG</span><span class="lb-group">SHINHWA FOOD GROUP</span>
+    </div>
+    <div class="lb-copy">
+      <div class="lb-rule"><i></i><span>FINE DINING · HOSPITALITY</span><i></i></div>
+      <h2>고객과 함께<br>성장하는 기업</h2>
+      <p>외식 서비스 분야에서 고객의 입맛을 가장 잘 아는 기업,<br>
+         제조·유통, 호텔·연회까지 고객 라이프스타일 전반으로 영역을 넓혀 갑니다.</p>
+    </div>
+    <div class="lb-biz">
+      <div><b>외식 서비스</b><span>한식 · 일식 · 중식 · 돈블랑 · 카페&amp;베이커리</span></div>
+      <div><b>호텔 · 연회</b><span>호텔 · 연수원 · 연회</span></div>
+      <div><b>제조 · 유통</b><span>귀한선물세트 · 기프트카드</span></div>
+    </div>
+  </div>
+
+  <div class="lb-right">
+    <div class="lb-card">
+      <div class="lb-orn"><i></i><span>◇</span><i></i></div>
+      <div class="lb-sys">CUBE-CENTER</div>
+      <h1>매장관리 시스템</h1>
+      <div class="lb-field"><label>아이디</label><input type="text" value="sfgtest"></div>
+      <div class="lb-field"><label>비밀번호</label><input type="password" value="12345678"></div>
+      <div class="login-opts">
+        <span class="checks"><label><input type="checkbox" checked> 아이디 저장</label></span>
+        <a class="link" href="#login-b">비밀번호 변경</a>
+      </div>
+      <button type="button" class="lb-btn">로그인</button>
+      <div class="lb-brands">
+        <div class="lb-orn small"><i></i><span>BRANDS</span><i></i></div>
+        천지연 · 송도갈비 · 긴자 · 우설화 · 하인선생<br>돈블랑 · 바다쏭 · 송도불고기 · 블루가든 · 서현궁
+      </div>
+    </div>
+    <div class="lb-foot">© 신화푸드그룹 · Cube-Center Web · 권장 Chrome / Edge, 1280×800 이상</div>
+  </div>
+</section>
+
+<!-- ═════════════ 메인 ═════════════ -->
+<section class="view app" id="main">
+  <header class="topbar">
+    <span class="wordmark">SFG</span><span class="sys">CUBE-CENTER</span>
+    <span class="spacer"></span>
+    <span class="user"><span class="chip">본사</span><b>신화푸드 본사</b>sfgtest<button type="button" class="btn-ghost">로그아웃</button></span>
+  </header>
+  <div class="body">
+    <nav class="side" data-active=""></nav>
+    <div class="work">
+      <div class="tabs"><div class="tab on">메인</div></div>
+      <div class="page">
+        <div class="toolbar">
+          <label>브랜드 <select class="sel"><option>한식사업부</option></select></label>
+          <label>매장 <select class="sel"><option>전체</option></select></label>
+          <label>기준월 <input class="inp" value="2026-10" style="width:90px"></label>
+          <label>그래프 <span class="radio"><span class="on">Bar</span><span>Pie</span></span></label>
+          <span class="grow"></span>
+          <button type="button" class="tbtn go">조회</button>
+        </div>
+        <div class="dash">
+          <div class="dash-head"><h2>2026년 10월 매장 현황</h2><span class="orn">◇ 한식사업부 · 전체 매장</span><span class="date">기준 2026-10-12 마감</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="l">이번 달 순매출</div><div class="v">48,215<small>만원</small></div><div class="s">전월 같은 기간 대비 <span class="up">▲ 6.2%</span></div></div>
+            <div class="kpi"><div class="l">어제 순매출</div><div class="v">1,862<small>만원</small></div><div class="s">전주 같은 요일 대비 <span class="dn">▼ 2.1%</span></div></div>
+            <div class="kpi"><div class="l">이번 달 빌수</div><div class="v">14,380<small>건</small></div><div class="s">빌단가 33,529원</div></div>
+            <div class="kpi"><div class="l">이번 달 객수</div><div class="v">38,904<small>명</small></div><div class="s">객단가 12,393원</div></div>
+          </div>
+          <div class="card" style="grid-row: span 1">
+            <h3>매장별 월 순매출 <span class="unit">단위: 만원 · PB d_mdi_main_g_h</span></h3>
+            <div class="bars" id="bars"></div>
+          </div>
+          <div class="card">
+            <h3>결제수단 비중 <span class="unit">PB d_mdi_main_g_sub1</span></h3>
+            <div class="donut-wrap">
+              <svg width="120" height="120" viewBox="0 0 42 42" aria-hidden="true">
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#F3EEE5" stroke-width="6"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#184221" stroke-width="6" stroke-dasharray="78 22" stroke-dashoffset="25"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#C9B48A" stroke-width="6" stroke-dasharray="9 91" stroke-dashoffset="47"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#A5A099" stroke-width="6" stroke-dasharray="13 87" stroke-dashoffset="38"/>
+              </svg>
+              <div class="legend">
+                <div><i style="background:#184221"></i>카드<b>78%</b></div>
+                <div><i style="background:#C9B48A"></i>현금<b>9%</b></div>
+                <div><i style="background:#A5A099"></i>기타(상품권·후불 등)<b>13%</b></div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>상품 매출 TOP 5 <span class="unit">PB d_mdi_main_g_sub2</span></h3>
+            <ul class="top5">
+              <li><span class="rk">1</span>생갈비(1인)<b>5,812만</b></li>
+              <li><span class="rk">2</span>양념갈비(1인)<b>4,207만</b></li>
+              <li><span class="rk">3</span>한우 우설<b>2,930만</b></li>
+              <li><span class="rk">4</span>물냉면<b>1,104만</b></li>
+              <li><span class="rk">5</span>된장찌개 정식<b>866만</b></li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>일자별 순매출 <span class="unit">단위: 만원 · PB d_mdi_main_shop</span></h3>
+            <div class="cal" id="cal"></div>
+          </div>
+          <div class="card" style="grid-column: span 2">
+            <h3>공지사항 <span class="unit">PB d_bbs_main</span></h3>
+            <ul class="notice">
+              <li><span class="d">2026-10-12</span>10월 마감 일정 안내 (등록 마감 10/31)<span class="new">N</span></li>
+              <li><span class="d">2026-10-08</span>추석 연휴 매출 집계 반영 완료</li>
+              <li><span class="d">2026-10-02</span>카드 승인 입금 대사 화면 이용 안내</li>
+              <li><span class="d">2026-09-25</span>근태 마감 관리 절차 변경</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════ 세부: 일 매출 현황 ═════════════ -->
+<section class="view app" id="detail">
+  <header class="topbar">
+    <span class="wordmark">SFG</span><span class="sys">CUBE-CENTER</span>
+    <span class="spacer"></span>
+    <span class="user"><span class="chip">본사</span><b>신화푸드 본사</b>sfgtest<button type="button" class="btn-ghost">로그아웃</button></span>
+  </header>
+  <div class="body">
+    <nav class="side" data-active="일 매출 현황"></nav>
+    <div class="work">
+      <div class="tabs"><div class="tab">메인</div><div class="tab">마감 매출 분석 <span class="x">×</span></div><div class="tab on">일 매출 현황 <span class="x">×</span></div></div>
+      <div class="page">
+        <div class="toolbar">
+          <label>브랜드 <select class="sel"><option>한식사업부</option></select></label>
+          <label>매장 <select class="sel"><option>송도갈비본점</option></select></label>
+          <label>영업일 <input class="inp" value="2026-10-12" style="width:104px"></label>
+          <label>취소 <span class="radio"><span class="on">포함</span><span>제외</span></span></label>
+          <span class="grow"></span>
+          <button type="button" class="tbtn dis">신규</button>
+          <button type="button" class="tbtn go">조회</button>
+          <button type="button" class="tbtn dis">삭제</button>
+          <button type="button" class="tbtn dis">저장</button>
+          <button type="button" class="tbtn">닫기</button>
+        </div>
+        <div class="grid-wrap">
+          <table class="g">
+            <thead><tr>
+              <th>매출No</th><th>주문시간</th><th>결제시간</th><th>주문유형</th><th>상태</th><th>유효</th>
+              <th>총 금액</th><th>취소(반품) 금액</th><th>할인액</th><th>실매출액</th><th>현금</th><th>카드</th>
+              <th>상품권</th><th>간편결제</th><th>방문수</th><th>부가세</th><th>결제 POS</th><th>테이블</th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+            <tfoot><tr id="foot"></tr></tfoot>
+          </table>
+        </div>
+        <div class="statusbar"><span>조회 24건</span><span>영업일 2026-10-12 · 송도갈비본점</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="mock-switch">
+  <a href="#login-b">로그인(B 확정)</a><a href="#main">메인</a><a href="#detail">세부 화면</a><a href="#login">A안(보관)</a>
+</div>
+
+<script>
+/* 사이드 메뉴 — CCSFG 메뉴(db_scripts/ccsfg_menu.sql) 중 일부. 🔒 = 아직 화면 없음 */
+const MENU = [
+  ['매출분석', '▤', [['일 매출 현황'], ['일 매출 상세 현황'], ['일 매출 통합 현황'], '-', ['마감 매출 분석'], ['상품 분석'], '-',
+                   ['기간 대비 분석', 1], ['월별 분석(달력)'], ['기간별 분석'], ['시간대별 분석'], ['테이블 매출분석', 1]]],
+  ['영업분석', '◎'], ['경영관리', '▣'], ['고객관리', '☺'], ['입출금관리', '₩'], ['근태관리', '◷'],
+  ['재고관리HQ', '▦'], ['상품관리', '▥'], ['매장관리', '⌂'], ['기본환경관리', '⚙'],
+];
+document.querySelectorAll('nav.side').forEach(nav => {
+  const act = nav.dataset.active;
+  nav.innerHTML = MENU.map(([nm, ic, kids]) => {
+    const open = !!kids && !!act;
+    let h = `<div class="grp"><div class="p ${open ? 'open' : ''}"><span class="ic">${ic}</span>${nm}<span class="chev">${open ? '▾' : '›'}</span></div>`;
+    if (open) h += kids.map(k => k === '-' ? '<div class="div"></div>'
+      : `<div class="c ${k[0] === act ? 'on' : ''} ${k[1] ? 'lock' : ''}">${k[0]}</div>`).join('');
+    return h + '</div>';
+  }).join('');
+});
+
+/* 메인: 매장별 월 순매출 (예시) */
+const shops = [['송도갈비본점', 6120], ['판교천지연', 5480], ['수원천지연', 4870], ['청담긴자', 4410], ['광교천지연', 3960],
+               ['판교우설화', 3520], ['동탄송도갈비', 3010], ['서현돈블랑', 2540], ['기타 매장', 14305]];
+const max = Math.max(...shops.slice(0, 8).map(s => s[1]));
+document.getElementById('bars').innerHTML = shops.slice(0, 8).map(([n, v]) =>
+  `<div class="row"><span class="nm">${n}</span><span class="track"><span class="fill" style="width:${v / max * 100}%;display:block"></span></span><span class="amt">${v.toLocaleString('ko-KR')}</span></div>`).join('');
+
+/* 메인: 일자별 순매출 달력 (2026-10, 1일 = 목요일) */
+const cal = document.getElementById('cal');
+let h = ['일', '월', '화', '수', '목', '금', '토'].map(d => `<div class="h">${d}</div>`).join('');
+for (let i = 0; i < 4; i++) h += '<div class="d empty"></div>';
+for (let d = 1; d <= 31; d++) {
+  const dow = (d + 3) % 7, past = d <= 12;
+  const amt = past ? (1300 + ((d * 977) % 900) + (dow === 0 || dow === 6 ? 700 : 0)) : '';
+  h += `<div class="d ${dow === 0 ? 'sun' : ''} ${d === 12 ? 'today' : ''}"><div class="n">${d}</div><div class="a">${amt ? amt.toLocaleString('ko-KR') : ''}</div></div>`;
+}
+cal.innerHTML = h;
+
+/* 세부: 일 매출 현황 (예시) */
+const fmt = n => n.toLocaleString('ko-KR');
+const rows = [];
+for (let i = 1; i <= 24; i++) {
+  const amt = 38000 + ((i * 7919) % 90) * 1000, ccl = i % 9 === 0 ? -amt : 0, dst = i % 5 === 0 ? 3000 : 0;
+  const real = amt + ccl - dst, card = i % 3 === 0 ? 0 : real, cash = real - card;
+  const hh = String(11 + Math.floor(i / 3)).padStart(2, '0'), mm = String((i * 13) % 60).padStart(2, '0');
+  rows.push({ i, t: `${hh}:${mm}`, type: ['매장', '포장', '매장', '배달'][i % 4], st: ccl ? '반품' : '정상', live: ccl ? '취소' : '',
+              amt, ccl, dst, real, cash, card, vst: 1 + (i % 4), tax: Math.round(real / 11), stb: i % 4 === 3 ? '' : `T${(i % 12) + 1}` });
+}
+document.getElementById('rows').innerHTML = rows.map((r, k) => `<tr class="${k === 2 ? 'row-sel' : ''}">
+  <td class="c">${1000 + r.i}</td><td class="c">2026-10-12 ${r.t}</td><td class="c">2026-10-12 ${r.t}</td><td class="c">${r.type}</td>
+  <td class="c">${r.st}</td><td class="c ${r.live ? 'neg' : ''}">${r.live}</td><td class="n">${fmt(r.amt)}</td>
+  <td class="n ${r.ccl ? 'neg' : ''}">${fmt(r.ccl)}</td><td class="n">${fmt(r.dst)}</td><td class="n">${fmt(r.real)}</td>
+  <td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.card)}</td><td class="n">0</td><td class="n">0</td>
+  <td class="n">${r.vst}</td><td class="n">${fmt(r.tax)}</td><td class="c">POS01</td><td class="c">${r.stb}</td></tr>`).join('');
+const sum = k => rows.reduce((s, r) => s + r[k], 0);
+document.getElementById('foot').innerHTML = `<td class="c" colspan="6">합계</td>` +
+  ['amt', 'ccl', 'dst', 'real', 'cash', 'card', null, null, 'vst', 'tax'].map(k => `<td class="n ${k === 'ccl' ? 'neg' : ''}">${k ? fmt(sum(k)) : 0}</td>`).join('') + '<td></td><td></td>';
+
+/* 시안 화면 전환 (#login / #main / #detail) */
+function show() {
+  const id = (location.hash || '#login-b').slice(1);
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id));
+  document.querySelectorAll('.mock-switch a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id));
+}
+window.addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>계정/일자별 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ExpenseEntryIdRtv.jsx (틀 ExpenseEntryRtv.jsx) · 예전 화면 w_expense_entry -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 입출금관리</p>
+  <h1 class="title">계정/일자별 분석</h1>
+  <p class="title-sub">메뉴 위치: 입출금관리 › 계정/일자별 분석 · 최종 수정 2026-10-21</p>
+  <div class="rule"><span>입출금관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>기간 동안 <b>계정별</b>·<b>날짜별</b>로 입금과 출금이 얼마인지 합계로 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 <b>계정별</b> 또는 <b>일자별</b>을 누릅니다.</li>
+    <li>브랜드와 <b>매장</b>을 고릅니다. 매장은 꼭 하나를 골라야 합니다.</li>
+    <li>기간을 고릅니다. 처음에는 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><b>전체 · 입금 · 출금</b> 중 하나를 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 탭 결과가 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>계정별</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>계정 ID · 계정명 · 거래 구분</td><td>어떤 계정의 거래인지</td></tr>
+    <tr><td>거래 건수</td><td>입출금 건수</td></tr>
+    <tr><td>입금 횟수 · 입금액 / 출금 횟수 · 출금액</td><td>들어온 횟수와 금액, 나간 횟수와 금액</td></tr>
+    <tr><td>맨 아래 줄</td><td>합계</td></tr>
+  </table>
+
+  <h3>일자별</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>일자 · 거래 구분</td><td>날짜별로 묶은 줄</td></tr>
+    <tr><td>거래 건수 · 입금 · 출금</td><td>계정별과 같은 칸</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>매장을 고르지 않으면 조회되지 않습니다.</li>
+    <li>이 화면은 <b>지운 내역도 합계에 들어갑니다</b>. 지운 내역을 빼고 보려면 <b>일자별 분석</b>에서 전체조회를 끄고 보세요.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

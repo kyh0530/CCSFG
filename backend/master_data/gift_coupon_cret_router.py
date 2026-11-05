@@ -35,7 +35,7 @@ def _get_username(request: Request) -> str:
 
 
 # CC 마스터/관리자 계정(ccu_st 없이 auth_type 만 보유) — crm/_crm_common.py 와 동일
-_CC_MASTER = ("admin", "bixdev", "master", "date_pw")
+from common_db import CC_AUTH_TYPES as _CC_MASTER  # [CCSFG] CC 계정 종류 공통 (common_db)
 
 
 def _require_admin(request: Request) -> str:

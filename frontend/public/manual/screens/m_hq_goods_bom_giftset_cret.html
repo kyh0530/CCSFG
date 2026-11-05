@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>선물세트 재고분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GiftsetStockRtv.jsx · 예전 화면 w_hq_goods_bom_giftset_rtv (d_goods_bom_giftset_rtv · d_goods_bom_giftset_bsn_gd_rtv · d_goods_bom_giftset_bsn_gd_term_rtv). 조회 전용 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 재고관리HQ</p>
+  <h1 class="title">선물세트 재고분석</h1>
+  <p class="title-sub">메뉴 위치: 재고관리HQ › 선물세트 재고분석 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>재고관리HQ</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>선물세트가 지금 몇 개 남았는지 볼 때</li>
+    <li>선물세트가 어느 매장에서 얼마나 팔렸는지 볼 때</li>
+    <li>기간을 정해 날짜별로 판매를 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 실시간 재고조회</h2>
+  <ol>
+    <li><span class="btn go">조회</span>를 누릅니다. 선물세트마다 한 줄씩 나옵니다.</li>
+    <li>사용하지 않는 선물세트도 보려면 <b>전체 조회</b>를 켜고 다시 조회합니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 판매수량 조회</h2>
+  <ol>
+    <li><span class="btn go">조회</span>를 누르면 왼쪽에 선물세트가 나옵니다.</li>
+    <li>왼쪽에서 선물세트를 누르면 오른쪽에 매장·상품별 판매수량이 나옵니다. 재고관리 시작일부터 오늘까지입니다.</li>
+    <li>품번 칸에 정확히 넣거나 품명 칸에 글자 일부를 넣으면 왼쪽 목록을 거릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 기간별 판매조회</h2>
+  <ol>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누르고 왼쪽에서 선물세트를 누릅니다. 오른쪽에 날짜·매장·상품별 판매수량이 나옵니다.</li>
+    <li>위쪽에서 브랜드나 매장을 고르면 오른쪽 표는 그 매장만 보입니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>기초수량</td><td>선물세트를 처음 준비한 수량</td></tr>
+    <tr><td>판매수량</td><td>= 전일까지 합계 + 금일 합계</td></tr>
+    <tr><td>남은수량</td><td>= 기초수량 − 판매수량 (예: 500개 준비, 128개 판매 → 372)</td></tr>
+    <tr><td>재고관리 시작일·종료일</td><td>판매수량을 세는 기간</td></tr>
+    <tr><td>물류상품ID</td><td>매장에서 판 상품이 묶인 선물세트 ID</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>보기만 하는 화면입니다. 선물세트 등록·수정은 '선물세트 재고관리'에서 합니다.</li>
+    <li>오늘 판매는 결제가 끝난 영수증만 셉니다. 어제까지는 마감 매출 기준입니다.</li>
+    <li>남은수량이 0보다 작으면 준비한 것보다 더 팔린 것입니다.</li>
+    <li>표 위에서 마우스 오른쪽 버튼 → <b>엑셀 전환</b>으로 엑셀 파일을 받을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

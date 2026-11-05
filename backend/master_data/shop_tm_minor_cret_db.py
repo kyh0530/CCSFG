@@ -4,7 +4,7 @@ shop_tm_minor 테이블 CRUD + 매장 선택 + 다매장 분배
 """
 import pyodbc
 from decimal import Decimal
-from common_db import build_bid_filter
+from common_db import build_bid_filter, apply_shop_seek_sql
 
 
 def _convert_value(val):
@@ -44,7 +44,7 @@ def fetch_list(conn: pyodbc.Connection,
     ORDER BY live_yn DESC, sort_no, tmmr_nm, tmmr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, live_yn))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, live_yn)))
     return _rows_to_dicts(cur)
 
 

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>일용직 근태조회 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SuwExpenseRtv.jsx · 예전 화면 w_suw_expense_cret (d_suw_expense_entry_day) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
+  <h1 class="title">일용직 근태조회</h1>
+  <p class="title-sub">메뉴 위치: 근태관리 › 일용직 근태조회 · 최종 수정 2026-10-26</p>
+  <div class="rule"><span>근태관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>일용직 근무자에게 준 일당을 날짜별로 확인할 때</li>
+    <li>일용직의 출근·퇴근 시간과 지급 금액을 함께 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드를 고릅니다. 꼭 골라야 합니다. 매장은 <b>전체</b>로 두어도 됩니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘·어제·이번달·지난달도 고를 수 있습니다.</li>
+    <li><b>정상</b>(처음 값)·<b>취소</b>·<b>전체</b> 중 하나를 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>근태 ID · 근무자명</td><td>일용직 근무자 번호와 이름</td></tr>
+    <tr><td>출근시간 · 퇴근시간</td><td>그날 근무 시각</td></tr>
+    <tr><td>입금액 · 출금액</td><td>일당 등으로 들어오고 나간 돈. 보통 출금액이 일당입니다</td></tr>
+    <tr><td>결제 구분 · 명칭 · 내역</td><td>지급 방법(현금·온라인 등), 입출금 계정 이름, 적어 둔 내용</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>입출금 계정 중 <b>일용직</b>으로 정해 둔 계정의 내역만 나옵니다.</li>
+    <li>전화번호는 가운데, 주민번호는 뒷자리를 * 로 가려 보여 줍니다.</li>
+    <li>이 화면은 보기만 합니다. 고치는 곳은 입출금관리입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

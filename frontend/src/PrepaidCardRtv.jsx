@@ -22,6 +22,7 @@ import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
+import { isCcUser as isCcAccount } from './ccUser';
 
 const MENU_ID = 'PrepaidCardRtv';
 
@@ -348,7 +349,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
    *   isBrandLevel  : 브랜드 이상 (지사 R / 매장 S / 업로드전용 U 제외)
    *   canRegister   : 등록·조정 가능 여부 = 브랜드 이상 + 선불카드 관리자
    */
-  const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const isCcUser = isCcAccount(user);
   const canPpcard = isCcUser || user?.ppcard_admin_yn === 'Y';
   const isBrandLevel = isCcUser || !['R', 'S', 'U'].includes(user?.ccu_st || '');
   const canRegister = isBrandLevel && canPpcard;

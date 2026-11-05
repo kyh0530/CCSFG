@@ -4,6 +4,8 @@ from decimal import Decimal
 
 import pyodbc
 
+from common_db import check_varchar_bytes, apply_shop_seek_sql  # [CCSFG] 저장 전 바이트 길이 검사
+
 
 def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                     from_dt: str, to_dt: str, suser_id: str = "",
@@ -93,10 +95,10 @@ def fetch_work_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
            AND (? = '' OR w.SUWS_ID = ?)
          ORDER BY w.SHOP_ID, w.SUW_DT, u.SUSER_NM, w.SUW_NO
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, from_dt, to_dt,
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, from_dt, to_dt,
                       suser_id, suser_id, suser_shop_id, suser_shop_id,
                       susermr_emp_id, susermr_emp_id,
-                      suws_id, suws_id))
+                      suws_id, suws_id)))
     columns = [desc[0] for desc in cur.description]
     rows = []
     for row in cur.fetchall():
@@ -134,6 +136,9 @@ def save_work(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
 
         if not suser_id or not suw_dt:
             continue
+
+        # [CCSFG] 메모 varchar(200) 바이트 초과는 '데이터 잘림'으로 저장 전체가 실패 → 미리 안내 (CLAUDE.md §25)
+        check_varchar_bytes([(f"{suw_dt} {suser_id} 메모", row.get('MEMO'), 200)])
 
         # 신규 채번
         if suw_no == 0:

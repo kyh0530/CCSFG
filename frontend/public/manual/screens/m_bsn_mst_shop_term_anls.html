@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장별 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMstShopTermAnls.jsx · 예전 화면 w_bsn_mst_shop_term_anls -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">매장별 분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 매장별 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>브랜드의 <b>모든 매장 매출을 날짜별로 나란히</b> 비교할 때 (일별순판매현황)</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드와 기간을 고릅니다. 모든 매장이 나오므로 매장은 고르지 않습니다.</li>
+    <li>제목과 매장 이름을 한글로 볼지 일본어로 볼지 <b>KOR / JPN</b>에서 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>매장이 많으면 표를 옆으로 넘겨 봅니다. 영업일자 칸을 왼쪽에 붙여 두려면 칸 제목에서 마우스 오른쪽 버튼 → <b>여기까지 고정</b>을 누릅니다.</li>
+    <li>표 안에서 마우스 <b>오른쪽 버튼</b> → <b>엑셀 전환</b>을 누르면 엑셀 파일로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>줄</td><td>영업일자 (하루에 한 줄)</td></tr>
+    <tr><td>순매출 A</td><td>그 매장의 순매출. <b>부가세를 뺀</b> 마감 매출입니다.</td></tr>
+    <tr><td>객수 B</td><td>그 매장의 손님 수</td></tr>
+    <tr><td>객단가 C</td><td>손님 한 명당 금액 = 순매출 ÷ 객수</td></tr>
+    <tr><td>SUM A · SUM B</td><td>맨 오른쪽. 그날 모든 매장의 순매출 합 · 객수 합</td></tr>
+    <tr><td>맨 아래 줄</td><td>기간 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>매장 계정</b>은 이 화면을 쓸 수 없습니다. "사용 권한이 없습니다." 안내가 나옵니다. 예전 프로그램과 같습니다.</li>
+    <li><b>마감한 날</b>의 매출만 나옵니다. 아직 마감하지 않은 날은 빠집니다.</li>
+    <li>맨 아래 합계 줄의 객단가는 날짜별 객단가를 더한 값입니다. 기간 전체 객단가는 순매출 합 ÷ 객수 합으로 보세요.</li>
+    <li>JPN 을 고르면 매장 정보의 일본어 이름(없으면 보통 이름)이 나옵니다. 조회한 뒤 바꾸면 저절로 다시 조회합니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장 선/미수 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerShopTickRtv.jsx · 예전 화면 w_customer_shop_tick_rtv (+ 팝업 w_customer_shop_tick_rtv_pop) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">매장 선/미수 현황</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 매장 선/미수 현황 · 최종 수정 2026-10-20</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>고객 <b>외상(미수)과 미리 받은 돈(선수)</b>이 얼마나 남았는지 볼 때</li>
+    <li>미수가 언제 생기고 언제 들어왔는지 <b>매장별·고객별·날짜별</b>로 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 보고 싶은 것을 누릅니다.</li>
+    <li>브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다. <b>월별 내역</b> 탭은 <b>조회월</b>을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+    <li><b>미수 세부 내역</b>에서 줄 끝의 <span class="btn">내역보기</span>를 누르면 그 미수의 입금·이관 내역이 창으로 열립니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 탭 결과가 엑셀로 저장됩니다. 월별 내역은 표 안에서 마우스 오른쪽 버튼 → <b>엑셀 전환</b>.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>탭</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>미수 고객 내역</td><td>지금 미수·선수가 남은 고객 (기간과 상관없음). 미수금액·선수금액·구매 총 금액</td></tr>
+    <tr><td>매장별 미수 내역</td><td>기간 동안 매장별 미수 고객수·미수금액·미수입금·선수금 사용·입금·이관 출금·입금. <b>브랜드를 꼭</b> 골라야 합니다.</td></tr>
+    <tr><td>미수 세부 내역</td><td>미수·입금 한 건씩. 고객명 검색, <b>사용·현금·카드·온라인</b> 체크로 결제수단 거르기</td></tr>
+    <tr><td>고객별 잔액현황</td><td>고객별 실 선수금 잔액·실 미수금 잔액·매장 잔액. 고객명 검색, <b>0원 제외</b> 체크 3개</td></tr>
+    <tr><td>월별 내역</td><td>고른 달의 매장 × 날짜 표. 날짜마다 미수·입금, 오른쪽에 매장별 합계</td></tr>
+  </table>
+
+  <h3>고객별 잔액현황 칸</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>실 선수금 잔액</td><td>고객에게 미리 받아 남은 돈</td></tr>
+    <tr><td>실 미수금 잔액</td><td>고객에게 받을 돈</td></tr>
+    <tr><td>매장 잔액</td><td>미수 금액 + 선수 사용 + 이관 출금 − 이관 입금 − 미수 입금 − 선수 입금 (절댓값)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>고객명·이관 대상 이름·전화번호는 <b>일부를 가려서</b> 보입니다. <b>원본 보기</b>는 권한이 있는 계정에게만 보입니다.</li>
+    <li>고객명 검색은 Enter 나 [조회]를 누르면 적용되고, 체크는 바꾸는 즉시 다시 조회합니다.</li>
+    <li>내역보기는 브랜드를 고른 상태에서만 열립니다.</li>
+    <li>매장 계정은 내 매장 내역만 볼 수 있습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

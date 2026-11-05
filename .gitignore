@@ -19,3 +19,5 @@ temp/
 # Bubblewrap이 자동 생성하는 Android 프로젝트 (소스·리소스·빌드 산출물)
 # keystore + 비밀번호 메모 + APK/AAB 모두 안전하게 git 외부에 보관
 mobile-twa/
+# [CCSFG] 개발 서버 느린 조회 기록 (sql_view.py)
+backend/logs/

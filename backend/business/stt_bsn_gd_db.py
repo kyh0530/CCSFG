@@ -7,7 +7,7 @@ stt_bsn_gd_db.py  –  상품 분석 DB 함수
 import pyodbc
 from decimal import Decimal
 
-from common_db import build_shop_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절
+from common_db import build_shop_filter, build_shop_seek_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절 / [CCSFG 2026-10-21] 원장은 매장 ALL → 브랜드 매장 IN (Seek)
 
 
 def _row_to_dict(columns, row):
@@ -74,7 +74,7 @@ def fetch_goods_minor(conn, h_id, s_id, shop_id, gdmj_id):
 
 # ═══ 탭1: 상품 분석 ═══
 def fetch_tab1_gd(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT
         stt_bsn_gd.GD_ID AS gd_id,
@@ -86,6 +86,7 @@ def fetch_tab1_gd(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr
         ISNULL(goods.gd_nm, '미등록 상품') AS gd_nm,
         ISNULL(goods.gd_uc, 0) AS gd_uc,
         ISNULL(goods.gd_barcode, '') AS gd_barcode,
+        ISNULL(goods.gd_kr_nm,'') AS goods_gd_kr_nm, ISNULL(goods.gd_unit_nm,'') AS goods_gd_unit_nm, ISNULL(goods.gd_keep_desc,'') AS goods_gd_keep_desc, ISNULL(goods.gd_origin_nm,'') AS goods_gd_origin_nm, ISNULL(goods.gd_region_nm,'') AS goods_gd_region_nm, ISNULL(goods.gd_region_dtl_nm,'') AS goods_gd_region_dtl_nm,   -- PB 칸 (2026-10-26)
         COUNT(bsn_dt) AS bsn_cnt_dt,
         (SUM(stt_bsn_gd.SBG_REAL_AMT) - SUM(stt_bsn_gd.SBG_DST_AMT)) AS cal_sbg_real_amt,
         SUM(stt_bsn_gd.SBG_ODR_NUM) AS sbg_odr_num,
@@ -131,7 +132,8 @@ def fetch_tab1_gd(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr
       AND stt_bsn_gd.bsn_dt BETWEEN ? AND ?
     GROUP BY stt_bsn_gd.GD_ID, ISNULL(goods.gdmr_id,''), ISNULL(goods_minor.gdmj_id,''),
         ISNULL(goods_major.gdh_id,''), ISNULL(goods_minor.gdmr_nm,''), ISNULL(goods_minor.sort_no,''),
-        ISNULL(goods.gd_nm,'미등록 상품'), ISNULL(goods.gd_uc,0), ISNULL(goods.gd_barcode,'')
+        ISNULL(goods.gd_nm,'미등록 상품'), ISNULL(goods.gd_uc,0), ISNULL(goods.gd_barcode,''),
+        ISNULL(goods.gd_kr_nm,''), ISNULL(goods.gd_unit_nm,''), ISNULL(goods.gd_keep_desc,''), ISNULL(goods.gd_origin_nm,''), ISNULL(goods.gd_region_nm,''), ISNULL(goods.gd_region_dtl_nm,'')
     ORDER BY gdmr_nm, gdmr_sort_no, gd_nm
     """
     cur = conn.cursor()
@@ -142,7 +144,7 @@ def fetch_tab1_gd(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr
 
 # ═══ 탭2: 소분류 ═══
 def fetch_tab2_gdmr(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT
         ISNULL(goods_minor.gdmr_id,'') AS gdmr_id, ISNULL(goods_minor.gdmr_nm,'') AS gdmr_nm,
@@ -184,7 +186,7 @@ def fetch_tab2_gdmr(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gd
 
 # ═══ 탭2: 중분류 ═══
 def fetch_tab2_gdmj(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT ISNULL(goods_major.gdmj_id,'') AS gdmj_id, ISNULL(goods_major.gdmj_nm,'') AS gdmj_nm,
         ISNULL(goods_major.sort_no,'') AS sort_no, COUNT(bsn_dt) AS bsn_cnt_dt,
@@ -221,7 +223,7 @@ def fetch_tab2_gdmj(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gd
 
 # ═══ 탭2: 대분류 ═══
 def fetch_tab2_gdh(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT ISNULL(goods_higher.gdh_id,'') AS gdh_id, ISNULL(goods_higher.gdh_nm,'') AS gdh_nm,
         ISNULL(goods_higher.sort_no,'') AS sort_no, COUNT(bsn_dt) AS bsn_cnt_dt,
@@ -260,7 +262,7 @@ def fetch_tab2_gdh(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdm
 
 # ═══ 탭2: 매장별 ═══
 def fetch_tab2_gdmr_shop(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT shop_nm AS shop_shop_nm, ISNULL(shop.sort_no,0) AS shop_sort_no,
         ISNULL(goods_major.gdmj_nm,'') AS gdmj_nm, ISNULL(goods_major.gdmj_id,'') AS gdmj_id,
@@ -305,7 +307,7 @@ def fetch_tab2_gdmr_shop(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_i
 
 # ═══ 탭3: 시간대 ═══
 def fetch_tab3_tm(conn, h_id, s_id, shop_id, fm_dt, to_dt):
-    shop_frag, shop_params = build_shop_filter(shop_id, "bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "bsn_gd.shop_id")
     sql = f"""
     SELECT LEFT(CONVERT(VARCHAR(20),bg_stt_dt,108),2) AS tm,
         bsn_gd.GD_ID AS gd_id, ISNULL(goods.gd_ref_id,'') AS gd_ref_id,
@@ -318,7 +320,7 @@ def fetch_tab3_tm(conn, h_id, s_id, shop_id, fm_dt, to_dt):
     FROM shop WITH(NOLOCK)
     JOIN bsn_gd WITH(NOLOCK) ON shop.h_id=bsn_gd.h_id AND shop.s_id=bsn_gd.s_id AND shop.shop_id=bsn_gd.shop_id
     LEFT OUTER JOIN goods WITH(NOLOCK) ON goods.h_id=? AND goods.s_id=?
-        AND goods.shop_id=(CASE ISNULL(dn_goods,'S') WHEN 'S' THEN shop.shop_id ELSE 'ALL' END)
+        AND goods.shop_id=(CASE ISNULL(goods_report_st,'S') WHEN 'S' THEN shop.shop_id ELSE 'ALL' END)   -- PB d_stt_bsn_gd_tm (2026-10-26, 전에는 dn_goods)
         AND bsn_gd.gd_id=goods.gd_id
     LEFT OUTER JOIN goods_minor WITH(NOLOCK) ON goods_minor.h_id=goods.h_id AND goods_minor.s_id=goods.s_id
         AND goods_minor.shop_id=goods.shop_id AND goods_minor.gdmr_id=goods.gdmr_id
@@ -337,12 +339,13 @@ def fetch_tab3_tm(conn, h_id, s_id, shop_id, fm_dt, to_dt):
 
 # ═══ 탭4: 매장별 상품별 ═══
 def fetch_tab4_shop(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT shop.shop_id AS shop_shop_id, shop.shop_nm AS shop_shop_nm, shop.sort_no AS shop_sort_no,
         stt_bsn_gd.GD_ID AS gd_id, ISNULL(goods.gdmr_id,'') AS gdmr_id,
         ISNULL(goods_minor.gdmr_nm,'') AS gdmr_nm, ISNULL(goods_minor.sort_no,'') AS gdmr_sort_no,
         ISNULL(goods.gd_nm,'미등록 상품') AS gd_nm, COUNT(bsn_dt) AS bsn_cnt_dt,
+        ISNULL(goods.gd_kr_nm,'') AS goods_gd_kr_nm, ISNULL(goods.gd_unit_nm,'') AS goods_gd_unit_nm, ISNULL(goods.gd_keep_desc,'') AS goods_gd_keep_desc, ISNULL(goods.gd_origin_nm,'') AS goods_gd_origin_nm, ISNULL(goods.gd_region_nm,'') AS goods_gd_region_nm, ISNULL(goods.gd_region_dtl_nm,'') AS goods_gd_region_dtl_nm,
         SUM(stt_bsn_gd.SBG_ODR_NUM) AS sbg_odr_num, SUM(stt_bsn_gd.SBG_CCL_NUM) AS sbg_ccl_num,
         SUM(stt_bsn_gd.SBG_REAL_QTY) AS sbg_real_qty, AVG(stt_bsn_gd.SBG_REAL_UC) AS sbg_real_uc,
         SUM(stt_bsn_gd.SBG_AMT) AS sbg_amt, SUM(stt_bsn_gd.SBG_CCL_AMT) AS sbg_ccl_amt,
@@ -372,7 +375,7 @@ def fetch_tab4_shop(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gd
       AND ISNULL(goods.gdmr_id,'')=CASE ISNULL(?,'') WHEN '' THEN ISNULL(goods.gdmr_id,'') ELSE ? END
     GROUP BY shop.shop_id, shop.shop_nm, shop.sort_no, stt_bsn_gd.GD_ID,
         ISNULL(goods.gdmr_id,''), ISNULL(goods_minor.gdmr_nm,''), ISNULL(goods_minor.sort_no,''),
-        ISNULL(goods.gd_nm,'미등록 상품')
+        ISNULL(goods.gd_nm,'미등록 상품'), ISNULL(goods.gd_kr_nm,''), ISNULL(goods.gd_unit_nm,''), ISNULL(goods.gd_keep_desc,''), ISNULL(goods.gd_origin_nm,''), ISNULL(goods.gd_region_nm,''), ISNULL(goods.gd_region_dtl_nm,'')
     ORDER BY shop_sort_no, shop_shop_nm, gdmr_sort_no, gdmr_nm, gd_nm
     """
     cur = conn.cursor()
@@ -383,12 +386,13 @@ def fetch_tab4_shop(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gd
 
 # ═══ 탭4: 매장별 일자별 ═══
 def fetch_tab4_shop_day(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
+    shop_frag, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
     sql = f"""
     SELECT shop.shop_id AS shop_shop_id, shop.shop_nm AS shop_shop_nm, shop.sort_no AS shop_sort_no,
         stt_bsn_gd.GD_ID AS gd_id, ISNULL(goods.gdmr_id,'') AS gdmr_id,
         ISNULL(goods_minor.gdmr_nm,'') AS gdmr_nm, ISNULL(goods_minor.sort_no,'') AS gdmr_sort_no,
         ISNULL(goods.gd_nm,'미등록 상품') AS gd_nm, bsn_dt,
+        ISNULL(goods.gd_kr_nm,'') AS goods_gd_kr_nm, ISNULL(goods.gd_unit_nm,'') AS goods_gd_unit_nm, ISNULL(goods.gd_keep_desc,'') AS goods_gd_keep_desc, ISNULL(goods.gd_origin_nm,'') AS goods_gd_origin_nm, ISNULL(goods.gd_region_nm,'') AS goods_gd_region_nm, ISNULL(goods.gd_region_dtl_nm,'') AS goods_gd_region_dtl_nm,
         SUM(stt_bsn_gd.SBG_ODR_NUM) AS sbg_odr_num, SUM(stt_bsn_gd.SBG_CCL_NUM) AS sbg_ccl_num,
         SUM(stt_bsn_gd.SBG_REAL_QTY) AS sbg_real_qty, AVG(stt_bsn_gd.SBG_REAL_UC) AS sbg_real_uc,
         SUM(stt_bsn_gd.SBG_AMT) AS sbg_amt, SUM(stt_bsn_gd.SBG_CCL_AMT) AS sbg_ccl_amt,
@@ -416,7 +420,7 @@ def fetch_tab4_shop_day(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id
       AND ISNULL(goods.gdmr_id,'')=CASE ISNULL(?,'') WHEN '' THEN ISNULL(goods.gdmr_id,'') ELSE ? END
     GROUP BY bsn_dt, shop.shop_id, shop.shop_nm, shop.sort_no, stt_bsn_gd.GD_ID,
         ISNULL(goods.gdmr_id,''), ISNULL(goods_minor.gdmr_nm,''), ISNULL(goods_minor.sort_no,''),
-        ISNULL(goods.gd_nm,'미등록 상품')
+        ISNULL(goods.gd_nm,'미등록 상품'), ISNULL(goods.gd_kr_nm,''), ISNULL(goods.gd_unit_nm,''), ISNULL(goods.gd_keep_desc,''), ISNULL(goods.gd_origin_nm,''), ISNULL(goods.gd_region_nm,''), ISNULL(goods.gd_region_dtl_nm,'')
     ORDER BY bsn_dt, shop_sort_no, shop_shop_nm, gdmr_sort_no, gdmr_nm, gd_nm
     """
     cur = conn.cursor()
@@ -427,8 +431,8 @@ def fetch_tab4_shop_day(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id
 
 # ═══ 탭5: 세트상품 (정렬: gdh_id→gdmj_id→gdmr_sort_no→gdmr_nm→gd_nm→gds_id) ═══
 def fetch_tab5_gds(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id):
-    shop_frag_a, shop_params = build_shop_filter(shop_id, "stt_bsn_gd.shop_id")
-    shop_frag_b, _ = build_shop_filter(shop_id, "BGG.shop_id")
+    shop_frag_a, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "stt_bsn_gd.shop_id")
+    shop_frag_b, _ = build_shop_seek_filter(conn, h_id, s_id, shop_id, "BGG.shop_id")
     sql = f"""
     SELECT * FROM (
         SELECT stt_bsn_gd.h_id, stt_bsn_gd.s_id,
@@ -491,3 +495,32 @@ def fetch_tab5_gds(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdm
                       gdmr_id, gdmr_id, gdmj_id, gdmj_id, gdh_id, gdh_id,
                       h_id, s_id, *shop_params, fm_dt, to_dt))
     return _fetch_all(cur)
+
+
+# ───────── PB 탭 '상품 ABC 분석'·'일자별 분류 분석' (2026-10-26, docs/ccsfg-compare-bsn.md #5) ─────────
+# PB w_stt_bsn_gd tabpage_3 d_stt_bsn_gd_abc_tp1 (A·B 그룹 기준 % 인자) → PbGrid 그대로(등급 식 cumulativeSum·dec(A)·dec(B))
+# PB tabpage_6 d_stt_bsn_gdmr_day_cross(일자별)·_cross_shop(합계) — 교차표(소분류가 열) → 칸 이름으로 읽어 pbdw_db.crosstab 으로 펼침
+# 매장 CASE 는 매장 목록 IN(seek_shops, CLAUDE.md §23)
+from pbdw import pbdw_db as _pbdw
+
+DW_ABC = "d_stt_bsn_gd_abc_tp1"
+DW_CROSS = {"day": "d_stt_bsn_gdmr_day_cross", "sum": "d_stt_bsn_gdmr_day_cross_shop"}
+
+
+def fetch_tab_abc(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id, a, b):
+    args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt,
+            "gdh_id": gdh_id, "gdmj_id": gdmj_id, "gdmr_id": gdmr_id, "a": a, "b": b}
+    rows = _pbdw.retrieve(conn, DW_ABC, args, seek_shops=_pbdw.seek_shops_for(conn, DW_ABC, h_id, s_id, shop_id))
+    return {"dw": DW_ABC, "args": args, "rows": rows}
+
+
+def fetch_tab_cross(conn, h_id, s_id, shop_id, fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id, kind):
+    dw = DW_CROSS[kind]
+    args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt,
+            "gdh_id": gdh_id, "gdmj_id": gdmj_id, "gdmr_id": gdmr_id}
+    src = _pbdw.retrieve(conn, dw, args, seek_shops=_pbdw.seek_shops_for(conn, dw, h_id, s_id, shop_id), by_name=True)
+    for r in src:
+        if hasattr(r.get("bsn_dt"), "isoformat"):
+            r["bsn_dt"] = r["bsn_dt"].isoformat()[:10]
+    rows = ["shop_nm", "bsn_dt"] if kind == "day" else ["shop_nm"]   # PB rows = "shop_nm, bsn_dt" / "shop_shop_nm"
+    return _pbdw.crosstab(src, rows, ["gdmr_sort_no", "gdmr_nm"], "sbg_real_amt")   # PB columns = "gdmr_sort_no, gdmr_nm"

@@ -3,6 +3,7 @@ bsn_dst_term_router.py  –  할인 분석 API 라우터
 - PB: w_bsn_dst_term (할인 내역 분석)
 - 탭1: 할인 분석 (매장별 / 전체합산)
 - 탭2: 일간 할인 분석
+- [CCSFG] 분류별 할인 분석 (PB tabpage_3 d_bsn_dst_term_dstmr) — /tab-dstmr
 - 탭3: 직원할인
 - 탭4: 할인 상품 분석
 - 탭5: 할인 주문 분석
@@ -16,6 +17,7 @@ from business.bsn_dst_term_db import (
     fetch_dst_term_shop,
     fetch_dst_term_total,
     fetch_dst_term_day,
+    fetch_dst_term_dstmr,
     fetch_dst_term_employee,
     fetch_dst_goods_term,
     fetch_dst_bm_rtv,
@@ -92,6 +94,25 @@ def get_dst_term_day(
         return fetch_dst_term_day(conn, h_id, s_id, shop_id, sbd_st, fm_dt, to_dt)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"일간 할인 분석 조회 오류: {e}") from e
+
+
+@router.get("/tab-dstmr")
+def get_dst_term_dstmr(
+    request: Request,
+    h_id: str = Query(...),
+    s_id: str = Query(...),
+    shop_id: str = Query("ALL"),
+    sbd_st: str = Query("A"),
+    fm_dt: str = Query(...),
+    to_dt: str = Query(...),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """[CCSFG] PB: d_bsn_dst_term_dstmr — 분류별 할인 분석"""
+    _get_session(request)
+    try:
+        return fetch_dst_term_dstmr(conn, h_id, s_id, shop_id, sbd_st, fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"분류별 할인 분석 조회 오류: {e}") from e
 
 
 # ─── 탭3: 직원할인 ───

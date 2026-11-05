@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>일자별 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ExpenseEntryDayRtv.jsx (틀 ExpenseEntryRtv.jsx) · 예전 화면 w_expense_entry_day -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 입출금관리</p>
+  <h1 class="title">일자별 분석</h1>
+  <p class="title-sub">메뉴 위치: 입출금관리 › 일자별 분석 · 최종 수정 2026-10-21</p>
+  <div class="rule"><span>입출금관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장에 들어오고 나간 돈을 <b>한 건씩</b> 날짜 순으로 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드와 <b>매장</b>을 고릅니다. 매장은 꼭 하나를 골라야 합니다.</li>
+    <li>기간을 고릅니다. 처음에는 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><b>전체 · 입금 · 출금</b> 중 하나를 고릅니다.</li>
+    <li>지운 내역까지 보려면 <b>전체조회</b>를 체크합니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 고른 것을 바꾼 뒤에는 다시 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>일자 · No</td><td>입출금이 생긴 날과 그날의 번호</td></tr>
+    <tr><td>명칭</td><td>계정 이름 (예: 식자재, 공과금)</td></tr>
+    <tr><td>입금액 · 출금액</td><td>들어온 돈과 나간 돈</td></tr>
+    <tr><td>거래 구분 · 결제 구분</td><td>어떤 거래인지, 무엇으로 냈는지</td></tr>
+    <tr><td>내역 · 업체명 · 사업자번호</td><td>적어 둔 내용과 거래처</td></tr>
+    <tr><td>일용직ID · 근무자명 · 전화번호</td><td>일용직 인건비일 때 근무자 정보. 전화번호는 <b>가운데를 가려서</b> 보입니다</td></tr>
+    <tr><td>주민번호</td><td>주민번호 모양이면 <b>뒤 7자리를 가려서</b> 보입니다</td></tr>
+    <tr><td>맨 아래 줄</td><td>입금액·출금액 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>매장을 고르지 않으면 조회되지 않습니다.</li>
+    <li>전체조회를 체크하지 않으면 지운 내역은 빠집니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

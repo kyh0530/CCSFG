@@ -9,6 +9,7 @@ import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt, fmtPct } from './formatUtils';
+import { isCcUser as isCcAccount } from './ccUser';
 
 const MENU_ID = 'm_gift_coupon_cret';
 
@@ -204,7 +205,7 @@ export default function GiftCouponCret({ user, onClose }) {
   useEffect(() => () => { saveCtrlRef.current?.abort(); }, []);
 
   /* 브랜드 이상 권한 (지사 R / 매장 S / 업로드 U 는 등록 불가) */
-  const isCcUser = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const isCcUser = isCcAccount(user);
   const canRegister = isCcUser || !['R', 'S', 'U'].includes(user?.ccu_st || '');
 
   const [filters, setFilters] = useState({

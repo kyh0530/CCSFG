@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>일 매출 상세 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnDtlDay.jsx · 예전 화면 w_bsn_dtl_day (d_bg_day · d_bd_day · d_bc_day) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">일 매출 상세 현황</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 일 매출 상세 현황 · 최종 수정 2026-10-29</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>영수증 한 장 안에서 어떤 상품을 팔았는지 줄마다 볼 때</li>
+    <li>할인과 결제(현금·카드 등)를 영수증마다 확인할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 <b>상품 상세</b>·<b>할인 상세</b>·<b>결제 상세</b> 중 하나를 누릅니다.</li>
+    <li>브랜드를 고릅니다. 꼭 골라야 합니다. <b>할인 상세</b>는 매장도 꼭 골라야 합니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>표에서 오른쪽 버튼을 누르면 엑셀로 저장할 수 있습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>상품 상세</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>판매번호 · No</td><td>영수증 번호와 그 영수증 안의 줄 번호</td></tr>
+    <tr><td>단품할인 · 할인 비율 · 전체할인</td><td>상품에 붙은 할인, 할인한 비율(%), 영수증 전체 할인 중 이 상품 몫</td></tr>
+    <tr><td>판매금액</td><td>= 합계 − 할인</td></tr>
+    <tr><td>고객ID</td><td>고객을 넣고 판 경우 고객 번호 (영수증에 넣은 고객도 나옵니다)</td></tr>
+    <tr><td>주문 순서</td><td>주문을 넣은 차례</td></tr>
+    <tr><td>전체 할인</td><td>✔ = 영수증 전체 할인이 걸린 줄</td></tr>
+    <tr><td>대표상품명 · 그룹상품명 · 분류1~4</td><td>상품 등록 때 적어 둔 추가 이름과 분류</td></tr>
+  </table>
+  <h3>결제 상세</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>매입사 ID · 매입사</td><td>카드 대금을 정산해 주는 카드사</td></tr>
+    <tr><td>입금내역</td><td>계좌 이체 결제의 입금자 내용</td></tr>
+  </table>
+  <h3>할인 상세</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>할인전금액 · 할인금액</td><td>할인 전 금액과 깎은 금액</td></tr>
+    <tr><td>고객ID</td><td>고객 할인이면 그 고객 번호</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>취소한 줄도 함께 나옵니다. 상태 칸으로 구분합니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

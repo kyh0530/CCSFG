@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 
 
 def fetch_salary_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
@@ -46,7 +47,7 @@ def fetch_salary_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: st
            AND (? = '' OR s.SUSER_ID = ?)
          ORDER BY s.SUS_DT, u.SUSER_NM, s.SUS_NO
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, from_dt, to_dt, suser_id, suser_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, from_dt, to_dt, suser_id, suser_id)))
     columns = [desc[0] for desc in cur.description]
     rows = []
     for row in cur.fetchall():

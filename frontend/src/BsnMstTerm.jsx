@@ -92,7 +92,13 @@ const FIRST_COL = {
 };
 
 /* ── 탭별 전체 컬럼 생성 ── */
-const buildColumns = (tabKey) => [FIRST_COL[tabKey], ...COMMON_COLUMNS];
+/* [CCSFG] PB d_bsn_mst_term_month 에만 '봉사료'(절사금액 뒤) */
+const SVC_COL = { key: 'sb_svc_crg_amt', label: '봉사료', width: 80, type: 'num' };
+const buildColumns = (tabKey) => {
+  const cols = [FIRST_COL[tabKey], ...COMMON_COLUMNS];
+  if (tabKey === 'month') cols.splice(cols.findIndex((c) => c.key === 'sb_trd_amt') + 1, 0, SVC_COL);
+  return cols;
+};
 
 /* ── 탭별 기간 그룹핑 키 (요일 탭은 표시는 week_name, 그룹/정렬은 week_num) ── */
 const PERIOD_KEY = {
@@ -112,7 +118,8 @@ const periodLabel = (tabKey, row) => {
 /* ── 소계행에서 단순 합산할 숫자 컬럼 (빌평균·회전율은 합산 불가 → 별도 계산) ── */
 const SUM_KEYS = COMMON_COLUMNS
   .filter(c => c.type === 'num' && c.key !== 'bill_avg' && c.key !== 'sb_tb_trv_per')
-  .map(c => c.key);
+  .map(c => c.key)
+  .concat(SVC_COL.key);   // [CCSFG] 월별 봉사료 소계
 
 /* ── 값 비교 (숫자면 숫자로, 아니면 문자열로) ── */
 const cmp = (a, b) => {

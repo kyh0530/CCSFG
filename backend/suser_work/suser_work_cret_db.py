@@ -11,6 +11,7 @@ from decimal import Decimal
 from datetime import datetime
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 
 
 def _rows_to_dicts(cur):
@@ -108,9 +109,9 @@ def fetch_work_day_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
            AND (? = '' OR w.SUWS_ID = ?)
          ORDER BY w.SUSER_ID, w.SUW_NO
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, work_dt,
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, work_dt,
                       susermr_emp_id, susermr_emp_id,
-                      suws_id, suws_id))
+                      suws_id, suws_id)))
     return _rows_to_dicts(cur)
 
 

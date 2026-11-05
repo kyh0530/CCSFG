@@ -721,6 +721,7 @@ def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_
     """본사 - 전일대비 상승/하락 매장 TOP N
     [성능] UNION ALL로 날짜별 개별 Seek
     [수정] shop JOIN의 ON절에서 ? 바인딩 제거 → SQL Server 파싱 오류 방지
+    [CCSFG 2026-10-26] 브랜드를 비우면 다른 브랜드의 같은 매장 ID 가 합쳐지고 shop 조인에서 줄이 늘었다 → 브랜드까지 묶고 조인
     """
     from datetime import datetime, timedelta
     dt = datetime.strptime(bsn_dt, '%Y-%m-%d')
@@ -732,24 +733,24 @@ def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_
 
     sql = f"""
         ;WITH base AS (
-            SELECT shop_id, 'T' AS tp,
+            SELECT s_id, shop_id, 'T' AS tp,
                    SUM(sb_real_amt - sb_dst_amt) AS amt
               FROM stt_bsn_mst WITH(NOLOCK)
              WHERE h_id = ? {sid_cond} AND bsn_dt = ? AND live_yn = 'Y'
-             GROUP BY shop_id
+             GROUP BY s_id, shop_id
             UNION ALL
-            SELECT shop_id, 'Y' AS tp,
+            SELECT s_id, shop_id, 'Y' AS tp,
                    SUM(sb_real_amt - sb_dst_amt) AS amt
               FROM stt_bsn_mst WITH(NOLOCK)
              WHERE h_id = ? {sid_cond} AND bsn_dt = ? AND live_yn = 'Y'
-             GROUP BY shop_id
+             GROUP BY s_id, shop_id
         ),
         pvt AS (
-            SELECT shop_id,
+            SELECT s_id, shop_id,
                    ISNULL(SUM(CASE WHEN tp='T' THEN amt END), 0) AS today_amt,
                    ISNULL(SUM(CASE WHEN tp='Y' THEN amt END), 0) AS yest_amt
               FROM base
-             GROUP BY shop_id
+             GROUP BY s_id, shop_id
         )
         SELECT T.shop_id,
                ISNULL(shop.shop_nm, T.shop_id) AS shop_nm,
@@ -759,7 +760,7 @@ def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_
                END AS delta_pct
           FROM pvt T
      LEFT JOIN shop WITH(NOLOCK)
-            ON shop.h_id = ? AND shop.shop_id = T.shop_id
+            ON shop.h_id = ? AND shop.s_id = T.s_id AND shop.shop_id = T.shop_id
          WHERE (T.today_amt > 0 OR T.yest_amt > 0)
            {sid_where_shop}
          ORDER BY delta_pct DESC

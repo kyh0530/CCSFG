@@ -1,4 +1,9 @@
 ﻿# WebCC 자동 배포 스크립트 (robocopy 사용)
+# [CCSFG] 차단 (2026-10-14): 이 스크립트는 webCC 운영 서버(222.108.98.193, D:\webcc)로 배포한다.
+# CCSFG 에서 실행하면 webCC 운영 백엔드가 CCSFG 코드로 덮어써진다. CCSFG 신규 서버용으로 다시 만들 때까지 실행 금지.
+Write-Host "[CCSFG] 이 배포 스크립트는 webCC 운영 서버 대상이라 차단되어 있습니다. (docs/ccsfg-spec.md §9)" -ForegroundColor Red
+exit 1
+
 chcp 65001 | Out-Null
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 

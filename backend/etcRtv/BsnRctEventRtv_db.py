@@ -4,6 +4,7 @@
 PB 원본: d_bsn_rct_event_rtv
 """
 import pyodbc
+from common_db import build_shop_seek_filter  # [CCSFG 2026-10-22] 매장 ALL → 브랜드 매장 IN
 from decimal import Decimal
 
 
@@ -38,7 +39,7 @@ def fetch_rct_event_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
     cur = conn.cursor()
 
     s_id_cond = "AND m.s_id = ?" if s_id else ""
-    shop_cond = "AND m.shop_id = ?" if shop_id and shop_id != 'ALL' else ""
+    shop_cond, shop_p = build_shop_seek_filter(conn, h_id, s_id, shop_id, "m.shop_id")   # [CCSFG 2026-10-22 성능] 매장 ALL → 브랜드 매장 IN
 
     sql = f"""
         ;WITH evt AS (
@@ -78,8 +79,7 @@ def fetch_rct_event_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
     params = [h_id]
     if s_id:
         params.append(s_id)
-    if shop_id and shop_id != 'ALL':
-        params.append(shop_id)
+    params.extend(shop_p)
     params.extend([fm_dt, to_dt])
 
     cur.execute(sql, params)

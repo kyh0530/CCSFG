@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객 이벤트 내역 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerUseStyleRtv.jsx · 예전 화면 w_customer_use_style_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">고객 이벤트 내역</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 고객 이벤트 내역 · 최종 수정 2026-10-20</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>기간 동안 고객에게 <b>포인트를 쌓아 주거나 쓴 내역</b>을 이벤트 이름별로 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>매장명</td><td>적립·사용이 일어난 매장 (매장명 → 날짜 → 고객명 순)</td></tr>
+    <tr><td>명칭</td><td>이벤트(적립 유형) 이름. 예: 생일 이벤트, 재방문 적립</td></tr>
+    <tr><td>ID · 고객명 · 전화번호</td><td>고객명·전화번호는 <b>일부를 가려서</b> 보입니다. 예: 홍*동, 010-****-5678</td></tr>
+    <tr><td>일자</td><td>적립·사용을 기록한 날짜와 시각</td></tr>
+    <tr><td>적립 · 사용</td><td>쌓아 준 포인트와 쓴 포인트</td></tr>
+    <tr><td>맨 아래 줄</td><td>건수와 적립·사용 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>원본 보기</b>는 고객 정보를 볼 권한이 있는 계정(본사·관리자 등)에게만 보입니다.</li>
+    <li>매장 계정은 내 매장 내역만 볼 수 있습니다.</li>
+    <li>취소된 적립·사용은 나오지 않습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

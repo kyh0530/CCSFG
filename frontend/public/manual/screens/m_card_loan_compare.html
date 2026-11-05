@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카드승인 입금 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CardLoanCompare.jsx · 예전 화면 w_card_loan_compare (양식 d_card_loan_day, 카드사 입금 = ERP 연결 서버 SH_KRP) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">카드승인 입금 현황</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 카드승인 입금 현황 · 최종 수정 2026-10-23</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>POS 에서 승인된 카드 금액과 카드사가 실제로 넣어 준 금액이 맞는지 날마다 확인할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li><b>브랜드</b>와 매장을 고릅니다. 브랜드는 꼭 골라야 합니다.</li>
+    <li><b>기간</b>을 고릅니다. 한 번에 <b>한 달(31일)</b>까지 볼 수 있습니다. 처음에는 이번 달 1일 ~ 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>일자 · 매장명</td><td>한 줄 = 하루 · 한 매장</td></tr>
+    <tr><td>(카드사) CC</td><td>POS 에서 그 카드사로 승인된 금액 (외상·선불카드 카드 결제 포함)</td></tr>
+    <tr><td>(카드사) 여신</td><td>카드사가 입금한 금액</td></tr>
+    <tr><td>(카드사) 차액</td><td>= CC − 여신. 예: CC 100,000, 여신 98,000 → 2,000</td></tr>
+    <tr><td>합계 CC · 여신 · 차액</td><td>모든 카드사를 더한 금액</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>카드사 입금 금액은 회계 프로그램(ERP)에서 가져옵니다. 연결이 안 되면 '카드사 입금 자료에 접속할 수 없습니다' 안내가 나옵니다. 이때는 전산 담당자에게 알려 주세요.</li>
+    <li>회계 프로그램에 매장 코드가 등록된 매장만 나옵니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

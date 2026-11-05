@@ -1,0 +1,219 @@
+$PBExportHeader$d_card_loan_day.srd
+release 12;
+datawindow(units=0 timer_interval=0 color=1073741824 brushmode=0 transparency=0 gradient.angle=0 gradient.color=8421504 gradient.focus=0 gradient.repetition.count=0 gradient.repetition.length=100 gradient.repetition.mode=0 gradient.scale=100 gradient.spread=100 gradient.transparency=0 picture.blur=0 picture.clip.bottom=0 picture.clip.left=0 picture.clip.right=0 picture.clip.top=0 picture.mode=0 picture.scale.x=100 picture.scale.y=100 picture.transparency=0 processing=4 HTMLDW=no print.printername="" print.documentname="" print.orientation = 0 print.margin.left = 110 print.margin.right = 110 print.margin.top = 96 print.margin.bottom = 96 print.paper.source = 0 print.paper.size = 0 print.canusedefaultprinter=yes print.prompt=no print.buttons=no print.preview.buttons=no print.cliptext=no print.overrideprintjob=no print.collate=yes print.background=no print.preview.background=no print.preview.outline=yes hidegrayline=no showbackcoloronxp=no picture.file=""  crosstab.dynamic = yes grid.lines=0 grid.columnmove=no selected.mouse=no )
+header[1](height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+header[2](height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+header[3](height=80 color="15793151" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+summary(height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+footer(height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+detail(height=100 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+table(column=(type=datetime updatewhereclause=yes name=bsn_dt dbname="bsn_dt" )
+ column=(type=char(20) updatewhereclause=yes name=shop_nm dbname="shop_nm" )
+ column=(type=decimal(0) updatewhereclause=yes name=sbc_sum_amt dbname="sbc_sum_amt" )
+ column=(type=number updatewhereclause=yes name=buyamt dbname="buyamt" )
+ column=(type=number updatewhereclause=yes name=cal_amt dbname="cal_amt" )
+ retrieve="SELECT BSN_DT, MAX(AB.SHOP_NM) SHOP_NM, ERP_IF_ID, MAX(AB.SORT_NO) SORT_NO, CARD_NM, SUM(SBC_SUM_AMT) SBC_SUM_AMT, SUM(BUYAMT) BUYAMT, SUM(SBC_SUM_AMT) - SUM(BUYAMT) AS CAL_AMT
+  FROM
+(
+	SELECT BSN_DT, 
+		   shop_nm, 
+		   ERP_IF_ID, 
+		   SORT_NO, 
+		   CARD_NM, 
+		   SBC_SUM_AMT,
+		   0 AS BUYAMT
+	  FROM 
+		(
+			SELECT BSN_DT, shop_nm, ERP_IF_ID, SORT_NO, CARD_NM, SUM(SBC_SUM_AMT) AS SBC_SUM_AMT
+			   FROM (
+
+						SELECT BSN_DT, shop_nm, SHOP.SHOP_ERP_IF_ID AS ERP_IF_ID, CI.SORT_NO, 
+								   ISNULL(CI.IF_ID, CI.CARD_NM) CARD_NM, 
+								   SUM(SBC_REAL_AMT) SBC_SUM_AMT
+						  FROM SHOP WITH(NOLOCK) 
+								   JOIN STT_BSN_CRG SBC WITH(NOLOCK)
+										ON SHOP.H_ID = SBC.H_ID
+										AND SHOP.S_ID = SBC.S_ID
+										AND SHOP.SHOP_ID = SBC.SHOP_ID
+								   LEFT OUTER JOIN CARD_INFO CI WITH(NOLOCK)
+										ON SBC.SBC_VAN_NM = CI.VAN_ID
+										AND SBC.ISU_ID = CI.ISU_ID
+							  WHERE SBC.H_ID = :H_ID
+								AND SBC.S_ID = :S_ID
+								AND SBC.SHOP_ID = :SHOP_ID
+								AND SBC.BSN_DT BETWEEN :FM_DT AND :TO_DT
+								AND SBC.SBC_ST = 'SDB'
+								GROUP BY BSN_DT, shop_nm, SHOP.SHOP_ERP_IF_ID, ISNULL(CI.IF_ID, CI.CARD_NM),  CI.SORT_NO
+						UNION ALL
+						SELECT 
+								BSN_DT, 
+								SHOP_NM,
+								SHOP.SHOP_ERP_IF_ID,
+								CARD_INFO.SORT_NO, 
+								ISNULL(CARD_INFO.IF_ID, CARD_INFO.CARD_NM) CARD_NM, 
+								SUM(CASE WHEN BCT_CCL_YN = 'L' THEN BCT_AMT ELSE 0 END) AS BCT_AMT
+					      FROM SHOP WITH(NOLOCK) 
+										JOIN BSN_CS_TICK WITH(NOLOCK) 
+										  ON SHOP.H_ID = BSN_CS_TICK.H_ID
+										 AND SHOP.S_ID = BSN_CS_TICK.S_ID
+										 AND SHOP.SHOP_ID = BSN_CS_TICK.SHOP_ID 
+										LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+												ON BSN_CS_TICK.VAN_ID = CARD_INFO.VAN_ID
+											   AND BSN_CS_TICK.BCT_ACQ_ID = CARD_INFO.ISU_ID
+							 WHERE BSN_CS_TICK.H_ID = :H_ID
+								 AND BSN_CS_TICK.S_ID = :S_ID
+								 AND BSN_CS_TICK.SHOP_ID = CASE ISNULL(:SHOP_ID, 'ALL') WHEN 'ALL' THEN BSN_CS_TICK.SHOP_ID ELSE :SHOP_ID END
+								 AND BSN_CS_TICK.BSN_DT BETWEEN :FM_DT AND :TO_DT
+								 AND BCT_ST = 'I'
+								 AND BCT_CRG_ST = 'D'
+						 GROUP BY BSN_DT, SHOP_NM, SHOP.SHOP_ERP_IF_ID, CARD_INFO.SORT_NO, ISNULL(CARD_INFO.IF_ID, CARD_INFO.CARD_NM)
+						 UNION ALL
+							SELECT 
+								BSN_DT, 
+								SHOP_NM,
+								SHOP.SHOP_ERP_IF_ID,
+								CARD_INFO.SORT_NO, 
+								ISNULL(CARD_INFO.IF_ID, CARD_INFO.CARD_NM) CARD_NM, 
+								SUM(PPCE_AMT) AS PPCE_AMT
+
+							  FROM SHOP WITH(NOLOCK), PREPAID_CARD_ENTRY WITH(NOLOCK) LEFT OUTER JOIN 
+														 CARD_INFO WITH(NOLOCK)
+												  ON PREPAID_CARD_ENTRY.VAN_ID = CARD_INFO.VAN_ID
+												AND PREPAID_CARD_ENTRY.ACQ_ID = CARD_INFO.ISU_ID
+							 WHERE SHOP.H_ID = PREPAID_CARD_ENTRY.H_ID
+								 AND SHOP.SHOP_ID = PREPAID_CARD_ENTRY.SHOP_ID
+								 AND SHOP.H_ID = :H_ID
+								 AND SHOP.S_ID = :S_ID
+								 AND SHOP.SHOP_ID = CASE ISNULL(:SHOP_ID, 'ALL') WHEN 'ALL' THEN SHOP.SHOP_ID ELSE :SHOP_ID END
+								 AND PREPAID_CARD_ENTRY.BSN_DT BETWEEN :FM_DT AND :TO_DT
+								 AND PREPAID_CARD_ENTRY.S_ID = 'ALL'
+								 AND PPCE_ST = 'S'
+								 AND BC_ST = 'D'
+							GROUP BY BSN_DT, SHOP_NM, SHOP.SHOP_ERP_IF_ID, CARD_INFO.SORT_NO, ISNULL(CARD_INFO.IF_ID, CARD_INFO.CARD_NM) 
+						) CA
+				GROUP BY BSN_DT, shop_nm, ERP_IF_ID, SORT_NO, CARD_NM						
+			union all
+			SELECT BSN_DT, SHOP_NM, SHOP_ERP_IF_ID, 0, ' 합계 ', SUM(SBC_SUM_AMT) SBC_SUM_AMT
+			  FROM
+				(
+					SELECT BSN_DT, shop_nm, SHOP.SHOP_ERP_IF_ID,
+							   SUM(SBC_REAL_AMT) SBC_SUM_AMT
+						  FROM SHOP WITH(NOLOCK) 
+							   JOIN STT_BSN_CRG SBC WITH(NOLOCK)
+									ON SHOP.H_ID = SBC.H_ID
+									AND SHOP.S_ID = SBC.S_ID
+									AND SHOP.SHOP_ID = SBC.SHOP_ID
+							   LEFT OUTER JOIN CARD_INFO CI WITH(NOLOCK)
+									ON SBC.SBC_VAN_NM = CI.VAN_ID
+									AND SBC.ISU_ID = CI.ISU_ID
+						  WHERE SBC.H_ID = :H_ID
+							AND SBC.S_ID = :S_ID
+							AND SBC.SHOP_ID = :SHOP_ID
+							AND SBC.BSN_DT BETWEEN :FM_DT AND :TO_DT
+							AND SBC.SBC_ST = 'SDB'
+							GROUP BY BSN_DT, shop_nm, SHOP.SHOP_ERP_IF_ID
+					UNION ALL
+					SELECT 
+							BSN_DT, 
+							SHOP_NM,
+							SHOP.SHOP_ERP_IF_ID,
+							SUM(CASE WHEN BCT_CCL_YN = 'L' THEN BCT_AMT ELSE 0 END) AS BCT_AMT
+					  FROM SHOP WITH(NOLOCK) 
+									JOIN BSN_CS_TICK WITH(NOLOCK) 
+									  ON SHOP.H_ID = BSN_CS_TICK.H_ID
+									 AND SHOP.S_ID = BSN_CS_TICK.S_ID
+									 AND SHOP.SHOP_ID = BSN_CS_TICK.SHOP_ID 
+									LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+											ON BSN_CS_TICK.VAN_ID = CARD_INFO.VAN_ID
+										   AND BSN_CS_TICK.BCT_ACQ_ID = CARD_INFO.ISU_ID
+						 WHERE BSN_CS_TICK.H_ID = :H_ID
+							 AND BSN_CS_TICK.S_ID = :S_ID
+							 AND BSN_CS_TICK.SHOP_ID = CASE ISNULL(:SHOP_ID, 'ALL') WHEN 'ALL' THEN BSN_CS_TICK.SHOP_ID ELSE :SHOP_ID END
+							 AND BSN_CS_TICK.BSN_DT BETWEEN :FM_DT AND :TO_DT
+							 AND BCT_ST = 'I'
+							 AND BCT_CRG_ST = 'D'
+					 GROUP BY BSN_DT, SHOP_NM, SHOP.SHOP_ERP_IF_ID
+					 UNION ALL
+						SELECT 
+							BSN_DT, 
+							SHOP_NM,
+							SHOP.SHOP_ERP_IF_ID,
+							SUM(PPCE_AMT) AS PPCE_AMT
+
+						  FROM SHOP WITH(NOLOCK), PREPAID_CARD_ENTRY WITH(NOLOCK) LEFT OUTER JOIN 
+													 CARD_INFO WITH(NOLOCK)
+											  ON PREPAID_CARD_ENTRY.VAN_ID = CARD_INFO.VAN_ID
+											AND PREPAID_CARD_ENTRY.ACQ_ID = CARD_INFO.ISU_ID
+						 WHERE SHOP.H_ID = PREPAID_CARD_ENTRY.H_ID
+							 AND SHOP.SHOP_ID = PREPAID_CARD_ENTRY.SHOP_ID
+							 AND SHOP.H_ID = :H_ID
+							 AND SHOP.S_ID = :S_ID
+							 AND SHOP.SHOP_ID = CASE ISNULL(:SHOP_ID, 'ALL') WHEN 'ALL' THEN SHOP.SHOP_ID ELSE :SHOP_ID END
+							 AND PREPAID_CARD_ENTRY.BSN_DT BETWEEN :FM_DT AND :TO_DT
+							 AND PREPAID_CARD_ENTRY.S_ID = 'ALL'
+							 AND PPCE_ST = 'S'
+							 AND BC_ST = 'D'
+						GROUP BY BSN_DT, SHOP_NM, SHOP.SHOP_ERP_IF_ID
+				) SA
+	GROUP BY BSN_DT, shop_nm, SHOP_ERP_IF_ID						
+) AS A
+	UNION ALL 
+	SELECT TRDT, 
+		   '', 
+		   BIZCODE, 
+		   SORT_NO, 
+		   CARDNM,
+		   0, 
+		   BUYAMT 
+	  FROM 
+		(
+			SELECT BIZCODE, 
+				   CONVERT(DATETIME, TRDT) TRDT, 0 AS SORT_NO,
+				   CARDNM, 
+				   SUM(BUYAMT) BUYAMT       
+			  FROM SH_KRP...V_CREFIAT_CUBETECH KRP WITH(NOLOCK)
+			 WHERE CONVERT(DATETIME, TRDT) BETWEEN :FM_DT AND :TO_DT
+			 GROUP BY BIZCODE, CONVERT(DATETIME, TRDT), CARDNM
+			 UNION ALL
+			SELECT BIZCODE, 
+				   CONVERT(DATETIME, TRDT) TRDT, -1,
+				   ' 합계 ',
+				   SUM(BUYAMT)       
+			  FROM SH_KRP...V_CREFIAT_CUBETECH KRP WITH(NOLOCK)
+			 WHERE CONVERT(DATETIME, TRDT) BETWEEN :FM_DT AND :TO_DT
+			 GROUP BY BIZCODE, CONVERT(DATETIME, TRDT)
+		) AS B					 
+) AB, SHOP WITH(NOLOCK)
+WHERE SHOP.H_ID = :H_ID
+  AND SHOP.S_ID = :S_ID
+  AND SHOP.SHOP_ERP_IF_ID = AB.ERP_IF_ID
+
+GROUP BY BSN_DT, AB.ERP_IF_ID, CARD_NM
+HAVING COUNT(*) > 1
+ORDER BY SORT_NO" arguments=(("H_ID", string),("S_ID", string),("SHOP_ID", string),("FM_DT", datetime),("TO_DT", datetime))  sort="bsn_dt A shop_nm A " )
+text(band=header[2] alignment="2" text="@card_nm" border="0" color="0" x="946" y="16" height="56" width="1065" html.valueishtml="0"  name=t_2 visible="1"  font.face="Tahoma" font.height="-9" font.weight="400"  font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="일자" border="0" color="0" x="9" y="4" height="52" width="462" html.valueishtml="0"  name=bsn_dt_t visible="1"  font.face="Tahoma" font.height="-8" font.weight="400"  font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="매장명" border="0" color="0" x="480" y="4" height="52" width="457" html.valueishtml="0"  name=shop_nm_t visible="1"  font.face="Tahoma" font.height="-8" font.weight="400"  font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="CC" border="0" color="0" x="946" y="4" height="52" width="357" html.valueishtml="0"  name=sbc_sum_amt_t visible="1"  font.face="Tahoma" font.height="-8" font.weight="400"  font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="여신" border="0" color="0" x="1312" y="4" height="52" width="343" html.valueishtml="0"  name=buyamt_t visible="1"  font.face="Tahoma" font.height="-8" font.weight="400"  font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="차액" border="0" color="0" x="1664" y="4" height="52" width="343" html.valueishtml="0"  name=cal_amt_t visible="1"  font.face="Tahoma" font.height="-8" font.weight="400"  font.family="2" font.pitch="2" font.charset="0" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=1 alignment="2" tabsequence=32766 border="0" color="33554432" x="9" y="4" height="72" width="462" format="[shortdate]" html.valueishtml="0"  name=bsn_dt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=2 alignment="0" tabsequence=32766 border="0" color="33554432" x="480" y="4" height="72" width="457" format="[general]" html.valueishtml="0"  name=shop_nm visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=3 alignment="1" tabsequence=32766 border="0" color="0" x="946" y="4" height="72" width="357" format="#,###" html.valueishtml="0"  name=sbc_sum_amt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes crosstab.repeat=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=4 alignment="1" tabsequence=32766 border="0" color="33554432" x="1312" y="4" height="72" width="343" format="#,###" html.valueishtml="0"  name=buyamt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes crosstab.repeat=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=5 alignment="1" tabsequence=32766 border="0" color="33554432" x="1664" y="4" height="72" width="343" format="#,###" html.valueishtml="0"  name=cal_amt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes crosstab.repeat=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(sbc_sum_amt for all)"border="0" color="33554432" x="942" y="16" height="60" width="357" format="#,###" html.valueishtml="0"  name=compute_1 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="553648127" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(buyamt for all)"border="0" color="33554432" x="1307" y="16" height="60" width="343" format="#,###" html.valueishtml="0"  name=compute_2 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="553648127" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(cal_amt for all)"border="0" color="33554432" x="1659" y="16" height="60" width="343" format="#,###" html.valueishtml="0"  name=compute_3 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="553648127" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+ crosstab(band = foreground  crosstabonly = yes 
+ columns = "card_nm" rows = "bsn_dt, shop_nm" values = "sbc_sum_amt, buyamt, cal_amt" sourcenames = "bsn_dt, shop_nm, erp_if_id, sort_no, card_nm, sbc_sum_amt, buyamt, cal_amt")
+sparse(names="bsn_dt")htmltable(border="0" cellpadding="1" cellspacing="1" )
+htmlgen(clientevents="1" clientvalidation="1" clientcomputedfields="1" clientformatting="0" clientscriptable="0" generatejavascript="1" encodeselflinkargs="1" netscapelayers="0" pagingmethod=0 generatedddwframes="1" )
+xhtmlgen() cssgen(sessionspecific="0" )
+xmlgen(inline="0" )
+xsltgen()
+jsgen()
+export.xml(headgroups="1" includewhitespace="0" metadatatype=0 savemetadata=0 )
+import.xml()
+export.pdf(method=0 distill.custompostscript="0" xslfop.print="0" )
+export.xhtml()

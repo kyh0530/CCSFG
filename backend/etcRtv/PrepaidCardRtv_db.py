@@ -3,6 +3,7 @@
 화면명: PrepaidCardRtv (기타관리 - 선불카드)
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -107,7 +108,7 @@ def fetch_prepaid_usage_detail(conn: pyodbc.Connection, h_id: str, s_id: str, sh
           AND shop.live_yn = 'Y'
         ORDER BY bsn_mst.bsn_dt, shop.sort_no, shop.shop_nm, bsn_mst.bsn_no
     """
-    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     rows = _rows_to_list(cur)
     if not inc_orphan:
         return rows
@@ -305,7 +306,7 @@ def fetch_prepaid_entry_detail(conn: pyodbc.Connection, h_id: str, s_id: str, sh
           AND pce.bsn_dt BETWEEN ? AND ?
         ORDER BY pce.live_yn DESC, pce.bsn_dt, pce.ppc_no, pce.ppce_no, shop.shop_nm
     """
-    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -350,7 +351,7 @@ def fetch_prepaid_entry_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
         GROUP BY PPC.shop_nm, PPC.bsn_dt
         ORDER BY PPC.shop_nm, PPC.bsn_dt
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -399,7 +400,7 @@ def fetch_prepaid_card_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
           AND PC.ppc_cret_dt BETWEEN ? AND ?
         ORDER BY PC.ppc_no
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 

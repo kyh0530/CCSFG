@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import LoadingOverlay from './LoadingOverlay';
 import { useAbort } from './fetchUtils';
 import { fmtDec1, numFmt } from './formatUtils';
+import { isCcUser } from './ccUser';
 
 /**
  * SttBsnMst – 마감 매출 분석
@@ -33,7 +34,7 @@ const MENU_ID = 'stt_bsn_mst';
 
 /* ── 등록·삭제 허용 권한 (대리점 이상): CC 마스터 / 관리자(A) / 대리점(P) ── */
 const canManageData = (user = {}) =>
-  ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type)
+  isCcUser(user)
   || ['A', 'P'].includes(user?.ccu_st || '');
 
 /* ── 시간 포맷 (datetime → HH:mm) ── */
@@ -117,6 +118,7 @@ const COLUMNS = [
 
   // ── 기타 ──
   { key: 'sb_epse_amt',      label: '입출금 비용',   width: 100, type: 'num' },
+  { key: 'sb_trn_dt',        label: '전송 일시',     width: 140, align: 'center', format: dtFmt },   // [CCSFG] PB d_stt_bsn_mst
   { key: 'cret_dt',          label: '개점 시간',     width: 140, align: 'center', format: dtFmt },
   { key: 'sb_dt',            label: '마감 시간',     width: 140, align: 'center', format: dtFmt },
   { key: 'sb_mod_yn',        label: '마감 후 수정',  width: 80,  align: 'center' },

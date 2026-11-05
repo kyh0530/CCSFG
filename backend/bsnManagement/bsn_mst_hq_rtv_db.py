@@ -8,6 +8,7 @@ bsn_mst_hq_rtv_db.py  –  실시간 매장별 조회 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from collections import Counter
 from decimal import Decimal
 
@@ -209,6 +210,18 @@ def fetch_branch_list(conn: pyodbc.Connection,
 # ──────────────────────────────────────────────
 # 탭3: 상품 합산 조회
 # ──────────────────────────────────────────────
+def _goods_shop(conn, h_id: str, s_id: str, shop_id: str) -> str:
+    """[CCSFG 2026-10-22 성능] 상품을 찾을 매장 — 전 SQL 의 CASE ISNULL(SHOP.goods_report_st,'S') WHEN 'S' THEN 매장 ELSE 'ALL' END 와 같은 값.
+    매장 'ALL' 이면 어느 쪽이든 'ALL'. 한 매장이면 그 매장의 goods_report_st 를 한 번 읽어 정한다(SHOP PK Seek)."""
+    if not shop_id or shop_id == 'ALL':
+        return 'ALL'
+    cur = conn.cursor()
+    cur.execute("SELECT ISNULL(goods_report_st, 'S') FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?",
+                h_id, s_id, shop_id)
+    r = cur.fetchone()
+    return shop_id if (r is None or str(r[0]).strip() == 'S') else 'ALL'
+
+
 def fetch_goods_list(conn: pyodbc.Connection,
                      h_id: str, s_id: str, shop_id: str,
                      fm_dt: str, to_dt: str,
@@ -319,11 +332,11 @@ def fetch_goods_list(conn: pyodbc.Connection,
                AND GOODS_MAJOR.GDMJ_ID = GOODS_MINOR.GDMJ_ID
                AND ISNULL(GOODS_MAJOR.GDH_ID, '') =
                    CASE ISNULL(?, '') WHEN '' THEN ISNULL(GOODS_MAJOR.GDH_ID, '') ELSE ? END
+             WHERE GOODS.H_ID = ? AND GOODS.S_ID = ? AND GOODS.SHOP_ID = ?   -- [CCSFG 2026-10-22 성능] 상품 매장을 미리 정해 (H,S,SHOP) 로 찾음
         ) AS GOODS
             ON GOODS.H_ID = BG.H_ID
            AND GOODS.S_ID = BG.S_ID
-           AND GOODS.SHOP_ID =
-               (CASE ISNULL(goods_report_st, 'S') WHEN 'S' THEN ? ELSE 'ALL' END)
+           AND GOODS.SHOP_ID = ?        -- 전: CASE ISNULL(goods_report_st,'S') WHEN 'S' THEN 매장 ELSE 'ALL' END (아래 _goods_shop 으로 같은 값)
            AND GOODS.GD_ID = BG.GD_ID
            AND ISNULL(GOODS.GDMR_ID, '') =
                CASE ISNULL(?, '') WHEN '' THEN ISNULL(GOODS.GDMR_ID, '') ELSE ? END
@@ -348,17 +361,19 @@ def fetch_goods_list(conn: pyodbc.Connection,
                  ISNULL(GOODS.GD_NM, '미등록 상품')
     """
 
+    gshop = _goods_shop(conn, h_id, s_id, shop_id)
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         gdmj_id, gdmj_id,     # GOODS_MINOR GDMJ_ID CASE WHEN
         gdh_id, gdh_id,       # GOODS_MAJOR GDH_ID CASE WHEN
-        shop_id,               # goods_report_st CASE
+        h_id, s_id, gshop,    # GOODS 하위 쿼리 WHERE (상품 매장)
+        gshop,                 # GOODS.SHOP_ID (전 goods_report_st CASE)
         gdmr_id, gdmr_id,     # GOODS.GDMR_ID CASE WHEN
         h_id,                  # WHERE SHOP.H_ID
         s_id,                  # WHERE SHOP.S_ID
         shop_id, shop_id,     # WHERE SHOP.SHOP_ID CASE WHEN
         fm_dt, to_dt,         # WHERE BM.BSN_DT BETWEEN
-    ))
+    )))
     return _rows_to_list(cur)
 
 
@@ -545,10 +560,10 @@ def _fetch_goods_list_merged(conn: pyodbc.Connection,
            AND SHOP_ID = CASE WHEN ? = 'ALL' THEN SHOP_ID ELSE ? END
            AND BSN_DT BETWEEN ? AND ?
     """
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
-    ))
+    )))
     columns = [desc[0] for desc in cur.description]
     raw_rows = [dict(zip(columns, row)) for row in cur.fetchall()]
 

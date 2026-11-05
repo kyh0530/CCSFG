@@ -547,7 +547,7 @@ const SmsSend = ({ user, onClose }) => {
                 고객 전화는 마스킹 표시(발송 시 서버가 원본 재조회) · 행 더블클릭 시 제외
               </div>
               <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid menuId={MENU_ID} gridId="dw_cart" columns={CART_COLS} data={cart}
+                <DataGrid excelMask menuId={MENU_ID} gridId="dw_cart" columns={CART_COLS} data={cart}
                   onRowDblClick={removeRow} excelName="발송대상"
                   emptyMessage="발송 대상이 없습니다. [＋ 고객 추가]·직접입력·엑셀로 추가하세요." />
               </div>
@@ -581,7 +581,7 @@ const SmsSend = ({ user, onClose }) => {
                   excelName="SMS발송내역_일자요약" showFooter
                   emptyMessage={histSearched ? '조회 결과가 없습니다.' : '[조회] 버튼을 눌러 발송내역을 조회하세요.'} />
               ) : (
-                <DataGrid menuId={MENU_ID} gridId="dw_hist" columns={HIST_COLS} data={histRowsView}
+                <DataGrid excelMask={{ extra: { callname: 'name', callphone: 'tel' } }} menuId={MENU_ID} gridId="dw_hist" columns={HIST_COLS} data={histRowsView}
                   onRowClick={onHistRowClick}
                   excelName="SMS발송내역" showFooter
                   emptyMessage={histSearched ? '조회 결과가 없습니다.' : '[조회] 버튼을 눌러 발송내역을 조회하세요.'} />

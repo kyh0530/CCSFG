@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장별 매입비율 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SorderBsnMstMix.jsx · 예전 화면 w_sorder_bsn_mst_mix_rpt -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">매장별 매입비율</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 매장별 매입비율 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장마다 <b>매출에 비해 매입(발주)·비용을 얼마나 썼는지</b> 볼 때</li>
+    <li>매입을 <b>분류별로</b> 나눠 어디에 많이 썼는지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 이번 달 1일 ~ <b>어제</b>이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><b>중분류</b> 또는 <b>소분류</b>를 고릅니다. 바꾸면 표가 비워지니 다시 조회하세요.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>표 안에서 마우스 <b>오른쪽 버튼</b> → <b>엑셀 전환</b>을 누르면 엑셀 파일로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>금액 단위</td><td><b>만원</b> (예: 1,250 = 1,250만 원)</td></tr>
+    <tr><td>매출액</td><td>기간 매출 합 (할인 뺀 금액)</td></tr>
+    <tr><td>일평균액</td><td>매출이 있던 날 하루 평균 매출</td></tr>
+    <tr><td>매입액</td><td>기간 매입(발주) 금액 + 보고용 비용 합</td></tr>
+    <tr><td>매입비율</td><td>매입액 ÷ 매출액 × 100. 예: 매출 1,000, 매입 300 → 30.0%</td></tr>
+    <tr><td>○○ 금액 · ○○ 비율</td><td>분류(또는 비용 항목)마다 쓴 금액과, 매출에서 차지하는 비율. 분류는 오른쪽으로 이어집니다.</td></tr>
+    <tr><td>맨 아래 줄</td><td>매출액·매입액·분류 금액은 합계, 일평균액은 평균, 매입비율은 전체 매입 ÷ 전체 매출, 분류 비율은 매장 평균</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>마감한 매출과 사용 중인 매입(발주) 기준입니다.</li>
+    <li>비용은 보고서에 넣도록 지정해 둔 비용 항목만 나옵니다.</li>
+    <li>매출과 매입이 모두 0 인 매장은 비율이 빈칸입니다.</li>
+    <li>분류가 많으면 표를 옆으로 넘겨 봅니다. 매장명 칸을 왼쪽에 붙여 두려면 칸 제목에서 마우스 오른쪽 버튼 → <b>여기까지 고정</b>.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

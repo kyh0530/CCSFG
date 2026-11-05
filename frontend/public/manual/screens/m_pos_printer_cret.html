@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>포스 프린터 관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/PosPrinterCret.jsx · 예전 화면 w_pos_printer_cret (d_pos_printer_cret · d_pos_printer_sub_cret) · 표 POS_PRINTER -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">포스 프린터 관리</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 포스 프린터 관리 · 최종 수정 2026-11-05</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장의 주방·영수증 프린터를 등록하거나 설정(연결 포스, 포트, 주문서·영수증 출력)을 고칠 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고르고 <span class="btn go">조회</span>를 누릅니다. 브랜드는 꼭 골라야 합니다.</li>
+    <li>왼쪽 목록에서 프린터를 누르면 오른쪽에 설정이 나옵니다.</li>
+    <li>오른쪽에서 값을 고칩니다. 프린터 명칭은 꼭 넣어야 합니다.</li>
+    <li>새 프린터는 <span class="btn">신규</span>를 누릅니다. ID 를 비워 두면 저장할 때 P0001 처럼 저절로 붙습니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th>칸</th><th>뜻</th></tr>
+    <tr><td>연결된 포스</td><td>이 프린터를 쓰는 POS</td></tr>
+    <tr><td>포트 종류 · 포트 번호 / 속도</td><td>프린터를 꽂은 방식(시리얼·패러럴·윈도우 드라이버)과 번호·속도</td></tr>
+    <tr><td>윈도우 방식</td><td>윈도우 드라이버로 연결할 때 프린터 이름</td></tr>
+    <tr><td>주문서 출력 사용 / 매수</td><td>주방 주문서를 이 프린터로 뽑을지와 몇 장</td></tr>
+    <tr><td>주문서 출력 유형</td><td>매장·포장·배달 주문 중 어떤 주문서를 뽑을지</td></tr>
+    <tr><td>계산서 출력 방법</td><td>POS 설정에 따름 / 설정된 프린터는 무조건 출력 / 주문서 출력시 무조건 출력</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>프린터는 지울 수 없습니다. 쓰지 않으면 '사용' 체크를 풀어 두세요. '전체조회'를 끄면 사용 중인 것만 봅니다.</li>
+    <li>매장 계정은 내 매장 프린터만 봅니다.</li>
+    <li>ID 는 처음 저장할 때만 정할 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

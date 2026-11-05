@@ -9,6 +9,7 @@ PRODUCT_ENTRY 기준 기간별 합산/일자별 내역 조회
   - 구분: ALL/G(판매상품 goods)/P(반제품 product)
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -109,7 +110,7 @@ def fetch_period_sum(conn: pyodbc.Connection,
     """
     cur = conn.cursor()
     base_params = (h_id, s_id, shop_id, shop_id, from_dt, to_dt)
-    cur.execute(sql, base_params + extra_params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, base_params + extra_params))
     return _rows_to_dicts(cur)
 
 
@@ -154,5 +155,5 @@ def fetch_day_detail(conn: pyodbc.Connection,
     """
     cur = conn.cursor()
     base_params = (h_id, s_id, shop_id, shop_id, from_dt, to_dt)
-    cur.execute(sql, base_params + extra_params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, base_params + extra_params))
     return _rows_to_dicts(cur)

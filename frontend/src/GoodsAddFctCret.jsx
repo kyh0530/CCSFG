@@ -22,7 +22,7 @@ const MENU_ID = 'm_goods_add_fct_cret';
 const API = '/api/goods-add-fct';
 
 /* ── 상단(제목·조회조건)·좌측 상품 목록 접힘 상태 — 1024×768 POS 에서 매번 다시 접지 않도록 브라우저에 기억 ── */
-const PANEL_KEY = 'webcc_set_panels';
+const PANEL_KEY = 'ccsfg_set_panels';
 const loadPanels = () => {
   try { return JSON.parse(localStorage.getItem(PANEL_KEY)) || {}; } catch { return {}; }
 };

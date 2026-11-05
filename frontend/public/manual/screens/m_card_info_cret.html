@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카드사 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CardInfoCret.jsx (틀 SysMasterCret.jsx) · 예전 화면 w_card_info_cret (d_card_info_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">카드사 등록</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 카드사 등록 · 최종 수정 2026-11-04</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>VAN사별 카드사(매입사) 목록과 수수료를 고치거나 더할 때</li>
+    <li>관리자 계정만 씁니다. 모든 본사가 같이 쓰는 목록이라 조심해서 고치세요.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>화면을 열면 목록이 나옵니다. 다시 보려면 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>칸을 눌러 고치거나 <span class="btn">신규</span>로 줄을 더합니다. VAN 명칭은 목록에서 고릅니다.</li>
+    <li>VAN 명칭·매입사 ID·Ver·카드사명은 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th>칸</th><th>뜻</th></tr>
+    <tr><td>수수료</td><td>카드 수수료율(%). 소수 둘째 자리까지 넣을 수 있습니다 (예: 1.5)</td></tr>
+    <tr><td>매입 사용</td><td>체크하면 매입에 씁니다</td></tr>
+    <tr><td>사용</td><td>체크를 풀면 쓰지 않는 카드사입니다. '전체조회'를 끄면 숨겨집니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>VAN 명칭·매입사 ID·Ver 가 모두 같은 줄은 두 번 넣을 수 없습니다.</li>
+    <li>VAN 명칭 목록은 VAN 등록에서 만든 VAN사입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -197,6 +197,28 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
       except Exception:
         pass
 
+      # [CCSFG 2026-10-22] 입출금 관리자(cc_user.epse_admin_yn, PB sct.epse_admin_yn) — 같은 이유로 별도 조회, 실패 시 'N'
+      #  사용: common_db.is_epse_admin (통장거래 현황 계좌별 잔액 내역 등)
+      epse_admin_yn = 'N'
+      try:
+        cur.execute("SELECT ISNULL(epse_admin_yn,'N') FROM cc_user WITH(NOLOCK) WHERE ccu_id = ?", ccu_id)
+        erow = cur.fetchone()
+        if erow:
+          epse_admin_yn = (str(erow[0]).strip().upper() or 'N')[:1]
+      except Exception:
+        pass
+
+      # [CCSFG 2026-10-26] 근태 관리자(cc_user.suw_admin_yn, PB sct.suw_admin_yn) — 같은 이유로 별도 조회, 실패 시 'N'
+      #  사용: suser_work/sua_cret_db (일용직 관리 — 근태 관리자가 아니면 오늘 자료만 저장)
+      suw_admin_yn = 'N'
+      try:
+        cur.execute("SELECT ISNULL(suw_admin_yn,'N') FROM cc_user WITH(NOLOCK) WHERE ccu_id = ?", ccu_id)
+        wrow = cur.fetchone()
+        if wrow:
+          suw_admin_yn = (str(wrow[0]).strip().upper() or 'N')[:1]
+      except Exception:
+        pass
+
       # SMS 계정(cc_user.SMS_ID/SMS_PW) — 컬럼이 아직 없을 수 있으므로 별도 조회·실패 무시(로그인 안전)
       sms_id = sms_pw = ''
       try:
@@ -212,6 +234,8 @@ def fetch_cc_user_info(conn_str: str, ccu_id: str) -> dict:
 
     info = dict(zip(columns, row))
     info['ppcard_admin_yn'] = ppcard_admin_yn
+    info['epse_admin_yn'] = epse_admin_yn
+    info['suw_admin_yn'] = suw_admin_yn
     info['sms_id'] = sms_id
     info['sms_pw'] = sms_pw
     for k, v in info.items():

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장 유형 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ShopptCret.jsx (공통 CodeTableCret.jsx) · 예전 화면 w_shoppt_cret (d_shoppt_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">매장 유형 등록</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 매장 유형 등록 · 최종 수정 2026-10-29</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장을 나누는 유형(직영점·가맹점 등)을 만들거나 이름을 바꿀 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>화면을 열면 본사의 매장 유형이 나옵니다. 브랜드는 고르지 않아도 됩니다.</li>
+    <li>새 유형은 <span class="btn">신규</span>를 누르고 <b>명칭</b>을 넣습니다. 명칭은 꼭 넣어야 합니다.</li>
+    <li><b>ID</b>는 비워 두면 저장할 때 P00001 처럼 자동으로 붙습니다.</li>
+    <li>판매·발주·사용 체크와 순서·메모를 고르고 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>판매 · 발주</td><td>이 유형의 매장이 판매·발주에 쓰이는지</td></tr>
+    <tr><td>사용</td><td>끄면 목록에서 숨겨집니다. '전체조회'를 켜면 다시 보입니다</td></tr>
+    <tr><td>연동 ID</td><td>다른 프로그램과 맞추는 번호(필요할 때만)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>관리자·대리점·본사 계정만 쓸 수 있습니다.</li>
+    <li>매장에서 쓰고 있는 유형을 지우면 그 매장의 유형이 비어 보일 수 있습니다. 쓰지 않으려면 <b>사용</b>을 끄세요.</li>
+    <li>저장된 유형의 ID 는 바꿀 수 없습니다. 명칭은 한글 25자까지 넣을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

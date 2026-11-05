@@ -3,6 +3,7 @@
 PB w_goods_vrf 변환 (3탭: 상품현황, 소분류현황, 변경이력)
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -330,7 +331,7 @@ def fetch_goods_hist_vrf(conn: pyodbc.Connection, h_id: str, s_id: str,
     ORDER BY x.gd_id, x.gh_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         # A: 본사 변경이력
         h_id, s_id, fm_dt, to_dt, gd_nm, gd_nm, live_yn, live_yn,
         # B: 매장 변경이력
@@ -339,5 +340,5 @@ def fetch_goods_hist_vrf(conn: pyodbc.Connection, h_id: str, s_id: str,
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt, gd_nm, live_yn, live_yn,
         # D: 본사 신규등록
         h_id, s_id, fm_dt, to_dt, gd_nm, live_yn, live_yn,
-    ))
+    )))
     return _rows_to_dicts(cur)

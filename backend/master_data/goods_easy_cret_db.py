@@ -354,6 +354,39 @@ def fetch_spacer_goods(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
     return dict(zip(columns, [_convert_value(v) for v in row]))
 
 
+def ensure_spacer_goods(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, username: str):
+    """[CCSFG 2026-10-29] 공백상품이 없으면 만든다 — PB w_goods_easy_cret_plu.wf_spc_gd_cret (POS PLU 구성, 메뉴 m_posplu구성).
+    PB 규칙: gd_id 'SPC' + 3자리, gdmr_id = 그 매장의 가장 작은 소분류, gd_nm '공백', 단가 0, unit 'EA', 사용 Y, sort_no 990,
+             gd_dp_yn 'Y', gd_dp_spc_yn 'Y', 봉사료·환경 부담금 0.
+    PB 는 SPC001(3자리)을 만들고 변환 줄에는 'SPC' + 4자리를 넣는 어긋남이 있어, 웹은 만든 ID 그대로 돌려준다.
+    사용: goods_easy_cret_router.py POST /spacer-goods/ensure (상품 PLU 관리 — 가상분류 공백 추가)"""
+    found = fetch_spacer_goods(conn, h_id, s_id, shop_id)
+    if found:
+        return found
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT MIN(gdmr_id) FROM goods_minor WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?", h_id, s_id, shop_id)
+        gdmr = (cur.fetchone() or [None])[0]
+        if not gdmr:
+            raise ValueError("분류가 없습니다. 상품 분류 등록을 먼저 하세요.")   # PB 문구
+        cur.execute("SELECT MAX(gd_id) FROM goods WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ? "
+                    "AND gd_id LIKE 'SPC[0-9][0-9][0-9]' AND LEN(gd_id) = 6", h_id, s_id, shop_id)
+        mx = (cur.fetchone() or [None])[0]
+        nxt = int(str(mx)[3:]) + 1 if mx else 1
+        if nxt > 999:
+            raise ValueError("공백상품 번호를 더 만들 수 없습니다. 담당자에게 문의바랍니다.")
+        gd_id = f"SPC{nxt:03d}"
+        cur.execute("INSERT INTO goods (h_id, s_id, shop_id, gd_id, if_id, gdmr_id, gd_nm, gd_uc, gd_pkg_uc, gd_dlr_uc, gd_cs_uc, unit_id, live_yn, "
+                    "sort_no, cret_usrid, cret_dt, stk_qty, gd_dp_yn, gd_dp_spc_yn, gd_svc_crg_dval, gd_env_crg_dval) "
+                    "VALUES (?, ?, ?, ?, ?, ?, '공백', 0, 0, 0, 0, 'EA', 'Y', 990, ?, GETDATE(), 0, 'Y', 'Y', 0, 0)",
+                    h_id, s_id, shop_id, gd_id, gd_id, gdmr, username)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"gd_id": gd_id, "gd_nm": "공백"}
+
+
 # ──────────────────────────────────────────────
 # 변환상품 PLU (가상소분류용 - dw_transform)
 # ──────────────────────────────────────────────

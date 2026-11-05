@@ -7,11 +7,11 @@
  *   2) 본사 매출[브랜드]      – d_bsn_mst_s_term
  *   3) 매장별 매출(일)        – d_bsn_mst_shop  (em_to 숨김, 단일날짜)
  *   4) 일별 합산 매출[브랜드]  – d_bsn_mst_sum_term (매장메모 검색)
- *
- * tabpage3(매장별 시간대 매출)은 제거
+ *   + 매장별 시간대 매출 – d_bsn_mst_shop_tm_term(기간합계)·_day(일자별), 결제시간/주문시간 (2026-10-26 복원, PB 3번째 탭 자리)
+ *     PB 교차표(열 = 시간대 분류, 값 10개) → /api/bsn-mst-shop-term/shop-tm 이 펼쳐 보냄
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
@@ -201,9 +201,15 @@ const COLS_TAB4 = [
 ];
 
 /* ─── 탭 정의 ─── */
+// PB 탭 이름의 값 10개 (d_bsn_mst_shop_tm_term values 순서)
+const TM_VALUES = [['sbt_real_amt', '매출금액'], ['sbt_ord_cnt', '빌수'], ['sbt_vst_cnt', '객수'], ['sbt_ccl_cnt', '취소건수'],
+  ['sbt_rcb_amt', '결제금액'], ['sbt_cash_amt', '현금금액'], ['sbt_crt_amt', '카드금액'], ['sbt_etc_amt', '기타금액'],
+  ['sbt_ccl_amt', '취소금액'], ['dst_amt', '할인금액']];
+
 const TABS = [
   { key: 'shop_term',  label: '매장별 매출(기간)',     gridId: 'dw_1' },
   { key: 'brand_term', label: '본사 매출[브랜드]',     gridId: 'dw_2' },
+  { key: 'shop_tm',    label: '매장별 시간대 매출',     gridId: 'dw_3' },
   { key: 'shop_daily', label: '매장별 매출(일)',       gridId: 'dw_4' },
   { key: 'daily_sum',  label: '일별 합산 매출[브랜드]', gridId: 'dw_5' },
 ];
@@ -250,6 +256,19 @@ const BsnMstShopTerm = ({ user, onClose }) => {
   // 탭4 매장검색어
   const [shopSearch] = useState('');
 
+  // 매장별 시간대 매출 (PB rb_1 주문시간 / rb_2 결제시간(기본), rb_3 기간합계(기본) / rb_4 일자별)
+  const [tmSt, setTmSt] = useState('STS');
+  const [tmKind, setTmKind] = useState('sum');
+  const [tmData, setTmData] = useState({ cats: [], rows: [] });
+  const [tmSearched, setTmSearched] = useState(false);
+  const tmCols = useMemo(() => [
+    { key: 'shop_nm', label: '매장명', width: 130 },
+    ...(tmKind === 'day' ? [{ key: 'bsn_dt', label: '일자', width: 95, align: 'center' }] : []),
+    ...tmData.cats.flatMap((c) => TM_VALUES.map(([v, l]) => ({ key: `${c.key}_${v}`, label: `${c.nm || '(분류 없음)'} ${l}`, width: 105, type: 'num' }))),
+    ...TM_VALUES.map(([v, l]) => ({ key: `_total_${v}`, label: `합계 ${l}`, width: 110, type: 'num' })),
+  ], [tmKind, tmData.cats]);
+  const tabKey = TABS[activeTab].key;
+
   /* ── 조회 ── */
   const doSearch = async () => {
     setLoading(true);
@@ -262,22 +281,29 @@ const BsnMstShopTerm = ({ user, onClose }) => {
         to_dt: dates.toDate,
       };
 
-      switch (activeTab) {
-        case 0: { // 매장별 매출(기간)
+      switch (tabKey) {
+        case 'shop_tm': { // 매장별 시간대 매출
+          setTmSearched(true);
+          const json = await apiFetch('/api/bsn-mst-shop-term/shop-tm', { ...base, shop_id: filters.shop_id, sbt_st: tmSt, kind: tmKind });
+          if (!json) return;
+          setTmData(json);
+          break;
+        }
+        case 'shop_term': { // 매장별 매출(기간)
           setSearched1(true);
           const json = await apiFetch('/api/bsn-mst-shop-term/shop-term', { ...base, shop_id: filters.shop_id });
           if (!json) return;
           setData1(addCalcFields(json));
           break;
         }
-        case 1: { // 본사 매출[브랜드]
+        case 'brand_term': { // 본사 매출[브랜드]
           setSearched2(true);
           const json = await apiFetch('/api/bsn-mst-shop-term/brand-term', base);
           if (!json) return;
           setData2(addCalcFields(json));
           break;
         }
-        case 2: { // 매장별 매출(일)  — fm_dt만 사용
+        case 'shop_daily': { // 매장별 매출(일)  — fm_dt만 사용
           setSearched3(true);
           const json = await apiFetch('/api/bsn-mst-shop-term/shop-daily', {
             h_id:  filters.h_id,
@@ -288,7 +314,7 @@ const BsnMstShopTerm = ({ user, onClose }) => {
           setData3(addCalcFields(json));
           break;
         }
-        case 3: { // 일별 합산 매출[브랜드]
+        case 'daily_sum': { // 일별 합산 매출[브랜드]
           setSearched4(true);
           const memo = shopSearch.trim() ? `%${shopSearch.trim()}%` : '%%';
           const json = await apiFetch('/api/bsn-mst-shop-term/daily-sum', { ...base, memo });
@@ -315,7 +341,7 @@ const BsnMstShopTerm = ({ user, onClose }) => {
       doSearch();
     }
     if (action === 'close') onClose?.();
-  }, [filters, dates, activeTab, shopSearch]);
+  }, [filters, dates, activeTab, shopSearch, tmSt, tmKind]);
 
   /* ── 탭 전환 ── */
   const handleTabChange = (idx) => {
@@ -323,13 +349,14 @@ const BsnMstShopTerm = ({ user, onClose }) => {
   };
 
   /* ── 현재 탭 데이터/컬럼/searched ── */
-  const tabConfig = [
-    { data: data1, cols: COLS_TAB1, searched: searched1 },
-    { data: data2, cols: COLS_TAB2, searched: searched2 },
-    { data: data3, cols: COLS_TAB3, searched: searched3 },
-    { data: data4, cols: COLS_TAB4, searched: searched4 },
-  ];
-  const cur = tabConfig[activeTab];
+  const tabConfig = {
+    shop_term:  { data: data1, cols: COLS_TAB1, searched: searched1 },
+    brand_term: { data: data2, cols: COLS_TAB2, searched: searched2 },
+    shop_tm:    { data: tmData.rows, cols: tmCols, searched: tmSearched },
+    shop_daily: { data: data3, cols: COLS_TAB3, searched: searched3 },
+    daily_sum:  { data: data4, cols: COLS_TAB4, searched: searched4 },
+  };
+  const cur = tabConfig[tabKey];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh',
@@ -349,8 +376,24 @@ const BsnMstShopTerm = ({ user, onClose }) => {
             toDate={dates.toDate}
             onChange={setDates}
             label="기간"
-            hideToDate={activeTab === 2}
+            hideToDate={tabKey === 'shop_daily'}
           />
+          {tabKey === 'shop_tm' && (
+            <>
+              <span className="filter-label">방식</span>
+              <div className="toolbar-radio-group">
+                {[['STO', '주문시간'], ['STS', '결제시간']].map(([v, l]) => (
+                  <label key={v}><input type="radio" name="tm_st" checked={tmSt === v} onChange={() => setTmSt(v)} /><span>{l}</span></label>
+                ))}
+              </div>
+              <div className="toolbar-radio-group">
+                {[['sum', '기간합계'], ['day', '일자별']].map(([v, l]) => (
+                  <label key={v}><input type="radio" name="tm_kind" checked={tmKind === v}
+                    onChange={() => { setTmKind(v); setTmData({ cats: [], rows: [] }); }} /><span>{l}</span></label>
+                ))}
+              </div>
+            </>
+          )}
         </PageToolbar>
       </div>
 
@@ -372,7 +415,7 @@ const BsnMstShopTerm = ({ user, onClose }) => {
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <DataGrid
           menuId={MENU_ID}
-          gridId={TABS[activeTab].gridId}
+          gridId={tabKey === 'shop_tm' ? `dw_3_${tmKind}` : TABS[activeTab].gridId}
           columns={cur.cols}
           data={cur.data}
           showFooter

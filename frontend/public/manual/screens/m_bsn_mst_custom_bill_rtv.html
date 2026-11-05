@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>육류빌/식사빌 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMstCustomBillRtv.jsx · 예전 화면 w_bsn_mst_custom_bill_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">육류빌/식사빌 현황</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 육류빌/식사빌 현황 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장·날짜별로 <b>고기를 시킨 영수증</b>과 <b>식사만 시킨 영수증</b>이 몇 장이고 얼마인지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달(1일~말일)·지난달을 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>판매일자 · 업장명</td><td>매장 순서 → 매장 이름 → 날짜 순</td></tr>
+    <tr><td>전체빌 · 전체매출금액</td><td>결제가 끝난 영수증 수와 매출 (취소·결제 변경 빼고, 할인·거래처 금액을 뺀 금액)</td></tr>
+    <tr><td>육류빌수 · 육류매출금액</td><td><b>육류 상품이 하나라도 든</b> 영수증 수와 그 육류 매출</td></tr>
+    <tr><td>식사빌수 · 식사매출금액</td><td>전체 − 육류</td></tr>
+    <tr><td>맨 아래 줄</td><td>건수와 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>육류는 상품 분류에 <b>연동 ID 'MAIN'</b>을 넣어 둔 분류입니다. 이 표시가 없으면 육류가 비고 모두 식사로 나옵니다.</li>
+    <li><b>슈퍼바이저 계정</b>은 맡은 매장만 나옵니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

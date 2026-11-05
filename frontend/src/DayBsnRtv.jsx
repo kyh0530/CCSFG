@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
@@ -17,38 +17,79 @@ import { SingleDatePicker } from './DateRangePicker';
 
 const MENU_ID = 'm_day_bsn_rtv';
 
+// [CCSFG 2026-10-23] PB d_bm_day 보이는 칸 66개 순서·제목·코드표 그대로 (docs/ccsfg-compare-bsn.md 1번 — 누락 39개 추가)
+//  합계: PB summary 와 같게 취소 줄도 더한다. 단품 할인·주문수·주문상품수·객수만 정상 줄만(PB IF(live_yn='Y', …)) → LIVE_SUM
+const code = (m) => (v) => (v == null || v === '' ? '' : (m[v] ?? v));
+const ddHm = (v) => (v ? `${String(v).slice(8, 10)}일 ${String(v).slice(11, 16)}` : '');   // PB 'DD일  HH:MM'
+const C = (key, label, width, extra = {}) => ({ key, label, width, ...extra });
+const N = (key, label, width, extra = {}) => C(key, label, width, { align: 'right', type: 'num', ...extra });
+const LIVE_SUM = ['b_gd_dst_amt', 'b_vst_cnt', 'b_odr_cnt', 'b_odr_gd_cnt'];
 const COLUMNS = [
-  { key: 'bsn_no',        label: '매출No',    width: 70,  align: 'center' },
-  { key: 'b_odr_dt',      label: '주문시간',   width: 140, align: 'center' },
-  { key: 'b_crg_dt',      label: '결제시간',   width: 140, align: 'center' },
-  { key: 'b_odr_st',      label: '주문유형',   width: 75,  align: 'center',
-    format: (v) => ({ H: '매장', D: '배달', P: '포장' }[v] || v || '') },
-  { key: 'b_st',          label: '상태',       width: 60,  align: 'center',
-    format: (v) => ({ N: '정상', R: '반품', H: '이동', D: '할인' }[v] || v || '') },
-  { key: 'live_yn',       label: '유효',       width: 50,  align: 'center',
-    format: (v) => v === 'N' ? '취소' : '' },
-  { key: 'b_amt',         label: '총 금액',    width: 100, align: 'right', type: 'num' },
-  { key: 'cal_rtn_amt',   label: '취소(반품) 금액', width: 110, align: 'right', type: 'num' },
-  { key: 'b_gd_dst_amt',  label: '상품할인',   width: 90,  align: 'right', type: 'num' },
-  { key: 'b_dst_amt',     label: '할인액',     width: 90,  align: 'right', type: 'num' },
-  { key: 'b_real_amt',    label: '실매출액',   width: 100, align: 'right', type: 'num' },
-  { key: 'b_cash_amt',    label: '현금',       width: 90,  align: 'right', type: 'num' },
-  { key: 'b_crt_amt',     label: '카드',       width: 90,  align: 'right', type: 'num' },
-  { key: 'b_vcr_amt',     label: '상품권',     width: 90,  align: 'right', type: 'num' },
-  { key: 'b_tick_amt',    label: '후불',       width: 90,  align: 'right', type: 'num' },
-  { key: 'b_pnt_amt',     label: '간편결제',   width: 90,  align: 'right', type: 'num' },
-  { key: 'b_oln_amt',     label: '온라인',     width: 90,  align: 'right', type: 'num' },
-  { key: 'b_etc_amt',     label: '선불카드',   width: 90,  align: 'right', type: 'num' },
-  { key: 'b_pnt_bsn_amt', label: '고객포인트', width: 90,  align: 'right', type: 'num' },
-  { key: 'b_rcv_amt',     label: '현금 받은금액', width: 110, align: 'right', type: 'num' },
-  { key: 'b_smh_amt',     label: '거스름돈',   width: 90,  align: 'right', type: 'num' },
-  { key: 'b_pbs_tax_amt', label: '미방출금액', width: 95,  align: 'right', type: 'num' },
-  { key: 'b_vst_cnt',     label: '방문수',     width: 65,  align: 'right', type: 'num' },
-  { key: 'b_odr_cnt',     label: '주문수',     width: 65,  align: 'right', type: 'num' },
-  { key: 'b_odr_gd_cnt',  label: '주문상품수', width: 80,  align: 'right', type: 'num' },
-  { key: 'b_tax_amt',     label: '부가세',     width: 90,  align: 'right', type: 'num' },
-  { key: 'b_crg_pos_id',  label: '결제 POS',   width: 90,  align: 'center' },
-  { key: 'stb_id',        label: '테이블',     width: 70,  align: 'center' },
+  C('bsn_dt', '일자', 90, { align: 'center' }),
+  C('bsn_no', '판매 번호', 70, { align: 'center' }),
+  C('b_odr_dt', '주문 시간', 80, { align: 'center', format: ddHm }),
+  C('b_crg_dt', '결제 시간', 80, { align: 'center', format: ddHm }),
+  N('b_amt', '총 판매금액', 95),
+  N('b_rtn_amt', '반품 금액', 80),
+  N('b_ccl_amt', '취소 금액', 80),
+  N('b_gd_dst_amt', '단품 할인', 80),
+  N('b_dst_amt', '주문 할인', 80),
+  N('cal_real_amt', '매출 금액', 95),
+  N('b_vos_amt', '공급가액', 85),
+  N('b_tax_amt', '세액', 75),
+  N('b_taxf_amt', '면세액', 75),
+  N('b_trd_amt', '절사 금액', 75),
+  N('b_rcb_amt', '결제 금액', 95),
+  N('b_cash_amt', '현금', 90),
+  C('b_cash_rct_yn', '현/영', 45, { align: 'center', format: code({ Y: '☑', N: '☐' }) }),
+  N('b_crt_amt', '카드', 95),
+  N('b_vcr_amt', '상품권', 80),
+  N('b_tick_amt', '후불', 80),
+  N('b_pnt_amt', '포인트', 80),
+  N('b_oln_amt', '계좌 입금', 80),
+  N('b_etc_amt', 'PP카드', 85),
+  N('b_rcv_amt', '현금 받은금액', 95),
+  N('b_smh_amt', '거스름돈', 85),
+  N('b_svc_crg_amt', '봉사료', 80),
+  C('b_odr_st', '판매 형태', 75, { align: 'center', format: code({ H: '테이블', D: '배달', P: '포장' }) }),
+  C('b_st', '판매 구분', 75, { align: 'center', format: code({ N: '정상', R: '반품', H: '이동' }) }),
+  C('del_id', '취소 원인', 90),
+  C('stb_id', '테이블 ID', 80),
+  C('stbmr_id', '테이블 분류 ID', 95),
+  C('b_tax_st', 'VAT', 50, { align: 'center', format: code({ V: '과세', F: '면세' }) }),
+  N('b_vst_cnt', '객수', 60),
+  N('b_odr_cnt', '주문수', 65),
+  N('b_odr_gd_cnt', '주문상품수', 80),
+  C('b_tb_use_yn', '테이블 사용중', 90, { align: 'center', format: code({ Y: '☑', N: '☐' }) }),
+  C('b_crg_st', '결제 완료', 70, { align: 'center', format: code({ Y: '☑', N: '☐' }) }),
+  C('cs_id', '고객 ID', 80),
+  C('cs_card_nb', '고객 카드번호', 100),
+  C('b_bf_stb_id', '이전 테이블 ID', 95),
+  C('b_bf_stb_st', '테이블 변동 원인', 110, { format: code({ M: '이동', S: '합석', P: '분리', A: '부분' }) }),
+  C('b_suser_id', '판매 담당ID', 90, { align: 'center' }),
+  C('b_crg_suser_id', '결제 담당ID', 90, { align: 'center' }),
+  C('b_odr_pos_id', '주문 POS', 90, { align: 'center' }),
+  C('b_crg_pos_id', '결제 POS', 90, { align: 'center' }),
+  C('b_bf_no', '전 판매 번호', 85, { align: 'right' }),
+  C('b_bf_spt_no', '판매 분리 번호', 95, { align: 'right' }),
+  C('b_tick_crg_st', '후불 결제 상태', 95),
+  C('b_tick_crg_dt', '후불 결제일', 140),
+  C('csa_id', '연령대', 75),
+  C('css_id', '유형', 75),
+  C('b_trn_yn', '전송 여부', 70, { align: 'center', format: code({ Y: '전송', N: '미전송', R: '재전송' }) }),
+  C('b_trn_dt', '전송 일자', 140, { align: 'center' }),
+  C('b_rtn_st', '반품상태', 70),
+  C('b_rtn_id', '반품ID', 80),
+  C('b_rtn_bsn_dt', '반품 일자', 140),
+  C('b_rtn_bsn_no', '반품 번호', 90, { align: 'right' }),
+  C('b_rtn_pt', '반품 유형', 70),
+  C('live_yn', '상태', 55, { align: 'center', format: code({ Y: '정상', N: '취소' }) }),
+  C('memo', 'Memo', 190),
+  C('info', '응모번호', 180),
+  C('cret_usrid', '등록ID', 110, { align: 'center' }),
+  C('cret_dt', '등록일', 140, { align: 'center' }),
+  C('mod_usrid', '수정ID', 110, { align: 'center' }),
+  C('mod_dt', '수정일', 140, { align: 'center' }),
 ];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -83,12 +124,11 @@ const DayBsnRtv = ({ user, onClose }) => {
         shop_id: filters.shop_id || 'ALL', bsn_dt: bsnDt,
       });
       if (!result) return; // aborted
-      // 실매출액 = b_real_amt - b_dst_amt (일반 할인 추가 차감)
+      // PB d_bm_day: 매출 금액 = b_real_amt - b_dst_amt / 취소 금액 = 취소 줄이면 b_ccl_amt + b_gd_dst_amt
       setData(Array.isArray(result) ? result.map(r => ({
         ...r,
-        b_real_amt: (Number(r.b_real_amt) || 0) - (Number(r.b_dst_amt) || 0),
-        // 취소(반품) 금액 = 반품금액 - 취소금액 (전매장 실시간 현황 BsnMstHqRtv 탭1 cal_rtn_amt와 동일)
-        cal_rtn_amt: (Number(r.b_rtn_amt) || 0) - (Number(r.b_ccl_amt) || 0),
+        cal_real_amt: (Number(r.b_real_amt) || 0) - (Number(r.b_dst_amt) || 0),
+        b_ccl_amt: (Number(r.b_ccl_amt) || 0) + (r.live_yn === 'N' ? (Number(r.b_gd_dst_amt) || 0) : 0),
       })) : []);
     } catch (e) {
       showMsg('조회 중 오류: ' + e.message); setData([]);
@@ -102,6 +142,12 @@ const DayBsnRtv = ({ user, onClose }) => {
 
   /* ── 취소 필터 적용 ── */
   const displayData = cancelFilter === 'N' ? data.filter(r => r.live_yn !== 'N') : data;
+  // PB summary: 취소 줄도 더함(cancelField 끔) — LIVE_SUM 칸만 정상 줄만
+  const columns = useMemo(() => {
+    const live = {};
+    displayData.forEach((r) => { if (r.live_yn !== 'N') LIVE_SUM.forEach((k) => { live[k] = (live[k] || 0) + (Number(r[k]) || 0); }); });
+    return COLUMNS.map((c) => (LIVE_SUM.includes(c.key) ? { ...c, footerValue: () => numFmt(live[c.key] || 0) } : c));
+  }, [displayData]);
 
   /* ── 상세 팝업 ── */
   const [detailOpen, setDetailOpen] = useState(false);
@@ -169,8 +215,10 @@ const DayBsnRtv = ({ user, onClose }) => {
         <DataGrid
           menuId={MENU_ID}
           gridId="dw_1"
-          columns={COLUMNS}
+          columns={columns}
           data={displayData}
+          cancelField="_none"
+          rowClassName={(r) => (r.live_yn === 'N' ? 'cancelled' : '')}
           excelName={`일매출현황_${bsnDt}`}
           sheetName="일매출현황"
           onRowDblClick={handleRowDblClick}

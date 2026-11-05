@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 유형 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GoodsPatternCret.jsx (공통 CodeTableCret.jsx) · 예전 화면 w_goods_pattern_cret (d_goods_pattern_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">상품 유형 등록</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › 상품 유형 등록 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>상품을 나누는 유형(완제품·반제품 등)을 만들거나 이름을 바꿀 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li><b>브랜드</b>를 고릅니다(꼭 골라야 합니다). 매장이 '전체'면 브랜드 공통 유형입니다. 화면을 열면 바로 조회됩니다.</li>
+    <li>새 유형은 <span class="btn">신규</span>를 누르고 <b>명칭</b>을 넣습니다. 명칭은 꼭 넣어야 합니다.</li>
+    <li><b>ID</b>는 비워 두면 저장할 때 S00001 처럼 자동으로 붙습니다.</li>
+    <li>필요하면 순서·메모를 넣고 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>생산</td><td>생산에 쓰는 유형. 이 화면에는 생산 유형만 나옵니다(끄고 저장하면 목록에서 빠집니다)</td></tr>
+    <tr><td>판매 · 구매 · 재료</td><td>보기만 합니다</td></tr>
+    <tr><td>사용</td><td>끄면 목록에서 숨겨집니다. '전체조회'를 켜면 다시 보입니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>상품에서 쓰고 있는 유형을 지우면 그 상품의 유형이 비어 보일 수 있습니다. 쓰지 않으려면 지우기보다 <b>사용</b>을 끄세요.</li>
+    <li>저장된 유형의 ID 는 바꿀 수 없습니다.</li>
+    <li>명칭은 한글 25자, 메모·Info 는 한글 100자까지 넣을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

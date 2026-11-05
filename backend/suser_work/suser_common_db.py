@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 
 
 def _rows_to_dicts(cur):
@@ -48,19 +49,22 @@ def fetch_suser_minor_list(conn: pyodbc.Connection, h_id: str, s_id: str,
     return _rows_to_dicts(cur)
 
 
-def fetch_staff_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
+def fetch_staff_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, include_retired: bool = False):
     """
     직원 드롭다운용 목록 조회.
     재직중(SUSER_LIVE_YN='Y') 직원만 반환.
     shop_id='ALL'이면 전체 매장 직원.
+    [CCSFG] include_retired=True 면 퇴사자 포함 (PB w_suser_list_pop 은 재직 여부로 거르지 않음 — 봉사료 지급 등록),
+            IF_ID(사번) 컬럼 추가 (기존 호출부는 컬럼이 하나 늘 뿐 영향 없음)
     """
     cur = conn.cursor()
-    sql = """
+    sql = f"""
         SELECT a.SUSER_ID,
                a.SUSER_NM,
                a.SHOP_ID,
                ISNULL(sh.SHOP_NM, a.SHOP_ID) AS SHOP_NM,
                ISNULL(a.SUSERMR_EMP_ID, '')  AS SUSERMR_EMP_ID,
+               ISNULL(a.IF_ID, '')           AS IF_ID,
                a.LIVE_YN,
                a.SUSER_FM_DT,
                a.SUSER_DEPEND_CNT
@@ -70,10 +74,10 @@ def fetch_staff_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
          WHERE a.H_ID    = ?
            AND a.S_ID    = ?
            AND a.SHOP_ID = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN a.SHOP_ID ELSE ? END
-           AND a.LIVE_YN = 'Y'
+           {'' if include_retired else "AND a.LIVE_YN = 'Y'"}
          ORDER BY a.SHOP_ID, a.SUSER_NM
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id)))
     return _rows_to_dicts(cur)
 
 

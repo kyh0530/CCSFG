@@ -23,7 +23,7 @@ from business.stt_bsn_mst_db import (
 router = APIRouter(prefix="/api", tags=["stt_bsn_mst"])
 
 # CC 마스터/관리자 계정(ccu_st 없이 auth_type만 보유)
-_CC_MASTER = ("admin", "bixdev", "master", "date_pw")
+from common_db import CC_AUTH_TYPES as _CC_MASTER  # [CCSFG] CC 계정 종류 공통 (common_db)
 
 # 마감 매출 등록·삭제 허용 권한 (대리점 이상)
 #   A = 관리자 / P = 대리점(파트너)

@@ -10,6 +10,7 @@
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -71,7 +72,7 @@ def fetch_dst_term_shop(
                       AND BSN_GD.SHOP_ID = CASE WHEN ? = 'ALL'
                                                 THEN BSN_GD.SHOP_ID ELSE ? END
                       AND BSN_GD.BSN_DT BETWEEN ? AND ?
-                      AND ISNULL(BSN_GD.DST_ID, '') <> ''
+                      AND BSN_GD.DST_ID IS NOT NULL AND BSN_GD.DST_ID <> ''
                       AND BSN_GD.BG_GD_DST_AMT <> 0
                       AND BG_AMT = CASE WHEN ? = 'A'
                                         THEN BG_AMT ELSE BG_GD_DST_AMT END
@@ -98,6 +99,11 @@ def fetch_dst_term_shop(
                       AND BSN_MST.SHOP_ID = CASE WHEN ? = 'ALL'
                                                   THEN BSN_MST.SHOP_ID ELSE ? END
                       AND BSN_MST.BSN_DT BETWEEN ? AND ?
+                      /* [CCSFG 2026-10-26 성능] 할인 표에도 같은 매장·기간 — 조인 키와 같은 값이라 결과 같음, BSN_DST (매장, 일자) Seek */
+                      AND BSN_DST.H_ID = ? AND BSN_DST.S_ID = ?
+                      AND BSN_DST.SHOP_ID = CASE WHEN ? = 'ALL'
+                                                 THEN BSN_DST.SHOP_ID ELSE ? END
+                      AND BSN_DST.BSN_DT BETWEEN ? AND ?
                     GROUP BY BSN_MST.H_ID, BSN_MST.S_ID, BSN_MST.SHOP_ID,
                              BSN_DST.DST_ID
                ) AS AA
@@ -118,12 +124,13 @@ def fetch_dst_term_shop(
                   SHOP.SORT_NO, SHOP.SHOP_NM
     """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         # UNION 상단 (상품할인): h_id, s_id, shop_id×2, fm_dt, to_dt, sbd_st
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st,
-        # UNION 하단 (주문할인): sbd_st, h_id, s_id, shop_id×2, fm_dt, to_dt
+        # UNION 하단 (주문할인): sbd_st, h_id, s_id, shop_id×2, fm_dt, to_dt + 할인 표 같은 조건
         sbd_st, h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
-    ))
+        h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
+    )))
     return _rows_to_list(cur)
 
 
@@ -186,12 +193,12 @@ def fetch_dst_term_total(
          ORDER BY DSC.sort_no, DSC.dst_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         shop_id,                              # discount JOIN 조건
         h_id, s_id, shop_id, shop_id,         # WHERE h_id, s_id, shop_id CASE
         sbd_st,                        # WHERE sbd_st CASE (WHEN 'A' THEN ... ELSE ?)
         fm_dt, to_dt,                         # WHERE bsn_dt
-    ))
+    )))
     return _rows_to_list(cur)
 
 
@@ -241,7 +248,54 @@ def fetch_dst_term_day(
          ORDER BY SDD.bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st)))
+    return _rows_to_list(cur)
+
+
+def fetch_dst_term_dstmr(
+    conn: pyodbc.Connection,
+    h_id: str, s_id: str, shop_id: str,
+    sbd_st: str, fm_dt: str, to_dt: str,
+) -> list:
+    """
+    [CCSFG 2026-10-21] 분류별 할인 분석 — PB d_bsn_dst_term_dstmr (탭 '분류별 할인 분석')
+    PB 는 SQL 끝(GROUP BY 앞)에 SDD 의 본사·브랜드·매장(ALL 이면 생략)·기간·sbd_st 조건을 붙여 실행(동적 SQL) → 파라미터 바인딩.
+    상품 할인 = SBD_KD_ST 'C' (PB 원본 그대로 — 일간 할인 분석은 'G'), 주문 할인 = 'A'. 할인 분류(discount_minor)별 합계.
+    """
+    sql = """
+        SELECT ISNULL(DSCG.dstmr_id, '') AS dst_id,
+               ISNULL(DSCG.dstmr_nm, '') AS dst_nm,
+               ISNULL(DSCG.sort_no, '')  AS sort_no,
+               SUM(CASE WHEN SDD.SBD_KD_ST = 'C' THEN SDD.sbd_cnt ELSE 0 END)      AS sdd_ea_cnt,
+               AVG(CASE WHEN SDD.SBD_KD_ST = 'C' THEN SDD.sbd_per ELSE 0 END)      AS sdd_ea_rt,
+               SUM(CASE WHEN SDD.SBD_KD_ST = 'C' THEN SDD.sbd_real_amt ELSE 0 END) AS sdd_ea_amt_ttl,
+               SUM(CASE WHEN SDD.SBD_KD_ST = 'A' THEN SDD.sbd_cnt ELSE 0 END)      AS sdd_tt_cnt,
+               AVG(CASE WHEN SDD.SBD_KD_ST = 'A' THEN SDD.sbd_per ELSE 0 END)      AS sdd_tt_rt,
+               SUM(CASE WHEN SDD.SBD_KD_ST = 'A' THEN SDD.sbd_real_amt ELSE 0 END) AS sdd_tt_amt_ttl,
+               SUM(SDD.sbd_cnt)      AS sbd_cnt,
+               AVG(SDD.sbd_per)      AS sbd_per,
+               SUM(SDD.sbd_real_amt) AS sbd_real_amt
+          FROM stt_bsn_dst AS SDD WITH(NOLOCK)
+               JOIN discount AS DSC WITH(NOLOCK)
+                 ON DSC.h_id = SDD.h_id
+                AND DSC.s_id = SDD.s_id
+                AND DSC.shop_id = 'ALL'
+                AND DSC.dst_id = SDD.dst_id
+               LEFT OUTER JOIN discount_minor AS DSCG WITH(NOLOCK)
+                 ON DSC.h_id = DSCG.h_id
+                AND DSC.s_id = DSCG.s_id
+                AND DSC.shop_id = DSCG.shop_id
+                AND DSC.dstmr_id = DSCG.dstmr_id
+         WHERE SDD.h_id  = ?
+           AND SDD.s_id  = ?
+           AND SDD.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN SDD.shop_id ELSE ? END
+           AND SDD.bsn_dt BETWEEN ? AND ?
+           AND SDD.sbd_st = ?
+         GROUP BY SDD.SBD_ST, ISNULL(DSCG.dstmr_id, ''), ISNULL(DSCG.dstmr_nm, ''), ISNULL(DSCG.sort_no, '')
+         ORDER BY ISNULL(DSCG.sort_no, ''), ISNULL(DSCG.dstmr_nm, '')
+    """
+    cur = conn.cursor()
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt, sbd_st)))
     return _rows_to_list(cur)
 
 
@@ -321,7 +375,7 @@ def fetch_dst_term_employee(
                LEFT OUTER JOIN
                (SELECT H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, dst_id
                   FROM BSN_GD WITH(NOLOCK)
-                 WHERE ISNULL(DST_ID, '') <> ''
+                 WHERE DST_ID IS NOT NULL AND DST_ID <> ''
                  GROUP BY H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, dst_id
                ) BG
                  ON BG.h_id = BM.h_id
@@ -332,8 +386,8 @@ def fetch_dst_term_employee(
          WHERE shop.h_id = BM.h_id
            AND shop.s_id = BM.s_id
            AND shop.shop_id = BM.shop_id
-           AND ISNULL(BM.b_otd_fct, '') <> ''
-           AND ISNULL(BG.DST_ID, '') <> ''
+           AND BM.b_otd_fct IS NOT NULL AND BM.b_otd_fct <> ''
+           AND BG.DST_ID IS NOT NULL AND BG.DST_ID <> ''
            AND shop.h_id = ?
            AND shop.s_id = ?
            AND shop.shop_id = CASE ? WHEN 'ALL' THEN shop.shop_id ELSE ? END
@@ -341,10 +395,10 @@ def fetch_dst_term_employee(
          ORDER BY sdd_bd_suser_id, sdd_cret_dt, shop_shop_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
-    ))
+    )))
     return _rows_to_list(cur)
 
 
@@ -449,10 +503,10 @@ def fetch_dst_goods_term(
          ORDER BY shop_shop_nm, dsc_dst_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         shop_id, shop_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
         shop_id, shop_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
-    ))
+    )))
     return _rows_to_list(cur)
 
 
@@ -501,6 +555,7 @@ def fetch_dst_bm_rtv(
                BSN_MST.B_PNT_AMT    AS b_pnt_amt,
                BSN_MST.B_OLN_AMT    AS b_oln_amt,
                BSN_MST.B_ETC_AMT    AS b_etc_amt,
+               BSN_MST.B_SVC_CRG_AMT AS b_svc_crg_amt,   -- [CCSFG] PB d_dst_bm_rtv '봉사료'
                BSN_MST.CRET_USRID   AS cret_usrid,
                BSN_MST.CRET_DT      AS cret_dt,
                BSN_MST.MOD_USRID    AS mod_usrid,
@@ -569,6 +624,7 @@ def fetch_dst_bm_rtv(
                BSN_MST.B_PNT_AMT,
                BSN_MST.B_OLN_AMT,
                BSN_MST.B_ETC_AMT,
+               BSN_MST.B_SVC_CRG_AMT,
                BSN_MST.CRET_USRID,
                BSN_MST.CRET_DT,
                BSN_MST.MOD_USRID,
@@ -585,7 +641,7 @@ def fetch_dst_bm_rtv(
                    AND BG.SHOP_ID = BSN_MST.SHOP_ID
                    AND BG.BSN_DT = BSN_MST.BSN_DT
                    AND BG.BSN_NO = BSN_MST.BSN_NO
-                   AND ISNULL(BG.DST_ID, '') <> ''
+                   AND BG.DST_ID IS NOT NULL AND BG.DST_ID <> ''
                ) AS dst_gd_nm,
                '' AS sdd_memo
           FROM SHOP WITH(NOLOCK),
@@ -602,12 +658,12 @@ def fetch_dst_bm_rtv(
          ORDER BY shop_sort_no, shop_shop_id, bsn_mst_bsn_dt, bsn_no
     """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         # Part1: h_id, s_id, shop_id×2, fm_dt, to_dt
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
         # Part2: h_id, s_id, shop_id×2, fm_dt, to_dt
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,
-    ))
+    )))
     return _rows_to_list(cur)
 
 

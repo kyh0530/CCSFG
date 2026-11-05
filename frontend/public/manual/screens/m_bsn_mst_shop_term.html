@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장별 분석_본사용 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMstShopTerm.jsx · 예전 화면 w_bsn_mst_shop_term
+     (d_bsn_mst_shop_term · d_bsn_mst_s_term · d_bsn_mst_shop_tm_term/_day · d_bsn_mst_shop · d_bsn_mst_sum_term) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">매장별 분석_본사용</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 매장별 분석_본사용 · 최종 수정 2026-10-26</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>여러 매장의 매출을 한 표에서 비교할 때</li>
+    <li>매장마다 점심·저녁 같은 시간대별 매출을 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭을 고릅니다: 매장별 매출(기간) · 본사 매출[브랜드] · 매장별 시간대 매출 · 매장별 매출(일) · 일별 합산 매출[브랜드].</li>
+    <li>브랜드·매장을 고릅니다. 비워 두면 본사 전체가 나옵니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 오늘입니다. <b>매장별 매출(일)</b>은 하루만 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 매장별 시간대 매출</h2>
+  <ol>
+    <li><b>방식</b>에서 <b>결제시간</b>(처음 값) 또는 <b>주문시간</b>을 고릅니다. 어느 시각을 기준으로 시간대를 나눌지 정하는 것입니다.</li>
+    <li><b>기간합계</b>(매장마다 한 줄) 또는 <b>일자별</b>(매장·날짜마다 한 줄)을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누르면 시간대 이름(예: 점심·저녁)마다 칸이 옆으로 나옵니다.</li>
+  </ol>
+
+  <h2>화면 보는 법 — 매장별 시간대 매출</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>(시간대) 매출금액</td><td>그 시간대 매출 = 실매출 − 할인</td></tr>
+    <tr><td>(시간대) 빌수 · 객수 · 취소건수</td><td>영수증 수, 손님 수, 취소한 영수증 수</td></tr>
+    <tr><td>(시간대) 결제금액 · 현금 · 카드 · 기타</td><td>받은 결제 금액과 수단별 금액. 기타 = 상품권·식권·미수·온라인·고객 포인트</td></tr>
+    <tr><td>(시간대) 취소금액 · 할인금액</td><td>취소한 금액, 상품 할인과 주문 할인을 더한 금액</td></tr>
+    <tr><td>합계 ○○</td><td>그 줄의 모든 시간대를 더한 값</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>시간대 이름은 매장 시간대 등록에서 정한 이름입니다. 등록되지 않은 시간은 '(분류 없음)' 칸으로 모입니다.</li>
+    <li>매장별 시간대 매출에는 사용하지 않는 매장이 나오지 않습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

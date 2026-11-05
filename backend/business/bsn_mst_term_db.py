@@ -8,7 +8,7 @@ import pyodbc
 from decimal import Decimal
 from typing import List, Dict, Any
 
-from common_db import build_shop_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절
+from common_db import build_shop_filter, build_shop_seek_filter  # 매장 멀티선택('ALL'/'S001'/'S001,S002') → IN 절 / [CCSFG 2026-10-21] 원장은 매장 ALL → 브랜드 매장 IN (Seek)
 
 
 def _convert_row(columns: list, row: tuple) -> Dict[str, Any]:
@@ -48,6 +48,7 @@ def _build_select(group_expr: str, group_alias: str, extra_select: str = "", sho
                SUM(sbm.sb_tax_amt)        AS sb_tax_amt,
                SUM(sbm.sb_taxf_amt)       AS sb_taxf_amt,
                SUM(sbm.sb_trd_amt)        AS sb_trd_amt,
+               SUM(sbm.sb_svc_crg_amt)    AS sb_svc_crg_amt,   -- [CCSFG] PB d_bsn_mst_term_month '봉사료' (월별 탭만 표시)
                SUM(sbm.sb_rcb_amt)        AS sb_rcb_amt,
                SUM(sbm.sb_cash_amt)       AS sb_cash_amt,
                SUM(sbm.sb_crt_amt)        AS sb_crt_amt,
@@ -99,7 +100,7 @@ def fetch_term_week(
     # 주차 시작 요일 설정
     cur.execute(f"SET DATEFIRST {datefirst}")
 
-    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
+    shop_cond, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "sbm.shop_id")
     group_expr = "DATEPART(week, sbm.bsn_dt)"
     sql = _build_select(group_expr, "week_num", shop_cond=shop_cond)
     sql += _build_group_by(group_expr)
@@ -123,7 +124,7 @@ def fetch_term_weekday(
     fm_dt: str, to_dt: str,
 ) -> List[Dict[str, Any]]:
     """요일별 매출 조회"""
-    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
+    shop_cond, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "sbm.shop_id")
     group_expr = "DATEPART(weekday, sbm.bsn_dt)"
     extra_select = "DATENAME(weekday, sbm.bsn_dt) AS week_name"
     extra_group = "DATENAME(weekday, sbm.bsn_dt)"
@@ -146,7 +147,7 @@ def fetch_term_month(
     fm_dt: str, to_dt: str,
 ) -> List[Dict[str, Any]]:
     """월별 매출 조회"""
-    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
+    shop_cond, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "sbm.shop_id")
     group_expr = "LEFT(CONVERT(varchar(10), sbm.bsn_dt, 126), 7)"
 
     sql = _build_select(group_expr, "day_cd", shop_cond=shop_cond)
@@ -167,7 +168,7 @@ def fetch_term_quarter(
     fm_dt: str, to_dt: str,
 ) -> List[Dict[str, Any]]:
     """분기별 매출 조회"""
-    shop_cond, shop_params = build_shop_filter(shop_id, "sbm.shop_id")
+    shop_cond, shop_params = build_shop_seek_filter(conn, h_id, s_id, shop_id, "sbm.shop_id")
     group_expr = (
         "CAST(DATEPART(yy, sbm.bsn_dt) AS varchar(4)) + ' / ' + "
         "CAST(DATEPART(Quarter, sbm.bsn_dt) AS varchar(2))"

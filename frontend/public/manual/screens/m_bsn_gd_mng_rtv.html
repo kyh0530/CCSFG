@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 영업 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnGdMngRtv.jsx · 예전 화면 w_bsn_gd_mng_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">상품 영업 분석</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 상품 영업 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>상품 <b>분류마다</b> 매출과 수량을 볼 때</li>
+    <li>분류 안에서 <b>가장 많이 팔린 상품</b>을 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>분류 ID · 분류명</td><td>상품 분류 (분류 순서대로)</td></tr>
+    <tr><td>수량 · % / 매출 금액 · %</td><td>분류 전체의 판매 수량·매출과, 전체에서 차지하는 비율</td></tr>
+    <tr><td>품명 · 매출금액 · %</td><td>그 분류에서 <b>매출이 가장 큰</b> 상품</td></tr>
+    <tr><td>품명 · 수량 · %</td><td>그 분류에서 <b>가장 많이 팔린</b> 상품</td></tr>
+    <tr><td>맨 아래 줄</td><td>합계. 비율 칸은 비웁니다. 품명 옆 매출금액·수량 합계는 분류별 1등 상품 값을 더한 것입니다.</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>마감한 상품 매출로 계산합니다.</li>
+    <li>금액이 0 인 판매와 '공백상품'으로 정해 둔 상품은 빠집니다.</li>
+    <li>매장을 전체로 두면 본사 공통 상품 기준으로 묶습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -520,7 +520,6 @@ const StoreAuditReport = ({ user, onClose }) => {
             columns={FAIL_COLUMNS}
             data={failData}
             excelName="불합격항목TOP"
-            showFooter={false}
             emptyMessage={searched ? '불합격 항목이 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
           />
         </div>

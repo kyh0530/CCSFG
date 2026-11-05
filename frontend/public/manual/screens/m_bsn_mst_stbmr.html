@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>테이블 매출분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMstStbmr.jsx · 예전 화면 w_bsn_mst_stbmr -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">테이블 매출분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 테이블 매출분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>홀·룸 같은 <b>테이블 분류</b>별로 매출을 볼 때</li>
+    <li><b>테이블마다</b> 매출을 볼 때</li>
+    <li>테이블 분류 매출을 <b>날짜별</b>로 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 보고 싶은 것을 누릅니다: <b>테이블 분류</b> / <b>테이블</b> / <b>일자별 분류 합계</b>.</li>
+    <li>브랜드·매장·기간을 고릅니다. <b>테이블</b> 탭은 매장을 하나 골라야 합니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 탭마다 따로 조회합니다. 다른 탭에 갔다 와도 조회한 내용은 남아 있습니다.</li>
+    <li>표 맨 아래에 합계가 나옵니다. 표 안에서 마우스 <b>오른쪽 버튼</b> → <b>엑셀 전환</b>을 누르면 엑셀 파일로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>빌수</td><td>결제가 끝난 영수증 수 (취소 빼고)</td></tr>
+    <tr><td>취소수</td><td>취소된 영수증 수</td></tr>
+    <tr><td>객수</td><td>손님 수 (취소된 영수증은 빼고)</td></tr>
+    <tr><td>매출금액</td><td>매출에서 주문 할인을 뺀 금액</td></tr>
+    <tr><td>미등록</td><td>테이블 분류를 정하지 않은 판매</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>테이블 분류·일자별 분류 합계에는 매장 설정에서 <b>테이블 분류를 쓰는 매장</b>만 나옵니다.</li>
+    <li>테이블 탭은 <b>결제가 끝난 판매</b>만 셉니다.</li>
+    <li>테이블 탭에서 매장을 전체로 두면 "테이블 탭은 매장을 하나 선택하세요." 안내가 나옵니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

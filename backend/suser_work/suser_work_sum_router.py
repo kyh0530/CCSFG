@@ -3,18 +3,18 @@
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import check_session_scope, get_db  # [CCSFG] 범위 검증 공통
 from suser_work.suser_work_sum_db import fetch_work_summary
 
 router = APIRouter(prefix="/api/suser-work-sum", tags=["직원별 출퇴근"])
 
 
-def _get_username(request: Request) -> str:
+def _session(request: Request) -> dict:
     from main import _get_current_session   # 순환 참조 방지
     session = _get_current_session(request)
     if not session:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return session.get("username", "")
+    return session
 
 
 @router.get("/list")
@@ -31,7 +31,7 @@ def get_work_summary(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """직원별 출퇴근 합산 목록 조회"""
-    _get_username(request)
+    check_session_scope(_session(request), h_id, s_id, shop_id)   # [CCSFG] 매장 계정은 자기 매장만
     try:
         return fetch_work_summary(conn, h_id, s_id, shop_id, from_dt, to_dt,
                                   suser_id, suser_shop_id, susermr_emp_id)

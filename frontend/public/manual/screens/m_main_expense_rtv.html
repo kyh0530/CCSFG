@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>수도광열비 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/MainExpenseRtv.jsx · 예전 화면 w_main_expense_rtv
+     (양식 d_main_expense_rtv + d_main_expense_grid, d_main_expense_hq_rtv, 등록 d_main_expense_entry_cret · MainExpenseReg.jsx) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">수도광열비 분석</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 수도광열비 분석 · 최종 수정 2026-10-23</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장의 <b>관리비·전기료·가스료·수도료</b>를 달마다 그래프로 보고 작년과 비교할 때</li>
+    <li>여러 매장의 수도광열비 지출 내역을 한 번에 볼 때</li>
+    <li>수도광열비 지출을 고치거나, 엑셀로 한꺼번에 넣을 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 수도광열비 현황</h2>
+  <ol>
+    <li><b>브랜드</b>와 <b>매장</b>을 고릅니다. 둘 다 꼭 골라야 합니다.</li>
+    <li><b>연도</b>를 고릅니다. 처음에는 올해가 골라져 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">인쇄</span>를 누르면 보고서만 인쇄됩니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 수도광열비 등록</h2>
+  <ol>
+    <li><b>수도광열비 등록</b> 탭을 누릅니다.</li>
+    <li><b>브랜드</b>를 고릅니다. 꼭 골라야 합니다. 매장은 <b>전체</b>로 두어도 됩니다.</li>
+    <li><b>기간</b>을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>고칠 칸을 눌러 고칩니다. 고칠 수 있는 칸: 계정 · 메모(내역) · 결제 유형 · 금액 · 업체명 · 사업자번호 · 은행명 · 계좌번호 · 예금주.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <p><b>엑셀로 한꺼번에 넣기</b></p>
+  <ol>
+    <li><span class="btn">엑셀형식 다운</span>을 눌러 빈 양식을 받습니다. <span class="btn">매장ID 다운</span>을 누르면 매장 번호 목록을 받습니다.</li>
+    <li>양식의 <b>2번째 줄부터</b> 적습니다. 칸 순서: 매장ID · 일자 · 계정명 · 업체명 · 금액 · 은행명 · 계좌번호 · 예금주 · 메모.</li>
+    <li><span class="btn">엑셀 등록</span>을 눌러 파일을 고릅니다. 표 맨 아래에 줄이 붙습니다.</li>
+    <li><span class="btn">저장</span>을 눌러야 들어갑니다.</li>
+  </ol>
+  <p><b>지우기</b>: 지울 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</p>
+
+  <h2>따라 하기 — 매장별 통합 조회</h2>
+  <ol>
+    <li><b>매장별 통합 조회</b> 탭을 누릅니다.</li>
+    <li>매장을 고릅니다. <b>전체</b>로 두면 모든 매장이 나옵니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘·어제·이번달·지난달도 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>그래프</td><td>관리비·전기료·가스료·수도료의 달별 금액 (만원)</td></tr>
+    <tr><td>표: 금액</td><td>올해·작년 달별 금액과 차이 (만원)</td></tr>
+    <tr><td>표: 비율</td><td>달 매출에서 그 비용이 차지하는 비율과 작년과의 차이</td></tr>
+    <tr><td>평균 · 총계</td><td>열두 달 평균과 합계</td></tr>
+    <tr><td>내역</td><td>관리비·전기료·가스료·수도료 구분. 구분마다 합계 줄이 붙습니다</td></tr>
+    <tr><td>금액 · 매출 대비</td><td>지출 금액과 매출 대비 = 금액 ÷ 그 달 매출 × 100. 예: 매출 1,000만원, 전기료 30만원 → 3%</td></tr>
+    <tr><td>업체명 · 은행명 · 계좌번호 · 예금주 · 일자</td><td>입출금에 넣은 거래처와 입금 정보, 입출금 날짜</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>입출금 계정에 <b>수도광열비 구분</b>이 정해진 지출만 나옵니다. 정하는 곳: 입출금관리 › 입출금 계정 등록 › 수도광열비 구분.</li>
+    <li>엑셀의 <b>계정명</b>은 입출금 계정 이름과 똑같아야 합니다. 다르면 "○ 라인의 계정명이 잘못 되었습니다" 안내가 나오고 아무것도 저장되지 않습니다.</li>
+    <li>엑셀의 <b>매장ID</b>는 위에서 고른 브랜드의 매장이어야 합니다.</li>
+    <li>엑셀로 넣은 줄의 <b>결제 유형</b>은 '기타'로 들어갑니다. 엑셀의 <b>은행명·계좌번호·예금주</b>는 들어가지 않습니다. 저장한 뒤 표에서 고치세요.</li>
+    <li>메모는 한글 100자, 업체명·은행명·계좌번호·예금주는 한글 25자, 사업자번호는 영문·숫자 15자까지 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

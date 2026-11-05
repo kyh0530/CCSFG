@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>슈퍼바이저 관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SvVisitEntryRtv.jsx · 예전 화면 w_sv_visit_entry_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">슈퍼바이저 관리</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 슈퍼바이저 관리 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>슈퍼바이저가 <b>언제 어느 매장에 갔다 왔는지</b>, 얼마나 머물렀는지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·기간을 고릅니다. 브랜드를 비워 두면 본사의 모든 매장이 나옵니다. 기간은 처음에 이번 달 1일 ~ 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>특정 사람만 보려면 <b>이름 검색</b> 칸에 이름을 넣습니다. 넣는 즉시 걸러집니다. 앞에 <b>!</b> 를 붙이면(예: <b>!김</b>) 그 이름을 <b>빼고</b> 보여 줍니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 보이는 줄만 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>방문일 · 순번</td><td>방문한 날과 그날의 순서</td></tr>
+    <tr><td>직원ID · 이름</td><td>방문한 슈퍼바이저</td></tr>
+    <tr><td>방문 / 퇴점 카드번호</td><td>들어갈 때와 나올 때 찍은 카드</td></tr>
+    <tr><td>실 방문일시 · 실 퇴점일시</td><td>실제로 들어가고 나온 시각</td></tr>
+    <tr><td>머문시간(분)</td><td>나온 시각 − 들어간 시각</td></tr>
+    <tr><td>맨 아래 줄</td><td>건수와 머문 시간 합계 (이름으로 거르면 거른 줄만)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>나올 때 카드를 찍지 않은 방문은 퇴점일시·머문시간이 비어 있습니다.</li>
+    <li>메모처럼 긴 글은 칸 끝이 '…'으로 줄어듭니다. 마우스를 올리면 전체가 보입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

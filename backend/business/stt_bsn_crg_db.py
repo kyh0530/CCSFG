@@ -1,3 +1,4 @@
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 """
 stt_bsn_crg_db.py  –  결제분석 DB 함수
 - 5개 탭별 조회 함수
@@ -95,7 +96,7 @@ def fetch_crg_term(conn, h_id, s_id, shop_id, fm_dt, to_dt):
      ORDER BY sbc_kd_st_sort_no, shop_id, bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -117,11 +118,11 @@ def fetch_crg_day(conn, h_id, s_id, shop_id, fm_dt, to_dt):
            ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'E' THEN stt_bsn_crg.sbc_cnt ELSE 0 END), 0)      AS sbc_cnt_e,
            ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'R' THEN stt_bsn_crg.sbc_real_amt ELSE 0 END), 0) AS sbc_real_amt_r,
            ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'R' THEN stt_bsn_crg.sbc_cnt ELSE 0 END), 0)      AS sbc_cnt_r,
-           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'O' THEN stt_bsn_crg.sbc_real_amt ELSE 0 END), 0) AS sbc_real_amt_o,
-           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'O' THEN stt_bsn_crg.sbc_cnt ELSE 0 END), 0)      AS sbc_cnt_o,
-           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st NOT IN ('C','D','G','E','R','O')
+           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'P' THEN stt_bsn_crg.sbc_real_amt ELSE 0 END), 0) AS sbc_real_amt_p,   -- PB 포인트 (2026-10-26, 전에는 온라인 'O')
+           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st = 'P' THEN stt_bsn_crg.sbc_cnt ELSE 0 END), 0)      AS sbc_cnt_p,
+           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st NOT IN ('C','D','G','E','P','R')
                             THEN stt_bsn_crg.sbc_real_amt ELSE 0 END), 0) AS sbc_real_amt_etc,
-           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st NOT IN ('C','D','G','E','R','O')
+           ISNULL(SUM(CASE WHEN stt_bsn_crg.sbc_kd_st NOT IN ('C','D','G','E','P','R')
                             THEN stt_bsn_crg.sbc_cnt ELSE 0 END), 0)      AS sbc_cnt_etc
       FROM stt_bsn_crg WITH(NOLOCK)
      WHERE h_id = ?
@@ -133,7 +134,7 @@ def fetch_crg_day(conn, h_id, s_id, shop_id, fm_dt, to_dt):
      ORDER BY stt_bsn_crg.bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -170,7 +171,7 @@ def fetch_crg_online(conn, h_id, s_id, shop_id, fm_dt, to_dt):
      ORDER BY shop.sort_no, shop_nm, ISNULL(common.sort_no, 0), ISNULL(common.cmn_nm, ''), ISNULL(bc_oln_id, '')
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -227,7 +228,7 @@ def fetch_crg_vat(conn, h_id, s_id, shop_id, fm_dt, to_dt):
      ORDER BY subsidiary_sort_no, shop_s_id, shop_sort_no, shop_id, bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_list(cur)
 
 
@@ -255,3 +256,26 @@ def fetch_crg_odr_st(conn, h_id, s_id, shop_id, fm_dt, to_dt):
     cur = conn.cursor()
     cur.execute(sql, (h_id, s_id, shop_id, fm_dt, to_dt))
     return _rows_to_list(cur)
+
+
+# ──────────────────────────────────────────────
+# PB 탭 '현금영수증 조회' (d_bsn_crg_cash_rct_rtv) — 2026-10-26, docs/ccsfg-compare-bsn.md #15
+#   PB ue_retrieve: 브랜드 필수, Retrieve(h, s, shop, 시작, 끝). PbGrid 로 그대로 그린다.
+#   식별번호(bc_card_nb)는 고객 휴대폰·사업자 번호 → 가린다(mask_utils.mask_tel, 고객 화면 cs_cash_rct_nb 와 같은 규칙).
+# ──────────────────────────────────────────────
+DW_CASH_RCT = "d_bsn_crg_cash_rct_rtv"
+
+
+def fetch_cash_rct(conn, h_id, s_id, shop_id, fm_dt, to_dt):
+    from pbdw import pbdw_db
+    from mask_utils import mask_tel
+    args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt}
+    rows = pbdw_db.retrieve(conn, DW_CASH_RCT, args, seek_shops=pbdw_db.seek_shops_for(conn, DW_CASH_RCT, h_id, s_id, shop_id))
+    keep = pbdw_db.visible_columns(DW_CASH_RCT)
+    out = []
+    for r in rows:
+        d = {k: v for k, v in r.items() if k in keep}
+        if "bsn_crg_bc_card_nb" in d:
+            d["bsn_crg_bc_card_nb"] = mask_tel(d["bsn_crg_bc_card_nb"])
+        out.append(d)
+    return {"dw": DW_CASH_RCT, "args": args, "rows": out}

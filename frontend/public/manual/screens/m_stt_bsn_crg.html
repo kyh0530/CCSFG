@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>결제 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SttBsnCrg.jsx · 예전 화면 w_stt_bsn_crg
+     (d_stt_bsn_crg_term · d_stt_bsn_crg_day · d_bsn_crg_online_dtl · d_bsn_crg_cash_rct_rtv + webCC d_stt_bsn_mst_vat · d_bsn_mst_rtv_odr_st_term) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">결제 분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 결제 분석 · 최종 수정 2026-10-26</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>현금·카드·상품권·포인트 등 결제 수단별로 얼마나 받았는지 볼 때</li>
+    <li>날마다 결제 수단별 금액과 횟수를 볼 때</li>
+    <li>현금영수증을 발급한 내역을 찾을 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭을 고릅니다: 기간 분석 · 일별 분석 · 온라인 결제 분석 · 현금영수증 조회 · 결제별 면과세 분석 · 판매유형별 결제내역.</li>
+    <li>브랜드와 매장을 고릅니다. <b>일별 분석</b>·<b>온라인 결제 분석</b>·<b>현금영수증 조회</b>·<b>판매유형별 결제내역</b>은 브랜드를 꼭 골라야 합니다. <b>판매유형별 결제내역</b>은 매장도 꼭 골라야 합니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>일별 분석: 매출금액 · 총 횟수</td><td>그날 받은 결제 금액과 결제 횟수</td></tr>
+    <tr><td>현금 · 카드 · 상품권 · 포인트 · 식권 · 미수</td><td>결제 수단별 금액과 횟수</td></tr>
+    <tr><td>기타 금액</td><td>위 수단에 들지 않는 결제(온라인 결제 등). 온라인 결제는 <b>온라인 결제 분석</b> 탭에서 따로 봅니다</td></tr>
+    <tr><td>현금영수증: 식별번호</td><td>현금영수증에 넣은 번호. 휴대폰 번호 등이라 가운데를 * 로 가립니다</td></tr>
+    <tr><td>현금영수증: 상태 · 승인번호 · 승인메시지</td><td>발급 승인 결과</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>현금영수증 조회의 식별번호는 화면과 엑셀 모두 가려져 나옵니다.</li>
+    <li>현금영수증 조회는 매장 계정이면 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

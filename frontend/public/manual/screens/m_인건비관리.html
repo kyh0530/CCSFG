@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>인건비 관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SuserSalaryAnalysis.jsx · 예전 화면 w_suser_salary_analysis (d_suser_salary_main · d_suser_salary_day_rtv · d_suw_move_rtv · d_common_suser_except_cret · d_suser_salary_cret).
+     1단계(2026-10-27) = 조회 3탭 + 인건비 제외 직원 등록. 2단계(2026-10-28) = 인건비 등록(고치기·엑셀). 추가 비용 내역 탭은 예전 화면에서 꺼져 있어 없음 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
+  <h1 class="title">인건비 관리</h1>
+  <p class="title-sub">메뉴 위치: 근태관리 › 인건비 관리 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>근태관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장별로 매출에 비해 인건비가 얼마나 드는지 볼 때</li>
+    <li>직원별로 날마다 계산된 급여를 볼 때</li>
+    <li>다른 매장으로 파견 간 직원을 볼 때</li>
+    <li>직원의 한 달 책정 급여를 고치거나 엑셀로 한꺼번에 넣을 때</li>
+    <li>인건비 계산에서 뺄 직원(예: 대표 가족)을 정할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 인건비 분석</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다. 비워 두면 전체입니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누르면 매장마다 한 줄씩 나옵니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 일별 급여 내역 · 파견 내역</h2>
+  <ol>
+    <li><b>월</b>을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><b>일별 급여 내역</b>: 직원마다 1일~말일의 하루 급여가 나옵니다.</li>
+    <li><b>파견 내역</b>: 다른 매장에 가서 일한 날이 나옵니다. <b>이동 매장</b> 칸에 매장 이름을 정확히 넣으면 그 매장으로 간 것만 봅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 인건비 등록</h2>
+  <ol>
+    <li><b>월</b>을 고르고 <span class="btn go">조회</span>를 누릅니다. 직원마다 그달 책정 급여가 나옵니다.</li>
+    <li>고칠 사람의 <b>책정급여</b>나 <b>비고</b>를 고칩니다. 상태가 '수정'으로 바뀝니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <p>사번·이름 칸에 정확히 넣으면 그 사람만 봅니다. 비고 칸을 두 번 누르면 그 줄 아래로 끝까지 같은 비고가 됩니다.</p>
+
+  <h2>따라 하기 — 엑셀로 한꺼번에 넣기</h2>
+  <ol>
+    <li>엑셀을 만듭니다. <b>A열 사번, B열 책정급여</b>. 1행은 제목이고 2행부터 읽습니다.</li>
+    <li><b>월</b>을 고르고 <span class="btn">엑셀등록</span>을 누른 뒤 파일을 고릅니다.</li>
+    <li>엑셀 내용이 표에 채워집니다. 이미 있는 사람은 '수정', 없던 사람은 '신규'입니다. 비고에는 'excel 입력'이 들어갑니다. 바뀐 줄만 보입니다.</li>
+    <li>확인하고 <span class="btn">저장</span>을 누릅니다. 저장을 눌러야 반영됩니다.</li>
+  </ol>
+  <p>엑셀에 사번이 비었거나 우리 회사 직원이 아닌 사번이 있으면 몇 번째 줄인지 알려 주고 멈춥니다. 고친 뒤 다시 올리세요.</p>
+
+  <h2>따라 하기 — 인건비 제외 직원</h2>
+  <ol>
+    <li><span class="btn go">조회</span>를 누릅니다. 본사에 등록된 제외 직원이 나옵니다.</li>
+    <li><span class="btn">신규</span>를 누르면 빈 줄이 생깁니다. <b>사번</b>과 <b>이름</b>을 넣습니다. 사번은 꼭 넣어야 합니다.</li>
+    <li>잠시 빼지 않으려면 <b>사용</b> 체크를 끕니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</li>
+  </ol>
+  <p>사용 칸을 두 번 누르면 그 줄 아래로 끝까지 같은 값이 됩니다.</p>
+
+  <h2>화면 보는 법 — 인건비 분석</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>기간 누적 매출</td><td>기간 동안의 매출(할인을 뺀 금액)</td></tr>
+    <tr><td>기간 누적 급여</td><td>직원 급여. 그달 책정 급여를 그달 일수로 나눠 근무한 날만큼 더한 금액</td></tr>
+    <tr><td>기간누적 배분액</td><td>급여 밖에 따로 등록한 추가 인건비(그달 금액을 일수로 나눠 기간만큼)</td></tr>
+    <tr><td>누적 파견+전출</td><td>다른 매장에서 이 매장으로 와서 일한 직원의 급여</td></tr>
+    <tr><td>누적 일용직</td><td>일용직에게 준 금액</td></tr>
+    <tr><td>누적 총인건비</td><td>= 급여 + 배분액 + 파견 + 일용직</td></tr>
+    <tr><td>실인건비율(누적)</td><td>= 총인건비 ÷ 매출 × 100 (예: 인건비 78만, 매출 330만 → 23.6)</td></tr>
+    <tr><td>기간누적</td><td>목표 매출에 대한 급여 비율보다 실인건비율이 높으면 빨간 '초과'</td></tr>
+  </table>
+
+  <h2>화면 보는 법 — 인건비 등록</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>상태</td><td>조회(그대로) · 수정(고침) · 신규(엑셀로 새로 생김)</td></tr>
+    <tr><td>책정급여</td><td>인건비 분석·일별 급여 내역·파견 내역 계산에 쓰는 한 달 급여</td></tr>
+    <tr><td>ERP 수신금액</td><td>ERP 에서 받은 급여(참고용). 책정급여가 0이면 비어 보입니다</td></tr>
+    <tr><td>비고</td><td>글이 있으면 ERP 급여를 다시 받을 때 책정급여가 바뀌지 않습니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>매출이 없는 매장은 인건비 분석에 나오지 않습니다.</li>
+    <li>급여는 그달 책정 급여가 등록된 직원만 계산됩니다.</li>
+    <li>인건비 제외 직원·인건비 등록은 본사 전체에 함께 쓰입니다. 매장 계정은 볼 수만 있습니다.</li>
+    <li>ERP 급여는 매주 금요일 새벽에 들어옵니다. 인건비 제외 직원은 받지 않습니다.</li>
+    <li>인건비 등록에서는 줄을 새로 만들거나 지울 수 없습니다. 새 사람은 엑셀로 넣습니다.</li>
+    <li>사번은 영문·숫자 20자, 이름은 한글 25자, 메모·비고는 한글 100자까지 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

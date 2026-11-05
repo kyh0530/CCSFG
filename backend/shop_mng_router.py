@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from typing import List
 
-from common_db import get_db
+from common_db import get_db, CC_AUTH_TYPES  # [CCSFG] CC 계정 종류 공통
 
 router = APIRouter(prefix="/api/shop-mng", tags=["매장관리"])
 
@@ -54,7 +54,7 @@ def get_cc_user_list(
     #          A(관리자), P(협력사), H(본사) 만 접근 가능
     auth_type = session.get("auth_type", "")
     user_st = session.get("ccu_st", "")
-    is_cc_admin = auth_type in ("master", "admin", "bixdev", "date_pw")
+    is_cc_admin = auth_type in CC_AUTH_TYPES
     if not is_cc_admin and user_st not in ("A", "P", "H"):
         raise HTTPException(status_code=403, detail="사용 권한이 없습니다.")
 
@@ -103,7 +103,7 @@ def save_cc_user_api(
     session = _get_login_info(request)
     auth_type = session.get("auth_type", "")
     user_st = session.get("ccu_st", "")
-    is_cc_admin = auth_type in ("master", "admin", "bixdev", "date_pw")
+    is_cc_admin = auth_type in CC_AUTH_TYPES
     if not is_cc_admin and user_st not in ("A", "P", "H"):
         raise HTTPException(status_code=403, detail="저장 권한이 없습니다.")
 

@@ -135,3 +135,52 @@ def mask_customer(row: dict, unmask: bool = False) -> dict:
         if key in r and r[key] not in (None, ''):
             r[key] = fn(r[key])
     return r
+
+
+def mask_customer_cols(row: dict, unmask: bool = False, extra: dict = None) -> dict:
+    """
+    [CCSFG 2026-10-20] PB DataWindow 칸 이름처럼 테이블 이름이 앞에 붙은 고객 칸(customer_cs_nm, customer_cs_mst_tel …)도 가린다.
+    'cs_' 로 시작하는 대상 칸은 '…_cs_nm' 처럼 끝이 같으면 가리고, memo·info 같은 일반 이름은 정확히 같을 때만.
+    extra: 이 화면에서 더 가릴 칸 {칸 이름: 함수} (예: 이관 대상 고객 이름 trans_nm → mask_name)
+    사용: business/customer_*_rtv_db.py (가입 고객 분석·구매 내역 분석·고객 이벤트 내역·고객 방문 분석·포인트 소멸·선/미수 …)
+    """
+    r = dict(row)
+    r.pop('filter_tel', None)
+    if unmask:
+        return r
+    for key in list(r.keys()):
+        if r[key] in (None, ''):
+            continue
+        fn = (extra or {}).get(key) or _CUSTOMER_MASKERS.get(key)
+        if fn is None:
+            for base, f in _CUSTOMER_MASKERS.items():
+                if base.startswith('cs_') and key.endswith('_' + base):
+                    fn = f
+                    break
+        if fn is not None:
+            r[key] = fn(r[key])
+    return r
+
+
+_KIND_MASKERS = {'name': mask_name, 'tel': mask_tel, 'email': mask_email, 'addr': mask_addr,
+                 'postcode': mask_postcode, 'text': mask_text}
+
+
+def mask_rows_for_export(rows: list, extra: dict = None) -> list:
+    """
+    [CCSFG 2026-10-23] 엑셀 내보내기용 — 화면이 가진 행(원본 보기 중이면 원본)을 고객 개인정보 규칙(mask_customer_cols)으로 가린다.
+    이미 가려진 값('*' 포함)은 그대로 둔다(서버가 가려 보낸 값을 다시 가리면 모양이 바뀜).
+    extra: {칸 이름: 'name'|'tel'|'email'|'addr'|'postcode'|'text'} — 화면별로 더 가릴 칸
+    사용: mask_router.py (/api/mask/export-rows) ← frontend DataGrid·PbGrid·PbReport 의 excelMask
+    """
+    ex = {k: _KIND_MASKERS[v] for k, v in (extra or {}).items() if v in _KIND_MASKERS}
+    out = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            out.append(row)
+            continue
+        keep = {k: v for k, v in row.items() if isinstance(v, str) and '*' in v}
+        r = mask_customer_cols(row, unmask=False, extra=ex)
+        r.update(keep)
+        out.append(r)
+    return out

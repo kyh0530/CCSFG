@@ -12,6 +12,7 @@ SRD 원본 SQL 기반 변환:
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from datetime import date
 from typing import Any, Dict, List
 
@@ -82,9 +83,6 @@ def fetch_bm_bg_bc_bd_day(
     ORDER BY shop.sort_no, shop.shop_nm, bsn_mst.bsn_dt, bsn_mst.bsn_no
     """
     cur = conn.cursor()
-    cur.execute(
-        sql,
-        h_id, s_id, shop_id, shop_id,
-        f"{fm_dt} 00:00:00", f"{to_dt} 23:59:59",
-    )
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id,
+        f"{fm_dt} 00:00:00", f"{to_dt} 23:59:59"]))
     return _rows_to_dict(cur)

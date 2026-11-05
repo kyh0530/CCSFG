@@ -4,6 +4,7 @@ stock_adjust(원인) / stock_adjust_minor(분류) CRUD
 PB: d_stock_adjust_cret, d_stock_adjust_minor_cret
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -77,7 +78,7 @@ def fetch_stkamr_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
     ORDER BY stkamr_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id)))
     return _rows_to_dicts(cur)
 
 

@@ -16,7 +16,7 @@ import pyodbc
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from common_db import build_shop_filter
+from common_db import build_shop_filter, build_shop_seek_filter  # [CCSFG 2026-10-21] 매장 ALL → 브랜드 매장 IN (원장 Seek)
 
 
 # ──────────────────────────────────────────────
@@ -101,7 +101,7 @@ def fetch_mst_summary(conn: pyodbc.Connection, h_id: str, s_id: str,
                       shop_id: str, bsn_dt: str) -> dict:
     """bsn_mst 1행 요약 — 실매출·영수건수·객수 + 결제수단 컬럼 합(대조용).
     b_rcv_amt(현금 받은금액)/b_smh_amt(거스름돈)는 결제수단이 아니므로 제외."""
-    frag, sp = build_shop_filter(shop_id, "m.shop_id")
+    frag, sp = build_shop_seek_filter(conn, h_id, s_id, shop_id, "m.shop_id")
     cur = conn.cursor()
     cur.execute(f"""
         SELECT ISNULL(SUM(m.b_real_amt - m.b_dst_amt), 0) AS real_amt,
@@ -135,7 +135,7 @@ def fetch_goods_mix(conn: pyodbc.Connection, h_id: str, s_id: str,
     - goods 조인 매장은 shop.goods_report_st 로 결정 ('S'=매장별 마스터, 그 외=본사 'ALL'). PB d_bg_day.srd 와 동일 규칙
     - 여러 매장 선택 시 같은 상품코드는 한 행으로 합산 (상품명·분류가 매장마다 다르면 별도 행)
     - 분류(소/중/대) 뷰 집계는 프론트에서 수행"""
-    frag, sp = build_shop_filter(shop_id, "g.shop_id")
+    frag, sp = build_shop_seek_filter(conn, h_id, s_id, shop_id, "g.shop_id")
     cur = conn.cursor()
     info = _shop_info(cur, h_id, s_id, shop_id)
 
@@ -210,8 +210,8 @@ def fetch_payment_mix(conn: pyodbc.Connection, h_id: str, s_id: str,
     - 코드 정규화: P+ACQ_ID='KK'→K(카카오페이), P+BC_OTD_ID='PAYPRO'→D(카드), P+LOOPCARD→L (stt_bsn_crg_db 동일)
     - amt = 유효(정상+취소승인 상계) 합, cnt = 정상승인 건수, ccl_* = 취소승인 참고값
     """
-    frag_in, sp_in = build_shop_filter(shop_id, "shop_id")     # 파생테이블 안 (별칭 없음)
-    frag_m,  sp_m  = build_shop_filter(shop_id, "m.shop_id")   # 외부 bsn_mst
+    frag_in, sp_in = build_shop_seek_filter(conn, h_id, s_id, shop_id, "shop_id")     # 파생테이블 안 (별칭 없음)
+    frag_m,  sp_m  = build_shop_seek_filter(conn, h_id, s_id, shop_id, "m.shop_id")   # 외부 bsn_mst
     cur = conn.cursor()
     info = _shop_info(cur, h_id, s_id, shop_id)
 
@@ -297,7 +297,7 @@ def fetch_hourly_compare(conn: pyodbc.Connection, h_id: str, s_id: str,
     now = datetime.now()
     is_today = (dt.date() == now.date())
 
-    frag, sp = build_shop_filter(shop_id, "m.shop_id")
+    frag, sp = build_shop_seek_filter(conn, h_id, s_id, shop_id, "m.shop_id")
     sql = _hourly_sql(frag)
     cur = conn.cursor()
     info = _shop_info(cur, h_id, s_id, shop_id)

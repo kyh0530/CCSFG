@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>가입 고객 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerCretRtv.jsx · 예전 화면 w_customer_cret_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">가입 고객 분석</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 가입 고객 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>기간 동안 <b>새로 가입한 고객</b> 목록을 볼 때</li>
+    <li><b>매장마다</b> 가입 고객이 몇 명이고 매출·방문이 얼마인지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 <b>가입 고객 조회</b> 또는 <b>매장별 가입 현황</b>을 누릅니다.</li>
+    <li>브랜드·매장·가입일 기간을 고릅니다. 기간은 처음에 올해 1월 1일 ~ 오늘이고, 목록에서 오늘·올해·이번달·지난달을 고를 수 있습니다.</li>
+    <li>가입 고객 조회 탭에서는 <b>고객 분류</b>와 <b>전체 / 가입 / 탈퇴</b>도 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 탭 결과가 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>가입 고객 조회</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>고객명 · 전화번호 · e_mail · 고객 MEMO</td><td>개인정보라 <b>일부를 가려서</b> 보입니다. 예: 홍*동, 010-****-5678</td></tr>
+    <tr><td>총 구매 금액 · 방문횟수 · 마지막 방문</td><td>그 고객의 누적 구매와 방문</td></tr>
+    <tr><td>미/선수 금액</td><td>외상(미수)이나 미리 받은 돈</td></tr>
+    <tr><td>메일 · 문자 · 정보</td><td>받기에 동의했으면 ☑</td></tr>
+    <tr><td>탈퇴</td><td>탈퇴한 고객이면 ☑</td></tr>
+    <tr><td>가입 유형</td><td>포스·태블릿·모바일·키오스크·PC 중 어디서 가입했는지</td></tr>
+    <tr><td>총 적립P · 총 사용P · 사용 가능P</td><td>포인트</td></tr>
+  </table>
+
+  <h3>매장별 가입 현황</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>가입 수 · %</td><td>그 매장에서 가입한 고객 수(탈퇴 빼고)와 전체 중 비율</td></tr>
+    <tr><td>매출 총금액 · 미수 총금액 · 방문 횟수</td><td>그 매장 가입 고객들의 합과 비율</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>원본 보기</b>는 고객 정보를 볼 권한이 있는 계정(본사·관리자 등)에게만 보입니다. 체크하면 가리지 않은 값으로 다시 불러옵니다.</li>
+    <li>매장 계정은 내 매장 고객만 볼 수 있습니다.</li>
+    <li>기간은 <b>가입일</b> 기준입니다.</li>
+    <li>매장별 가입 현황에는 고객 분류와 가입/탈퇴 선택이 쓰이지 않습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

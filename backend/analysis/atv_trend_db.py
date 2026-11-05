@@ -6,6 +6,7 @@ atv_trend_db.py  -  빌단가(ATV) 트렌드 분석 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -116,7 +117,7 @@ def fetch_atv_data(conn: pyodbc.Connection, h_id: str, s_id: str,
           AND m.bsn_dt BETWEEN ? AND ?
           AND m.sb_ord_cnt > 0
     """
-    cur.execute(sql_main, [h_id, s_id, shop_id, shop_id, fm_dt, to_dt])
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_main, [h_id, s_id, shop_id, shop_id, fm_dt, to_dt]))
     raw = _rows_to_dicts(cur)
 
     # ── Python 집계 ──
@@ -229,7 +230,7 @@ def fetch_atv_data(conn: pyodbc.Connection, h_id: str, s_id: str,
                  ISNULL(COALESCE(m1.sort_no, m0.sort_no), 9999)
         ORDER BY dp_sort, a.tm_id
     """
-    cur.execute(sql_tm, [h_id, s_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt])
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_tm, [h_id, s_id, h_id, s_id, shop_id, shop_id, fm_dt, to_dt]))
     tm_raw = _rows_to_dicts(cur)
 
     # 데이파트별 집계

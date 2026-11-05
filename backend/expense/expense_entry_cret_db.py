@@ -114,10 +114,18 @@ def fetch_entry_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     if shop_id and shop_id != 'ALL':
         sql += " AND e.shop_id = ?"
         params.append(shop_id)
-    elif b_id and b_id != 'ALL':
-        sql += """ AND e.shop_id IN (SELECT shop_id FROM shop WITH(NOLOCK)
-                                      WHERE h_id = ? AND s_id = ? AND b_id = ?)"""
-        params += [h_id, s_id, b_id]
+    else:
+        # [CCSFG 2026-10-26 성능] 매장 전체도 매장 목록 IN 으로 — 원장 PK (H, S, SHOP, BSN_DT) 탐색 (전에는 브랜드 전 기간을 훑음)
+        cur0 = conn.cursor()
+        if b_id and b_id != 'ALL':
+            cur0.execute("SELECT shop_id FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND b_id = ?", h_id, s_id, b_id)
+        else:
+            cur0.execute("SELECT shop_id FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ?", h_id, s_id)
+        ids = [r[0] for r in cur0.fetchall()]
+        if not ids:
+            return []
+        sql += f" AND e.shop_id IN ({','.join(['?'] * len(ids))})"
+        params += ids
     sql += " ORDER BY e.bsn_dt DESC, e.shop_id, e.eps_no DESC"
 
     cur = conn.cursor()

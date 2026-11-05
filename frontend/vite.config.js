@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
 
 export default defineConfig({
-  base: '/webcc/',
+  base: '/ccsfg/',   // [CCSFG] 사이트 경로 (운영 Nginx location /ccsfg, docs/deploy/nginx-ccsfg.conf)
   plugins: [react()],
   // 'xlsx'(커뮤니티판)는 셀 스타일 쓰기를 지원하지 않아, 동일 API의 스타일 지원 포크(xlsx-js-style)로 alias.
   // 기존 DataGrid 등 모든 화면의 import * as XLSX from 'xlsx'가 그대로 스타일 지원판을 사용.
@@ -43,11 +43,11 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
-      '/webcc/api': {
+      '/ccsfg/api': {
         target: process.env.VITE_API_URL || 'http://localhost:8000',
         changeOrigin: true,
         secure: false,
-        rewrite: (path) => path.replace(/^\/webcc/, ''),
+        rewrite: (path) => path.replace(/^\/ccsfg/, ''),
       },
     },
   },

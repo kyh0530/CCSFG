@@ -104,13 +104,20 @@ const COLS_ANALYSIS = [
 ];
 
 /* ── Tab 1: 취소 분석 (상세 - 행 클릭) 컬럼 ── */
+/* [CCSFG 2026-10-21] PB d_bsn_ccl_term_analysis_dtl 칸·순서로 (번호·주문·취소내역·계산 시간·주문 포스·테이블·Memo·등록/수정 추가) */
 const COLS_ANALYSIS_DTL = [
-  { key: 'gd_id',            label: '상품코드',      width: 80 },
+  { key: 'bg_st',            label: '형태',          width: 60,  align: 'center',
+    format: v => ({ H: '매장', D: '배달', P: '포장' }[v] ?? v ?? '') },
+  { key: 'bsn_no',           label: '번호',          width: 60,  type: 'num' },
+  { key: 'bg_no',            label: '주문',          width: 60,  type: 'num' },
+  { key: 'del_nm',           label: '취소내역',      width: 100 },
   { key: 'gd_nm',            label: '상품명',        width: 150 },
-  { key: 'bg_odr_st',        label: '상태',          width: 60,  align: 'center' },
-  { key: 'bg_st',            label: '형태',          width: 60,  align: 'center' },
-  { key: 'bg_gd_st',         label: '유형',          width: 60,  align: 'center' },
+  { key: 'bg_odr_st',        label: '상태',          width: 60,  align: 'center',
+    format: v => ({ O: '주문', A: '추가', D: '취소' }[v] ?? v ?? '') },
+  { key: 'bg_gd_st',         label: '유형',          width: 60,  align: 'center',
+    format: v => ({ N: '정상' }[v] ?? v ?? '') },
   { key: 'bg_odr_dt',        label: '주문 시간',     width: 130, align: 'center', format: dateTimeFmt },
+  { key: 'bg_stt_dt',        label: '계산 시간',     width: 130, align: 'center', format: dateTimeFmt },
   { key: 'bg_qty',           label: '수량',          width: 60,  type: 'num' },
   { key: 'bg_uc',            label: '단가',          width: 80,  type: 'num' },
   { key: 'bg_amt',           label: '합계',          width: 90,  type: 'num' },
@@ -118,9 +125,17 @@ const COLS_ANALYSIS_DTL = [
   { key: 'dst_per',          label: '할인 비율',     width: 70,  type: 'num' },
   { key: 'bg_dst_amt',       label: '전체 할인',     width: 90,  type: 'num' },
   { key: 'bg_real_amt',      label: '실 판매',       width: 90,  type: 'num' },
+  { key: 'gd_id',            label: '상품 ID',       width: 80 },
   { key: 'bg_vos_amt',       label: '공급가액',      width: 90,  type: 'num' },
   { key: 'bg_tax_amt',       label: '세액',          width: 80,  type: 'num' },
   { key: 'bg_tax_st',        label: 'VAT',           width: 60,  align: 'center' },
+  { key: 'bg_ord_pos_nm',    label: '주문 포스',     width: 80 },
+  { key: 'stb_nm',           label: '테이블',        width: 80 },
+  { key: 'memo',             label: 'Memo',          width: 100 },
+  { key: 'cret_usrid',       label: '등록ID',        width: 80 },
+  { key: 'cret_dt',          label: '등록일',        width: 130, align: 'center', format: dateTimeFmt },
+  { key: 'mod_usrid',        label: '수정ID',        width: 80 },
+  { key: 'mod_dt',           label: '수정일',        width: 130, align: 'center', format: dateTimeFmt },
 ];
 
 /* ── Tab 2: 상품취소 컬럼 ── */
@@ -612,7 +627,6 @@ const BsnCclTermAnalysis = ({ user = {}, onClose }) => {
                 excelName="취소분석_상세"
                 sheetName="상세"
                 cancelField=""
-                showFooter={false}
               />
             </div>
           )}

@@ -14,7 +14,7 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from common_db import get_db
+from common_db import get_db, check_session_scope  # [CCSFG] 범위 검증 공통
 from kiosk_ctrl_db import fetch_last_status, register_cmd, CMD_TYPES_USER
 
 router = APIRouter(prefix="/api/kiosk-ctrl", tags=["키오스크원격제어"])
@@ -28,24 +28,8 @@ def _get_session(request: Request) -> dict:
     return session
 
 
-def _check_scope(session: dict, h_id: str, s_id: str, shop_id: str):
-    """세션 권한 기준으로 h_id/s_id/shop_id 파라미터가 본인 범위인지 검증."""
-    ccu_st = session.get("ccu_st", "")
-    auth_type = session.get("auth_type", "")
-    is_cc_admin = auth_type in ("master", "admin", "bixdev", "date_pw")
-    if is_cc_admin:
-        return  # CC 마스터 계정은 전 범위 허용
-
-    u_hid = (session.get("h_id") or "").strip()
-    u_sid = (session.get("s_id") or "").strip()
-    u_shop = (session.get("shop_id") or "").strip()
-
-    if u_hid and u_hid != h_id:
-        raise HTTPException(status_code=403, detail="본사 권한이 없습니다.")
-    if ccu_st in ("B", "R", "S", "U") and u_sid and u_sid != s_id:
-        raise HTTPException(status_code=403, detail="브랜드 권한이 없습니다.")
-    if ccu_st in ("S", "U") and u_shop and u_shop != shop_id:
-        raise HTTPException(status_code=403, detail="매장 권한이 없습니다.")
+# [CCSFG 2026-10-21] 규칙은 common_db.check_session_scope 하나로 (경상비와 같던 복사본을 합침)
+_check_scope = check_session_scope
 
 
 class RegisterPayload(BaseModel):

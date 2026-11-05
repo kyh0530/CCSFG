@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장별 실적분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMstTermAvgRpt.jsx · 예전 화면 w_bsn_mst_term_avg_rpt (양식 d_bsn_mst_term_avg_rpt_prt_shinhwa) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">매장별 실적분석</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 매장별 실적분석 · 최종 수정 2026-10-23</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장마다 <b>하루 평균 매출</b>, 빌수·객수, <b>인건비·구매비 비율</b>을 한 장으로 볼 때</li>
+    <li>매장 실적 보고서를 <b>인쇄</b>할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다. 브랜드를 비우면 모든 브랜드가 나옵니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘·어제·이번달·지난달도 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">인쇄</span>를 누르면 보고서만 인쇄됩니다. <span class="btn">엑셀</span>을 누르면 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 인건비, 구매비 등록</h2>
+  <ol>
+    <li><b>인건비, 구매비 등록</b> 탭을 누릅니다. 매장·기간을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>구매비·인건비·근무인원 칸을 눌러 고친 뒤 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>새 날짜 자료는 엑셀로 넣습니다. <span class="btn">엑셀형식 다운</span>으로 양식을 받아 2행부터 A 브랜드ID · B 매장ID · C 일자 · D 구매비 · E 인건비 · F 근무인원을 채웁니다.</li>
+    <li><span class="btn">엑셀 등록</span>으로 고르면 표 끝에 붙습니다. 확인한 뒤 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>줄을 고르고 <span class="btn">삭제</span>를 누르면 한 번 더 묻고 바로 지웁니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>일평균 매출 · 당월매출</td><td>기간 동안 하루 평균 매출 (매출이 있는 날만, 만원 단위)</td></tr>
+    <tr><td>전년 동월 · 전월</td><td>시작일이 속한 달의 1년 전 같은 달, 지난달의 하루 평균 매출</td></tr>
+    <tr><td>매출 비중</td><td>같은 브랜드 안에서 이 매장 매출이 차지하는 %</td></tr>
+    <tr><td>매출추이 전년동월 · 전월대비</td><td>(당월 ÷ 전년 동월 − 1) × 100. 예: 당월 110, 전년 100 → 10%</td></tr>
+    <tr><td>빌수 · 객수</td><td>하루 평균 영수증 수와 손님 수</td></tr>
+    <tr><td>빌 평단 · 객 평단</td><td>매출 ÷ 빌수, 매출 ÷ 객수 (원 단위)</td></tr>
+    <tr><td>인원운용현황 금월 · 전월</td><td>하루 평균 근무 인원</td></tr>
+    <tr><td>원가비율 구매비 · 인건비 · 합계</td><td>구매비 ÷ 매출 × 100, 인건비 ÷ 매출 × 100, 둘을 더한 것</td></tr>
+    <tr><td>금액 구매비 · 인건비</td><td>기간 동안 구매비(발주 + 원가로 잡는 입출금)와 인건비</td></tr>
+    <tr><td>현금 시재</td><td>끝 날(오늘) 마감 시재</td></tr>
+    <tr><td>시식 · 고객포인트 · 봉사료</td><td>시식 결제 금액, 고객 포인트 사용·적립, 봉사료(일반·상품)</td></tr>
+    <tr><td>미수 / 선수 발생 · 입금 · 미회수</td><td>기간 동안 생긴 미수·선수와 들어온 금액, 미회수 = 입금 − 발생</td></tr>
+    <tr><td>브랜드 줄 · 총 매장 줄</td><td>브랜드별 합계와 전체 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>금액은 대부분 <b>만원 단위</b>입니다. 빌 평단·객 평단만 원 단위입니다.</li>
+    <li>매출이 0인 날은 하루 평균에서 빠집니다.</li>
+    <li>구매비(발주·입출금) 자료가 없는 매장은 나오지 않습니다. 예전 프로그램과 같습니다.</li>
+    <li>이미 있는 매장·일자를 엑셀로 다시 넣으면 '이미 등록되어 있습니다' 안내가 나옵니다. 그 줄은 표에서 직접 고칩니다.</li>
+    <li>근무인원은 정수만 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

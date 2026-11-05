@@ -14,6 +14,7 @@ common_db.py  –  DB 공통 유틸리티
 """
 
 import os
+import re
 import queue
 import threading
 import logging
@@ -29,6 +30,25 @@ logger = logging.getLogger(__name__)
 # DB 연결 (기존 유지)
 # ──────────────────────────────────────────────
 
+def _db_encoding() -> str:
+    """
+    [CCSFG] DB 문자 인코딩 결정.
+    ODBC '{SQL Server}' 드라이버는 Windows 시스템 코드페이지(ANSI)로 한글을 주고받으므로 그 값을 따른다.
+      · 한국어 Windows(코드페이지 949) → cp949
+      · 'UTF-8 사용' 설정 서버(65001)   → utf-8
+    webCC 는 실행 드라이브로 골랐다(H:=cp949, 그 외=utf-8). CCSFG 는 E: 개발 PC(949)에서 utf-8 로 잡혀
+    한글 파라미터·리터럴이 깨지거나 쿼리가 실패했다(2026-10-14 확인) → 코드페이지 기준으로 바꿈.
+    기존 두 환경(H: 개발 PC=949, D: 운영=UTF-8)도 같은 결과가 나온다.
+    .env WEBCC_DB_ENCODING(cp949 / utf-8)으로 강제 지정 가능.
+    """
+    forced = (os.getenv("WEBCC_DB_ENCODING", "") or "").strip().lower()
+    if forced:
+        return forced
+    import locale
+    acp = (locale.getencoding() or "").lower().replace("-", "")
+    return "utf-8" if acp in ("utf8", "cp65001") else "cp949"
+
+
 def get_conn(conn_str: str, timeout: int = 10):
     """
     pyodbc 연결 생성 (공통)
@@ -36,10 +56,7 @@ def get_conn(conn_str: str, timeout: int = 10):
     - auth_db.py / fetch_cc_user_info 등 conn_str을 직접 다루는 곳에서 사용
     """
     conn = pyodbc.connect(conn_str, timeout=timeout)
-    # 인코딩 자동 감지: 로컬(H:\)=cp949, 운영(D:\)=utf-8
-    # .env의 영향 제거 — 경로 기반으로 안전하게 분기
-    _script_drive = os.path.abspath(__file__).replace('\\', '/')[:2].lower()
-    enc = 'cp949' if _script_drive == 'h:' else 'utf-8'
+    enc = _db_encoding()
     conn.setdecoding(pyodbc.SQL_CHAR, encoding=enc)
     conn.setdecoding(pyodbc.SQL_WCHAR, encoding=enc)
     conn.setencoding(encoding=enc)
@@ -74,6 +91,50 @@ def get_center_conn_str(cc_id: str = "") -> str:
 # ──────────────────────────────────────────────
 # SQL 필터 헬퍼 (매장 멀티선택 · 지사)
 # ──────────────────────────────────────────────
+
+def rows_to_dicts(cur, lower: bool = True) -> list:
+    """
+    [CCSFG] 커서 결과 → dict 리스트 (JSON 응답용 공통 변환)
+    - 컬럼명은 소문자 (JSX key 와 맞춤). description 은 fetch 전에 읽는다
+    - datetime/date → isoformat(), Decimal → int/float
+    webCC 는 화면 db 모듈마다 _rows_to_list 를 복사해 쓰고 있어, CCSFG 신규 화면부터 이 함수를 쓴다.
+    사용: business/bsn_svc_crg_term_rtv_db.py, business/bsn_mst_shop_term_anls_db.py, business/bsn_gap_analisys_db.py,
+          business/bsn_mst_term_analysis_db.py, business/stt_bsn_mst_shop_day_db.py
+    """
+    from decimal import Decimal
+    if cur.description is None:
+        return []
+    cols = [(d[0].lower() if lower else d[0]) for d in cur.description]
+    out = []
+    for r in cur.fetchall():
+        row = {}
+        for c, v in zip(cols, r):
+            if isinstance(v, Decimal):
+                v = int(v) if v == int(v) else float(v)
+            elif hasattr(v, "isoformat"):
+                v = v.isoformat()
+            row[c] = v
+        out.append(row)
+    return out
+
+
+def check_varchar_bytes(items) -> None:
+    """
+    [CCSFG] 저장 전 문자 길이 검사 — 센터 DB 문자 컬럼은 varchar(바이트 단위, 한글 2바이트·cp949).
+    넘치면 SQL Server 가 '데이터 잘림' 오류로 저장 전체를 실패시키므로 미리 알기 쉬운 안내로 막는다.
+    items: [(화면 이름, 값, 컬럼 바이트 수), ...]  — 값이 None/'' 이면 통과
+    사용: business/bsn_freeform_db.py(영업일보 저장·도레 정보), business/bsn_svc_crg_term_rtv_db.py(봉사료 지급), suser_work/suser_work_rtv_db.py(근무일지 메모)
+    """
+    for label, value, max_bytes in items:
+        if value is None or value == "":
+            continue
+        n = len(str(value).encode("cp949", errors="replace"))
+        if n > max_bytes:
+            last = str(label)[-1:] or " "
+            josa = ("은" if (ord(last) - 0xAC00) % 28 else "는") if "가" <= last <= "힣" else "은(는)"
+            raise ValueError(f"{label}{josa} 한글 {max_bytes // 2}자(영문·숫자 {max_bytes}자)까지 입력할 수 있습니다.\n"
+                             f"지금 {n - max_bytes}바이트(한글 약 {(n - max_bytes + 1) // 2}자) 넘었습니다.")
+
 
 def build_shop_filter(shop_id_str, col: str = "shop_id"):
     """
@@ -111,6 +172,245 @@ def build_shop_filter(shop_id_str, col: str = "shop_id"):
     return f"AND {col} IN ({ph})", ids
 
 
+def build_shop_seek_filter(conn, h_id: str, s_id: str, shop_id_str, col: str = "shop_id"):
+    """
+    [CCSFG] 매출 원장(BSN_MST·BSN_GD·BSN_CRG·BSN_DST, STT_BSN_*)용 매장 조건 — DB 부하 줄이기
+    원장 PK 가 (H_ID, S_ID, SHOP_ID, BSN_DT, ...) 순서라, 매장이 'ALL'(조건 없음)이면 영업일로 바로 찾지 못하고
+    브랜드의 전 매장·전 기간을 훑으며 날짜를 거른다. 'ALL' 이면 그 브랜드의 매장 목록(SHOP PK seek)으로
+    IN (...) 을 만들어 매장별 (SHOP_ID, BSN_DT 범위) 탐색이 되게 한다. 결과는 'ALL' 과 같다.
+    - 특정 매장/여러 매장: build_shop_filter 와 동일
+    - s_id 가 비면(브랜드 전체) 매장 목록을 만들 수 없으므로 build_shop_filter 로 넘긴다
+    사용: business/bsn_svc_crg_term_rtv_db.py, bsn_mst_shop_term_anls_db.py, bsn_gap_analisys_db.py, bsn_mst_term_analysis_db.py,
+          stt_bsn_mst_shop_day_db.py
+    """
+    if shop_id_str and shop_id_str != 'ALL':
+        return build_shop_filter(shop_id_str, col)
+    if not s_id:
+        return build_shop_filter(shop_id_str, col)
+    ids = shop_ids_for_seek(conn, h_id, s_id, shop_id_str)
+    if not ids:
+        return "AND 1=0", []
+    return f"AND {col} IN ({','.join(['?'] * len(ids))})", ids
+
+
+# [CCSFG 2026-10-16 공통화] CC 계정(센터 운영 로그인) 종류 — 전에는 라우터 10여 곳에 같은 목록이 따로 있었다.
+#   프론트 공통: frontend/src/ccUser.js (같은 목록 유지)
+CC_AUTH_TYPES = ("master", "date_pw", "admin", "bixdev")
+
+
+def is_cc_user(session) -> bool:
+    """CC ID(master·date_pw·admin·bixdev)로 로그인한 세션인지"""
+    return (session or {}).get("auth_type") in CC_AUTH_TYPES
+
+
+# [CCSFG 2026-10-21] 주인(master) 계정 아이디 — CC = 기존 DB 서버의 master, CCSFG = 신규 DB 서버용 master (권한 같음).
+# 로그인(main._auth_rule_based 마스터 ID)·접속 DB(main._resolve_cc_id_for_rule_account, auth_db._map_special_cc_id)도 이 목록을 쓴다.
+# 프론트 목록: frontend/src/ccUser.js CC_OWNER_IDS — 바꾸면 양쪽을 같이 고친다.
+CC_OWNER_IDS = ("CC", "CCSFG")
+
+
+def is_cc_owner(session) -> bool:
+    """CC 계정 중 아이디가 정확히 CC_OWNER_IDS('CC'·'CCSFG') 인 세션 (대소문자 무시). 사용: dev_history_router.py (개발 이력), sql_view.py (SQL 보기)
+    프론트 공통: frontend/src/ccUser.js isCcOwner() — Mdi 의 DDL 관리·QR 발행 버튼·[개발 이력]·[SQL 보기]"""
+    return is_cc_user(session) and str((session or {}).get("username", "")).strip().upper() in CC_OWNER_IDS
+
+
+def is_epse_admin(session) -> bool:
+    """[CCSFG 2026-10-22] 입출금 관리자(PB sct.epse_admin_yn = cc_user.epse_admin_yn) — CC 계정은 통과.
+    로그인 때 common_shop_db.fetch_cc_user_info 가 세션에 넣는다(그 전에 로그인한 세션은 다시 로그인해야 반영).
+    사용: business/shop_bankbook_rtv_router.py (계좌별 잔액 내역) / 프론트 user.epse_admin_yn"""
+    if is_cc_user(session):
+        return True
+    return str((session or {}).get("epse_admin_yn") or "N").strip().upper() == "Y"
+
+
+def supervisor_shop_filter(conn, session: dict, h_id: str, shop_ids: list) -> list:
+    """
+    [CCSFG] PB f_supervisor_merge 대응 — 슈퍼바이저 계정(ccu_st = 'V')은 담당 매장(SHOP_SV)만 조회한다.
+    PB: 리포트 SQL 의 매장 조건 뒤에 'AND 매장컬럼 IN (SELECT SHOP_ID FROM SHOP_SV WHERE H_ID = 본사 AND ccu_id = 로그인 ID)' 를 붙임.
+    여기서는 이미 만든 매장 목록(shop_ids_for_seek)을 담당 매장과 교집합으로 줄인다(결과 동일). 그 외 계정은 그대로.
+    SHOP_SV PK (CCU_ID, H_ID, S_ID, SHOP_ID) → Seek.
+    사용: business/bsn_mst_custom_bill_rtv_db.py (PB 1차 범위에서 f_supervisor_merge 쓰는 화면: 육류빌/식사빌 현황, 일 매출 상세 현황)
+    """
+    if (session or {}).get("ccu_st") != "V":
+        return shop_ids
+    cur = conn.cursor()
+    cur.execute("SELECT SHOP_ID FROM SHOP_SV WITH(NOLOCK) WHERE CCU_ID = ? AND H_ID = ?", session.get("username", ""), h_id)
+    allow = {str(r[0]).strip() for r in cur.fetchall()}
+    return [s for s in shop_ids if str(s).strip() in allow]
+
+
+def shop_ids_for_seek(conn, h_id: str, s_id: str, shop_id_str) -> list:
+    """
+    [CCSFG] 원장 탐색용 매장 ID 목록 — 'ALL'(또는 빈값)이면 브랜드의 매장 전부(SHOP PK seek), 아니면 고른 매장('A,B' 여러 개 가능).
+    build_shop_seek_filter(SQL 조각용)와 PB DataWindow SQL 의 매장 CASE 조건 바꾸기(pbdw_db.retrieve seek_shops)가 같이 쓴다.
+    사용: common_db.build_shop_seek_filter, business/customer_style_rtv_db.py
+    """
+    if shop_id_str and shop_id_str != 'ALL':
+        return [x.strip() for x in str(shop_id_str).split(',') if x.strip()]
+    cur = conn.cursor()
+    cur.execute("SELECT shop_id FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ?", h_id, s_id)
+    return [r[0] for r in cur.fetchall()]
+
+
+def check_session_scope(session: dict, h_id: str, s_id: str, shop_id: str):
+    """
+    [CCSFG 2026-10-21] 조회·저장 대상(h_id/s_id/shop_id)이 로그인 사용자 범위인지 검증 — 벗어나면 403.
+    CC 계정 종류(CC_AUTH_TYPES)는 전 범위. 본사 다르면 403, 브랜드·매장 사용자(ccu_st B/R/S/U)는 자기 브랜드만,
+    매장 사용자(S/U)는 자기 매장만 (shop_id='ALL' 도 자기 매장이 아니므로 403).
+    합친 복사본: expense/expense_auth.check_scope · kiosk_ctrl_router._check_scope (같은 규칙이던 것)
+    사용: 경상비·입출금 화면, 키오스크 원격 제어, 근무일지(suser_work/suser_work_rtv_router.py)
+    """
+    from fastapi import HTTPException   # common_db 는 DB 모듈이라 여기서만
+    if (session or {}).get("auth_type", "") in CC_AUTH_TYPES:
+        return
+    ccu_st = session.get("ccu_st", "")
+    u_hid = (session.get("h_id") or "").strip()
+    u_sid = (session.get("s_id") or "").strip()
+    u_shop = (session.get("shop_id") or "").strip()
+    if u_hid and u_hid != h_id:
+        raise HTTPException(status_code=403, detail="본사 권한이 없습니다.")
+    if ccu_st in ("B", "R", "S", "U") and u_sid and u_sid != s_id:
+        raise HTTPException(status_code=403, detail="브랜드 권한이 없습니다.")
+    if ccu_st in ("S", "U") and u_shop and u_shop != shop_id:
+        raise HTTPException(status_code=403, detail="매장 권한이 없습니다.")
+
+
+# PB 식 매장 조건 — X.shop_id = CASE … ? … 'ALL' … THEN X.shop_id ELSE ? END (? 두 개 = 매장 값)
+_SHOP_CASE_Q = re.compile(
+    r"(?P<col>[\w.]*shop_id)\s*=\s*CASE\s+(?:"
+    r"WHEN\s+\?\s*=\s*'ALL'"                                   # CASE WHEN ? = 'ALL'
+    r"|\?\s+WHEN\s+'ALL'"                                       # CASE ? WHEN 'ALL'
+    r"|ISNULL\(\s*\?\s*,\s*'ALL'\s*\)\s+WHEN\s+'ALL'"            # CASE ISNULL(?, 'ALL') WHEN 'ALL'
+    r"|WHEN\s+ISNULL\(\s*\?\s*,\s*'ALL'\s*\)\s*=\s*'ALL'"        # CASE WHEN ISNULL(?, 'ALL') = 'ALL'
+    r")\s+THEN\s+(?P<col2>[\w.]*shop_id)\s+ELSE\s+\?\s+END",
+    re.I)
+
+
+# 매장 목록 IN 으로 바꿔도 결과가 같은 테이블 — 행의 shop_id 가 늘 실제 매장인 원장류 + SHOP 자신.
+# 기초 정보 표(상품권·시간대·분류 등)는 브랜드 공통 행을 shop_id = 'ALL' 로 두므로 넣지 않는다(바꾸면 그 행이 빠짐).
+_SEEK_TABLES = re.compile(r"^(BSN_\w+|STT_\w+|CUSTOMER_ENTRY|SHOP|SO_GOODS|SORDER|SO_\w+|SUSER_WORK|SUSER_SALARY|EXPENSE_ENTRY|PREPAID_\w*ENTRY\w*|PPC_\w*ENTRY\w*)$", re.I)
+_FROM_ALIAS = re.compile(r"(?:\bFROM|\bJOIN)\s+(?:dbo\.)?(\w+)(?:\s+(?:AS\s+)?(?!WITH\b|ON\b|WHERE\b|JOIN\b|LEFT\b|INNER\b|RIGHT\b|CROSS\b|GROUP\b|ORDER\b)(\w+))?", re.I)
+_COMMA_ALIAS = re.compile(r",\s*(?:dbo\.)?(\w+)(?:\s+(?:AS\s+)?(?!WITH\b)(\w+))?\s*WITH\s*\(\s*NOLOCK", re.I)   # PB 식 쉼표 조인 — WITH(NOLOCK) 이 붙은 것만 테이블로
+
+
+def _alias_tables(sql: str) -> dict:
+    """SQL 의 FROM/JOIN 테이블 별칭 → 테이블 이름 (대문자). 별칭 없이 쓰면 테이블 이름 자신."""
+    out = {}
+    flat = " ".join(sql.split())
+    for m in list(_FROM_ALIAS.finditer(flat)) + list(_COMMA_ALIAS.finditer(flat)):
+        t, a = m.group(1).upper(), (m.group(2) or "").upper()
+        if t in ("SELECT", "WITH", "NOLOCK") or t.isdigit():
+            continue
+        out.setdefault(t, t)
+        if a:
+            out[a] = t
+    return out
+
+
+def exec_long_sp(conn, sql: str, *params, timeout: int = 600) -> None:
+    """[CCSFG 2026-10-27] 오래 걸리는 저장 프로시저 실행(EXEC) — 이 호출만 제한 시간을 늘리고(PB 안내 '최장 10분'), 결과 집합을 끝까지 넘긴 뒤 커밋.
+    실패하면 롤백. 제한 시간은 끝나면 원래대로. PB 는 소스에 적힌 관리자 계정으로 따로 접속했지만 웹은 평소 연결(백엔드 계정)로 실행한다.
+    사용: suser_work/sua_cret_db.py(일용직 근태 자료 수신), suser_work/suw_cret_db.py(근태 자료 수신·ERP 전송)"""
+    old = conn.timeout
+    conn.timeout = timeout
+    try:
+        cur = conn.cursor()
+        cur.execute(sql, *params)
+        while cur.nextset():
+            pass
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.timeout = old
+
+
+def ym_bounds(ym: str):
+    """[CCSFG 2026-10-26] 'YYYYMM'(또는 'YYYY-MM') → (그 달 1일, 다음 달 1일) — `col >= ? AND col < ?` 로 쓴다.
+    `CONVERT(VARCHAR(6), bsn_dt, 112) = ?` 처럼 날짜 칸에 함수를 씌우면 원장 (매장, 일자) 탐색이 안 된다.
+    사용: analysis/shop_positioning_db.py, analysis/shop_pnl_sim_db.py"""
+    from datetime import date
+    s = str(ym).replace("-", "")
+    y, m = int(s[:4]), int(s[4:6])
+    return date(y, m, 1), (date(y + 1, 1, 1) if m == 12 else date(y, m + 1, 1))
+
+
+def apply_shop_seek_sql(conn, h_id: str, s_id: str, shop_id_str, sql: str, params):
+    """
+    [CCSFG 2026-10-21 조회 성능 전수 조사] SQL 에 박힌 PB 식 매장 CASE 조건을 매장 목록으로 바꾼다 → (sql, params)
+      - 매장 'ALL'(빈값) + 브랜드 있음 → X.shop_id IN (브랜드 매장 목록)   (원장 (SHOP_ID, BSN_DT) Seek, 결과 'ALL' 과 같음)
+      - 특정 매장 'S001' / 여러 매장 'S001,S002' → X.shop_id = ? / IN (?, ?)
+      - 브랜드가 비면 그대로 둔다(매장 목록을 만들 수 없음)
+    값을 인자로 바인딩하면 SQL Server 는 어떤 값이 와도 맞는 계획을 세워야 해서 CASE 식으로는 매장·날짜로 바로 찾지 못한다
+    (docs/perf-audit.md — 값 직접 넣은 plancheck 에서는 Seek 로 보여 놓쳤다).
+    안전장치: 바꿀 ? 두 자리의 값이 shop_id_str 와 같을 때만 바꾼다(아니면 그 자리는 그대로).
+    사용: 매출 원장 조회 db 모듈들 — 실행 직전 `sql, params = apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params)`
+    """
+    params = list(params)
+    shop = (shop_id_str or "").strip()
+    if shop and shop != "ALL":
+        ids = [x.strip() for x in shop.split(",") if x.strip()]
+    elif s_id:
+        ids = None   # 필요할 때 한 번만 조회
+    else:
+        return sql, params
+    out, new_params, pos, last = [], [], 0, 0
+    aliases = None
+    for m in _SHOP_CASE_Q.finditer(sql):
+        if m.group("col").lower() != m.group("col2").lower():
+            continue
+        # 매장 'ALL' → 매장 목록 IN 은 원장류·SHOP 일 때만 (기초 정보 표의 shop_id='ALL' 공통 행이 빠지지 않게).
+        # 매장을 골랐으면(ALL 아님) CASE 는 어느 표든 'X.shop_id = 그 매장' 과 같은 뜻이라 표를 가리지 않는다 (2026-10-22)
+        if not shop or shop == "ALL":
+            if aliases is None:
+                aliases = _alias_tables(sql)
+            q = m.group("col").rsplit(".", 1)[0].upper() if "." in m.group("col") else ""
+            tbl = aliases.get(q) if q else (next(iter(set(aliases.values()))) if len(set(aliases.values())) == 1 else None)
+            if not tbl or not _SEEK_TABLES.match(tbl):
+                continue
+        before = sql[last:m.start()]
+        n_before = pos + before.count("?")
+        if n_before + 1 >= len(params) or str(params[n_before]).strip() != shop and not (not shop and params[n_before] in (None, "", "ALL")):
+            continue                                            # 값이 매장이 아니면 건드리지 않음
+        if ids is None:
+            ids = shop_ids_for_seek(conn, h_id, s_id, "ALL")
+        out.append(before)
+        new_params += params[pos:n_before]
+        if not ids:
+            out.append("1=0")
+        else:
+            out.append(f"{m.group('col')} IN ({','.join(['?'] * len(ids))})" if len(ids) > 1 else f"{m.group('col')} = ?")
+            new_params += ids
+        pos = n_before + 2
+        last = m.end()
+    if last == 0:
+        return sql, params
+    out.append(sql[last:])
+    new_params += params[pos:]
+    return "".join(out), new_params
+
+
+def shop_ids_or_none(conn, h_id: str, s_id: str, shop_id_str):
+    """[CCSFG] pbdw_db.retrieve(seek_shops=) 용 — 매장 목록 IN 으로 바꿀 수 있으면 목록, 브랜드가 비어 'ALL' 이면 None(바꾸지 않음)"""
+    if (shop_id_str and shop_id_str != "ALL") or s_id:
+        return shop_ids_for_seek(conn, h_id, s_id, shop_id_str)
+    return None
+
+
+def brand_ids_for_seek(conn, h_id: str, s_id: str) -> list:
+    """
+    [CCSFG] 브랜드를 골랐으면 [s_id], 비었으면 본사의 브랜드 전부 — 원장(BSN_*) 조회를 브랜드별로 나눠 (H, S, SHOP, BSN_DT) 탐색하게 (CLAUDE.md §22).
+    사용: business/bsn_gap_analisys_db.py, business/customer_shop_pnt_rtv_db.py
+    """
+    if s_id:
+        return [s_id]
+    cur = conn.cursor()
+    cur.execute("SELECT DISTINCT s_id FROM shop WITH(NOLOCK) WHERE h_id = ? ORDER BY s_id", h_id)
+    return [r[0] for r in cur.fetchall()]
+
+
 def build_bid_filter(b_id, col: str = "shop.b_id", via_shop_of: str = ""):
     """
     지사 선택값 → (SQL 프래그먼트, 파라미터 리스트) 변환. build_shop_filter 와 같은 사용법.
@@ -129,7 +429,7 @@ def build_bid_filter(b_id, col: str = "shop.b_id", via_shop_of: str = ""):
       (2026-10-12 요일 분석이 목·일만 나온 원인).
 
     사용 화면: 요일·공휴일 매출 분석, 점포 벤치마크, SSSG 동일점포 성장률,
-              취소/반품 등록, 시간대 소분류 등록, 매장마스터 수신관리
+              취소/반품 등록, 시간대 소분류 등록, 매장마스터 수신관리, 영수증 금액 이벤트(매장)
 
     사용 예)
         bid_frag, bid_p = build_bid_filter(b_id, via_shop_of="m")      # FROM stt_bsn_mst m
@@ -342,10 +642,15 @@ def get_db(request: Request) -> Generator:
     cc_id = _extract_cc_id_from_request(request)
     pool = _get_pool(cc_id)
     conn = pool.acquire()
+    # [CCSFG] CC 계정의 조회(GET) 요청만 실행 SQL 을 기록 → 화면 오른쪽 버튼 [SQL 보기] (sql_view.py). 그 외 요청은 None
+    from sql_view import start_recording
+    rec = start_recording(request)
     try:
         conn.timeout = QUERY_TIMEOUT  # 쿼리 실행 타임아웃 (초과 시 자동 취소)
-        yield conn
+        yield conn if rec is None else rec.wrap(conn)
     finally:
+        if rec is not None:
+            rec.finish()
         try:
             conn.timeout = 0  # 반납 전 타임아웃 리셋 (0=무제한, 풀 헬스체크용)
         except Exception:

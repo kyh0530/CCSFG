@@ -8,6 +8,7 @@ PB 원본: w_kakao_bsn_crg_rtv
   - 탭4: d_kakao_bsn_crg_dtl      (정산 상세, SHINHWA 전용)
 """
 import pyodbc
+from common_db import build_shop_seek_filter  # [CCSFG 2026-10-21] 매장 ALL → 브랜드 매장 IN
 from decimal import Decimal
 
 
@@ -63,9 +64,11 @@ def fetch_gift_shop_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     if s_id:
         sub_where.append("bsn_Crg.S_ID = ?")
         sub_params.append(s_id)
-    if shop_id and shop_id != 'ALL':
-        sub_where.append("bsn_Crg.SHOP_ID = ?")
-        sub_params.append(shop_id)
+    if shop_id and shop_id != 'ALL' or s_id:
+        # [CCSFG 2026-10-21 성능] 매장 ALL → 브랜드 매장 목록 IN (BSN_CRG (H,S,SHOP,BSN_DT) Seek, 결과 같음 — docs/perf-audit.md)
+        frag, sp = build_shop_seek_filter(conn, h_id, s_id, shop_id or "ALL", "bsn_Crg.SHOP_ID")
+        sub_where.append(frag[len("AND "):])
+        sub_params.extend(sp)
     sub_where.append("bsn_Crg.BSN_DT BETWEEN ? AND ?")
     sub_params.extend([fm_dt, to_dt])
     sub_where.append("bc_st = 'G'")

@@ -9,6 +9,7 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from common_db import get_db
 from bsnManagement.bsn_mst_shop_term_db import (
+    fetch_shop_tm,
     fetch_shop_term,
     fetch_brand_term,
     fetch_shop_daily,
@@ -100,3 +101,28 @@ def get_daily_sum(
         return fetch_daily_sum(conn, h_id, s_id, memo, fm_dt, to_dt)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"일별 합산매출 조회 오류: {e}") from e
+
+
+# ── PB 탭 '매장별 시간대 매출' (2026-10-26 복원) ──
+@router.get("/shop-tm")
+def get_shop_tm(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query("", description="브랜드 ID (비면 본사 전체 — PB 그대로)"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    sbt_st:  str = Query("STS", pattern="^(STS|STO)$", description="STS 결제시간(PB 기본) / STO 주문시간"),
+    fm_dt:   str = Query(..., description="시작일"),
+    to_dt:   str = Query(..., description="종료일"),
+    kind:    str = Query("sum", pattern="^(sum|day)$", description="sum 기간합계(PB 기본) / day 일자별"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    from main import _get_current_session   # 순환 참조 방지
+    from common_db import check_session_scope
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    check_session_scope(session, h_id, s_id or "", shop_id or "ALL")
+    try:
+        return fetch_shop_tm(conn, h_id, s_id or "", shop_id or "ALL", sbt_st, fm_dt, to_dt, kind)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"시간대 매출 조회 오류: {e}") from e

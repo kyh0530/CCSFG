@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>직원 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SuserDtlRtv.jsx (PAGE_MAP m_suser_dtl_rtv, 메뉴 별칭 m_직원현황) · 예전 화면 w_suser_dtl_rtv (양식 d_suser_dtl_rtv) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">직원 현황</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 직원 현황 · 최종 수정 2026-10-23</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장별 직원 목록(사번·이름·입사일·고용 형태·직책 등)을 볼 때</li>
+    <li>근무 중인 직원, 퇴사한 직원을 나눠 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다. 매장을 <b>전체</b>로 두면 브랜드의 모든 직원이 나옵니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>처음에는 <b>근무자</b>만 보입니다. <b>전체조회</b>·<b>퇴사자</b>를 고르면 바로 바뀝니다.</li>
+    <li>표 위 칸으로 거릅니다.
+      <ul>
+        <li>이름·고용형태: 그 글자가 <b>들어간</b> 직원</li>
+        <li>사번·ID·계정유형·직종·직책·재직: 글자가 <b>똑같은</b> 직원</li>
+      </ul>
+    </li>
+    <li><b>입사일</b>·<b>퇴사일</b>을 체크하면 고른 기간에 들어간 직원만 남습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>첨부파일</td><td>O = 직원 서류가 첨부됨, - = 없음</td></tr>
+    <tr><td>퇴사일</td><td>퇴사하지 않은 직원은 2099-12-31 로 보입니다</td></tr>
+    <tr><td>계정유형 · 고용 형태 · 직종 · 직책 · 재직</td><td>공통코드에 등록한 이름</td></tr>
+    <tr><td>근무중</td><td>☑ = 근무 중, ☐ = 퇴사</td></tr>
+    <tr><td>전화번호</td><td>가운데 자리를 가려서 보입니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>직원 권한설정</b> 탭은 준비 중입니다.</li>
+    <li>매장 계정은 내 매장 직원만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

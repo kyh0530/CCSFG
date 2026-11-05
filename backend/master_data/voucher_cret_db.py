@@ -1,6 +1,7 @@
 """상품권 등록 - DB 함수 (d_voucher_cret / d_voucher_minor_cret / d_voucher_serial_cret)"""
 from decimal import Decimal
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 
 
 def _cv(val):
@@ -32,7 +33,7 @@ def fetch_minor_dddw(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
     ORDER BY sort_no, vcr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id]))
     return _rows(cur)
 
 
@@ -69,7 +70,7 @@ def fetch_voucher_list(
     ORDER BY sort_no, vcr_id, vcr_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, live_yn, live_yn)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, live_yn, live_yn]))
     return _rows(cur)
 
 
@@ -211,7 +212,7 @@ def fetch_voucher_serial_master(
     ORDER BY sort_no, vcr_id
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id]))
     return _rows(cur)
 
 
@@ -247,7 +248,7 @@ def fetch_serial_list(
     ORDER BY vs.bsn_use_yn, vs.vcrs_fm_dt, vs.vcr_id, vs.vcrs_no
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, vcr_id)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, vcr_id]))
     return _rows(cur)
 
 
@@ -395,7 +396,7 @@ def fetch_minor_list(
     ORDER BY sort_no, vcr_id, vcr_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, live_yn, live_yn)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, live_yn, live_yn]))
     return _rows(cur)
 
 

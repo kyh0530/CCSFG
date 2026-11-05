@@ -14,7 +14,7 @@ from master_data.goods_easy_cret_db import (
     fetch_goods_plu_list, save_goods_plu, deactivate_goods_plu,
     fetch_transform_plu_list, save_transform_plu, delete_transform_plu,
     fetch_goods_master_list, add_transform_minor, delete_transform_minor,
-    fetch_spacer_goods,
+    fetch_spacer_goods, ensure_spacer_goods,
     fetch_copy_shop_sel, preview_plu_copy, execute_plu_copy,
     fetch_pos_goods_minor, save_pos_goods_minor,
 )
@@ -172,6 +172,29 @@ def get_spacer_goods(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"공백상품 조회 오류: {e}") from e
+
+
+@router.post("/spacer-goods/ensure")
+def post_spacer_goods_ensure(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query(..., description="매장 ID"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """[CCSFG 2026-10-29] 공백상품 찾고 없으면 SPC+3자리로 만들기 (PB w_goods_easy_cret_plu.wf_spc_gd_cret)"""
+    from main import _get_current_session   # 순환 참조 방지
+    from common_db import check_session_scope
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    check_session_scope(session, h_id, s_id, shop_id or "ALL")
+    try:
+        return ensure_spacer_goods(conn, h_id, s_id, shop_id, session.get("username", ""))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"공백상품 만들기 오류: {e}") from e
 
 
 # ── 변환상품 PLU 목록 ──

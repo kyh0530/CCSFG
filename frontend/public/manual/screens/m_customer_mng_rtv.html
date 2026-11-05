@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객 포인트 소멸 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerMngRtv.jsx · 예전 화면 w_customer_mng_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">고객 포인트 소멸</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 고객 포인트 소멸 · 최종 수정 2026-10-20</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>이번 달(또는 고른 달)에 <b>사라질 포인트가 있는 고객</b>을 볼 때</li>
+    <li>그 달에 <b>실제로 사라진 포인트</b>를 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·<b>조회월</b>을 고릅니다. 조회월은 처음에 이번 달입니다.</li>
+    <li>필요하면 고객명·전화번호·고객ID 일부를 넣습니다. 앞에 <b>!</b> 를 붙이면(예: <b>!김</b>) 그 글자가 든 고객을 <b>빼고</b> 봅니다.</li>
+    <li>전체 / 가입 / 탈퇴를 고르고, 가입한 날로 거르려면 <b>가입일</b>에 체크하고 기간을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 검색어를 바꾼 뒤에는 Enter 나 <span class="btn go">조회</span>를 다시 눌러야 적용됩니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>ID · 고객명 · 전화번호</td><td>고객명·전화번호는 <b>일부를 가려서</b> 보입니다. 예: 홍*동, 010-****-5678</td></tr>
+    <tr><td>총적립P · 총사용P · 유효P</td><td>지금까지 쌓은·쓴 포인트와 지금 쓸 수 있는 포인트</td></tr>
+    <tr><td>소멸 예정 P</td><td><b>1년 전 같은 달</b>에 쌓은 포인트 중 아직 쓰지 않고 남은 것. 예: 2026년 10월을 조회하면 2025년 10월에 쌓은 포인트 기준</td></tr>
+    <tr><td>실 소멸 P</td><td>조회한 달에 실제로 사라진 포인트</td></tr>
+    <tr><td>총매출 · 가입일 · 방문횟수 · 마지막 방문</td><td>고객 정보</td></tr>
+    <tr><td>메일 · 문자 · 정보</td><td>받기에 동의했으면 ☑</td></tr>
+    <tr><td>매장명 · 가입</td><td>가입 매장과 가입 상태(가입이면 ☑)</td></tr>
+    <tr><td>맨 아래 줄</td><td>건수와 포인트·매출·방문 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>소멸 예정이나 실제 소멸이 있는 고객만 나옵니다.</li>
+    <li>매장을 하나 고르면 <b>그 매장에서 쌓고 쓴 포인트</b>로만 계산합니다. 매장 계정은 내 매장 기준으로만 볼 수 있습니다.</li>
+    <li><b>원본 보기</b>는 고객 정보를 볼 권한이 있는 계정(본사·관리자 등)에게만 보입니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <h2>예전 프로그램과 달라진 점</h2>
+  <ul>
+
+  </ul>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

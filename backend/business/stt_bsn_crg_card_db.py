@@ -1,4 +1,5 @@
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 from datetime import datetime
 
@@ -161,12 +162,12 @@ GROUP BY card_nm
 ORDER BY MAX(sort_no), card_nm
 """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         h_id, fm_dt, to_dt,                                  # 서브쿼리 필터 (3)
         h_id, s_id, s_id, shop_id, shop_id, fm_dt, to_dt,    # 카드매출 WHERE (7)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,          # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,          # 선불카드 (6)
-    ))
+    )))
     return _rows_to_dicts(cur)
 
 
@@ -216,7 +217,7 @@ SELECT stt_bsn_crg.sbc_van_nm,
  ORDER BY sort_no, card_nm
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_dicts(cur)
 
 
@@ -242,7 +243,7 @@ WHERE prepaid_card_entry.h_id = ?
   AND bc_st = 'D'
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_dicts(cur)
 
 
@@ -270,7 +271,7 @@ WHERE SHOP.h_id = ?
   AND bec_crg_st = 'D'
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_dicts(cur)
 
 
@@ -301,7 +302,7 @@ WHERE SHOP.h_id = ?
   AND bct_crg_st = 'D'
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_dicts(cur)
 
 
@@ -375,12 +376,12 @@ SELECT '선불카드' AS flag,
  ORDER BY acq_id, bsn_dt, bsn_no, flag
 """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 매출 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 상품권 (6)
         h_id, shop_id, shop_id, fm_dt, to_dt,                     # 선불카드 (5)
-    ))
+    )))
     return _rows_to_dicts(cur)
 
 
@@ -404,7 +405,7 @@ SELECT CASE WHEN bc_st='D' THEN '일반결제' WHEN bc_st='P' THEN '간편결제
  ORDER BY acq_id, bsn_dt, bsn_no, flag
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_dicts(cur)
 
 
@@ -452,7 +453,7 @@ WHERE SHOP.h_id=? AND SHOP.s_id=?
  ORDER BY bsn_crg.bsn_dt, bsn_crg.bsn_no, bsn_crg.bc_apv_dt, bsn_crg.acq_id
 """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     return _rows_to_dicts(cur)
 
 
@@ -532,12 +533,12 @@ SELECT 'D' AS flag,
  ORDER BY bc_apv_dt, shop_nm, bsn_dt, bsn_no, acq_id, card_nm, flag
 """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 매출 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,              # 상품권 (6)
         h_id, shop_id, shop_id, fm_dt, to_dt,                     # 선불카드 (5)
-    ))
+    )))
     return _rows_to_dicts(cur)
 
 
@@ -632,12 +633,12 @@ SELECT 'D' AS flag,
  ORDER BY shop_nm, flag, bsn_dt, bsn_no, card_nm
 """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         fm_dt, to_dt, h_id, s_id, shop_id, shop_id,                    # 매출 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,                    # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,                    # 상품권 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,                    # 선불카드 (6)
-    ))
+    )))
     return _rows_to_dicts(cur)
 
 
@@ -729,11 +730,11 @@ def fetch_tab5_mkr_month(conn: pyodbc.Connection, h_id, s_id, shop_id, fm_dt, to
    ORDER BY ssSort, shopSort, shop_nm
 """
     cur = conn.cursor()
-    cur.execute(sql, (
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (
         to_dt,                                        # DAY(?) max_day
         fm_dt, to_dt, h_id, s_id, shop_id, shop_id,  # 카드매출 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,  # 미선수금 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,  # 상품권 (6)
         h_id, s_id, shop_id, shop_id, fm_dt, to_dt,  # 선불카드 (6)
-    ))
+    )))
     return _rows_to_dicts(cur)

@@ -1,0 +1,14 @@
+# CCSFG 백엔드 패키지 (2026-10-14, Python 3.12 venv 에서 설치 확인)
+#   cd backend
+#   python -m venv venv
+#   venv\Scripts\python -m pip install -r requirements.txt
+# AI 패키지(requirements_ai.txt)는 CCSFG 에서 AI 를 쓰지 않으므로 설치하지 않는다 (.env WEBCC_AI_ENABLED=N).
+fastapi==0.143.0
+uvicorn[standard]==0.54.0
+pydantic==2.14.1
+python-dotenv==1.2.4
+python-multipart==0.0.32
+pyodbc==5.3.0
+requests==2.34.2
+pillow==12.3.0
+pywebpush==2.5.0

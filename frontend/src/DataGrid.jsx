@@ -6,6 +6,11 @@ import ConfirmDialog from './ConfirmDialog';
 import useGridConfig from './useGridConfig';
 import InfoTip from './InfoTip';
 import './page-common.css';
+import { limitBytes, limitText } from './inputLimit';
+import { isNonSumCol } from './sumRule';
+import { sqlViewOn, openSqlView } from './sqlView';
+import { maskRowsForExport } from './excelMask';
+import { autoExcelName } from './excelName';
 
 /**
  * DataGrid – PB의 user-object DataWindow에 해당하는 공통 그리드 컴포넌트
@@ -166,7 +171,11 @@ const CustomDropdownCell = ({ col, value, onChange, onClose }) => {
   );
 };
 
+/* [CCSFG 2026-10-15] 하단 합계 — 비율·단가·평균·번호 칸은 자동 제외 (sumRule.js, CLAUDE.md §26) */
+const isSumCol = (col) => col.type === 'num' && !isNonSumCol(col);
+
 /* ── 인라인 편집 셀 ── */
+
 const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellClick, onAutoEdit }) => {
   const [editing, setEditing] = useState(false);
   const [tempVal, setTempVal] = useState('');
@@ -301,9 +310,11 @@ const EditableCell = memo(({ col, value, realIdx, colIdx, onCellChange, onCellCl
             const v = e.target.value;
             if (v === '' || v === '-' || /^-?(0|[1-9]\d*)\.?\d*$/.test(v)) setTempVal(v);
           } else {
-            setTempVal(e.target.value);
+            // col.maxBytes: DB varchar 바이트 한도(한글 2바이트) — 넘는 입력은 받지 않음 (inputLimit.jsx)
+            setTempVal(col.maxBytes ? limitBytes(e.target.value, col.maxBytes) : e.target.value);
           }
         }}
+        title={col.maxBytes ? `${limitText(col.maxBytes)} 입력할 수 있습니다` : undefined}
         onBlur={() => {
           const finalVal = col.type === 'num' ? (tempVal === '' ? '' : Number(tempVal)) : tempVal;
           onCellChange(realIdx, col.key, finalVal);
@@ -437,6 +448,7 @@ const DataGrid = ({
   selectedRowIndex,
   containerClassName,
   rowProps,
+  excelMask,      // [CCSFG 2026-10-23] 고객관리 화면: 엑셀 전환 때 개인정보 '*' (excelMask.js)
 }) => {
   const [internalAlertMsg, setInternalAlertMsg] = useState('');
   const [internalConfirm, setInternalConfirm] = useState({ show: false, message: '', onOk: null });
@@ -540,7 +552,7 @@ const DataGrid = ({
     const sum = {};
     let live = 0;
     if (showFooter) {
-      const numCols = cols.filter(c => c.type === 'num' && !c.noSum);
+      const numCols = cols.filter(c => (isSumCol(c) || (c.type === 'num' && !c.noSum && c.footerType)));
       const numKeys = numCols.map(c => c.key);
       for (const row of data) {
         if (row[cancelField] !== 'N' && !row._isSubtotal) {
@@ -676,15 +688,20 @@ const DataGrid = ({
   }, [selectedCell]);
 
   /* ── 우클릭 ── */
-  const onBodyContext = (e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY }); };
+  const ctxElRef = useRef(null);   // 메뉴를 연 표 요소 — 기본 엑셀 이름(메뉴-서브 탭 날짜)을 그 화면에서 읽음
+  const onBodyContext = (e) => { e.preventDefault(); ctxElRef.current = e.currentTarget; setContextMenu({ x: e.clientX, y: e.clientY }); };
   const closeContextMenu = () => setContextMenu(null);
 
   /* ── 엑셀 ── */
-  const exportExcel = () => {
+  const exportExcel = async () => {
     closeContextMenu();
     if (sortedData.length === 0) { showAlert('데이터가 없습니다.'); return; }
+    let src = sortedData;
+    if (excelMask) {
+      try { src = await maskRowsForExport(sortedData, excelMask); } catch (e) { showAlert(e.message || '개인정보 가리기에 실패했습니다.'); return; }
+    }
     const header = cols.map(c => c.label);
-    const rows   = sortedData.map(row =>
+    const rows   = src.map(row =>
       cols.map(c => {
         const v = row[c.key];
         if (c.format) return plainFmt(c, v, row);
@@ -723,7 +740,8 @@ const DataGrid = ({
     }
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
-    XLSX.writeFile(wb, `${excelName}.xlsx`);
+    // excelName 을 주지 않은 화면(기본 'export')은 '메뉴 이름-서브 탭 날짜' (2026-10-23 사용자 지시)
+    XLSX.writeFile(wb, `${excelName === 'export' ? autoExcelName(ctxElRef.current) : excelName}.xlsx`);
   };
 
   /* ── 행 클릭 ── */
@@ -883,7 +901,7 @@ const DataGrid = ({
                           /* 비율처럼 합산·단순평균이 틀리는 열은 화면이 합계값을 직접 준다.
                              예) 사용률 = 사용 합계 ÷ 발행 합계 (행별 % 를 더하거나 평균 내면 틀림) */
                           ? col.footerValue(totals, liveCount)
-                          : (col.type === 'num' && !col.noSum) ? numFmt(totals[col.key]) : ''}
+                          : (isSumCol(col) || (col.type === 'num' && !col.noSum && col.footerType)) ? numFmt(totals[col.key]) : ''}
                       </td>
                     );
                   })}
@@ -924,6 +942,11 @@ const DataGrid = ({
               </svg>
               리포트 초기화
             </div>
+            {/* [CCSFG] CC 계정 전용 — 이 화면의 조회 SQL (sqlView.js · SqlViewDialog.jsx) */}
+            {sqlViewOn() && (<>
+              <div className="context-menu-divider" />
+              <div className="context-menu-item" onClick={() => { closeContextMenu(); openSqlView(); }}>🧾 SQL 보기</div>
+            </>)}
           </div>
         </>
       )}

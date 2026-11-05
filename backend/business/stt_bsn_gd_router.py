@@ -22,6 +22,8 @@ from business.stt_bsn_gd_db import (
     fetch_tab4_shop,
     fetch_tab4_shop_day,
     fetch_tab5_gds,
+    fetch_tab_abc,
+    fetch_tab_cross,
 )
 
 router = APIRouter(prefix="/api/stt_bsn_gd", tags=["stt_bsn_gd"])
@@ -218,3 +220,53 @@ def get_tab5_gds(
                               gdh_id, gdmj_id, gdmr_id)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"세트상품 분석 조회 오류: {e}") from e
+
+
+# ── PB 탭 '상품 ABC 분석'·'일자별 분류 분석' (2026-10-26) ──
+
+@router.get("/tab-abc")
+def get_tab_abc(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(..., description="시작일"),
+    to_dt:   str = Query(..., description="종료일"),
+    gdh_id:  str = Query(""), gdmj_id: str = Query(""), gdmr_id: str = Query(""),
+    a:       str = Query("70", description="A 그룹 기준 % (PB 기본 70)"),
+    b:       str = Query("90", description="B 그룹 기준 % (PB 기본 90)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    if not s_id:
+        raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")   # PB f_msg(402)
+    for v in (a, b):
+        try:
+            float(v)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="A·B 그룹 기준은 숫자로 입력하세요.") from None
+    try:
+        return fetch_tab_abc(conn, h_id, s_id, shop_id or "ALL", fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id, a, b)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"ABC 분석 조회 오류: {e}") from e
+
+
+@router.get("/tab-cross")
+def get_tab_cross(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(..., description="시작일"),
+    to_dt:   str = Query(..., description="종료일"),
+    gdh_id:  str = Query(""), gdmj_id: str = Query(""), gdmr_id: str = Query(""),
+    kind:    str = Query("day", pattern="^(day|sum)$", description="day 일자별 / sum 합계 (PB rb_7·rb_8)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    _get_username(request)
+    if not s_id:
+        raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")
+    try:
+        return fetch_tab_cross(conn, h_id, s_id, shop_id or "ALL", fm_dt, to_dt, gdh_id, gdmj_id, gdmr_id, kind)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"일자별 분류 분석 조회 오류: {e}") from e

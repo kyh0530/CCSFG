@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 from common_db import get_conn
@@ -47,6 +48,8 @@ def _map_special_cc_id(username: str) -> Optional[str]:
     # 파워빌더 소스의 고정 매핑
     if u == "CC":
         return "CC1"
+    if u == "CCSFG":   # [CCSFG] main._resolve_cc_id_for_rule_account 와 같음 — 접속 DB 는 .env WEBCC_CCSFG_CC_ID (기본 CC1)
+        return (os.getenv("WEBCC_CCSFG_CC_ID") or "").strip() or "CC1"
     if u in {"CCHM", "CCG", "CCAK", "CC2", "CCJD", "CCJDT", "CCSMK", "BIXDEV"}:
         return u if u != "CCAK" else "CC-AK"
     return None

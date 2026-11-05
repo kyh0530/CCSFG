@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>시재금 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ShopMoneyRtv.jsx · 예전 화면 w_shop_money_rtv
+     (양식 d_shop_money_rtv_type1/type2, d_shop_money_rtv, d_shop_money_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">시재금 현황</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 시재금 현황 · 최종 수정 2026-10-23</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장 현금이 날마다 얼마 들어오고 나갔는지(<b>현금흐름</b>) 볼 때</li>
+    <li>하루 동안 매장마다 시재가 어떻게 움직였는지(<b>시재금 현황</b>) 볼 때</li>
+    <li>매장마다 정해 둔 <b>시재금 보유액</b>을 보거나 바꿀 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 현금흐름</h2>
+  <ol>
+    <li>매장을 고릅니다. <b>전체</b>로 두면 모든 매장이 나옵니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일 ~ 어제입니다.</li>
+    <li><b>일자별</b>(날마다 한 줄) 또는 <b>합계</b>(매장마다 한 줄)를 고릅니다. 바꾸면 표가 비워집니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 시재금 현황 · 시재금 보유액</h2>
+  <ol>
+    <li><b>시재금 현황</b> 탭: <b>일자</b> 하루를 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><b>시재금 보유액</b> 탭: 매장을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>금액을 바꾸려면 <b>시재금 보유액</b> 칸을 눌러 고치고 <span class="btn">저장</span>을 누릅니다. 고친 줄은 No 칸에 * 가 붙습니다.</li>
+    <li>현금흐름·시재금 현황에서 <b>매장정보 검색</b> 칸에 글자를 넣으면 매장 메모에 그 글자가 든 매장만 남습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>이월액</td><td>앞 영업일에 남은 현금</td></tr>
+    <tr><td>수입합계 · 현금매출 · 상품권/PP · 미수금회수 · 선수금입금 · 기타수입 · 본사시재</td><td>그날 들어온 현금과 그 내역</td></tr>
+    <tr><td>지출합계 · 시재송금 · 시재전달 · 일반봉사료 · 상품봉사료 · 일용직지급 · 기타 지급</td><td>그날 나간 현금과 그 내역</td></tr>
+    <tr><td>산출 · 실제 · 차이</td><td>산출 = 이월액 + 수입합계 − 지출합계 (남아야 할 현금). 실제 = 마감 때 센 현금. 차이 = 산출 − 실제. 예: 산출 100만원, 실제 98만원 → 2만원</td></tr>
+    <tr><td>외상금 · 선수금</td><td>그날 늘어난 외상·선수금과 받은·쓴 금액</td></tr>
+    <tr><td>본사입금전달 · 본사시재지원 · 업장간이동</td><td>본사로 보낸 돈, 본사에서 받은 시재, 다른 매장과 주고받은 시재</td></tr>
+    <tr><td>업장 보유 시재</td><td>그날 마감 때 매장에 남은 현금</td></tr>
+    <tr><td>시재금 보유액</td><td>매장마다 정해 둔 기본 시재 금액</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>현금흐름은 매장등록에 업종 정보가 있는 매장만 나옵니다.</li>
+    <li>시재금 현황의 본사입금전달·업장간이동·본사시재지원은 입출금 계정의 INFO 값으로 나뉩니다(화면 위 안내 글).</li>
+    <li><span class="btn">저장</span> 버튼은 관리자·대리점 계정과 '기안 | 고객 관리자' 권한이 있는 계정에만 보입니다.</li>
+    <li>시재금 보유액은 숫자만 넣을 수 있습니다. 99,999,999원까지 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

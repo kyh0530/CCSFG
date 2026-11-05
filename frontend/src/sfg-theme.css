@@ -1,0 +1,184 @@
+/* ============================================
+   CCSFG  –  SFG C.I. 디자인 토큰 + webCC 색 덮어쓰기
+   --------------------------------------------
+   출처: https://gosfg.co.kr/ci  (RGB 24,66,33 / RGB 165,160,153 / Black)
+   기준: docs/ccsfg-spec.md §6
+
+   · 브랜드 색은 틀(사이드바·조회 버튼·선택 메뉴·활성 탭)에만 쓴다.
+     그리드·데이터 영역은 중립색 유지 (선택 행만 soft 색).
+   · webCC 의 mdi.css · page-common.css 는 고치지 않는다 → 파일 단위로 비교·이식이 쉽도록.
+     대신 이 파일에서 같은 선택자를 덮어쓴다.
+   · 선택자 앞의 `html` 은 우선순위를 한 단계 올리기 위한 것.
+     page-common.css 는 화면을 열 때(lazy) 나중에 로드되므로, 같은 우선순위면 이 파일이 진다.
+   · main.jsx 에서 index.css 다음에 import.
+   · 글꼴: 신화푸드 홈페이지(gosfg.co.kr)와 같게 나눔스퀘어 하나 (2026-10-13 확정, 2026-10-21 사용자 지시로 제목 나눔명조도 나눔스퀘어로 — docs/ccsfg-spec.md §6)
+   ============================================ */
+
+@import url('https://cdn.jsdelivr.net/gh/moonspam/NanumSquare@2.0/nanumsquare.css');
+
+:root {
+  --sfg-primary:       #184221; /* 공식 다크 그린: 사이드바, 주요 버튼, 선택 메뉴 */
+  --sfg-primary-hover: #10301A;
+  --sfg-primary-soft:  #E8EFE9; /* 그리드 선택 행, 활성 탭 */
+  --sfg-primary-faint: #F3F7F4; /* 그리드 hover (soft 보다 옅게) */
+  --sfg-gray:          #A5A099; /* 공식 웜 그레이: 보조 버튼, 아이콘 */
+  --sfg-bg:            #F7F6F4;
+  --sfg-border:        #DCD9D4;
+  --sfg-text:          #1A1A1A;
+  --sfg-danger:        #B42318; /* 취소·마이너스 금액 */
+  --sfg-muted:         #6E6A64;
+  --sfg-gold:          #C9B48A; /* 금색 가는 선·강조 (CI 베이지에서 한 단계 따뜻하게) */
+  --sfg-gold-deep:     #A8925F;
+  --sfg-font:  'NanumSquare', 'Malgun Gothic', sans-serif;
+}
+
+html body {
+  font-family: var(--sfg-font);
+  color: var(--sfg-text);
+}
+
+/* ── MDI 레이아웃 ── */
+html .webcc-mdi-layout {
+  font-family: var(--sfg-font);
+  color: var(--sfg-text);
+}
+
+/* ── 사이드바: B 테마 (확정 2026-10-13, docs/design/ccsfg-design-v2.html 메인·세부) ──
+   · 로고 영역 = 시안의 상단 녹색 띠 역할 (다크 그린 + 금색 밑줄 + 아이보리 SFG 워드마크)
+     — 화면 맨 위에 띠를 따로 두면 모든 업무 화면(height:100vh)이 띠 높이만큼 잘리므로 사이드바 안에 둠
+   · 메뉴 영역 = 아이보리로 밝게, 대메뉴도 나눔스퀘어(2026-10-21), 선택 메뉴는 흰 카드 + 금색 마름모 */
+html .webcc-sidebar {
+  background: #FBF8F2;
+  color: var(--sfg-text);
+  border-right: 1px solid #E6DFD2;
+}
+html .sidebar-logo {
+  background: var(--sfg-primary);
+  border-bottom: 1px solid var(--sfg-gold);
+  min-height: 58px;
+}
+html .sfg-logo { gap: 4px; }
+html .sfg-wordmark {
+  font-family: var(--sfg-font); font-weight: 800; font-size: 24px; letter-spacing: 2px; color: #F4EFE4; line-height: 1;
+}
+html .sidebar-logo .logo-server {
+  color: var(--sfg-gold); font-size: 9.5px; letter-spacing: 3px; margin-top: 2px;
+}
+html .sidebar-toggle-btn { color: rgba(244, 239, 228, 0.6); }
+html .sidebar-toggle-btn:hover { color: #F4EFE4; background: rgba(255, 255, 255, 0.08); }
+
+/* 사용자 영역 */
+html .user-profile { border-bottom: 1px solid #E6DFD2; background: #F6F1E7; }
+html .user-avatar { background: var(--sfg-primary); color: var(--sfg-gold); border-radius: 2px; font-family: var(--sfg-font); }
+html .user-name { color: var(--sfg-text); font-family: var(--sfg-font); font-weight: 700; font-size: 13px; }
+html .user-id { color: var(--sfg-muted); }
+html .user-role { color: var(--sfg-gold-deep); letter-spacing: 1px; }
+html .mini-logout-btn { background: transparent; border: 1px solid #DDD5C7; color: var(--sfg-muted); border-radius: 2px; }
+html .mini-logout-btn:hover { background: #fff; color: var(--sfg-primary); border-color: var(--sfg-gold); }
+html .collapsed-logout { color: var(--sfg-muted) !important; }
+html .collapsed-logout:hover { color: var(--sfg-primary) !important; }
+html .sidebar-section-label { color: var(--sfg-gold-deep); letter-spacing: 3px; }
+
+/* 메뉴 */
+html .mdi-menu::-webkit-scrollbar-thumb { background: rgba(24, 66, 33, 0.18); }
+html .mdi-menu::-webkit-scrollbar-thumb:hover { background: rgba(24, 66, 33, 0.35); }
+html .mdi-menu { scrollbar-color: rgba(24, 66, 33, 0.18) transparent; }
+html .menu-parent { color: #3A3733; font-family: var(--sfg-font); font-size: 13.5px; }
+html .menu-parent .menu-label { font-weight: 700; }
+html .menu-icon { background: transparent; border: 1px solid #E6DFD2; color: var(--sfg-gold-deep); }
+html .menu-parent:hover { background: rgba(24, 66, 33, 0.05); color: var(--sfg-primary); }
+html .menu-parent.expanded { background: transparent; color: var(--sfg-primary); }
+html .menu-parent:hover .menu-icon,
+html .menu-parent.expanded .menu-icon { background: var(--sfg-primary); border-color: var(--sfg-primary); color: var(--sfg-gold); }
+html .menu-chevron, html .menu-parent:hover .menu-chevron { color: var(--sfg-gray); }
+html .menu-children .menu-divider { background: linear-gradient(90deg, #E6DFD2, transparent); }
+html .menu-item { color: var(--sfg-muted); }
+html .menu-item:hover { color: var(--sfg-text); background: rgba(24, 66, 33, 0.04); }
+html .menu-item.active { color: var(--sfg-primary); background: #fff; font-weight: 800; box-shadow: inset 0 0 0 1px #E6DFD2; }
+html .menu-item-dot { background: #D6CEC2; border-radius: 0; transform: rotate(45deg); }
+html .menu-item:hover .menu-item-dot { background: var(--sfg-gray); }
+html .menu-item.active .menu-item-dot { background: var(--sfg-gold-deep); box-shadow: none; width: 5px; height: 5px; }
+html .menu-item.not-ready { opacity: 0.5; }
+html .menu-item.not-ready .menu-item-dot { background: #D6CEC2 !important; }
+html .collapsed-parent:hover { background: rgba(24, 66, 33, 0.06); }
+html .sidebar-footer { border-top: 1px solid #E6DFD2; }
+
+/* ── 본문·열린 화면 탭 ── */
+html .webcc-main { background: #F6F2EA; }
+html .webcc-tab-bar { background: #F3EEE5; border-bottom-color: #E6DFD2; }
+html .tab-item { background: #EAE4D9; color: var(--sfg-muted); }
+html .tab-item:hover { background: #F6F1E7; color: var(--sfg-text); }
+html .tab-item.active { background: #fff; border-color: #E6DFD2; color: var(--sfg-primary); font-family: var(--sfg-font); font-weight: 700; }
+html .tab-item.active::after { background: var(--sfg-gold); }
+html .page-header { border-bottom-color: var(--sfg-primary); }
+
+/* ── 툴바: 조회 버튼 = 주요 버튼 ── */
+html .toolbar-btn.search {
+  background: var(--sfg-primary);
+  border-color: var(--sfg-primary);
+  letter-spacing: 1px;
+  /* B 테마: 안쪽 금색 테두리 (로그인 버튼과 같은 결) */
+  box-shadow: inset 0 0 0 2px var(--sfg-primary), inset 0 0 0 3px rgba(201, 180, 138, 0.7);
+}
+html .toolbar-btn.search:hover:not(.disabled) {
+  background: var(--sfg-primary-hover);
+  box-shadow: inset 0 0 0 2px var(--sfg-primary-hover), inset 0 0 0 3px rgba(201, 180, 138, 0.85);
+}
+html .toolbar-btn.search:active:not(.disabled) {
+  background: var(--sfg-primary-hover);
+}
+html .filter-select:focus,
+html .toolbar-date-box:hover {
+  border-color: var(--sfg-primary);
+}
+html .toolbar-shop-search-item.cur {
+  background: var(--sfg-primary-soft);
+}
+html .toolbar-shop-search-mark {
+  color: var(--sfg-primary);
+}
+
+/* ── 화면 안 탭 ── */
+html .tab-btn.active {
+  color: var(--sfg-primary);
+  border-bottom-color: var(--sfg-primary);
+}
+
+/* ── 그리드: 중립색 + 선택 행만 soft ── */
+html .data-grid tbody tr:hover,
+html .cross-tab tbody tr:hover {
+  background: var(--sfg-primary-faint);
+}
+html .data-grid tbody tr.selected {
+  background: var(--sfg-primary-soft);
+}
+html .no-row-select .data-grid tbody tr.selected {
+  background: inherit;
+}
+html .data-grid thead th.drag-over {
+  background: var(--sfg-primary-soft);
+  box-shadow: inset 0 0 0 2px var(--sfg-primary);
+}
+html .data-grid tbody tr.drag-over-row td {
+  box-shadow: inset 0 2px 0 0 var(--sfg-primary);
+}
+html .data-grid thead th .col-resize-handle:hover,
+html .data-grid thead th .col-resize-handle.active {
+  background: var(--sfg-primary);
+}
+html .sort-indicator.active {
+  color: var(--sfg-primary);
+}
+html .context-menu-item:hover {
+  background: var(--sfg-primary-faint);
+}
+html .grid-loading .spinner {
+  border-top-color: var(--sfg-primary);
+}
+
+/* ── 그리드 머리·합계 줄: 베이지 바탕 + 금색 선 (B 테마) ── */
+html .data-grid thead th { background: #F6F1E7; color: #3A3733; border-bottom: 1px solid var(--sfg-gold); }
+html .data-grid thead th.sortable:hover { background: #EFE8DB; }
+html .data-grid tfoot td,
+html .data-grid-footer .data-grid tfoot td { background: #F6F1E7; border-top: 1px solid var(--sfg-gold); color: #12301A; }
+html .tab-btn.active { border-bottom-color: var(--sfg-gold); }

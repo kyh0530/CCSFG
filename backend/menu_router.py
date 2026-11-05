@@ -7,7 +7,8 @@ import os
 # 핵심: Depends를 fastapi 패키지에서 가져와야 합니다.
 from fastapi import APIRouter, HTTPException, Depends, Request, Body
 from common_db import get_db
-from menu_db import fetch_menus, fetch_favorites, toggle_favorite, update_favorite_order
+from menu_db import (fetch_menus, fetch_favorites, toggle_favorite, update_favorite_order,
+                     menu_template_h_id, MENU_TEMPLATE_S_ID)
 
 router = APIRouter(prefix="/api/menu", tags=["menu"])
 
@@ -39,8 +40,8 @@ def get_menu(request: Request, platform: str = "P", ccu_st: str = "", db = Depen
     try:
         menus = fetch_menus(
             db_conn=db,
-            h_id="ALL",
-            s_id="ALL",
+            h_id=menu_template_h_id(),   # CCSFG 메뉴 템플릿 (db_scripts/ccsfg_menu.sql)
+            s_id=MENU_TEMPLATE_S_ID,
             platform=platform,
             ccu_st=ccu_st,
             current_h_id=current_h_id,

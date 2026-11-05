@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>선물세트 재고관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GiftsetStockCret.jsx · 예전 화면 w_hq_goods_bom_giftset_cret (d_goods_bom_giftset_cret · d_goods_cret_giftset · 팝업 w_new_goods_list_pop_giftset) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 재고관리HQ</p>
+  <h1 class="title">선물세트 재고관리</h1>
+  <p class="title-sub">메뉴 위치: 재고관리HQ › 선물세트 재고관리 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>재고관리HQ</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>선물세트를 새로 만들고 준비 수량과 판매 기간을 정할 때</li>
+    <li>매장에서 파는 상품을 선물세트에 묶을 때 (그래야 '선물세트 재고분석'에서 판매가 세어집니다)</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 선물세트 만들기</h2>
+  <ol>
+    <li><span class="btn go">조회</span>를 누릅니다. 위 표에 선물세트가 나옵니다.</li>
+    <li><span class="btn">신규</span>를 누르면 맨 위에 빈 줄이 생깁니다.</li>
+    <li><b>물류상품명</b>, <b>기초수량</b>, <b>재고관리 시작일·종료일</b>을 넣습니다. 이름과 두 날짜는 꼭 넣어야 합니다.</li>
+    <li><b>ID</b>는 비워 두면 저장할 때 GS00001 처럼 자동으로 붙습니다. 직접 넣을 수도 있습니다(영문·숫자 10자).</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 판매 상품 묶기 (대표 품목)</h2>
+  <ol>
+    <li>위 표에서 선물세트를 누릅니다. 아래 표에 지금 묶여 있는 상품이 나옵니다.</li>
+    <li><span class="btn">상품 찾기</span>를 누릅니다. 브랜드를 고르고 <span class="btn">조회</span>를 누릅니다.</li>
+    <li>묶을 상품 줄을 누릅니다. 여러 개 고를 수 있습니다. 다시 누르면 고르기가 풀립니다.</li>
+    <li><span class="btn">선택</span>을 누르면 아래 표에 들어갑니다. <span class="btn">저장</span>을 눌러야 반영됩니다.</li>
+    <li>빼려면 아래 표에서 상품을 누르고 <span class="btn">연결 해제</span> → <span class="btn">저장</span>. 상품 자체는 지워지지 않습니다.</li>
+  </ol>
+  <p>ID 를 비워 둔 새 선물세트는 먼저 저장해야 상품을 묶을 수 있습니다.</p>
+
+  <h2>따라 하기 — 고치기 · 지우기</h2>
+  <ol>
+    <li>위 표의 칸을 고치고 <span class="btn">저장</span>을 누릅니다. 저장된 선물세트의 ID 는 바꿀 수 없습니다.</li>
+    <li>판매를 멈추려면 <b>사용</b> 체크를 끕니다. 꺼진 선물세트는 '전체 조회'를 켜야 보입니다.</li>
+    <li>지우려면 위 표에서 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다(그때까지 고친 내용도 함께 저장됩니다).</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>기초수량</td><td>선물세트를 준비한 수량. 남은 수량 = 기초수량 − 판매수량</td></tr>
+    <tr><td>재고관리 시작일·종료일</td><td>이 기간의 판매만 셉니다</td></tr>
+    <tr><td>순서</td><td>표에 나오는 순서(작은 숫자가 위)</td></tr>
+    <tr><td>물류상품ID (아래 표)</td><td>그 상품이 묶인 선물세트 ID</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>선물세트와 묶기는 본사 전체에 함께 쓰입니다. 매장 계정은 볼 수만 있습니다.</li>
+    <li>상품을 묶으면 그 브랜드의 모든 매장 상품이 같이 묶입니다.</li>
+    <li>물류상품명·메모는 한글 100자까지 넣을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

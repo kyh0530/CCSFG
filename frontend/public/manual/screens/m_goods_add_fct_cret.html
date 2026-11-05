@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 예약 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GoodsRstCret.jsx · 예전 화면 w_goods_rst_cret (d_goods_rst_cret_mst_list · d_goods_rst_cret_dtl · d_goods_rbk_cret_dtl).
+     메뉴 ID m_goods_add_fct_cret (ccsfgMenuMap 별칭 → m_goods_rst_cret). 1단계(2026-10-28) = 예약 보기·예약 상품 고치기·예약 취소·복원 데이터 보기.
+     2단계(2026-10-28) = 엑셀로 예약 만들기(w_goods_rst_excel_cret), [복원](SP_GOODS_RBK_RESTORE) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">상품 예약 등록</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › 상품 예약 등록 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>정해진 날에 상품 이름·가격 등이 한꺼번에 바뀌도록 예약해 둔 내용을 볼 때</li>
+    <li>아직 반영되지 않은 예약의 상품을 고치거나 더하고 뺄 때</li>
+    <li>엑셀로 새 예약을 만들 때</li>
+    <li>예약을 취소하거나, 반영된 예약을 예전 상품으로 되돌릴 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 예약 보기</h2>
+  <ol>
+    <li><b>브랜드</b>를 고릅니다(꼭 골라야 합니다). 매장을 고르면 그 매장 줄만 봅니다.</li>
+    <li><b>예약일</b>을 고르고 <span class="btn go">조회</span>를 누릅니다. 처음에는 오늘입니다.</li>
+    <li>왼쪽에 예약이 나오고, 첫 예약의 상품이 오른쪽에 나옵니다. 다른 예약을 누르면 그 예약 상품이 나옵니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 엑셀로 새 예약 만들기</h2>
+  <ol>
+    <li>브랜드를 고르고 왼쪽 위 <span class="btn">+ 엑셀 예약 만들기</span>를 누릅니다.</li>
+    <li><b>예약일시</b>를 고릅니다. 지금보다 뒤여야 합니다(처음에는 내일 0시).</li>
+    <li>고르기: <b>신규 상품만 등록</b>(없는 상품만 새로 만듦) 또는 <b>신규,중복 상품 가능</b>(있는 상품도 바꿈).</li>
+    <li><span class="btn">엑셀 형식 다운</span>으로 양식을 받아 2행부터 채웁니다: A 매장ID(본사 상품은 ALL) · B 상품명 · C 판매가 · D 상품분류ID · E 상품ID · F 화면순서 · G 상품유형 · H 사용(Y/N, 비우면 Y). 매장 ID 는 <span class="btn">매장ID 다운</span>으로 볼 수 있습니다.</li>
+    <li><span class="btn">엑셀 올리기</span>로 파일을 고르면 표에 미리 나옵니다. 확인하고 <span class="btn">저장</span>을 누르면 새 예약이 만들어집니다.</li>
+  </ol>
+  <p>없는 매장 ID 나 그 매장에 없는 상품 분류 ID 가 있으면 몇 번째 줄인지 알려 주고 저장하지 않습니다.</p>
+
+  <h2>따라 하기 — 예약 상품 고치기</h2>
+  <ol>
+    <li>'미반영' 예약을 고릅니다. 반영된 예약은 고칠 수 없습니다.</li>
+    <li>칸을 고치거나 <span class="btn">신규</span>로 줄을 더합니다. 매장ID(본사 상품은 ALL)·상품ID·상품명·상품 소분류·판매단가는 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+    <li>줄을 빼려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다(그때까지 고친 내용도 함께 저장됩니다).</li>
+  </ol>
+  <p>사용 칸을 두 번 누르면 그 줄 아래로 끝까지 같은 값이 됩니다.</p>
+
+  <h2>따라 하기 — 예약 취소 · 복원 데이터</h2>
+  <ol>
+    <li>왼쪽에서 예약을 고르고 <span class="btn">예약 취소</span>를 누릅니다. 취소한 예약은 목록에서 빠지고 반영되지 않습니다. 이미 반영된 예약은 취소할 수 없습니다.</li>
+    <li><b>복원데이터 보기</b>를 켜면 예약이 반영되기 전 상품 모습(백업)을 봅니다.</li>
+    <li>반영된 예약을 되돌리려면 '복원데이터 보기'를 켠 상태에서 왼쪽 목록의 <b>복원</b> 칸을 체크하고 <span class="btn">복원</span>을 누릅니다. 상품명·분류·판매단가·유형·사용·순서가 백업 때로 돌아갑니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>반영 · 미반영</td><td>예약한 날에 상품에 적용되었는지</td></tr>
+    <tr><td>신규,중복허용여부</td><td>신규상품만등록 = 없는 상품만 새로 만듦 / 신규,중복상품가능 = 있는 상품도 바꿈</td></tr>
+    <tr><td>백업번호</td><td>반영 전 상품을 저장해 둔 번호(복원데이터 보기)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>복원은 되돌릴 수 없으니 체크한 예약이 맞는지 꼭 확인하세요.</li>
+    <li>상품명은 한글 50자까지 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장 줄만 다룰 수 있고, 예약 만들기·예약 취소·줄 삭제·복원은 본사·브랜드 계정만 할 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -9,6 +9,7 @@ SUSER_WORK     : 일별 배정 + 실제 출퇴근 기록
 from decimal import Decimal
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 
 
 def _rows_to_dicts(cur):
@@ -71,7 +72,7 @@ def fetch_staff_for_calendar(conn: pyodbc.Connection, h_id: str, s_id: str, shop
            AND (? = '' OR SUSERMR_EMP_ID = ?)
          ORDER BY SORT_NO, SUSER_NM
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, susermr_emp_id, susermr_emp_id))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, susermr_emp_id, susermr_emp_id)))
     return _rows_to_dicts(cur)
 
 
@@ -107,7 +108,7 @@ def fetch_month_assignments(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
            AND w.SUW_DT < DATEADD(MONTH, 1, ?)
          ORDER BY w.SUSER_ID, w.SUW_DT, w.SUW_NO
     """
-    cur.execute(sql, (h_id, s_id, shop_id, shop_id, fm_dt, fm_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id, fm_dt, fm_dt)))
     return _rows_to_dicts(cur)
 
 

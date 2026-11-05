@@ -1,0 +1,247 @@
+$PBExportHeader$d_bsn_target_repair_rtv.srd
+release 12;
+datawindow(units=0 timer_interval=0 color=16777215 brushmode=0 transparency=0 gradient.angle=0 gradient.color=8421504 gradient.focus=0 gradient.repetition.count=0 gradient.repetition.length=100 gradient.repetition.mode=0 gradient.scale=100 gradient.spread=100 gradient.transparency=0 picture.blur=0 picture.clip.bottom=0 picture.clip.left=0 picture.clip.right=0 picture.clip.top=0 picture.mode=0 picture.scale.x=100 picture.scale.y=100 picture.transparency=0 processing=1 HTMLDW=no print.printername="" print.documentname="" print.orientation = 0 print.margin.left = 110 print.margin.right = 110 print.margin.top = 96 print.margin.bottom = 96 print.paper.source = 0 print.paper.size = 0 print.canusedefaultprinter=yes print.prompt=no print.buttons=no print.preview.buttons=no print.cliptext=no print.overrideprintjob=no print.collate=yes print.background=no print.preview.background=no print.preview.outline=yes hidegrayline=no showbackcoloronxp=no picture.file="" grid.lines=0 selected.mouse=no )
+header(height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+summary(height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+footer(height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+detail(height=120 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+table(column=(type=char(50) updatewhereclause=yes name=shop_nm dbname="shop_nm" )
+ column=(type=char(10) updatewhereclause=yes name=s_id dbname="s_id" )
+ column=(type=long updatewhereclause=yes name=sort_no dbname="sort_no" )
+ column=(type=decimal(7) update=yes updatewhereclause=yes name=bt_bsn_amt dbname="bt_bsn_amt" )
+ column=(type=decimal(7) update=yes updatewhereclause=yes name=bt_repair_amt dbname="bt_repair_amt" )
+ column=(type=decimal(7) updatewhereclause=yes name=stt_amt dbname="stt_amt" )
+ column=(type=decimal(7) updatewhereclause=yes name=epse_amt dbname="epse_amt" )
+ column=(type=decimal(7) updatewhereclause=yes name=sum_stt dbname="sum_stt" )
+ column=(type=decimal(7) updatewhereclause=yes name=sum_epse dbname="sum_epse" )
+ retrieve="SELECT 
+		SHOP_NM
+		,s_id
+		,sort_no
+		,SUM(CASE WHEN BT_NO = :BT_MM THEN BT_BSN_AMT ELSE 0 END) AS BT_BSN_AMT
+		,SUM(CASE WHEN BT_NO = :BT_MM THEN BT_REPAIR_AMT ELSE 0 END) AS BT_REPAIR_AMT
+		,SUM(CASE WHEN BT_NO = :BT_MM THEN STT_REAL_AMT ELSE 0 END) AS STT_AMT
+		,SUM(CASE WHEN BT_NO = :BT_MM THEN EPSE_AMT ELSE 0 END) AS EPSE_AMT
+		,SUM(STT_REAL_AMT) AS SUM_STT
+		,SUM(EPSE_AMT) AS SUM_EPSE
+  FROM 
+	(
+			SELECT
+				shop_nm,
+				s_id,
+				sort_no,
+				BT_NO,
+				SUM(BT_BSN_AMT) AS BT_BSN_AMT,
+				SUM(BT_REPAIR_AMT) AS BT_REPAIR_AMT,
+				SUM(STT_REAL_AMT) AS STT_REAL_AMT,
+				SUM(EPSE_REAL_AMT - (ISNULL(SO_EXCEPT_AMT , 0) + M5_AMT) )AS EPSE_AMT							
+			  FROM 
+				 (
+						  SELECT 
+							SHOP_NM, 
+							shop.s_id as  s_id,
+							shop.sort_no as sort_no,
+							CONVERT(CHAR(4), STT_BSN_MST.BSN_DT, 121) AS BT_YY,   
+							CONVERT(CHAR(2), STT_BSN_MST.BSN_DT, 101)  AS BT_NO,   
+							ROUND(SUM(((STT_BSN_MST.SB_REAL_AMT - SB_DST_AMT) / 1000)), 0) AS STT_REAL_AMT,
+							0 AS BT_BSN_AMT,
+							0 AS EPSE_REAL_AMT,
+							0 AS SO_EXCEPT_AMT,
+							0 AS M5_AMT ,
+							0 AS BT_REPAIR_AMT
+						  FROM STT_BSN_MST WITH(NOLOCK), SHOP WITH(NOLOCK)
+						  WHERE STT_BSN_MST.H_ID = SHOP.H_ID
+							  AND STT_BSN_MST.S_ID = SHOP.S_ID
+							  AND STT_BSN_MST.SHOP_ID = SHOP.SHOP_ID
+							  AND STT_BSN_MST.H_ID = :H_ID
+							  AND STT_BSN_MST.S_ID = CASE WHEN ISNULL(:S_ID, '') = '' THEN STT_BSN_MST.S_ID ELSE ISNULL(:S_ID, '') END
+							  AND STT_BSN_MST.SHOP_ID = CASE WHEN :SHOP_ID = 'ALL' THEN STT_BSN_MST.SHOP_ID ELSE :SHOP_ID END
+							  AND CONVERT(CHAR(4), STT_BSN_MST.BSN_DT, 121) = :BT_NO
+							  AND CONVERT(INT, CONVERT(CHAR(2), STT_BSN_MST.BSN_DT, 101)) <= CONVERT(INT, :BT_MM)
+						 GROUP BY SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+									  CONVERT(CHAR(4), STT_BSN_MST.BSN_DT, 121),   
+									  CONVERT(CHAR(2), STT_BSN_MST.BSN_DT, 101)
+						UNION ALL
+			
+						SELECT 
+							SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+							LEFT(BT_NO, 4) AS BT_YY,   
+							RIGHT(BT_NO, 2)  AS BT_NO,   
+							0 AS STT_REAL_AMT,
+							ROUND((BSN_TARGET.BT_BSN_AMT / 1000), 1) AS BT_BSN_AMT,
+							0 AS EPSE_REAL_AMT,
+							0 AS SO_EXCEPT_AMT,
+							0 AS M5_AMT ,
+							ROUND((BSN_TARGET.BT_REPAIR_AMT / 1000), 1) AS BT_REPAIR_AMT
+						  FROM BSN_TARGET WITH(NOLOCK), SHOP WITH(NOLOCK)
+						  WHERE BSN_TARGET.H_ID = SHOP.H_ID
+							  AND BSN_TARGET.S_ID = SHOP.S_ID
+							  AND BSN_TARGET.SHOP_ID = SHOP.SHOP_ID
+							  AND BSN_TARGET.H_ID = :H_ID
+							  AND BSN_TARGET.S_ID = CASE WHEN ISNULL(:S_ID, '') = '' THEN BSN_TARGET.S_ID ELSE ISNULL(:S_ID, '') END
+							  AND BSN_TARGET.SHOP_ID = CASE WHEN :SHOP_ID = 'ALL' THEN BSN_TARGET.SHOP_ID ELSE :SHOP_ID END
+							  AND LEFT(BSN_TARGET.BT_NO , 4) = :BT_NO
+							UNION ALL
+			
+					  SELECT 
+							SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+							CONVERT(CHAR(4), EXPENSE_ENTRY.BSN_DT, 121) AS BT_YY,   
+							CONVERT(CHAR(2), EXPENSE_ENTRY.BSN_DT, 101)  AS BT_NO,   
+							0 AS STT_REAL_AMT,
+							0 AS BT_BSN_AMT,
+							ROUND(SUM(((EXPENSE_ENTRY.EPSE_REAL_AMT) / 1000)), 0) AS EPSE_REAL_AMT,
+							0 AS SO_EXCEPT_AMT,
+							0 AS M5_AMT ,
+							0 AS BT_BSN_REAL_AMT				
+						  FROM EXPENSE WITH(NOLOCK), EXPENSE_ENTRY WITH(NOLOCK), SHOP WITH(NOLOCK)
+						  WHERE EXPENSE_ENTRY.H_ID = EXPENSE.H_ID
+							AND EXPENSE_ENTRY.S_ID = EXPENSE.S_ID
+							AND EXPENSE.SHOP_ID = 'ALL'
+							AND EXPENSE_ENTRY.EPS_ID = EXPENSE.EPS_ID
+							AND EXPENSE_ENTRY.H_ID = SHOP.H_ID
+							AND EXPENSE_ENTRY.S_ID = SHOP.S_ID
+							AND EXPENSE_ENTRY.SHOP_ID = SHOP.SHOP_ID
+							AND EXPENSE_ENTRY.H_ID = :H_ID
+							AND SHOP.S_ID = CASE WHEN ISNULL(:S_ID, '') = '' THEN SHOP.S_ID ELSE ISNULL(:S_ID, '') END
+							AND SHOP.SHOP_ID = CASE WHEN :SHOP_ID = 'ALL' THEN SHOP.SHOP_ID ELSE :SHOP_ID END
+							AND CONVERT(CHAR(4), EXPENSE_ENTRY.BSN_DT, 121) = :BT_NO
+							AND CONVERT(INT, CONVERT(CHAR(2), EXPENSE_ENTRY.BSN_DT, 101)) <= CONVERT(INT, :BT_MM)
+							AND EXPENSE.INFO = 'M3'
+							AND EXPENSE_ENTRY.LIVE_YN = 'Y'
+						 GROUP BY SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+								  CONVERT(CHAR(4), EXPENSE_ENTRY.BSN_DT, 121),   
+								  CONVERT(CHAR(2), EXPENSE_ENTRY.BSN_DT, 101)
+						 UNION ALL 
+						 SELECT 
+							SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+							CONVERT(CHAR(4), SO_GOODS.SO_DT, 121) AS BT_YY,   
+							CONVERT(CHAR(2), SO_GOODS.SO_DT, 101)  AS BT_NO,   
+							0 AS STT_REAL_AMT,
+							0 AS BT_BSN_AMT,
+							ROUND(SUM(((SO_GOODS.SOG_REAL_AMT) / 1000)), 0) AS EPSE_REAL_AMT,
+							0 AS SO_EXCEPT_AMT,
+							0 AS M5_AMT ,
+							0 AS BT_BSN_REAL_AMT				
+						  FROM SO_GOODS WITH(NOLOCK), SHOP WITH(NOLOCK),
+								 (SELECT GOODS.H_ID, GOODS.S_ID, GD_ID 
+									 FROM GOODS WITH(NOLOCK), GOODS_MINOR WITH(NOLOCK)
+									WHERE GOODS_MINOR.H_ID = GOODS.H_ID
+									  AND GOODS_MINOR.S_ID = GOODS.S_ID
+									  AND GOODS_MINOR.SHOP_ID = GOODS.SHOP_ID
+									  AND GOODS_MINOR.GDMR_ID = GOODS.GDMR_ID
+									  AND GOODS_MINOR.SHOP_ID = 'ALL'
+									  AND GOODS_MINOR.INFO = 'M3') AS GDS
+
+						  WHERE SO_GOODS.h_ID = GDS.H_ID
+							AND SO_GOODS.S_ID = GDS.S_ID
+							AND SO_GOODS.GD_ID = GDS.GD_ID
+							AND SO_GOODS.H_ID = SHOP.H_ID
+							AND SO_GOODS.S_ID = SHOP.S_ID
+							AND SO_GOODS.SHOP_ID = SHOP.SHOP_ID
+							AND SO_GOODS.H_ID = :H_ID
+							  AND SHOP.S_ID = CASE WHEN ISNULL(:S_ID, '') = '' THEN SHOP.S_ID ELSE ISNULL(:S_ID, '') END
+							  AND SHOP.SHOP_ID = CASE WHEN :SHOP_ID = 'ALL' THEN SHOP.SHOP_ID ELSE :SHOP_ID END
+							AND CONVERT(CHAR(4), SO_GOODS.SO_DT, 121) = :BT_NO
+							AND CONVERT(INT, CONVERT(CHAR(2), SO_GOODS.SO_DT, 101)) <= CONVERT(INT, :BT_MM)
+							AND SO_GOODS.LIVE_YN = 'Y'
+						 GROUP BY SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+								  CONVERT(CHAR(4), SO_GOODS.SO_DT, 121),   
+								  CONVERT(CHAR(2), SO_GOODS.SO_DT, 101) 
+					UNION ALL
+						 SELECT 
+							SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+							CONVERT(CHAR(4), SO_GOODS.SO_DT, 121) AS BT_YY,   
+							CONVERT(CHAR(2), SO_GOODS.SO_DT, 101)  AS BT_NO,   
+							0 AS STT_REAL_AMT,
+							0 AS BT_BSN_AMT,
+							0 AS EPSE_REAL_AMT,
+							ROUND(SUM(((SO_GOODS.SOG_REAL_AMT) / 1000)), 0) AS SO_EXCEPT_AMT,
+							0 AS M5_AMT ,
+							0 AS BT_BSN_REAL_AMT				
+						  FROM SO_GOODS WITH(NOLOCK), SHOP WITH(NOLOCK),
+								 (SELECT GOODS.H_ID, GOODS.S_ID, GD_ID 
+									 FROM GOODS WITH(NOLOCK), GOODS_MINOR WITH(NOLOCK)
+									WHERE GOODS_MINOR.H_ID = GOODS.H_ID
+									  AND GOODS_MINOR.S_ID = GOODS.S_ID
+									  AND GOODS_MINOR.SHOP_ID = GOODS.SHOP_ID
+									  AND GOODS_MINOR.GDMR_ID = GOODS.GDMR_ID
+									  AND GOODS_MINOR.SHOP_ID = 'ALL'
+									  AND GOODS_MINOR.INFO = 'M4') AS GDS
+						  WHERE SO_GOODS.H_ID = GDS.H_ID
+							AND SO_GOODS.S_ID = GDS.S_ID
+							AND SO_GOODS.GD_ID = GDS.GD_ID
+							AND SO_GOODS.H_ID = SHOP.H_ID
+							AND SO_GOODS.S_ID = SHOP.S_ID
+							AND SO_GOODS.SHOP_ID = SHOP.SHOP_ID
+							AND SO_GOODS.H_ID = :H_ID
+							AND SHOP.S_ID = CASE WHEN ISNULL(:S_ID, '') = '' THEN SHOP.S_ID ELSE ISNULL(:S_ID, '') END
+							AND SHOP.SHOP_ID = CASE WHEN :SHOP_ID = 'ALL' THEN SHOP.SHOP_ID ELSE :SHOP_ID END
+							AND CONVERT(CHAR(4), SO_GOODS.SO_DT, 121) = :BT_NO
+							AND CONVERT(INT, CONVERT(CHAR(2), SO_GOODS.SO_DT, 101)) <= CONVERT(INT, :BT_MM)
+							AND SO_GOODS.LIVE_YN = 'Y'
+						 GROUP BY SHOP_NM, 
+							shop.s_id,
+							shop.sort_no,
+								  CONVERT(CHAR(4), SO_GOODS.SO_DT, 121),   
+								  CONVERT(CHAR(2), SO_GOODS.SO_DT, 101) 
+				) AS A
+		GROUP BY SHOP_NM		,s_id		,sort_no, BT_NO
+		) AS B
+	GROUP BY SHOP_NM		,s_id		,sort_no
+" arguments=(("h_id", string),("s_id", string),("shop_id", string),("BT_NO", string),("BT_MM", string))  sort="s_id A sort_no A shop_nm A " )
+text(band=header alignment="2" text="매장명" border="0" color="33554432" x="187" y="20" height="60" width="677" html.valueishtml="0"  name=shop_nm_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="목표 매출" border="0" color="33554432" x="873" y="20" height="60" width="329" html.valueishtml="0"  name=bt_bsn_amt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="실매출" border="0" color="33554432" x="1815" y="20" height="60" width="347" html.valueishtml="0"  name=stt_amt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="실사입" border="0" color="33554432" x="2171" y="20" height="60" width="334" html.valueishtml="0"  name=epse_amt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="누적매출" border="0" color="33554432" x="2766" y="20" height="60" width="434" html.valueishtml="0"  name=sum_stt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="누적사입" border="0" color="33554432" x="3209" y="20" height="60" width="416" html.valueishtml="0"  name=sum_epse_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="0" text="S Id" border="0" color="33554432" x="3895" y="20" height="60" width="265" html.valueishtml="0"  name=s_id_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="0" text="Sort No" border="0" color="33554432" x="4169" y="20" height="60" width="2130" html.valueishtml="0"  name=sort_no_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="목표 예산" border="0" color="33554432" x="1211" y="20" height="60" width="343" html.valueishtml="0"  name=bt_repair_amt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="점유율" border="0" color="33554432" x="1563" y="20" height="60" width="247" html.valueishtml="0"  name=t_1 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="점유율" border="0" color="33554432" x="2514" y="20" height="60" width="247" html.valueishtml="0"  name=t_2 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="점유율" border="0" color="33554432" x="3634" y="20" height="60" width="251" html.valueishtml="0"  name=t_3 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=detail alignment="2" expression="GETROW()"border="0" color="0" x="5" y="28" height="92" width="174" format="[GENERAL]" html.valueishtml="0"  name=compute_2 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=1 alignment="0" tabsequence=10 border="0" color="0" x="187" y="28" height="92" width="677" format="[general]" html.valueishtml="0"  name=shop_nm visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.displayonly=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=4 alignment="1" tabsequence=32766 border="0" color="0" x="878" y="28" height="92" width="325" format="###,###,##0" html.valueishtml="0"  name=bt_bsn_amt visible="1" editmask.mask="###,###,##0" editmask.focusrectangle=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=5 alignment="1" tabsequence=32766 border="0" color="0" x="1216" y="28" height="92" width="338" format="###,###,##0" html.valueishtml="0"  name=bt_repair_amt visible="1" editmask.mask="###,###,##0" editmask.focusrectangle=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=detail alignment="2" expression="string(if  (bt_bsn_amt = 0, 0, ( bt_repair_amt / bt_bsn_amt * 100)), '#0.0') + '%'"border="0" color="33554432" x="1563" y="28" height="92" width="247" format="[GENERAL]" html.valueishtml="0"  name=compute_3 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=detail alignment="2" expression="string(if  ( sum_stt = 0, 0, (   sum_epse / sum_stt  * 100)), '#0.0') + '%' "border="0" color="0" x="3634" y="28" height="92" width="251" format="[GENERAL]" html.valueishtml="0"  name=compute_5 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=2 alignment="0" tabsequence=20 border="0" color="0" x="3899" y="28" height="92" width="261" format="[general]" html.valueishtml="0"  name=s_id visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=3 alignment="0" tabsequence=30 border="0" color="0" x="4174" y="28" height="92" width="2126" format="[general]" html.valueishtml="0"  name=sort_no visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=6 alignment="1" tabsequence=32766 border="0" color="0" x="1815" y="28" height="92" width="347" format="###,###,##0" html.valueishtml="0"  name=stt_amt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=7 alignment="1" tabsequence=32766 border="0" color="0" x="2171" y="28" height="92" width="334" format="###,###,##0" html.valueishtml="0"  name=epse_amt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=8 alignment="1" tabsequence=32766 border="0" color="0" x="2766" y="28" height="92" width="434" format="###,###,##0" html.valueishtml="0"  name=sum_stt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=9 alignment="1" tabsequence=32766 border="0" color="0" x="3209" y="28" height="92" width="416" format="###,###,##0" html.valueishtml="0"  name=sum_epse visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=detail alignment="2" expression="string(if  ( stt_amt = 0, 0, (   epse_amt / stt_amt * 100)), '#0.0') + '%' "border="0" color="0" x="2514" y="28" height="92" width="247" format="[GENERAL]" html.valueishtml="0"  name=compute_4 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="avg(bt_bsn_amt for all)"border="0" color="0" x="873" y="20" height="60" width="329" format="###,###,##0" html.valueishtml="0"  name=compute_1 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="avg(bt_repair_amt for all)"border="0" color="0" x="1211" y="20" height="60" width="343" format="###,###,##0" html.valueishtml="0"  name=compute_6 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(stt_amt for all)"border="0" color="33554432" x="1819" y="20" height="60" width="343" format="###,###,###" html.valueishtml="0"  name=compute_7 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(epse_amt for all)"border="0" color="33554432" x="2171" y="20" height="60" width="334" format="###,###,###" html.valueishtml="0"  name=compute_8 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(sum_stt for all)"border="0" color="33554432" x="2770" y="20" height="60" width="430" format="###,###,###" html.valueishtml="0"  name=compute_9 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(sum_epse for all)"border="0" color="33554432" x="3209" y="20" height="60" width="416" format="###,###,###" html.valueishtml="0"  name=compute_10 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+htmltable(border="1" )
+htmlgen(clientevents="1" clientvalidation="1" clientcomputedfields="1" clientformatting="0" clientscriptable="0" generatejavascript="1" encodeselflinkargs="1" netscapelayers="0" pagingmethod=0 generatedddwframes="1" )
+xhtmlgen() cssgen(sessionspecific="0" )
+xmlgen(inline="0" )
+xsltgen()
+jsgen()
+export.xml(headgroups="1" includewhitespace="0" metadatatype=0 savemetadata=0 )
+import.xml()
+export.pdf(method=0 distill.custompostscript="0" xslfop.print="0" )
+export.xhtml()
+ 

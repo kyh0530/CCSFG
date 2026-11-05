@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>방문객 유형 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerStyleRtv.jsx · 예전 화면 w_customer_style_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">방문객 유형 분석</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 방문객 유형 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>포스에서 고른 <b>손님 유형</b>(가족·회식 등)별로 방문과 매출을 볼 때</li>
+    <li>어떤 유형의 손님이 <b>무엇을 샀는지</b> 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 <b>방문 유형 분석</b> 또는 <b>구매 상품 분석</b>을 누릅니다.</li>
+    <li>브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·올해·이번달·지난달을 고를 수 있습니다.</li>
+    <li><b>구매 상품 분석</b>은 매장을 하나 고르고, <b>방문 유형</b>도 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 탭 결과가 엑셀로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>방문 유형 분석</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>방문 유형</td><td>손님 유형 이름. 유형을 고르지 않은 영수증은 '미등록'</td></tr>
+    <tr><td>방문 횟수</td><td>영수증 수</td></tr>
+    <tr><td>방문객수 (1ST·2ND)</td><td>손님 수</td></tr>
+    <tr><td>할인금액 · 매출금액</td><td>그 유형 손님의 할인과 매출. 옆 %는 전체에서 차지하는 비율</td></tr>
+  </table>
+
+  <h3>구매 상품 분석</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>상품</td><td>고른 유형의 손님이 산 상품. 판매 금액이 큰 순서</td></tr>
+    <tr><td>수량 · 판매 총액 · 할인 금액 · 판매 금액</td><td>상품별 합계와 비율</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>구매 상품 분석에서 방문 유형을 '!방문 유형 선택!' 그대로 두면 유형을 고르지 않은 영수증(미등록)의 상품이 나옵니다.</li>
+    <li>구매 상품 분석은 기간이 길면 오래 걸립니다. <b>한 달 이내</b>로 조회해 주세요.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>일 매출 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/DayBsnRtv.jsx (메뉴 m_54 → m_day_bsn_rtv) · 예전 화면 w_bsn_mst_day (양식 d_bm_day) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">일 매출 현황</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 일 매출 현황 · 최종 수정 2026-10-23</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>하루 동안 매장의 판매(영수증) 한 건 한 건을 볼 때</li>
+    <li>취소·반품된 판매와 결제 수단별 금액을 확인할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li><b>브랜드</b>와 <b>매장</b>을 고릅니다. 둘 다 꼭 골라야 합니다.</li>
+    <li><b>날짜</b>를 고릅니다. 처음에는 오늘입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><b>취소제외</b>를 고르면 취소된 판매가 빠집니다.</li>
+    <li>줄을 두 번 누르면 그 판매의 상품·할인·결제 내역이 나옵니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>주문 시간 · 결제 시간</td><td>날짜(일)와 시각. 예: 23일 12:30</td></tr>
+    <tr><td>총 판매금액</td><td>할인 전 판매 금액</td></tr>
+    <tr><td>단품 할인 · 주문 할인</td><td>상품마다 준 할인, 영수증 전체에 준 할인</td></tr>
+    <tr><td>매출 금액</td><td>할인을 뺀 매출. 예: 실매출 10,000 − 주문 할인 1,000 → 9,000</td></tr>
+    <tr><td>공급가액 · 세액 · 면세액</td><td>부가세를 뺀 금액, 부가세, 부가세가 없는 상품 금액</td></tr>
+    <tr><td>결제 금액</td><td>손님이 낸 금액 (현금·카드·상품권 등을 더한 것)</td></tr>
+    <tr><td>현/영</td><td>☑ = 현금영수증 발행</td></tr>
+    <tr><td>판매 형태 · 판매 구분</td><td>테이블·배달·포장 / 정상·반품·이동</td></tr>
+    <tr><td>취소 원인</td><td>취소할 때 고른 원인</td></tr>
+    <tr><td>상태</td><td>정상 또는 취소. 취소된 줄은 줄을 그어 보입니다</td></tr>
+    <tr><td>등록ID · 등록일 · 수정ID · 수정일</td><td>그 판매를 올린·고친 계정과 시각</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>맨 아래 합계에는 취소된 판매도 더해집니다. 단품 할인·객수·주문수·주문상품수 합계만 취소된 판매를 뺍니다.</li>
+    <li>칸이 많습니다. 칸 제목에서 마우스 오른쪽 버튼 → <b>이 컬럼 숨기기</b>로 줄이고, 표 안 오른쪽 버튼 → <b>리포트 저장</b>을 누르면 다음에도 그 모양으로 열립니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

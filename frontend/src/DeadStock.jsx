@@ -432,7 +432,6 @@ const DeadStock = ({ user, onClose }) => {
                   data={topData}
                   emptyMessage="조회 버튼을 눌러 데이터를 조회하세요."
                   excelName="C등급상품_Top20"
-                  showFooter={false}
                 />
               </div>
             </Card>

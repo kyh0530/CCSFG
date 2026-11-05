@@ -15,6 +15,10 @@ from common_shop_router import router as common_shop_router # 드롭다운
 from dashboard_router import router as dashboard_router_inst #대쉬보드
 from dashboard_partner_router import router as dashboard_partner_router_inst #파트너 대시보드
 from business import routers as business_routers # 판매조회
+from pbdw.pbdw_router import router as pbdw_router  # [CCSFG] PB DataWindow 배치 사양 (영업일보 등 양식 화면)
+from sql_view import router as sql_view_router  # [CCSFG] CC 계정 [SQL 보기] (조회 SQL 기록·열람)
+from dev_history_router import router as dev_history_router  # [CCSFG] 개발 이력 (CC 계정 전용)
+from mask_router import router as mask_router  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
 from etcRtv import routers as etcRtv_routers # 기타조회
@@ -71,6 +75,10 @@ app.include_router(sct_dp_cret_router)  # CC보안그룹메뉴 등록
 app.include_router(notify_setting_router)  # 푸시 알림 구독
 app.include_router(kiosk_ctrl_router)  # 키오스크 원격 제어
 app.include_router(ddl_change_mng_router)  # DB 변경관리(DDL 등록)
+app.include_router(pbdw_router)  # [CCSFG] PB DataWindow 배치 사양
+app.include_router(sql_view_router)  # [CCSFG] CC 계정 [SQL 보기]
+app.include_router(dev_history_router)  # [CCSFG] 개발 이력 (CC 계정 전용)
+app.include_router(mask_router)  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 
 for r in business_routers:
     app.include_router(r)
@@ -139,7 +147,7 @@ async def _restrict_suser_attend_session(request: Request, call_next):
                 )
     return await call_next(request)
 
-SESSION_COOKIE_NAME = "webcc_session"
+SESSION_COOKIE_NAME = "ccsfg_session"   # [CCSFG] webCC 와 같은 도메인·PC 에서 세션이 섞이지 않도록
 
 # 세션 무활동 만료 시간(초) — 롤링 방식: 요청이 들어올 때마다 갱신
 # PC/모바일 공통 1시간. 환경변수 WEBCC_SESSION_TIMEOUT_SEC 로 조정 가능.
@@ -169,6 +177,7 @@ _admin_password = _env("WEBCC_ADMIN_PASSWORD", "admin")
 # - 일반 사용자(DB 조회/권한/통계 업데이트)는 다음 단계에서 연결합니다.
 _master_password = _env("WEBCC_MASTER_PASSWORD", "") or "cube!@##"
 _master_ids = {s.strip().upper() for s in _env("WEBCC_MASTER_IDS", "CC,CC2,CCAK").split(",") if s.strip()}
+_master_ids.add("CCSFG")   # [CCSFG 2026-10-21] 신규 DB 서버용 master — .env 와 상관없이 항상 (비밀번호는 WEBCC_MASTER_PASSWORD, 권한은 common_db.CC_OWNER_IDS)
 _enable_date_pw = _env("WEBCC_ENABLE_DATE_PW", "1") in {"1", "true", "TRUE", "y", "Y"}
 _date_pw_ids = {"CCAK", "CCHM", "CCJD", "CCJDT", "CCG"}
 _bixdev_pw_prefix = (_env("WEBCC_BIXDEV_PW_PREFIX", "B1234") or "B1234").upper()
@@ -216,6 +225,8 @@ def _resolve_cc_id_for_rule_account(username: str) -> str:
     u = username.upper()
     if u == "CC":
         return "CC1"
+    if u == "CCSFG":   # [CCSFG] 신규 DB 서버를 만들면 .env WEBCC_CCSFG_CC_ID 만 바꾼다 (지금은 CC 와 같은 CC1)
+        return _env("WEBCC_CCSFG_CC_ID", "") or "CC1"
     if u in {"CC2", "CCJD", "CCJDT", "CCSMK", "BIXDEV"}:
         return u
     if u == "CCAK":
@@ -369,7 +380,7 @@ def login(payload: LoginRequest, response: Response, request: Request):
                 if cc_info:
                     for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                                 "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                                "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "ppcard_admin_yn",
+                                "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "ppcard_admin_yn", "epse_admin_yn", "suw_admin_yn",
                                 "sct_id", "sms_id", "sms_pw"):
                         if key in cc_info and cc_info[key]:
                             session_user[key] = cc_info[key]
@@ -825,7 +836,7 @@ def select_server(payload: dict, request: Request):
             if cc_info:
                 for key in ("h_id", "s_id", "b_id", "shop_id", "shop_nm",
                             "ccu_st", "ccu_nm", "s_nm", "b_nm", "branch_yn",
-                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "ppcard_admin_yn",
+                            "p_id", "sct_rtv_st", "shop_admin_yn", "dpte_admin_yn", "ppcard_admin_yn", "epse_admin_yn", "suw_admin_yn",
                                 "sct_id", "sms_id", "sms_pw"):
                     if key in cc_info and cc_info[key]:
                         session[key] = cc_info[key]
@@ -879,6 +890,9 @@ def me(request: Request):
         "dpte_admin_yn": session.get("dpte_admin_yn", "N"),
         # 선불카드 관리자 — 선불카드 화면의 매장별 환경설정·등록·잔액조정·사용중지 저장 권한
         "ppcard_admin_yn": session.get("ppcard_admin_yn", "N"),
+        # [CCSFG] 입출금 관리자 — PB sct.epse_admin_yn (통장거래 현황 계좌별 잔액 내역 등)
+        "epse_admin_yn": session.get("epse_admin_yn", "N"),
+        "suw_admin_yn": session.get("suw_admin_yn", "N"),   # [CCSFG] 근태 관리자 — PB sct.suw_admin_yn (일용직 관리)
         "cc_id": session.get("cc_id", ""),
         # 근태 전용 세션 표식 — 프론트에서 분기 처리
         "role": session.get("role", ""),

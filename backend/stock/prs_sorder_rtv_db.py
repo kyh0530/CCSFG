@@ -1,3 +1,4 @@
+from common_db import build_shop_seek_filter  # [CCSFG 2026-10-22] 매장 ALL → 브랜드 매장 IN
 """prs_sorder_rtv_db.py - 매장 입고 조회"""
 
 from decimal import Decimal
@@ -10,10 +11,9 @@ def fetch_sorder_list(conn, h_id, s_id, shop_id, from_dt, to_dt):
     from_dt_str = from_dt.isoformat() if hasattr(from_dt, 'isoformat') else str(from_dt)
     to_dt_str = to_dt.isoformat() if hasattr(to_dt, 'isoformat') else str(to_dt)
 
-    shop_cond = "AND so.shop_id = ?" if shop_id and shop_id != 'ALL' else ""
+    shop_cond, shop_p = build_shop_seek_filter(conn, h_id, s_id, shop_id, "so.shop_id")   # [CCSFG 2026-10-22 성능] 매장 ALL → 브랜드 매장 IN
     params = [h_id, s_id]
-    if shop_id and shop_id != 'ALL':
-        params.append(shop_id)
+    params.extend(shop_p)
     params += [from_dt_str, to_dt_str]
 
     query = f"""
@@ -61,10 +61,9 @@ def fetch_sorder_summary(conn, h_id, s_id, shop_id, from_dt, to_dt):
     from_dt_str = from_dt.isoformat() if hasattr(from_dt, 'isoformat') else str(from_dt)
     to_dt_str = to_dt.isoformat() if hasattr(to_dt, 'isoformat') else str(to_dt)
 
-    shop_cond = "AND so.shop_id = ?" if shop_id and shop_id != 'ALL' else ""
+    shop_cond, shop_p = build_shop_seek_filter(conn, h_id, s_id, shop_id, "so.shop_id")   # [CCSFG 2026-10-22 성능] 매장 ALL → 브랜드 매장 IN
     params = [h_id, s_id]
-    if shop_id and shop_id != 'ALL':
-        params.append(shop_id)
+    params.extend(shop_p)
     params += [from_dt_str, to_dt_str]
 
     query = f"""

@@ -65,7 +65,7 @@ def _find_accdt_candidates(acc_cur, h_id: str, s_id: str, biz_digits: str) -> li
         SELECT SHOP_ACCDT_ID, SHOP_NM, SHOP_ID, ISNULL(SHOP_ID_SPLIT_NO, 0),
                ISNULL(H_ID, ''), ISNULL(S_ID, ''), ISNULL(LIVE_YN, 'N')
           FROM SHOP WITH(NOLOCK)
-         WHERE ISNULL(SHOP_ACCDT_ID, '') <> ''
+         WHERE SHOP_ACCDT_ID IS NOT NULL AND SHOP_ACCDT_ID <> ''
            AND REPLACE(REPLACE(REPLACE(ISNULL(SHOP_ID, ''), '-', ''), ' ', ''), '.', '') = ?
          ORDER BY SHOP_ID_SPLIT_NO
     """, (biz_digits,))

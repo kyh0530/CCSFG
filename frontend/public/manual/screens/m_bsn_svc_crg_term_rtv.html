@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>봉사료 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnSvcCrgTermRtv.jsx · 예전 화면 w_bsn_svc_crg_term_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">봉사료 분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 봉사료 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>봉사료가 얼마나 팔렸는지 볼 때</li>
+    <li>봉사료 내역서·지급대장·친필서명 확인서를 인쇄할 때</li>
+    <li>직원에게 준 봉사료를 달마다 적어 둘 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <h3>봉사료 판매 내역 보기</h3>
+  <ol>
+    <li>위쪽 탭에서 <b>봉사료 분석</b>을 누릅니다.</li>
+    <li>브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 표 맨 아래에 합계가 나옵니다.</li>
+    <li>표 안에서 마우스 <b>오른쪽 버튼</b> → <b>엑셀 전환</b>을 누르면 엑셀 파일로 저장됩니다.</li>
+  </ol>
+
+  <h3>양식 인쇄하기</h3>
+  <ol>
+    <li>위쪽 탭에서 <b>봉사료 양식</b>을 누릅니다.</li>
+    <li>어떤 양식을 뽑을지 고릅니다.<ul><li><b>매장별</b>: 기간을 고르고 조회합니다. 판매마다 봉사료·결제금액·현금·카드와 손으로 서명할 칸 4개가 나옵니다.</li><li><b>직원 월별</b>: 매장 하나와 달을 고르고 조회합니다. <b>봉사료 지급대장</b>이 나옵니다. 아래 '지급 적기'에서 적어 둔 내용으로 만들어집니다.</li><li><b>직원(친필서명)</b>: 조회하지 않아도 됩니다. 받는 사람이 직접 쓰는 빈 확인서입니다.</li></ul></li>
+    <li><span class="btn go">🖨️ 인쇄</span>를 누릅니다. 양식 부분만 인쇄됩니다. 매장별은 가로, 나머지는 세로로 나옵니다.</li>
+  </ol>
+
+  <h3>직원에게 준 봉사료 적기</h3>
+  <ol>
+    <li>위쪽 탭에서 <b>봉사료 지급 등록</b>을 누릅니다.</li>
+    <li>브랜드와 <b>매장 하나</b>, 지급한 달을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">👤 직원 불러오기</span>를 누릅니다. 이름이나 사번으로 찾아 여러 명을 체크하고 <span class="btn go">추가</span>를 누릅니다. 그만둔 직원도 '퇴사'로 표시되어 나옵니다.</li>
+    <li>추가된 줄에 <b>금액</b>을 넣습니다. 필요하면 <b>Memo</b>도 씁니다. <b>원천징수액</b>(금액의 5.5%)은 저절로 계산됩니다.</li>
+    <li><span class="btn">저장</span>을 누르고 확인합니다.</li>
+    <li>고칠 때는 금액·Memo·사용 여부를 바꾸고 <span class="btn">저장</span>을 누릅니다. 지울 때는 줄을 고르고 <span class="btn">삭제</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>봉사료 분석 탭</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>봉사료</td><td>본사 상품 중 <b>봉사료로 정해 둔 상품</b>의 판매입니다.</td></tr>
+    <tr><td>금액</td><td>상품 구분이 '일반'이면 봉사료 금액, 그 밖에는 실제 매출 금액입니다.</td></tr>
+  </table>
+
+  <h3>봉사료 지급 등록 탭</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>봉사료 합계 금액</td><td>그달 마감 매출의 봉사료를 모두 더한 금액</td></tr>
+    <tr><td>지급 합계 금액</td><td>그달 직원들에게 준 금액의 합</td></tr>
+    <tr><td>잔액</td><td>봉사료 합계 − 지급 합계. <b>빨간색</b>이면 봉사료보다 더 많이 준 것입니다.</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>지급 등록은 <b>매장을 하나</b> 골라야 저장됩니다. 봉사료 지급대장 인쇄도 매장 하나를 골라야 합니다.</li>
+    <li>금액이 비어 있거나 0 인 줄이 있으면 저장되지 않습니다. "○○ 님의 금액을 입력하세요" 안내가 나옵니다.</li>
+    <li>같은 달에 같은 직원은 한 번만 적을 수 있습니다. "이미 등록된 직원입니다" 안내가 나옵니다.</li>
+    <li>Memo 는 한글 100자(영문·숫자 200자)까지 들어갑니다. 칸에 마우스를 올리면 안내가 보입니다.</li>
+    <li>저장하지 않고 다시 조회하면 저장할지 묻는 창이 뜹니다.</li>
+    <li>아직 저장하지 않은 줄은 삭제할 때 묻지 않고 바로 빠집니다.</li>
+    <li>지급 등록 탭에서 매장을 바꾸면 그 매장으로 저절로 다시 조회합니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

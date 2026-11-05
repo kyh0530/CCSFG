@@ -5,6 +5,7 @@ BIZ_COST_MST의 avg_monthly_sales, avg_bill_amt 활용
 """
 from decimal import Decimal
 import pyodbc
+from common_db import apply_shop_seek_sql, ym_bounds  # [CCSFG 2026-10-26] 매장 목록 IN · 월 → 날짜 범위 (원장 Seek)
 
 
 def _convert_row(columns, row):
@@ -68,7 +69,8 @@ def fetch_my_monthly(conn: pyodbc.Connection,
                      h_id: str, s_id: str, shop_id: str, ym: str):
     """당월 순매출(sb_real_amt - sb_dst_amt), 영수증 건수, 빌단가, 영업일수"""
     cur = conn.cursor()
-    cur.execute("""
+    fm, nx = ym_bounds(ym)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, """
         SELECT ISNULL(SUM(sb_real_amt - sb_dst_amt), 0) AS real_amt,
                ISNULL(SUM(sb_ord_cnt), 0)      AS bill_cnt,
                COUNT(DISTINCT bsn_dt)           AS bsn_days
@@ -77,8 +79,8 @@ def fetch_my_monthly(conn: pyodbc.Connection,
           AND  s_id = ?
           AND  shop_id = CASE ISNULL(?, 'ALL')
                            WHEN 'ALL' THEN shop_id ELSE ? END
-          AND  CONVERT(VARCHAR(6), bsn_dt, 112) = ?
-    """, h_id, s_id, shop_id, shop_id, ym)
+          AND  bsn_dt >= ? AND bsn_dt < ?
+    """, [h_id, s_id, shop_id, shop_id, fm, nx]))
     columns = [desc[0] for desc in cur.description]
     row = cur.fetchone()
     if not row:
@@ -108,7 +110,7 @@ def fetch_monthly_trend(conn: pyodbc.Connection,
     start_ym = f"{start_year}{start_month:02d}"
 
     cur = conn.cursor()
-    cur.execute("""
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, """
         SELECT CONVERT(VARCHAR(6), bsn_dt, 112) AS ym,
                ISNULL(SUM(sb_real_amt - sb_dst_amt), 0) AS real_amt,
                ISNULL(SUM(sb_ord_cnt), 0)        AS bill_cnt,
@@ -118,10 +120,9 @@ def fetch_monthly_trend(conn: pyodbc.Connection,
           AND  s_id = ?
           AND  shop_id = CASE ISNULL(?, 'ALL')
                            WHEN 'ALL' THEN shop_id ELSE ? END
-          AND  CONVERT(VARCHAR(6), bsn_dt, 112) >= ?
-          AND  CONVERT(VARCHAR(6), bsn_dt, 112) <= ?
+          AND  bsn_dt >= ? AND bsn_dt < ?
         GROUP BY CONVERT(VARCHAR(6), bsn_dt, 112)
-    """, h_id, s_id, shop_id, shop_id, start_ym, ym)
+    """, [h_id, s_id, shop_id, shop_id, ym_bounds(start_ym)[0], ym_bounds(ym)[1]]))
     rows = _fetch_all(cur)
 
     # 빌단가, 일평균 계산

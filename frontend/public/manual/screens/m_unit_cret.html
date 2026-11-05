@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>단위 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/UnitCret.jsx · 예전 화면 w_unit_cret (d_unit_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">단위 등록</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › 단위 등록 · 최종 수정 2026-10-28</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>상품에 쓰는 단위(개·박스·kg 등)를 새로 만들거나 이름을 바꿀 때</li>
+    <li>재고·발주에 쓰는 단위를 정할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li><b>브랜드</b>를 고릅니다(꼭 골라야 합니다). 매장이 '전체'면 브랜드 공통 단위입니다. 화면을 열면 바로 조회됩니다.</li>
+    <li>새 단위는 <span class="btn">신규</span>를 누르고 <b>단위 명칭</b>을 넣습니다. 이름은 꼭 넣어야 합니다.</li>
+    <li><b>ID</b>는 비워 두면 저장할 때 A00001 처럼 자동으로 붙습니다.</li>
+    <li>쓸 곳을 체크합니다: <b>기본</b>(대표 단위), <b>재고</b>, <b>발주</b>. 쓰지 않을 단위는 <b>사용</b>을 끕니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>기본</td><td>대표 단위. 한 단위만 고를 수 있습니다(다른 단위를 체크하면 원래 것은 풀립니다)</td></tr>
+    <tr><td>재고 · 발주</td><td>재고 관리·발주에 쓰는 단위</td></tr>
+    <tr><td>사용</td><td>끄면 목록에서 숨겨집니다. '전체조회'를 켜면 다시 보입니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>단위는 지울 수 없습니다. 쓰지 않으면 <b>사용</b>을 끄세요.</li>
+    <li>저장된 단위의 ID 는 바꿀 수 없습니다.</li>
+    <li>단위 명칭은 한글 15자, 메모는 한글 100자까지 넣을 수 있습니다.</li>
+    <li>매장 계정은 내 매장 단위만 다룰 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

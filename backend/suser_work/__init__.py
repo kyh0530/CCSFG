@@ -14,6 +14,9 @@ from suser_work.suser_work_skd_cret_router import router as suser_work_skd_cret_
 from suser_work.suser_work_mon_router import router as suser_work_mon_router  # 직원근무표
 from suser_work.suser_work_cret_router import router as suser_work_cret_router  # 출퇴근보정등록
 from suser_work.attend_router import router as attend_router  # 모바일 출퇴근(지오펜싱)
+from suser_work.sua_cret_router import router as sua_cret_router  # [CCSFG] 일용직 관리
+from suser_work.suw_cret_router import router as suw_cret_router  # [CCSFG] 근태 일정 등록
+from suser_work.suser_salary_analysis_router import router as suser_salary_analysis_router  # [CCSFG] 인건비 관리
 
 routers = [
     suser_common_router,
@@ -27,4 +30,7 @@ routers = [
     suser_work_mon_router,
     suser_work_cret_router,
     attend_router,
+    sua_cret_router,
+    suw_cret_router,
+    suser_salary_analysis_router,
 ]

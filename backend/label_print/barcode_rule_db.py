@@ -91,7 +91,7 @@ def save_rule(
 
     cur = conn.cursor()
     cur.execute(
-        "SELECT 1 FROM ID_ENV WHERE H_ID=? AND S_ID=? AND SHOP_ID=? AND IDE_NO=?",
+        "SELECT 1 FROM ID_ENV WITH(NOLOCK) WHERE H_ID=? AND S_ID=? AND SHOP_ID=? AND IDE_NO=?",
         (h_id, s_id, shop_id, IDE_NO_AUTO_BARCODE),
     )
     exists = cur.fetchone() is not None

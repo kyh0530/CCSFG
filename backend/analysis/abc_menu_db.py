@@ -1,4 +1,5 @@
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 
@@ -54,7 +55,7 @@ def fetch_abc_menu(
     params = (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
 
     cur = conn.cursor()
-    cur.execute(sql, params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))
     columns = [d[0] for d in cur.description]
     rows = cur.fetchall()
 

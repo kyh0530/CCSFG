@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장 자산 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ShopAssetCret.jsx · 예전 화면 w_shop_asset_cret (d_shop_select_rtv · d_shop_asset_cret · d_common_cret_asset) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">매장 자산 등록</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 매장 자산 등록 · 최종 수정 2026-10-29</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장마다 가진 자산(냉장고·POS 등)의 수량과 금액을 적어 둘 때</li>
+    <li>모든 매장에 똑같이 넣을 기본 자산 목록을 정할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 매장 자산 등록</h2>
+  <ol>
+    <li>브랜드를 고르고 <span class="btn go">조회</span>를 누릅니다. 왼쪽에 매장, 오른쪽에 자산이 나옵니다.</li>
+    <li>왼쪽에서 매장을 누르면 오른쪽에 그 매장 자산만 보입니다. '전체 조회'를 누르면 모든 매장 자산이 보입니다.</li>
+    <li>매장을 고르고 <span class="btn">신규</span>를 누릅니다. 기본 자산 중 그 매장에 없는 것이 먼저 한꺼번에 채워집니다. 다 있으면 빈 줄이 생깁니다.</li>
+    <li>ID·자산명(꼭 넣어야 합니다), 수량·금액·별칭 등을 넣고 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</li>
+  </ol>
+  <p>위쪽 ID·자산명·별칭 칸에 정확히 넣으면 그 자산만 봅니다. '전체조회'를 끄면 사용 중인 자산만 봅니다.</p>
+
+  <h2>따라 하기 — 기본자산 등록</h2>
+  <ol>
+    <li><b>기본자산 등록</b> 탭을 누릅니다.</li>
+    <li><span class="btn">신규</span>로 줄을 더하고 기본ID·명칭(꼭 넣어야 합니다)을 넣은 뒤 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>여기 등록한 자산은 매장 자산 등록에서 [신규]를 누를 때 매장마다 채워집니다.</li>
+  </ol>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>자산 삭제와 기본자산 등록·수정·삭제는 관리자·대리점·본사 계정 또는 매장관리자만 할 수 있습니다.</li>
+    <li>매장 계정은 내 매장 자산만 봅니다.</li>
+    <li>같은 매장에 같은 ID 는 두 번 넣을 수 없습니다. 자산명·별칭은 한글 50자까지 넣을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

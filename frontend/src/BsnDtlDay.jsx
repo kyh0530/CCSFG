@@ -16,6 +16,8 @@ import { useAbort } from './fetchUtils';
  *   Tab3 dw_3  결제 상세  (d_bc_day.srd → bsn_crg)
  *
  * 그리드 기능(정렬, 드래그, 숨김, 엑셀, 레이아웃 저장 등)은 DataGrid가 처리.
+ * 2026-10-23 PB 칸 보정(docs/ccsfg-compare-bsn.md #2): 상품 — 할인 비율·전체 할인(Y/N)·고객ID·주문 순서·Memo·대표상품명·그룹상품명·분류1~4,
+ *   결제 — 매입사 ID·입금내역·Memo, 할인 — 고객ID (PB d_bg_day·d_bc_day·d_bd_day 보이는 칸)
  */
 
 const MENU_ID = 'm_bsn_dtl_day';
@@ -44,6 +46,7 @@ const GOODS_COLUMNS = [
   { key: 'bg_uc',          label: '단가',          width: 80,  align: 'right', type: 'num', noSum: true },
   { key: 'bg_amt',         label: '합계',          width: 90,  align: 'right', type: 'num' },
   { key: 'bg_gd_dst_amt',  label: '단품할인',      width: 80,  align: 'right', type: 'num' },
+  { key: 'dst_per',        label: '할인 비율',     width: 65,  align: 'right', type: 'num', noSum: true },
   { key: 'bg_dst_amt',     label: '전체할인',      width: 80,  align: 'right', type: 'num' },
   { key: 'bg_real_amt',    label: '판매금액',      width: 90,  align: 'right', type: 'num' },
   { key: 'bg_vos_amt',     label: '공급가액',      width: 80,  align: 'right', type: 'num' },
@@ -55,11 +58,21 @@ const GOODS_COLUMNS = [
   { key: 'bg_apl_tax_amt', label: '실세액',        width: 75,  align: 'right', type: 'num' },
   { key: 'bg_svc_crg_amt', label: '봉사료',        width: 75,  align: 'right', type: 'num' },
   { key: 'stb_id',         label: '테이블',        width: 70,  align: 'center' },
+  { key: 'cs_id',          label: '고객ID',        width: 90,  align: 'center' },
+  { key: 'bg_ord_sort_no', label: '주문 순서',     width: 65,  align: 'right'  },
+  { key: 'bg_dst_yn',      label: '전체 할인',     width: 65,  align: 'center', format: v => v === 'Y' ? '✔' : '' },
   { key: 'bg_ord_pos_id',  label: '주문POS',       width: 80,  align: 'center' },
   { key: 'bg_mod_pos_id',  label: '변경POS',       width: 80,  align: 'center' },
   { key: 'del_id',         label: '취소원인',      width: 80,  align: 'center' },
   { key: 'dst_id',         label: '할인원인',      width: 80,  align: 'center' },
   { key: 'bg_bill_msg',    label: '메시지',        width: 160, align: 'left'   },
+  { key: 'memo',           label: 'Memo',          width: 140, align: 'left'   },
+  { key: 'goods_gd_kr_nm',         label: '대표상품명', width: 120, align: 'left' },
+  { key: 'goods_gd_unit_nm',       label: '그룹상품명', width: 120, align: 'left' },
+  { key: 'goods_gd_keep_desc',     label: '분류1',      width: 90,  align: 'left' },
+  { key: 'goods_gd_origin_nm',     label: '분류2',      width: 90,  align: 'left' },
+  { key: 'goods_gd_region_nm',     label: '분류3',      width: 90,  align: 'left' },
+  { key: 'goods_gd_region_dtl_nm', label: '분류4',      width: 90,  align: 'left' },
   { key: 'live_yn',        label: '상태',          width: 50,  align: 'center',
     format: v => v === 'N' ? '취소' : '' },
   { key: 'shop_id',        label: '매장ID',        width: 70,  align: 'center' },
@@ -84,6 +97,7 @@ const DISCOUNT_COLUMNS = [
   { key: 'bd_per',     label: '비율',       width: 55,  align: 'right', noSum: true },
   { key: 'bd_uc',      label: '할인단가',   width: 90,  align: 'right', type: 'num', noSum: true },
   { key: 'bd_qty',     label: '할인수',     width: 60,  align: 'right', type: 'num' },
+  { key: 'cs_id',      label: '고객ID',     width: 90,  align: 'center' },
   { key: 'bd_ccl_yn',  label: '취소',       width: 50,  align: 'center',
     format: v => v === 'Y' ? '✔' : '' },
   { key: 'bd_apv_yn',  label: '외부승인',   width: 65,  align: 'center',
@@ -124,6 +138,7 @@ const CHARGE_COLUMNS = [
 //  { key: 'bc_taxf_amt',    label: '면세금액',   width: 80,  align: 'right', type: 'num' },
 //  { key: 'bc_svc_crg_amt', label: '봉사료',     width: 75,  align: 'right', type: 'num' },
 //  { key: 'bc_pnt_amt',     label: '포인트',     width: 75,  align: 'right', type: 'num' },
+  { key: 'acq_id',         label: '매입사 ID',  width: 80,  align: 'center' },
   { key: 'acq_nm',         label: '매입사',     width: 100, align: 'left'   },
   { key: 'isu_nm',         label: '발급사',     width: 100, align: 'left'   },
   { key: 'bc_card_nb',     label: '카드번호',   width: 140, align: 'center' },
@@ -136,6 +151,8 @@ const CHARGE_COLUMNS = [
   { key: 'onl_nm',         label: '온라인',     width: 80,  align: 'center' },
   { key: 'bc_biz_no',      label: '사업자번호', width: 110, align: 'center' },
   { key: 'bc_bill_no',     label: '영수증번호', width: 100, align: 'center' },
+  { key: 'bc_otd_nm',      label: '입금내역',   width: 120, align: 'left'   },
+  { key: 'memo',           label: 'Memo',       width: 140, align: 'left'   },
   { key: 'shop_id',        label: '매장ID',     width: 70,  align: 'center' },
 ];
 

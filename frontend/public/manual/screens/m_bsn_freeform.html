@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>영업일보 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnFreeform.jsx · 예전 화면 w_bsn_freeform -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">영업일보</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 영업일보 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>하루 또는 기간의 매출·시재·결제·사입·근무를 <b>예전과 같은 일보 양식</b>으로 보고 인쇄할 때</li>
+    <li>금일마감시재·특이사항을 적고 <b>마감</b>할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <h3>SH 일보 보기 (신화푸드 기본)</h3>
+  <ol>
+    <li>위쪽 탭에서 <b>영업일보</b>를 누릅니다. 신화푸드 본사 계정은 처음부터 <b>SH 일보</b>가 골라져 있습니다.</li>
+    <li>매장과 날짜를 고르고 <span class="btn go">조회</span>를 누릅니다. 날짜는 처음에 <b>어제</b>입니다.</li>
+    <li><b>노란 칸</b>을 누르면 세부 내역 창이 열립니다. 예: 당월 매출, 할인금액, 봉사료, 현금수입계, 선불카드, 포인트, 외상금, 상품권, 사입 당일/당월/전월.</li>
+    <li>지출 표를 누르면 입출금 현황, 근무현황 표를 누르면 근태 현황이 열립니다.</li>
+    <li>세부 내역 창에서도 기간을 바꿔 다시 조회할 수 있습니다. 사입 당일은 대분류·소분류·거래처로 거를 수 있습니다.</li>
+  </ol>
+
+  <h3>시재·특이사항 적고 마감하기</h3>
+  <ol>
+    <li><b>현금실잔액</b> 칸을 눌러 금일마감시재를 넣습니다(숫자만).</li>
+    <li><b>6. 기타 보고사항</b> 칸을 눌러 특이사항을 씁니다.</li>
+    <li><span class="btn">저장</span>을 눌러야 저장됩니다. 저장하지 않은 입력이 있으면 탭 옆에 표시가 나옵니다.</li>
+    <li><span class="btn">마감</span>을 누르면 그날 영업일보를 마감합니다. "마감 처리했습니다." 안내가 나옵니다.</li>
+    <li><span class="btn">🖨 인쇄</span>로 양식을 인쇄합니다.</li>
+  </ol>
+
+  <h3>기간으로 보기</h3>
+  <ol>
+    <li>위쪽 탭에서 <b>영업일보[기간별]</b>을 누릅니다. 처음에는 <b>BJ 영업일보</b>가 골라져 있습니다.</li>
+    <li>기간을 고릅니다. 처음에는 어제 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. <span class="btn">엑셀</span>은 양식과 각 표를 시트별로 저장합니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>양식 고르기</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>영업일보 탭</td><td>CC 기본 일보 · <b>SH 일보</b> · MPK 일보 · DR 일보 · ART · ART_DETAIL</td></tr>
+    <tr><td>영업일보[기간별] 탭</td><td>AK 일보 · BJ 영업일보 · HIS 영업일보2 · DSB 영업일보2 · KIHA 영업일보</td></tr>
+  </table>
+
+  <h3>다른 양식에서 할 수 있는 것</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>CC 기본 일보</td><td>할인내역·상품분류·상품·근태·시재 중 체크한 표만 차례로 붙어 나옵니다. 끝 날짜도 고를 수 있습니다.</td></tr>
+    <tr><td>ART · ART_DETAIL</td><td>제목·머릿말·꼬릿말 칸을 눌러 쓰고 저장합니다. 그날 제목이 비어 있으면 이전 날짜 제목을 보여 줍니다(저장해야 그날 제목이 됩니다). 매장 전체로도 조회됩니다.</td></tr>
+    <tr><td>DR 일보</td><td>[영업일보 정보 입력]에서 날씨·기온·미세먼지·특이사항·월 목표금액을 넣습니다. 바로 저장됩니다.</td></tr>
+    <tr><td>BJ · HIS (기간별)</td><td>매장 전체로도 조회됩니다. HIS 는 일자별/기간별을 고릅니다.</td></tr>
+  </table>
+
+  <h3>SH 일보 칸</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>일치여부</td><td>포스현금잔액(전일현금잔액 + 현금수입계 − 현금지출계)과 현금실잔액이 같으면 '일치'</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>매장은 꼭 골라야 합니다. 단, ART·ART_DETAIL·BJ·HIS 는 매장 전체로도 됩니다.</li>
+    <li>마감한 날은 저장·마감을 할 수 없습니다. "마감이 완료되었습니다…" 안내가 나옵니다.</li>
+    <li>본사 설정에서 마감 관리를 쓰지 않으면 마감 버튼을 눌러도 바뀌는 것이 없습니다. 예전 프로그램과 같습니다.</li>
+    <li>SH 일보는 마감 매출로 만듭니다. 그날 마감 매출이 없으면 "조회된 자료가 없습니다."가 나옵니다.</li>
+    <li>HIS 영업일보는 다른 본사 전용 양식이라 "영업일보 유형이 다릅니다."가 나옵니다.</li>
+    <li>입력 칸 아래에 넣을 수 있는 글자 수가 보입니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다. 예: 봉사료가 없으면 빈칸.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

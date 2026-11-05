@@ -1,0 +1,79 @@
+/* ============================================
+   CCSFG 로그인 (Login.jsx) — 시안 docs/design/ccsfg-design-v2.html 로그인 B안
+   · 왼쪽: CI 다크 그린 + 금색 가는 선 배경(assets/login-bg.svg) + 홈페이지 소개 문구·사업 영역
+   · 오른쪽: 메뉴판식 이중 테두리 로그인 카드
+   · 색·글꼴 토큰은 sfg-theme.css (--sfg-*)
+   ============================================ */
+
+.lg-root { --gold: #C9B48A; --gold-deep: #A8925F; --line: #E6DFD2;
+  display: flex; min-height: 100vh; background: #FAF7F1; font-family: var(--sfg-font); color: var(--sfg-text); }
+
+/* ── 왼쪽 ── */
+.lg-left { flex: 1.25; position: relative; overflow: hidden; background: var(--sfg-primary); color: #EFE9DD;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 44px 64px 0; }
+.lg-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; pointer-events: none; }
+.lg-top, .lg-copy, .lg-biz { position: relative; z-index: 1; }
+.lg-top { display: flex; align-items: baseline; gap: 16px; }
+.lg-wordmark { font-family: var(--sfg-font); font-weight: 800; font-size: 30px; letter-spacing: 2px; color: #F4EFE4; }
+.lg-group { font-size: 11px; letter-spacing: 5px; color: var(--gold); }
+.lg-copy { margin-top: -150px; }
+.lg-rule { display: flex; align-items: center; gap: 14px; max-width: 360px;
+  color: var(--gold); font-family: var(--sfg-font); font-size: 13px; letter-spacing: 3px; }
+.lg-rule i { flex: 1; height: 1px; background: var(--gold); opacity: .5; }
+.lg-copy h2 { margin-top: 22px; font-family: var(--sfg-font); font-weight: 800; font-size: 46px; line-height: 1.35;
+  color: #F7F2E8; letter-spacing: -.5px; }
+.lg-copy p { margin-top: 18px; font-size: 14px; line-height: 1.9; color: rgba(239,233,221,.72); }
+.lg-biz { display: flex; margin: 0 -64px; padding: 18px 64px 40px; border-top: 1px solid rgba(201,180,138,.35);
+  background: linear-gradient(180deg, rgba(24,66,33,.82), var(--sfg-primary) 60%); }
+.lg-biz div { flex: 1; padding-right: 18px; }
+.lg-biz div + div { padding-left: 18px; border-left: 1px solid rgba(201,180,138,.25); }
+.lg-biz b { display: block; font-family: var(--sfg-font); font-size: 15px; color: var(--gold); font-weight: 800; letter-spacing: 1px; }
+.lg-biz span { display: block; margin-top: 6px; font-size: 11.5px; color: rgba(239,233,221,.6); line-height: 1.6; }
+
+/* ── 오른쪽 ── */
+.lg-right { width: 500px; flex-shrink: 0; position: relative; display: flex; align-items: center; justify-content: center; }
+.lg-card { width: 360px; padding: 34px 34px 26px; background: #fff; text-align: center;
+  border: 1px solid var(--line); outline: 1px solid var(--line); outline-offset: 6px;
+  opacity: 0; transform: translateY(12px); transition: opacity .6s ease, transform .6s cubic-bezier(.16,1,.3,1); }
+.lg-card.mounted { opacity: 1; transform: none; }
+.lg-orn { display: flex; align-items: center; gap: 12px; color: var(--gold-deep); font-size: 11px; letter-spacing: 3px; }
+.lg-orn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.lg-orn.small { margin-bottom: 10px; font-size: 10px; }
+.lg-sys { margin-top: 18px; font-size: 11px; letter-spacing: 6px; color: var(--sfg-gray); }
+.lg-card h1 { margin-top: 8px; font-family: var(--sfg-font); font-size: 26px; font-weight: 800; color: var(--sfg-primary); letter-spacing: 1px; }
+.lg-field { margin-top: 22px; text-align: left; }
+.lg-field label { display: block; font-size: 11px; letter-spacing: 2px; color: var(--sfg-gray); font-weight: 700; }
+.lg-field input { width: 100%; height: 38px; border: none; border-bottom: 1px solid #D9D1C3; background: transparent;
+  font-size: 15px; font-family: inherit; padding: 0 2px; color: var(--sfg-text); }
+.lg-field input::placeholder { color: #CFC8BC; font-size: 13px; }
+.lg-field input:focus { outline: none; border-bottom: 1.5px solid var(--gold-deep); }
+.lg-opts { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--sfg-muted); }
+.lg-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.lg-opts input { accent-color: var(--sfg-primary); }
+.lg-link { border: none; background: none; padding: 0; color: var(--sfg-primary); font-weight: 700; font-size: 12px; font-family: inherit; cursor: pointer; }
+.lg-link:hover { text-decoration: underline; }
+.lg-err { margin-top: 14px; padding: 9px 12px; background: #FDF1F0; color: var(--sfg-danger); font-size: 12px; text-align: left; line-height: 1.5; }
+.lg-ok { margin-top: 14px; padding: 9px 12px; background: #EEF3EF; color: var(--sfg-primary); font-size: 12px; text-align: left; }
+.lg-btn { margin-top: 24px; width: 100%; height: 48px; border: none; background: var(--sfg-primary); color: #F4EFE4;
+  font-family: var(--sfg-font); font-size: 16px; font-weight: 800; letter-spacing: 8px; position: relative; cursor: pointer; }
+.lg-btn::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(201,180,138,.55); pointer-events: none; }
+.lg-btn:hover:not(:disabled) { background: var(--sfg-primary-hover); }
+.lg-btn:disabled { opacity: .6; cursor: not-allowed; }
+.lg-spin { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid rgba(244,239,228,.3); border-top-color: #F4EFE4; border-radius: 50%; animation: lg-spin .6s linear infinite; }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+.lg-brands { margin-top: 26px; font-size: 11px; color: #A39C91; line-height: 1.9; font-family: var(--sfg-font); }
+.lg-foot { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 10.5px; color: #B0A99E; }
+
+/* ── 비밀번호 변경 (같은 메뉴판 카드) ── */
+.lg-modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  background: rgba(14,40,20,.45); backdrop-filter: blur(3px); }
+.lg-modal .lg-card { opacity: 1; transform: none; position: relative; }
+.lg-modal-close { position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 20px; color: #B0A99E; cursor: pointer; }
+.lg-user { margin-top: 10px; font-size: 13px; color: var(--sfg-muted); }
+
+/* 좁은 화면: 왼쪽 배경을 접고 카드만 */
+@media (max-width: 1000px) {
+  .lg-left { display: none; }
+  .lg-right { width: 100%; }
+}

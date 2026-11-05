@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>공통코드 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CommoncdCret.jsx · 예전 화면 w_commoncd_cret (d_common_cret · d_common_pattern_cret) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">공통코드 등록</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 공통코드 등록 · 최종 수정 2026-11-04</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>프로그램 여러 곳에서 쓰는 코드 목록(기본자산·연동 설정 등)을 직접 고칠 때</li>
+    <li>관리자 계정만 씁니다. 잘못 고치면 다른 화면이 제대로 동작하지 않을 수 있으니 조심하세요.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 공통코드등록</h2>
+  <ol>
+    <li>본사를 고르고 <span class="btn go">조회</span>를 누릅니다. 브랜드를 비우면 본사의 모든 코드가 나옵니다.</li>
+    <li>위쪽 <b>Cmnm_id</b> 칸에 글자를 넣으면 그 글자가 들어간 코드 묶음만 봅니다.</li>
+    <li>칸을 눌러 값을 고치거나, <span class="btn">신규</span>로 줄을 더합니다. 코드명칭(Cmn Nm)은 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <p>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누른 뒤 <span class="btn">저장</span>을 누릅니다. <span class="btn">순위 자동 생성</span>을 누르면 보이는 줄 위에서부터 순서가 10, 20, 30… 으로 매겨집니다(저장해야 반영).</p>
+
+  <h2>따라 하기 — 공통코드 유형 등록</h2>
+  <ol>
+    <li><b>공통코드 유형 등록</b> 탭을 누릅니다.</li>
+    <li>값을 고치거나 <span class="btn">신규</span>로 줄을 더하고 <span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>Sys Yn 이 체크된(시스템) 코드는 지울 수 없습니다. 새로 만든 코드도 처음엔 시스템으로 체크되어 있으니, 지울 코드라면 체크를 풀고 저장하세요.</li>
+    <li>같은 코드(S Id·Shop Id·Cmnm Id·Cmn Id·Cmnp Id 가 모두 같음)는 두 번 넣을 수 없습니다.</li>
+    <li>공통코드 유형은 지울 수 없습니다.</li>
+    <li>등록·수정한 사람과 시각은 저장할 때 저절로 채워집니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

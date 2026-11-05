@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCSFG 시안 · 일 매출 현황</title>
+<!--
+  CCSFG 디자인 시안 (정적 페이지, DB 연결 없이 브라우저로 바로 열기)
+  - 실제 프론트 CSS를 그대로 불러온다: index.css → sfg-theme.css → mdi.css → page-common.css
+    (실제 앱에서도 page-common.css 가 나중에 로드되므로 같은 순서로 확인)
+  - 화면 구조·컬럼은 frontend/src/Mdi.jsx, PageToolbar.jsx, DayBsnRtv.jsx 를 따랐다.
+  - 숫자는 모두 가짜 예시 값.
+  - 비교: 이 파일을 열고, sfg-theme.css 줄을 주석 처리하면 webCC 원래 색으로 보인다.
+-->
+<link rel="stylesheet" href="../../frontend/src/index.css">
+<link rel="stylesheet" href="../../frontend/src/sfg-theme.css">
+<link rel="stylesheet" href="../../frontend/src/mdi.css">
+<link rel="stylesheet" href="../../frontend/src/page-common.css">
+<style>
+  /* 시안 전용: 정적 페이지라 DataGrid 의 인라인 크기 지정을 대신한다 */
+  .mock-grid-area { flex: 1; min-height: 0; overflow: auto; background: #fff; }
+  .mock-grid-area table { border-collapse: collapse; table-layout: auto; width: auto; }
+  .mock-grid-area th, .mock-grid-area td { min-width: 64px; overflow: visible; text-overflow: clip; }
+  .mock-grid-area th, .mock-grid-area td { white-space: nowrap; }
+  .num { text-align: right; }
+  .center { text-align: center; }
+  .neg { color: var(--sfg-danger); }
+  .mock-note { position: fixed; right: 12px; bottom: 10px; font-size: 11px; color: #6b7280;
+               background: #fff; border: 1px solid var(--sfg-border); border-radius: 6px; padding: 4px 8px; }
+</style>
+</head>
+<body>
+<div class="webcc-mdi-layout">
+
+  <!-- ── 사이드바 ── -->
+  <aside class="webcc-sidebar">
+    <div class="sidebar-logo">
+      <span class="logo-icon">S</span>
+      <span class="logo-text-wrap">CCSFG <span class="logo-server">cc1</span></span>
+    </div>
+    <div class="user-profile">
+      <div class="user-info">
+        <span class="user-avatar">신</span>
+        <div class="user-name-wrap">
+          <span class="user-name">신화푸드 본사</span>
+          <span class="user-id">sfgtest</span>
+        </div>
+      </div>
+      <button type="button" class="mini-logout-btn">로그아웃</button>
+    </div>
+    <div class="sidebar-section-label">MENU</div>
+    <nav class="mdi-menu">
+      <div class="menu-group">
+        <div class="menu-parent expanded">
+          <div class="menu-parent-left"><span class="menu-icon">▤</span><span class="menu-label">매출분석</span></div>
+          <span class="menu-chevron open">›</span>
+        </div>
+        <div class="menu-children open">
+          <div class="menu-item active"><span class="menu-item-dot"></span>일 매출 현황</div>
+          <div class="menu-item"><span class="menu-item-dot"></span>일 매출 상세 현황</div>
+          <div class="menu-item"><span class="menu-item-dot"></span>일 매출 통합 현황</div>
+          <div class="menu-item"><span class="menu-item-dot"></span>마감 매출 분석</div>
+          <div class="menu-item"><span class="menu-item-dot"></span>상품 분석</div>
+          <div class="menu-item not-ready"><span class="menu-item-dot"></span>테이블 매출분석 <span class="menu-not-ready-icon">🔒</span></div>
+          <div class="menu-item not-ready"><span class="menu-item-dot"></span>봉사료 분석 <span class="menu-not-ready-icon">🔒</span></div>
+        </div>
+      </div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">◎</span><span class="menu-label">영업분석</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">▣</span><span class="menu-label">경영관리</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">☺</span><span class="menu-label">고객관리</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">₩</span><span class="menu-label">입출금관리</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">◷</span><span class="menu-label">근태관리</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">▦</span><span class="menu-label">상품관리</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">⌂</span><span class="menu-label">매장관리</span></div><span class="menu-chevron">›</span></div></div>
+      <div class="menu-group"><div class="menu-parent"><div class="menu-parent-left"><span class="menu-icon">⚙</span><span class="menu-label">기본환경관리</span></div><span class="menu-chevron">›</span></div></div>
+    </nav>
+  </aside>
+
+  <!-- ── 본문 ── -->
+  <main class="webcc-main">
+    <div class="webcc-tab-bar">
+      <div class="webcc-tab-list">
+        <div class="tab-item"><span class="tab-label">마감 매출 분석</span><span class="tab-close-x">×</span></div>
+        <div class="tab-item active"><span class="tab-label">일 매출 현황</span><span class="tab-close-x">×</span></div>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; position:relative; background:#fff;">
+      <div class="page-toolbar">
+        <div class="toolbar-left">
+          <div class="toolbar-filters">
+            <label class="filter-label">브랜드
+              <select class="filter-select"><option>신화푸드</option></select></label>
+            <label class="filter-label">매장
+              <select class="filter-select"><option>강남점</option></select></label>
+          </div>
+          <div class="toolbar-extra">
+            <label class="filter-label">영업일 <input type="text" class="toolbar-date-box" value="2026-10-12" style="width:100px"></label>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button type="button" class="toolbar-btn new disabled">신규</button>
+          <button type="button" class="toolbar-btn search">조회</button>
+          <button type="button" class="toolbar-btn delete disabled">삭제</button>
+          <button type="button" class="toolbar-btn save disabled">저장</button>
+          <button type="button" class="toolbar-btn close">닫기</button>
+        </div>
+      </div>
+
+      <div class="mock-grid-area data-grid-wrap">
+        <table class="data-grid">
+          <thead>
+            <tr>
+              <th>매출No</th><th>주문시간</th><th>결제시간</th><th>주문유형</th><th>상태</th><th>유효</th>
+              <th class="sortable">총 금액 <span class="sort-indicator active">▼</span></th>
+              <th>취소(반품) 금액</th><th>상품할인</th><th>할인액</th><th>실매출액</th>
+              <th>현금</th><th>카드</th><th>상품권</th><th>간편결제</th><th>방문수</th><th>부가세</th><th>결제 POS</th><th>테이블</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+          <tfoot>
+            <tr id="foot"></tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="mock-note">CCSFG 디자인 시안 · 예시 데이터</div>
+
+<script>
+  // 예시 데이터 (가짜 값) — 화면 확인용
+  const fmt = (n) => n.toLocaleString('ko-KR');
+  const types = ['매장', '포장', '매장', '배달'];
+  const rows = [];
+  for (let i = 1; i <= 24; i++) {
+    const amt = 18000 + ((i * 7919) % 90) * 1000;
+    const ccl = i % 9 === 0 ? -amt : 0;
+    const dst = i % 5 === 0 ? 3000 : 0;
+    const real = amt + ccl - dst;
+    const card = i % 3 === 0 ? 0 : real;
+    const cash = real - card;
+    const hh = String(11 + Math.floor(i / 3)).padStart(2, '0');
+    const mm = String((i * 13) % 60).padStart(2, '0');
+    rows.push({ no: 1000 + i, odr: `2026-10-12 ${hh}:${mm}`, crg: `2026-10-12 ${hh}:${mm}`,
+      type: types[i % 4], st: ccl ? '반품' : '정상', live: ccl ? '취소' : '',
+      amt, ccl, dst, real, cash, card, vcr: 0, pnt: 0, vst: 1 + (i % 4),
+      tax: Math.round(real / 11), pos: 'POS01', stb: i % 4 === 3 ? '' : `T${(i % 12) + 1}` });
+  }
+  const tb = document.getElementById('rows');
+  tb.innerHTML = rows.map((r, i) => `
+    <tr class="${i === 2 ? 'selected' : ''}">
+      <td class="center">${r.no}</td><td class="center">${r.odr}</td><td class="center">${r.crg}</td>
+      <td class="center">${r.type}</td><td class="center">${r.st}</td><td class="center ${r.live ? 'neg' : ''}">${r.live}</td>
+      <td class="num">${fmt(r.amt)}</td><td class="num ${r.ccl ? 'neg' : ''}">${fmt(r.ccl)}</td>
+      <td class="num">0</td><td class="num">${fmt(r.dst)}</td><td class="num">${fmt(r.real)}</td>
+      <td class="num">${fmt(r.cash)}</td><td class="num">${fmt(r.card)}</td><td class="num">0</td><td class="num">0</td>
+      <td class="num">${r.vst}</td><td class="num">${fmt(r.tax)}</td><td class="center">${r.pos}</td><td class="center">${r.stb}</td>
+    </tr>`).join('');
+  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+  document.getElementById('foot').innerHTML =
+    `<td class="center" colspan="6">합계 (${rows.length}건)</td>` +
+    ['amt', 'ccl', null, 'dst', 'real', 'cash', 'card', null, null, 'vst', 'tax']
+      .map(k => `<td class="num${k === 'ccl' ? ' neg' : ''}">${k ? fmt(sum(k)) : 0}</td>`).join('') +
+    '<td></td><td></td>';
+</script>
+</body>
+</html>

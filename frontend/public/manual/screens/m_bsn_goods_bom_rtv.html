@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>레시피 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnGoodsBomRtv.jsx · 예전 화면 w_bsn_goods_bom_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">레시피 분석</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 레시피 분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>상품을 팔면서 <b>재료가 얼마나 들어갔고</b>, 원가와 이익이 얼마인지 볼 때</li>
+    <li>한 재료를 <b>어떤 상품들이 쓰는지</b> 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 <b>상품 - 재료내역</b> 또는 <b>재료 - 상품내역</b>을 누릅니다.</li>
+    <li>브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+    <li>상품 - 재료내역 탭에서는 <b>품목명 검색</b> 칸에 상품 이름을 넣어 거를 수 있습니다.</li>
+    <li><span class="btn">엑셀</span>을 누르면 지금 탭 결과가 엑셀로 저장됩니다. 상품·재료가 한 줄씩 펼쳐진 자료입니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>상품 - 재료내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>파란 줄 (상품)</td><td>판매 수량 · 판매 총액 · 상품 이익(판매 총액 − 투입 금액 합) · 이익률 · 투입 금액 합</td></tr>
+    <tr><td>그 아래 줄 (재료)</td><td>재료명 · 투입량(판매 수량 × 재료량) · 투입 금액 · 단위 · 원가 · 재료량 · 구매량 · 구매합계</td></tr>
+  </table>
+
+  <h3>재료 - 상품내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>파란 줄 (재료)</td><td>투입량 합 · 투입 합계 · 구매 원가</td></tr>
+    <tr><td>그 아래 줄 (상품)</td><td>그 재료를 쓰는 상품 · 투입량 · %(그 재료 중 이 상품 몫) · 판매 수량 · 판매 총액 · 재료량</td></tr>
+  </table>
+
+  <h3>원가는 어떻게 정하나요</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>재료 원가</td><td>기간 안에 산(발주) 평균 단가. 산 적이 없으면 재료에 적힌 원가</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>레시피는 매장이 <b>재고를 매장 따로</b> 관리하면 그 매장 레시피를, 아니면 <b>본사 공통 레시피</b>를 씁니다. 판매·구매는 고른 매장 것입니다.</li>
+    <li>판매·구매를 보려면 매장을 <b>하나</b> 고르세요. 매장 전체로는 판매·구매가 나오지 않습니다.</li>
+    <li>맨 아래 합계는 판매 수량·판매 총액·상품 이익·투입 금액처럼 더해서 뜻이 있는 칸만 나옵니다. 단위가 서로 다른 투입량·재료량은 비웁니다.</li>
+    <li>재료량은 소수점 아래가 없으면 '300.' 처럼 점이 붙어 보입니다. 예전 프로그램과 같습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

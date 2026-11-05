@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객 방문 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerShopRtv.jsx · 예전 화면 w_customer_shop_rtv -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">고객 방문 분석</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 고객 방문 분석 · 최종 수정 2026-10-20</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>기간 동안 <b>회원 고객이 몇 번 와서 얼마를 썼는지</b> 고객별·매장별·날짜별로 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭에서 보고 싶은 것을 누릅니다: <b>고객별 방문 내역</b> / <b>방문 세부 내역</b> / <b>매장별 방문 내역</b> / <b>일자별 합산 내역</b>.</li>
+    <li>브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+    <li>고객관리 권한이 있는 계정은 <span class="btn">엑셀</span>을 눌러 엑셀로 저장할 수 있습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <h3>고객별 방문 내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>ID · 고객명 · 전화번호</td><td>고객명·전화번호는 <b>일부를 가려서</b> 보입니다. 예: 홍*동, 010-****-5678</td></tr>
+    <tr><td>카드 번호</td><td>고객 카드 번호</td></tr>
+    <tr><td>방문일수</td><td>기간 동안 방문(적립·사용) 기록이 몇 번인지. 하루에 두 번 오면 2 입니다.</td></tr>
+    <tr><td>구매 금액 · 적립 · 사용</td><td>기간 동안의 합계</td></tr>
+  </table>
+
+  <h3>방문 세부 내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>한 줄</td><td>방문 기록 한 번 (매장·고객·일자·구매 금액·적립·사용)</td></tr>
+  </table>
+
+  <h3>매장별 방문 내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>고객수 · %</td><td>그 매장의 방문 기록 수와 전체 중 비율</td></tr>
+    <tr><td>구매 금액 · %</td><td>그 매장 구매 금액과 전체 중 비율</td></tr>
+  </table>
+
+  <h3>일자별 합산 내역</h3>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>일자 · 매장명</td><td>날짜마다 매장별로 한 줄</td></tr>
+    <tr><td>고객수</td><td>그날 그 매장의 방문 기록 수</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>원본 보기</b>는 고객 정보를 볼 권한이 있는 계정(본사·관리자 등)에게만 보입니다.</li>
+    <li>[엑셀] 버튼은 고객관리 권한이 있는 계정에게만 보입니다.</li>
+    <li>매장 계정은 내 매장 내역만 볼 수 있습니다.</li>
+    <li>취소된 방문 기록은 나오지 않습니다.</li>
+    <li>0 인 숫자는 빈칸으로 보이는 칸이 있습니다. 예전 프로그램과 같습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

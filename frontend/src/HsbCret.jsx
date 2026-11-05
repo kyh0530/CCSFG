@@ -20,6 +20,7 @@ import AlertDialog from './AlertDialog';
 import ToggleSwitch from './ToggleSwitch';
 import { useAbort } from './fetchUtils';
 import ClearableInput from './ClearableInput';
+import { isCcUser as isCcAccount } from './ccUser';
 
 const MENU_ID = 'm_hsb_cret';
 
@@ -171,7 +172,7 @@ const BRANCH_COLUMNS = [
 
 export default function HsbCret({ user, onClose }) {
   // CC 마스터 계정(master/admin/date_pw/bixdev)도 본사 관리 허용
-  const isCcUser      = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const isCcUser      = isCcAccount(user);
   const canManageHq   = isCcUser || user?.ccu_st === 'A' || user?.ccu_st === 'P';
   const isPartner     = user?.ccu_st === 'P';
   const shop_admin_yn = user?.shop_admin_yn || 'N';

@@ -3,18 +3,22 @@
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import check_session_scope, get_db  # [CCSFG] 범위 검증 공통
 from suser_work.suser_work_rtv_db import fetch_work_list, save_work, delete_work
 
 router = APIRouter(prefix="/api/suser-work", tags=["근무일지"])
 
 
-def _get_username(request: Request) -> str:
+def _session(request: Request) -> dict:
     from main import _get_current_session
     session = _get_current_session(request)
     if not session:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return session.get("username", "")
+    return session
+
+
+def _get_username(request: Request) -> str:
+    return _session(request).get("username", "")
 
 
 @router.get("/list")
@@ -32,7 +36,7 @@ def get_work_list(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """근무일지 목록 조회"""
-    _get_username(request)
+    check_session_scope(_session(request), h_id, s_id, shop_id)   # [CCSFG] 매장 계정은 자기 매장만
     try:
         return fetch_work_list(conn, h_id, s_id, shop_id, from_dt, to_dt,
                                suser_id, suser_shop_id, susermr_emp_id, suws_id)
@@ -52,7 +56,8 @@ def post_work_save(
     payload: {h_id, s_id, shop_id, rows: [...]}
     shop_id가 'ALL'(본사 조회)이면 각 행의 SHOP_ID를 사용한다.
     """
-    username = _get_username(request)
+    session = _session(request)
+    username = session.get("username", "")
     try:
         h_id = payload.get("h_id", "")
         s_id = payload.get("s_id", "")
@@ -62,6 +67,10 @@ def post_work_save(
             raise HTTPException(status_code=400, detail="h_id, s_id 필수")
         if not rows:
             raise HTTPException(status_code=400, detail="저장할 데이터가 없습니다.")
+        # [CCSFG] 저장 대상 매장(행마다 — 본사 조회 'ALL' 이면 행의 SHOP_ID)이 로그인 범위인지
+        for r in rows:
+            row_shop = str(r.get('SHOP_ID') or r.get('shop_id') or '').strip() or shop_id
+            check_session_scope(session, h_id, s_id, row_shop)
         cnt = save_work(conn, h_id, s_id, shop_id, rows, username)
         return {"saved": cnt}
     except HTTPException:
@@ -81,7 +90,7 @@ def post_work_delete(
     """근무일지 삭제 (단건)
     payload: {h_id, s_id, shop_id, suser_id, suw_dt, suw_no}
     """
-    _get_username(request)
+    session = _session(request)
     try:
         h_id = payload.get("h_id", "")
         s_id = payload.get("s_id", "")
@@ -93,6 +102,7 @@ def post_work_delete(
             raise HTTPException(status_code=400, detail="필수 파라미터 누락")
         if shop_id.upper() == 'ALL':
             raise HTTPException(status_code=400, detail="삭제 대상 매장이 지정되지 않았습니다.")
+        check_session_scope(session, h_id, s_id, shop_id)   # [CCSFG] 매장 계정은 자기 매장만
         cnt = delete_work(conn, h_id, s_id, shop_id, suser_id, suw_dt, suw_no)
         return {"deleted": cnt}
     except HTTPException:

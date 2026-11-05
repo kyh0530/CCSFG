@@ -24,7 +24,7 @@ from common_db import get_conn
 SHOP_LIST_LIMIT = 300
 
 # CC 마스터 계정 판정 (PageToolbar.jsx:69 와 동일 목록)
-_CC_AUTH_TYPES = {"master", "date_pw", "admin", "bixdev"}
+from common_db import CC_AUTH_TYPES as _CC_AUTH_TYPES  # [CCSFG] CC 계정 종류 공통 (common_db)
 
 # 특정 파트너 전용 서버 계정 — CC 마스터여도 자기 서버 매장만 본다 (로그인 아이디 → 서버 코드).
 # 서버 코드는 인증 등록 때 고르는 큐브센터(SHOP.SVR_KD) 값이다
@@ -226,7 +226,7 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
     설정 상태(CFG_SEQ/DN_SEQ/APL_SEQ)를 함께 내려 좌측 목록에서
     "배포했는데 아직 안 내려갔다" 를 바로 보이게 한다.
     """
-    where = ["ISNULL(s.SHOP_ACCDT_ID, '') <> ''"]
+    where = ["s.SHOP_ACCDT_ID IS NOT NULL AND s.SHOP_ACCDT_ID <> ''"]
     params: list = []
 
     if include_stopped != "Y":
@@ -333,7 +333,7 @@ def count_unassigned(conn: pyodbc.Connection, biz_no: str = "", shop_nm: str = "
     if not biz_no and not shop_nm:
         return 0
 
-    where = ["ISNULL(s.SHOP_ACCDT_ID, '') <> ''",
+    where = ["s.SHOP_ACCDT_ID IS NOT NULL AND s.SHOP_ACCDT_ID <> ''",
              "ISNULL(s.H_ID, '') = ''", "ISNULL(snap.H_ID, '') = ''"]
     params: list = []
 

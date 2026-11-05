@@ -1,0 +1,17 @@
+[
+ {
+  "sql": "SELECT 1",
+  "routes": [
+   "/api/customer-merge/preview"
+  ],
+  "cost": 0,
+  "bad": [],
+  "worst": 0,
+  "missing": [],
+  "acc": [],
+  "samples": [
+   "/api/customer-merge/preview?h_id=SFGTEST&by_name=false",
+   "/api/customer-merge/preview?h_id=SFGTEST&by_name=true"
+  ]
+ }
+]

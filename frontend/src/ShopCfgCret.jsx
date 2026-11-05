@@ -35,6 +35,7 @@ import ShopCfgPrinterPanel, { checkPrinterRows } from './ShopCfgPrinterPanel';
 import ShopCfgPrintFormPanel from './ShopCfgPrintFormPanel';
 import ShopCfgComponentPanel from './ShopCfgComponentPanel';
 import { apiFetchRaw } from './fetchUtils';
+import { isCcUser } from './ccUser';
 
 const SEL_KEY = 'webcc.shopCfg.accdtId';   // 설정 화면끼리 고른 매장을 공유한다
 
@@ -53,9 +54,9 @@ const stripRow = (r) => {
   return o;
 };
 
-export default function ShopCfgCret({ user, onClose }) {
+export default function ShopCfgCret({ user, onClose, initialGroup }) {
   const [schema, setSchema] = useState(null);
-  const [group, setGroup] = useState('SHOP_OPT');   // 설정 그룹 (드롭다운)
+  const [group, setGroup] = useState(initialGroup || 'SHOP_OPT');   // 설정 그룹 (드롭다운) — initialGroup: 처음 열 그룹 ([CCSFG] 화면 디자인 관리 = COMPONENT)
   const [shop, setShop] = useState(null);
   const [detail, setDetail] = useState(null);
   const [form, setForm] = useState({});
@@ -340,7 +341,7 @@ export default function ShopCfgCret({ user, onClose }) {
     : 0;
 
   /* CC 마스터 판정 — PageToolbar.jsx:69 와 같은 목록 */
-  const isCcMaster = ['master', 'date_pw', 'admin', 'bixdev'].includes(user?.auth_type);
+  const isCcMaster = isCcUser(user);
 
   const readyCnt = (detail?.meta || [])
     .filter(m => m.SRC_ST === 'WEBCC' && m.APPLY_ST === 'READY').length;

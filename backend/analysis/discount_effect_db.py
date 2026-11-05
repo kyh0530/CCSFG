@@ -6,6 +6,7 @@ discount_effect_db.py  –  할인/프로모션 효과 분석 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql, build_shop_seek_filter  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 import logging
 from decimal import Decimal
 
@@ -79,11 +80,11 @@ def fetch_discount_data(conn: pyodbc.Connection,
           AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
           AND bsn_dt BETWEEN ? AND ?
     """
-    cur.execute(kpi_sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, kpi_sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     kpi_base = _single_row(cur)
 
     # ── 2) KPI 요약: 대비기간 ──
-    cur.execute(kpi_sql, (h_id, s_id, shop_id, shop_id, cmp_fm_dt, cmp_to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, kpi_sql, (h_id, s_id, shop_id, shop_id, cmp_fm_dt, cmp_to_dt)))
     kpi_cmp = _single_row(cur)
 
     # ── 3) 월별 할인금액 & 할인율 추이 (기준기간) ──
@@ -99,7 +100,7 @@ def fetch_discount_data(conn: pyodbc.Connection,
         GROUP BY CONVERT(VARCHAR(7), bsn_dt, 120)
         ORDER BY CONVERT(VARCHAR(7), bsn_dt, 120)
     """
-    cur.execute(monthly_sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, monthly_sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     monthly = _rows_to_dicts(cur)
 
     # ── 4) 할인유형별 비중 (stt_bsn_dst + discount 마스터) ──
@@ -126,7 +127,7 @@ def fetch_discount_data(conn: pyodbc.Connection,
                           THEN SDD.sbd_real_amt
                           ELSE SDD.sbd_amt END) DESC
     """
-    cur.execute(dtype_sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, dtype_sql, (h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     discount_types = _rows_to_dicts(cur)
 
     # ── 5) 기준 vs 대비 주차별 매출 비교 ──
@@ -147,13 +148,13 @@ def fetch_discount_data(conn: pyodbc.Connection,
         ) t
         GROUP BY week_no
     """
-    cur.execute(week_sql, (fm_dt, h_id, s_id, shop_id, shop_id, fm_dt, to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, week_sql, (fm_dt, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)))
     base_weeks = _rows_to_dicts(cur)
     for r in base_weeks:
         r['period'] = 'base'
 
     # 대비기간 주차별 매출
-    cur.execute(week_sql, (cmp_fm_dt, h_id, s_id, shop_id, shop_id, cmp_fm_dt, cmp_to_dt))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, week_sql, (cmp_fm_dt, h_id, s_id, shop_id, shop_id, cmp_fm_dt, cmp_to_dt)))
     cmp_weeks = _rows_to_dicts(cur)
     for r in cmp_weeks:
         r['period'] = 'cmp'
@@ -161,7 +162,10 @@ def fetch_discount_data(conn: pyodbc.Connection,
     period_cmp = sorted(base_weeks + cmp_weeks, key=lambda x: (x['week_no'], x['period']))
 
     # ── 6) 매장별 할인의존도: 기준기간 (전 매장 대상) ──
-    shop_sql = """
+    # [CCSFG 2026-10-26] 브랜드 매장 목록 IN(원장 Seek). 바로잡음: shop 을 본사·매장 ID 로만 조인해
+    #   같은 매장 ID 를 쓰는 다른 브랜드가 있으면 금액이 두 번 잡혔다 → 브랜드까지 조인
+    shop_frag, shop_p = build_shop_seek_filter(conn, h_id, s_id, "ALL", "m.shop_id")
+    shop_sql = f"""
         SELECT m.shop_id,
                ISNULL(s.shop_nm, m.shop_id) AS shop_nm,
                ISNULL(SUM(m.sb_gd_dst_amt + m.sb_dst_amt), 0) AS disc_amt,
@@ -169,16 +173,17 @@ def fetch_discount_data(conn: pyodbc.Connection,
                ISNULL(SUM(m.sb_ord_cnt), 0)                     AS ord_cnt
         FROM stt_bsn_mst m WITH(NOLOCK)
         LEFT JOIN shop s WITH(NOLOCK)
-          ON s.h_id = m.h_id AND s.shop_id = m.shop_id
+          ON s.h_id = m.h_id AND s.s_id = m.s_id AND s.shop_id = m.shop_id
         WHERE m.h_id = ? AND m.s_id = ?
+          {shop_frag}
           AND m.bsn_dt BETWEEN ? AND ?
         GROUP BY m.shop_id, ISNULL(s.shop_nm, m.shop_id)
     """
-    cur.execute(shop_sql, (h_id, s_id, fm_dt, to_dt))
+    cur.execute(shop_sql, (h_id, s_id, *shop_p, fm_dt, to_dt))
     shop_base = _rows_to_dicts(cur)
 
     # ── 7) 매장별 할인의존도: 대비기간 (성장률 계산용) ──
-    cur.execute(shop_sql, (h_id, s_id, cmp_fm_dt, cmp_to_dt))
+    cur.execute(shop_sql, (h_id, s_id, *shop_p, cmp_fm_dt, cmp_to_dt))
     shop_cmp = _rows_to_dicts(cur)
 
     return {

@@ -1,4 +1,10 @@
-# WebCC 프로젝트 - Claude Code 지침
+# CCSFG 프로젝트 - Claude Code 지침
+
+## ⚠ CCSFG 와 webCC 는 별개의 프로그램 (2026-11-05 사용자 지시)
+- **CCSFG**(신화푸드 Cube-Center 웹, 이 저장소 `E:\PROJECTS\CCSFG`)와 **webCC** 는 **서로 다른 프로그램**이다. CCSFG 는 2026-10-13 webCC 커밋 `246564e` 에서 갈라져 나왔고, 앞으로 소스를 **계속 따로** 관리한다.
+- 저장소: `origin` = `https://github.com/cubetech2014/CCSFG.git`. 옛 원격 `webcc`(`cubetech2014/webCC`)는 push 를 막아 두었다 — **webCC 저장소에 push·PR 금지**, webCC 변경을 가져오거나(merge·cherry-pick) CCSFG 변경을 webCC 로 옮기는 일은 사용자가 지시할 때만.
+- 이력·문서는 이 저장소 것만 쓴다: 수정 이력 `update_list.md`(저장소 루트), 매뉴얼 `frontend/public/manual/`, 개발 이력 `backend/dev_history_data.py`. webCC 쪽 파일(`H:\a.dev\webCC\…`)에 CCSFG 작업을 적지 않는다.
+- 아래 본문은 webCC 지침에서 시작했다. 본문에 'webCC' 라고 적힌 규칙은 CCSFG 에 그대로 적용하되, 경로·서버·하위 경로·저장소는 CCSFG 것으로 읽는다.
 
 ## 프로젝트 개요
 PowerBuilder(PB) 기반 POS 관리 시스템을 React + FastAPI로 전환하는 프로젝트.
@@ -7,7 +13,7 @@ PB의 DataWindow 소스(SRD/SRW)를 던지면 React + FastAPI 코드로 변환�
 ## 서버 환경
 - 윈도우 서버, Nginx(81번 포트), 기존 PHP 시스템과 겸용 운영
 - 백엔드: Python FastAPI (포트 8000), 가상환경(venv), pyodbc(동기 드라이버)
-- 프론트엔드: React + Vite, 하위 경로 `/webcc/`
+- 프론트엔드: React + Vite, 하위 경로 `/ccsfg/` (CCSFG, 2026-10-14 변경 — webCC 는 `/webcc/`)
 - DB: SQL Server
 
 ## ⚠ 절대 금지 원칙 (최우선)
@@ -173,8 +179,8 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 | 구분 | 주요 공통 모듈 |
 |---|---|
-| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20) |
-| PC 화면 `frontend/src/` | 위 §4 표 + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js` |
+| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) |
+| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황) |
 | 모바일 `mobile-frontend/src/` | `fetchUtils.js`, `formatUtils.js`·`mobileUtils.js`, `MobileToolbar.jsx`, `VirtualList.jsx`, `AlertDialog.jsx`·`ConfirmDialog.jsx` |
 
 - 공용 파일 상단 주석에 **용도와 사용 화면**을 적는다 (`PanelFold.jsx`·`goodsSaveUtils.js` 형식). 공용 파일을 고칠 때는 사용처를 grep 으로 모두 찾아 영향 범위를 확인한다.
@@ -271,6 +277,7 @@ toolbar를 직접 HTML로 구현하지 않는다.
 | 2 | `const [loading, setLoading] = useState(false);` |
 | 3 | doSearch에 `setLoading(true)` / `finally { setLoading(false) }` |
 | 4 | 최외곽 div `position:'relative'` + `<LoadingOverlay show={loading} />` |
+| 5 | [CCSFG] [⏹ 조회 중단]은 공용으로 붙어 있다 — 화면은 할 일 없음. 조회(GET)만 끊고 저장은 끊지 않음(fetchUtils `abortScreenRequests`). 저장·마감 처리 중에 버튼을 아예 숨기려면 `noCancel` |
 
 ```jsx
 // ❌ {loading ? <div>조회 중...</div> : <DataGrid />}  ← 그리드 사라짐
@@ -581,9 +588,11 @@ if (isShopSelected) cols = cols.filter(c => c.key !== 'flag');
 | 컴포넌트 | type | 헤더 | 용도 |
 |---|---|---|---|
 | AlertDialog | `info` (기본) | ℹ️ 알림 | 일반 안내 |
-| AlertDialog | `warning` | ⚠️ 경고 | 유효성 검증 실패, 권한 부족 |
+| AlertDialog | `warning` | 💡 안내 | 유효성 검증 실패, 권한 부족 |
 | AlertDialog | `success` | ✅ 완료 | 저장/삭제 완료 |
-| AlertDialog | `error` | ❌ 오류 | API 에러, 조회 실패 |
+| AlertDialog | `error` | 💬 확인해 주세요 | API 에러, 조회 실패 — [CCSFG] 원문은 `errorText.js` 가 쉬운 문장으로 바꾸고 '자세히 보기'에 접음, [📷 화면 캡처] 버튼 |
+
+> [CCSFG 2026-10-15 사용자 지시] 오류 창은 사용자가 놀라지 않게 순화한다. 화면에서는 `showMsg('저장 오류: ' + e.message, 'error')` 처럼 **원문을 그대로 넘기면 된다** — AlertDialog 가 `friendlyError()` 로 바꿔 보여 준다(DB 잘림·중복·교착·시간 초과·연결·로그인 등). 서버가 만든 한국어 안내는 그대로 보인다. 예상 못 한 오류에만 '화면을 캡처해 관리자에게 보내 주세요' 안내가 붙고, [📷 화면 캡처](`screenCapture.js`, html2canvas)는 원문을 펼친 채 PNG 저장 + 클립보드 복사. 새 오류 유형을 만나면 `errorText.js` 규칙에 추가한다.
 | ConfirmDialog | `confirm` (기본) | ❓ 확인 | 저장/분배 확인 |
 | ConfirmDialog | `warning` | ⚠️ 경고 | 주의가 필요한 확인 |
 | ConfirmDialog | `error` | 🗑️ 삭제 확인 | 삭제 확인 |
@@ -839,7 +848,7 @@ if (d?.gd_barcode) setField('gd_barcode', d.gd_barcode);
 
 ## 19. 수정 이력 기록 (update_list.md) — 필수
 
-실제 코드 수정/기능 추가를 한 작업은 **반드시 `H:\a.dev\webCC\update_list.md`에 이력을 기록**한다. (모든 세션 공통. 참고 형식: `H:\a.dev\CubeStation\update_list.md`)
+실제 코드 수정/기능 추가를 한 작업은 **반드시 이 저장소 루트의 `update_list.md`(`E:\PROJECTS\CCSFG\update_list.md`)에 이력을 기록**한다 — webCC 의 `H:\a.dev\webCC\update_list.md` 가 아님(별개 프로그램, 맨 위 절). (모든 세션 공통. 참고 형식: `H:\a.dev\CubeStation\update_list.md`)
 
 ### 형식
 ```markdown
@@ -896,3 +905,194 @@ AI 기능(상품 다국어 번역, 추후 메뉴판 사진·음성·영수증 �
 - ❌ 번역 결과를 검증 없이 DB 저장 → ✅ 컬럼 타입·길이(sys.columns) 기준 검증 후 PK UPDATE
 - ❌ 사용량 기록 실패로 사용자 작업 실패 처리 → ✅ `ai_common_db.insert_usage_log` (실패 시 JSONL 대체)
 - ❌ Claude 모델에 `temperature` 를 SDK 인자로 전달 (anthropic 1.x 에서 제거) → ✅ `extra_body` (provider_anthropic 이 처리)
+
+---
+
+## 21. CCSFG 사용자 매뉴얼 — 화면 추가·수정 시 필수 반영 (2026-10-14 사용자 지시)
+
+CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual/` → 화면 왼쪽 메뉴 맨 아래 [매뉴얼] (`Mdi.jsx` `MANUAL_URL`).
+**화면을 추가·수정하는 작업은 매뉴얼 반영까지 끝나야 완료**다. update_list(→§19)와 같은 턴에 처리한다.
+
+### 자동으로 반영되는 것 (손대지 않는다)
+- 4장 "메뉴 안내"의 메뉴 목록·상태(사용 가능 / 준비중 / 요청 시)·사용법 링크
+  → `frontend/scripts/gen-manual-menu.mjs` 가 `db_scripts/ccsfg_menu.sql` + `Mdi.jsx` `PAGE_MAP` + `ccsfgMenuMap.js` + `public/manual/screens/*.html` 을 읽어 `public/manual/menu-status.json` 생성
+  → `npm run dev`·`npm run build` 때 자동 실행(predev·prebuild). 화면을 `PAGE_MAP`(PB 메뉴ID)에 등록하면 다음 빌드에 "사용 가능"이 된다.
+  → 개발 서버는 `npx vite` 가 아니라 **`npm run dev`** 로 띄운다(그래야 생성이 돈다). 수동: `node scripts/gen-manual-menu.mjs`
+
+### 직접 써야 하는 것
+| 작업 | 매뉴얼에 할 일 |
+|---|---|
+| 새 화면 | `public/manual/screens/<PB 메뉴ID>.html` 작성 — `screens/_template.html` 복사. 파일 이름 = `ccsfg_menu.sql` 의 MENU_ID(예: `m_bsn_svc_crg_term_rtv`). 만들면 4장 메뉴 이름이 자동으로 링크가 된다 |
+| 화면 수정 (조건·탭·컬럼·저장 규칙·메시지가 바뀜) | 해당 `screens/*.html` 수정 + "최종 수정" 날짜 갱신 |
+| 공통 동작 변경 (로그인·메뉴·툴바·그리드·엑셀·인쇄 등) | `manual/index.html` 1~3장 해당 절 수정 |
+| 위 어느 경우든 | `manual/index.html` 6장 "변경 이력" 맨 위에 한 줄 추가 (날짜 · 메뉴 · 바뀐 점, 사용자 관점 문장) |
+
+### 작성 원칙
+- 읽는 사람은 **신화푸드 매장·본사 사용자**. 화면에 보이는 이름(버튼·탭·컬럼)으로 쓰고, 코드·테이블 이름은 쓰지 않는다(필요하면 HTML 주석에).
+- **실제 화면 코드에서 확인한 동작만** 쓴다. 다른 화면에도 해당한다고 일반화하지 않는다.
+- **예전 프로그램(PB)과 달라진 점·바로잡은 점·개발 사정은 매뉴얼에 쓰지 않는다** (2026-10-16 사용자 지시) → `backend/dev_history_data.py` 의 ENTRIES 맨 앞에 항목 추가. **아이디가 정확히 CC·CCSFG 인 계정** 전용 **개발 이력** 화면(`DevHistory.jsx`, 왼쪽 메뉴 맨 아래 [개발 이력], `/api/dev-history` — `common_db.is_cc_owner`/`ccUser.isCcOwner`, 아니면 403)에 나온다. 매뉴얼은 누구나 여는 정적 파일이라 여기에 두지 않는다.
+- 디자인은 `public/manual/manual.css` (B 테마) 를 쓴다. 페이지 안에 스타일을 새로 만들지 않는다.
+- 완료 보고에 "매뉴얼: frontend/public/manual/screens/xxx.html 작성 / index.html 6장 이력 추가"처럼 **전체 경로**로 반영 내용을 적는다.
+
+### 쉬운 말로 쓰기 (2026-10-16 사용자 지시 — "최대한 쉽게, 직관적으로")
+- 화면 페이지는 `screens/_template.html` 순서 그대로: **이럴 때 씁니다 → 따라 하기(번호) → 화면 보는 법(칸 | 뜻 표) → 알아 두세요**.
+- 한 문장에 한 가지. 짧게. '~합니다' 체.
+- 개발·전산 용어 금지 → 쉬운 말: 그리드→표, 조회 조건→고르는 칸, 필수→꼭 골라야 합니다, 필터→거르기, 공급가액→부가세를 뺀 금액, 그룹 머리줄→파란 묶음 줄, 보안그룹→계정 권한, PB·SQL·인덱스·Seek 는 쓰지 않음.
+- 계산은 '= ○○ − ○○' 와 숫자 예로 (예: 윗줄 110, 아랫줄 100 → 10%).
+- 개발 사정(조회 방법을 바꾼 이유 등)은 매뉴얼에 쓰지 않는다(개발 이력으로).
+- PB 화면 ID·코드 파일은 HTML 주석에만.
+
+---
+
+## 22. CCSFG DB 부하 — 확인한 사실과 개발 절차 (2026-10-14 사용자 지시)
+
+절대 금지 0~4·§3·§10 위에 아래를 더한다. **추측하지 말고 확인한 뒤 짠다.**
+
+### 확인된 인덱스 (CC1 센터, 시스템 카탈로그로 확인)
+| 테이블 | 기본 키(클러스터드) | 기타 |
+|---|---|---|
+| BSN_MST | H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO | — |
+| BSN_GD | H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, BG_NO | — |
+| BSN_CRG | H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, BC_NO | (H,S,SHOP,BSN_DT,BC_ST) |
+| BSN_DST | H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, BD_NO | (H_ID, BSN_DT) |
+| STT_BSN_MST | H_ID, S_ID, SHOP_ID, BSN_DT | — |
+| STT_BSN_GD | H_ID, S_ID, SHOP_ID, BSN_DT, GD_ID | (H,S,BSN_DT,SHOP) · (H,S,GD_ID,BSN_DT) |
+| STT_BSN_TM / STT_BSN_CRG | H,S,SHOP,BSN_DT,… | — |
+| STT_SVC_CRG | AUTO_PK 만 | **인덱스 없음 → 조회 시 전체 훑음** (추가 권장, 백로그) |
+
+### 개발 절차
+1. **PB 원본 SQL·조건을 따른다** — PB 가 운영에서 쓰던 부하 이상을 만들지 않는다. 화면에 보이는 컬럼만 SELECT.
+2. **원장(BSN_*·STT_BSN_*) 매장 조건**: 매장 'ALL' 은 조건 없음 → 브랜드 전 매장·전 기간을 훑는다. `common_db.build_shop_seek_filter()` 로 브랜드 매장 목록 IN 을 만들어 (SHOP_ID, BSN_DT) 탐색이 되게 한다. 브랜드도 비면 브랜드별로 나눠 조회.
+3. 집계는 **원장을 먼저 (매장, 일자) 단위로 줄인 뒤** 다른 테이블과 조인한다(결과 동일할 때).
+4. **검증은 데이터를 읽지 않는 방법으로만**:
+   - 컬럼·문법: `SET FMTONLY ON` 상태로 db 함수 실행
+   - 인덱스 사용: `docs/tools/plancheck.py`(`SET SHOWPLAN_XML ON`, 실행 안 함) → 원장이 **Seek** 인지 확인. Scan 이면 고치거나 사유를 백로그에 적는다
+   - 인덱스 목록 확인은 시스템 카탈로그(sys.indexes)만
+5. 완료 보고에 "FMTONLY 통과 / 실행 계획 Seek(또는 Scan 사유)"를 적는다.
+
+### 값 바인딩 함정과 전수 조사 도구 (2026-10-21~22 사용자 지시 '조회 오래 걸리는 쿼리 전수 조사')
+- plancheck·pbdw_check 는 `?` 에 **값을 직접 넣어** 계획을 본다 → `X.shop_id = CASE ? WHEN 'ALL' THEN X.shop_id ELSE ? END` 같은 식이 미리 계산돼 Seek 로 보인다. 실제 서버는 **값을 인자로 바인딩**하므로 키 앞부분(본사·브랜드)만 찾고 매장·날짜를 거르는 'HALF-SEEK' 가 될 수 있다.
+- **`docs/tools/perfaudit.py`** — 실행 없이(SHOWPLAN·FMTONLY) 모든 GET API 를 호출해 인자를 변수로 바꾼 계획(실제와 같은 구조)을 받고, 큰 테이블 접근을 SCAN / HALF-SEEK / SEEK 로 판정 → `docs/perf-audit.md`. 새 조회 화면을 만들면 `perfaudit.py "<경로 정규식>"` 로 그 API 만 돌려 확인한다.
+- 원장 매장 조건은 공통 함수로만:
+  - SQL 조각: `common_db.build_shop_seek_filter(conn, h_id, s_id, shop_id, col)` (매장 'ALL' → 브랜드 매장 IN)
+  - SQL 에 PB 식 CASE 가 박혀 있으면: `cur.execute(*common_db.apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))` — CASE 를 IN/= 로 바꾼다
+  - PB 양식: `pbdw_db.retrieve(…, seek_shops=pbdw_db.seek_shops_for(conn, dw, h_id, s_id, shop_id))`
+  - 세 곳 모두 **원장류·SHOP 테이블만** 바꾼다(`common_db._SEEK_TABLES`). 기초 정보·고객 표는 브랜드 공통 행을 `shop_id='ALL'` 로 두므로 바꾸면 그 행이 빠진다. 브랜드가 비면 바꾸지 않는다.
+- ❌ `if shop_id != 'ALL': where += 'AND shop_id = ?'`(ALL 이면 조건 없음) / `build_shop_filter` 를 원장에 쓰기 → 브랜드 전 기간을 훑는다.
+- SQL 로 못 고치는 것은 인덱스 SQL 을 `db_scripts/ccsfg_perf_index.sql` 에 모아 사용자에게 실행을 요청한다(절대금지 0 — AI 는 실행하지 않음).
+- 실측: 개발 서버 `.env WEBCC_SQL_TIMING=Y` 면 1초 넘는 GET 의 SQL·시간이 `backend/logs/sql_timing.jsonl` 에 남는다(sql_view.py, 운영은 꺼짐).
+
+---
+
+## 23. CCSFG PB 양식 화면 — pbdw 엔진 (2026-10-15)
+
+영업일보처럼 **PB 의 자유 배치(freeform)·인쇄 양식**은 화면을 손으로 다시 짜지 않고 PB DataWindow 원본(SRD)을 그대로 그린다.
+
+| 구분 | 파일 | 역할 |
+|---|---|---|
+| SRD 원본 | `backend/pbdw/srd/*.srd` (목록 `docs/tools/pb_srd_list.txt`) | PB export 를 UTF-8 로 복사한 것 — **개발 PC 전용**. **수정은 PB 원본에서** 하고 `docs/tools/sync_pb_srd.py <이름>` 으로 다시 복사(하위 양식·dddw 자동 포함) |
+| 운영용 묶음 | `backend/pbdw/srd_bundle.py` (자동 생성, 손대지 않음) | `.srd` 해석 결과를 압축한 .py — **운영 서버에는 .srd(PB 원본)를 두지 않고 이것만 배포**(2026-10-16 사용자 지시). `sync_pb_srd.py` 가 복사 뒤 자동 생성, 묶음만: `sync_pb_srd.py --bundle`. 개발 서버 시작 시 .srd 와 다르면 `[pbdw] ⚠` 경고 → 배포 전 반드시 다시 만든다 |
+| 해석 | `backend/pbdw/srd_parser.py` | 밴드·객체·컬럼·SQL·인자·sort·group 해석 |
+| 조회 | `backend/pbdw/pbdw_db.py` | SRD SQL 원본 실행(:인자 → ?, // 주석 제거, 결과는 순서로 매핑) + 하위 양식(nest_arguments) 1회 실행. 부하 큰 SQL 은 `OVERRIDE_SQL` (사유 주석) |
+| 배치 API | `backend/pbdw/pbdw_router.py` | `GET /api/pbdw/specs?dws=` — SQL 빼고 배치만 |
+| 그리기 | `frontend/src/pbdw/PbReport.jsx` (`PbReport`·`PbDw`·`PbGrid`) | PB 단위→px(가로 ÷4.571, 세로 ÷4), 밴드·그룹·sort·sparse, 하위 양식 autosize 밀림(누적), 도형 먼저 깔고 값 위에, 클릭 = SRD 순서상 맨 위 객체 이름(PB dwo.name). 그리드형 팝업은 `PbGrid`(숨긴 칸 당김) |
+| 그래프 | `frontend/src/pbdw/PbGraph.jsx` | PB graph 객체(선·영역·막대)를 SVG 로 — 양식의 전체 행을 category×series 로 묶음, 계열 기호는 응답 `graphSymbols`(PB SetSeriesStyle). PB 스크립트가 하위 양식을 바꾸면 `build_report(nested_dw=)` (예: 영업 목표 분석) |
+| 식·형식 | `frontend/src/pbdw/pbExpr.js` · `pbFormat.js` | PB 계산식(null 전파·for all/group·case·rgb …) / 표시 형식(`#,###` 의 0 은 빈칸, [shortdate]=yyyy-MM-dd, [time]=오전/오후 h:mm:ss) |
+| 인쇄·엑셀 | `frontend/src/pbdw/pbPrint.js` | 양식만 새 창 인쇄 / 양식·하위 양식 자료를 시트별 엑셀 |
+
+### 규칙
+- 창 스크립트(ue_retrieve·clicked·ue_save 등)가 하는 일은 **화면 db 모듈에 같은 SQL 로** 옮긴다 (예: `business/bsn_freeform_db.py` 의 `_sh_new_extras`). 값은 report 1행·하위 양식 행에 채워 보낸다.
+- 조회 API 에는 DataWindow 이름·SQL 을 보내지 않는다(배치 사양 API 만 이름을 받고 SQL 은 돌려주지 않음). 실행할 양식은 화면 db 모듈의 목록에서만 고른다. 예외: CC 계정 [SQL 보기](→§27).
+- 새 양식을 붙이면 `docs/tools/pbdw_check.py <이름>` 으로 FMTONLY(컬럼 수 일치)·SHOWPLAN(Seek) 확인 후 완료 보고에 적는다(§22).
+- PB SQL 의 매장 조건 `X.shop_id = CASE ISNULL(:shop_id,'ALL') … END` 는 그대로 두지 말고 `pbdw_db.retrieve(…, seek_shops=common_db.shop_ids_for_seek(…))` 로 매장 목록 IN 으로 바꿔 실행한다(결과 동일, 원장 Seek). 패턴이 없으면 오류가 나므로 바로 알 수 있다.
+- 그리드형(processing=1) DataWindow 는 `PbGrid`(헤더·합계(summary/footer)·정렬·비율 식 그대로, 숨긴 칸 당김, 그룹 머리·꼬리줄, 체크박스 ☑/☐, 줄 버튼 `rowAction`, 입력 칸 `edit`(글자·숫자·목록 options·체크 check·날짜 date·시각 time·줄 조건 when — 2026-10-26)·줄 고르기 `onRowClick`/`selected` — 2026-10-23)로 그린다 — 조회 전용 PB 그리드 화면은 대부분 이것으로 전환된다(예: 방문객 유형 분석).
+- 교차표(processing=4)는 PbGrid 가 못 그린다 → `pbdw_db.retrieve(…, by_name=True)`(SQL 결과 칸 이름으로 읽기)로 받아 화면 db 모듈에서 펼치고 DataGrid 로 (예: 매장별 매입비율, 매장 선/미수 현황 월별 내역).
+- 개인정보 화면은 `pbdw_db.visible_columns(dw)`(보이는 칸 + 계산식이 쓰는 칸 + 정렬 키)만 응답하고 `mask_utils.mask_customer_cols` 로 가린다(고객관리 화면들).
+- **오른쪽 버튼 메뉴(2026-10-23 사용자 지시)**: 모든 리포트 화면은 우클릭 → [엑셀 전환]이 되어야 한다. DataGrid·PbGrid(보이는 표 모양 그대로)·PbReport([엑셀 전환]·[인쇄])는 자동 — 새 리포트는 이 셋 중 하나로 그린다(직접 그린 표면 자체 메뉴 필수, 예: 월별 분석 달력).
+- **고객 개인정보 엑셀(2026-10-23 사용자 지시)**: 고객관리 화면의 DataGrid·PbGrid·PbReport 에는 `excelMask`(화면별 추가 칸은 `{ extra: { 칸: 'name'|'tel'|… } }`) — 원본 보기 중이어도 엑셀은 `*`. 가리기는 `excelMask.js` → 서버 `/api/mask/export-rows`(mask_utils) 한 곳.
+- 렌더러가 모르는 PB 함수는 콘솔에 `[pbExpr] 지원 안 함` 이 남는다 → `pbExpr.js` 에 추가.
+- 렌더링 확인은 데이터 없이도 가능: 사양 JSON + 가짜 행으로 `PbReport` 를 정적 HTML 로 그려 브라우저로 본다.
+
+---
+
+## 24. 리포트·출력물 글자 깨짐 금지 (2026-10-15 사용자 지시)
+
+화면 리포트와 **인쇄·PDF·엑셀 등 모든 출력물**에서 글자가 잘리거나 깨져 보이면 안 된다. 새 화면·출력 기능을 만들거나 고칠 때 아래를 지킨다.
+
+### 규칙
+- **글자 칸의 세로를 자르지 않는다.** 칸 높이가 글자 줄 높이보다 낮을 수 있다(PB 원본 SRD 다수: 10pt 글자에 14px 칸).
+  - 한 줄 칸: 가로만 자르고 세로는 넘쳐도 보이게 → `overflow: visible` + `clipPath: 'inset(-100% 0 -100% 0)'`, `lineHeight` 1.15 안팎
+  - 여러 줄 칸(메모 등): 칸 안에서 줄바꿈(`pre-wrap`), 칸 높이를 넉넉히
+  - ❌ 글자 칸에 `overflow: hidden` + 고정 `height` + `lineHeight` 1.25 이상 (위·아래·밑줄이 잘림)
+- **글꼴은 한글 글꼴을 명시**한다: `'Malgun Gothic','맑은 고딕',sans-serif`. 인쇄 창(새 창에 복사하는 방식)에도 같은 글꼴·`<meta charset="utf-8">` 을 넣는다.
+- **인쇄 색·배경 유지**: `-webkit-print-color-adjust: exact; print-color-adjust: exact`.
+- **엑셀·CSV**: xlsx 라이브러리(유니코드)로 저장한다. CSV 를 만들 일이 있으면 UTF-8 BOM 을 붙인다(엑셀에서 한글 깨짐 방지).
+- **백엔드 문자열**: DB 한글은 `common_db._db_encoding()`(cp949) 규칙을 따른다(→ §4 공통). 화면에 '?' 나 깨진 글자가 보이면 인코딩부터 확인.
+
+### 확인 방법 (완료 보고에 적는다)
+- 출력물이 있는 화면은 **인쇄 창과 같은 HTML 을 고배율(2~3배)로 캡처**해 머리줄·제목·표 글자가 잘리지 않는지 본다. 데이터가 없으면 가짜 행으로 그린다(§23 렌더링 확인 방법).
+- 공용 렌더러: `frontend/src/pbdw/PbReport.jsx`(PB 양식)·`pbPrint.js`(인쇄 창)는 이미 위 규칙 적용 — 새 양식은 이것을 쓴다.
+- **표 모양(선)이 깨지지 않게**: PB 는 밴드 밖을 그리지 않는다 → PbReport 는 선을 밴드 높이 안으로 자르고 밴드 밖 가로선은 그리지 않는다(2026-10-21, 합계 줄 아래로 세로선이 삐져나오던 것). 새 양식 확인 캡처에서 표 아래·옆으로 선이 튀어나오지 않는지 본다.
+- **합계 줄 테두리**(2026-10-23): PB footer 는 페이지 하단에 따로 그려지지만 웹은 표 바로 아래에 이어진다 → PbReport 가 detail 의 바깥 세로선을 표 테두리로 보고 소계·합계·footer 밴드의 빠진 테두리와 마지막 아래선을 채운다(`tableFrame`·`frameItems`). 두 단 표처럼 한쪽만 쓰는 밴드는 건드리지 않는다.
+- 표(PbGrid)의 가로: PB 칸 너비는 최소값, 글자가 넘치면 칸을 넓힌다(상한 PB×2·240px, 넘으면 … + 마우스 올리면 전체). 일시 `[shortdate] [time]` 처럼 PB 너비보다 긴 값이 잘리지 않게 (2026-10-16).
+
+---
+
+## 25. 등록·수정·삭제 화면 — DB 반영 확인 후 다음 개발 (2026-10-15 사용자 지시)
+
+조회가 아닌 저장(INSERT/UPDATE/DELETE)이 있는 화면은 **DB 에 정상 반영되는 것을 확인한 뒤** 다음 화면 개발로 넘어간다.
+AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 3단계로 확인한다.
+
+1. **실행 없는 점검 (AI)** — `docs/tools/writecheck.py 모듈 "함수|인자…"`
+   - db 함수의 모든 SQL 을 `SET SHOWPLAN_XML ON` 으로 컴파일만 한다(실행 안 함). 저장 SQL 을 보내기 전 SELECT 1 이 계획 XML 로 오는지 확인하고, 아니면 중단하는 안전장치가 있다. commit 없음·끝에 rollback.
+   - 확인: 컬럼 이름·형식 오류 없음, UPDATE/DELETE 가 키로 Seek, 저장 테이블 컬럼 길이(sys.columns).
+   - **문자 길이**: 센터 DB 문자 컬럼은 varchar(바이트, 한글 2바이트). 저장 전 `common_db.check_varchar_bytes()` 로 막아 '데이터 잘림' 오류로 저장 전체가 실패하지 않게 한다. 숫자 칸은 숫자 변환 실패를 안내 메시지로 바꾼다.
+   - **입력 칸에 최대 길이 안내 필수 (2026-10-15 사용자 지시)**: 사용자는 몇 자까지 되는지 모르므로, 문자 입력 칸마다 `inputLimit.jsx` 로 한도까지만 받고(`limitBytes`) 칸 아래에 `<ByteHint value max />`('한글 5자(영문·숫자 10자)까지 입력할 수 있습니다 · 8/10')를 보인다. 표(DataGrid) 편집 칸은 컬럼에 `maxBytes: N`. 한도 N 은 sys.columns 의 varchar 길이(바이트)로 정하고 출처를 주석에 적는다. 서버 `check_varchar_bytes` 로 한 번 더 막는다.
+   - 길이 초과·숫자 오류·마감 거절 같은 막는 경로도 writecheck 로 함수 예외가 나는지 확인한다.
+2. **화면에서 실제 저장 (사용자)** — SFGTEST 본사의 테스트 매장으로 추가·수정·삭제.
+3. **확인 SQL (사용자, SSMS)** — 테스트 시트 '등록·수정 DB 반영 확인' 절에 화면 동작마다 한 줄씩: 할 일 · **확인 SELECT SQL(WITH(NOLOCK), 키 조건)** · 기대 값(입력값·cret/mod 사용자·시각, 삭제면 행 없음, 거절이면 변경 없음).
+
+### 규칙
+- 저장 화면을 만들면 같은 턴에 1단계 결과를 완료 보고에 적고, 테스트 시트에 S-번호 항목을 추가한다.
+- 다음 **저장 화면** 개발은 사용자가 앞 저장 화면의 S-항목 결과(통과/실패)를 알려 준 뒤 진행한다. 그동안은 조회 화면 개발·보정을 진행할 수 있다.
+- PB 원본의 특이한 저장 규칙(키 계산식 등)은 그대로 두되 확인 SQL 과 비고에 적는다(예: 도레 월 목표 bt_no 7자리).
+
+---
+
+## 26. 리포트 하단 합계 — 숫자 칸 전부, 비율 제외 (2026-10-15 사용자 지시)
+
+모든 리포트(조회 표)는 **하단에 숫자 데이터 합계 줄**을 둔다. 비율처럼 더하면 의미가 없는 칸은 비운다.
+
+### 공용 처리 (화면에서 따로 할 일 거의 없음)
+- 판별 규칙 하나: `frontend/src/sumRule.js` `isNonSumCol()` — 칸 제목 우선, 그다음 key
+  - 빼는 칸: 비율·단가·평균(제목 `% 율 비율 비중 구성비 단가 평균`, key `_per _pct _rate ratio percent _avg avg_ _uc uprc`), 식별 번호(제목 `번호 순번 순위 순서 No ID 코드 월 년`, key `_no sort_no seq _id mon year`)
+  - 단, 제목이 `금액·수량·건수·횟수·…액·객수·인원·시간` 이면 key 와 상관없이 더한다
+- `DataGrid`: `showFooter` 기본 켜짐, `type:'num'` 칸을 위 규칙으로 더함. 화면 지정이 우선 — `sum:true`(강제 합계), `noSum:true`(제외), `footerType:'avg'`(평균), `footerValue(totals, n)`(비율을 합계로 다시 계산, 예: 사용률 = 사용 합 ÷ 발행 합)
+- `PbGrid`(PB 그리드): PB 원본 합계(summary/footer)는 그대로 두고, **원본 합계가 없는 숫자 칸**은 자동 합계를 같은 줄에 채운다. 계산식 칸 중 `percent(`·나누기(`/`)·`getrow()` 는 제외(`isNonSumExpr`). 합계 줄이 아예 없으면 '합계 (N건)' 줄을 만든다. 그룹 머리줄 값이 있는 칸은 그룹마다 한 번만 더하고, 흰 글자(숨김) 칸은 뺀다. 단위가 섞인 수량·줄마다 반복된 값은 화면에서 `noSum={['객체이름']}` 으로 뺀다(예: 레시피 분석).
+
+### 규칙
+- 새 리포트 표는 `showFooter={false}` 를 쓰지 않는다. 숫자 칸은 반드시 `type:'num'` 로 지정한다(오른쪽 정렬만 하고 type 을 빼면 합계에서 빠짐).
+- 합계를 끄는 것은 **행끼리 더하면 의미가 없는 표**만 — 사유 주석 필수. 현재: 기간 대비 분석(행 = 기준·전주·전월·전년), 입출금 손익계산서(구분 합계 행 내장), 매장별 일자분석(Grand Total 행 내장), 등록·설정 화면의 코드표.
+- 판별 규칙이 잘못 빼거나 더하는 칸을 발견하면 화면에 `sum:true`/`noSum:true` 로 바로잡거나 `sumRule.js` 를 고친다(고칠 때 전체 숫자 칸 영향 확인 — 2026-10-15 기준 숫자 칸 1004개 중 67개 제외).
+- PB 양식(PbReport, 영업일보 등 인쇄 양식)은 양식 자체의 합계 배치를 따른다.
+
+---
+
+## 27. CC 계정 [SQL 보기] — 조회 SQL 만 (2026-10-16 사용자 지시)
+
+**아이디가 정확히 CC·CCSFG 인 계정**(`common_db.is_cc_owner` / `ccUser.isCcOwner` — CC 계정 종류이면서 username 'CC'·'CCSFG'(`CC_OWNER_IDS`), CC2·CCAK 등은 불가)으로 로그인하면 화면 오른쪽 버튼 메뉴에 **[🧾 SQL 보기]** 가 생겨, 지금 화면이 실행한 **조회 SQL** 을 값을 채운 문장으로 보여준다(복사 → SSMS).
+
+| 구분 | 파일 | 역할 |
+|---|---|---|
+| CC 판별 | `common_db.CC_AUTH_TYPES`·`is_cc_user()` / `frontend/src/ccUser.js` `isCcUser()` | **CC 계정 판별은 이것만 쓴다** (목록 직접 적기 금지, 양쪽 목록 같이 유지) |
+| 기록 | `backend/sql_view.py` | `get_db()` 가 아이디 CC·CCSFG + GET 요청일 때만 연결을 감싸 SELECT·WITH…SELECT 만 기록(저장·SELECT INTO·EXEC 제외), **화면마다 마지막 조회 1번**(2초 안에 시작한 병렬 요청은 묶음)만 서버 메모리에(DB·파일 기록 없음, 재시작 시 사라짐) |
+| 열람 | `GET /api/sql-view/recent?screen=` | 아이디 CC·CCSFG 본인 기록만, 그 외 403 |
+| 화면 | `sqlView.js`·`SqlViewDialog.jsx`·`Mdi.jsx`·`DataGrid.jsx` | 아이디 CC·CCSFG 요청에만 `X-Screen-Id`(지금 메뉴 ID) 헤더, DataGrid 메뉴 + 표 밖(PB 양식·차트) 공통 오른쪽 버튼 메뉴 |
+
+### 규칙
+- 저장(INSERT/UPDATE/DELETE) SQL 은 보이지 않게 한다 — 판별(`_is_select`)을 넓히지 않는다.
+- 아이디 CC·CCSFG 가 아닌 계정은 연결을 감싸지 않는다(기록·헤더 없음). 기록 실패가 조회를 막으면 안 된다(예외 무시).
+- `get_pool_conn`(스레드 작업·AI)은 기록하지 않는다. 그런 화면은 [SQL 보기]에 나오지 않는다.
+- **주인 계정은 `CC_OWNER_IDS` 목록으로만 판별한다** (2026-10-21 사용자 지시): `CC` = 기존 DB 서버의 master, `CCSFG` = 신규 DB 서버용 master — SQL 보기·개발 이력·DDL 관리·QR 발행 권한 같음. 백엔드 `common_db.CC_OWNER_IDS` · 프론트 `ccUser.CC_OWNER_IDS` 를 같이 고친다.
+  - CCSFG 로그인: 소스에서 마스터 ID 로 항상 포함(`main._master_ids`), 비밀번호 = `WEBCC_MASTER_PASSWORD`.
+  - CCSFG 접속 DB: `.env` `WEBCC_CCSFG_CC_ID`(비우면 CC1) — `main._resolve_cc_id_for_rule_account`·`auth_db._map_special_cc_id`. 신규 DB 서버 전환 때는 이 값과 `WEBCC_CENTER_DB_CONN_STR_<ID>` 만 바꾼다.

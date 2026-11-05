@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장별 일자분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SttBsnMstShopDay.jsx · 예전 화면 w_stt_bsn_mst_shop_day -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">매장별 일자분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 매장별 일자분석 · 최종 수정 2026-10-16</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>한 달 동안 <b>매장마다 날짜별 순매출</b>을 한눈에 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장·조회월을 고릅니다. 처음에는 이번 달입니다. 브랜드를 비워 두면 본사의 모든 브랜드가 나옵니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>날짜가 많으면 표를 옆으로 넘겨 봅니다. 매장 칸을 왼쪽에 붙여 두려면 칸 제목에서 마우스 오른쪽 버튼 → <b>여기까지 고정</b>을 누릅니다.</li>
+    <li>표 안에서 마우스 <b>오른쪽 버튼</b> → <b>엑셀 전환</b>을 누르면 엑셀 파일로 저장됩니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>줄</td><td>브랜드 · 매장 · 개점일 (개점일이 없으면 매장 등록일)</td></tr>
+    <tr><td>날짜 칸</td><td>그날의 순매출 = 마감 매출 − 할인. 매출이 있는 날만 칸이 생깁니다.</td></tr>
+    <tr><td>Grand Total (오른쪽 끝)</td><td>그 매장의 한 달 합계</td></tr>
+    <tr><td>○○ Total 줄</td><td>브랜드 합계</td></tr>
+    <tr><td>Grand Total 줄 (맨 아래)</td><td>전체 합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><b>마감한 날</b>의 매출만 나옵니다. 아직 마감하지 않은 날은 빠집니다.</li>
+    <li>매장 정보에서 '사용'으로 되어 있는 매장만 나옵니다.</li>
+    <li>매출이 없는 날은 칸이 비어 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

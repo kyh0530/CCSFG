@@ -18,7 +18,20 @@ PB 원본: w_bsn_ccl_term_analysis (6개 탭)
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
+
+# [CCSFG 2026-10-21] bsn_gd 한 줄의 테이블 이름·주문 POS 이름 — 상품취소·상세·상품별 반품이 같이 쓴다 (전에는 SQL 마다 복사)
+_STB_NM = """(SELECT stb_nm FROM stable WITH(NOLOCK)
+                 WHERE stable.h_id = bsn_gd.h_id
+                   AND stable.s_id = bsn_gd.s_id
+                   AND stable.shop_id = bsn_gd.shop_id
+                   AND stable.stb_id = bsn_gd.stb_id) AS stb_nm"""
+_POS_NM = """(SELECT pos_nm FROM pos WITH(NOLOCK)
+                 WHERE pos.h_id = bsn_gd.h_id
+                   AND pos.s_id = bsn_gd.s_id
+                   AND pos.shop_id = bsn_gd.shop_id
+                   AND pos.pos_id = bsn_gd.bg_ord_pos_id) AS bg_ord_pos_nm"""
 
 
 def _rows_to_list(cur) -> list:
@@ -127,13 +140,21 @@ def fetch_ccl_analysis_dtl(
     bsn_dt: str,
     bsn_no: int,
 ) -> list:
-    sql = """
+    sql = f"""
         SELECT bsn_gd.GD_ID,
                goods.gd_nm AS gd_nm,
+               bsn_gd.BSN_NO,
+               bsn_gd.BG_NO,
+               (SELECT del_nm FROM del_pps WITH(NOLOCK)
+                 WHERE del_pps.del_id = bsn_gd.del_id
+                   AND del_pps.h_id = bsn_gd.h_id
+                   AND del_pps.s_id = bsn_gd.s_id
+                   AND del_pps.shop_id = 'ALL') AS del_nm,
                bsn_gd.BG_ODR_ST,
                bsn_gd.BG_ST,
                bsn_gd.BG_GD_ST,
                bsn_gd.BG_ODR_DT,
+               bsn_gd.BG_STT_DT,
                bsn_gd.BG_QTY,
                bsn_gd.BG_UC,
                bsn_gd.BG_AMT,
@@ -143,7 +164,14 @@ def fetch_ccl_analysis_dtl(
                bsn_gd.BG_REAL_AMT,
                bsn_gd.BG_VOS_AMT,
                bsn_gd.BG_TAX_AMT,
-               bsn_gd.BG_TAX_ST
+               bsn_gd.BG_TAX_ST,
+               {_POS_NM},
+               {_STB_NM},
+               bsn_gd.MEMO,
+               bsn_gd.CRET_USRID,
+               bsn_gd.CRET_DT,
+               bsn_gd.MOD_USRID,
+               bsn_gd.MOD_DT
           FROM bsn_gd WITH(NOLOCK)
           LEFT OUTER JOIN goods WITH(NOLOCK)
             ON bsn_gd.h_id = goods.h_id
@@ -175,7 +203,7 @@ def fetch_ccl_goods(
     fm_dt: str,
     to_dt: str,
 ) -> list:
-    sql = """
+    sql = f"""
         SELECT bsn_gd.SHOP_ID,
                bsn_gd.BSN_DT,
                bsn_gd.BSN_NO,
@@ -199,17 +227,9 @@ def fetch_ccl_goods(
                bsn_gd.BG_TAX_ST,
                bsn_gd.BG_APL_VOS_AMT,
                bsn_gd.BG_APL_TAX_AMT,
-               (SELECT stb_nm FROM stable WITH(NOLOCK)
-                 WHERE stable.h_id = bsn_gd.h_id
-                   AND stable.s_id = bsn_gd.s_id
-                   AND stable.shop_id = bsn_gd.shop_id
-                   AND stable.stb_id = bsn_gd.stb_id) AS stb_nm,
+               {_STB_NM},
                bsn_gd.CS_ID,
-               (SELECT pos_nm FROM pos WITH(NOLOCK)
-                 WHERE pos.h_id = bsn_gd.h_id
-                   AND pos.s_id = bsn_gd.s_id
-                   AND pos.shop_id = bsn_gd.shop_id
-                   AND pos.pos_id = bsn_gd.bg_ord_pos_id) AS bg_ord_pos_nm,
+               {_POS_NM},
                (SELECT del_nm FROM del_pps WITH(NOLOCK)
                  WHERE del_pps.del_id = bsn_gd.del_id
                    AND del_pps.h_id = ?
@@ -356,7 +376,7 @@ def fetch_ccl_prt(
     """
     cur = conn.cursor()
     # goods JOIN: shop_st / WHERE: h_id, s_id, shop_id(×2), fm_dt, to_dt
-    cur.execute(sql, shop_st, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [shop_st, h_id, s_id, shop_id, shop_id, fm_dt, to_dt]))
     return _rows_to_list(cur)
 
 
@@ -405,7 +425,7 @@ def fetch_rtn_rtv(
     """
     cur = conn.cursor()
     # shop_id CASE에 2번 바인딩
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, fm_dt, to_dt]))
     return _rows_to_list(cur)
 
 
@@ -428,7 +448,7 @@ def fetch_rtn_gd_rtv(
     fm_dt: str,
     to_dt: str,
 ) -> list:
-    sql = """
+    sql = f"""
         SELECT bsn_gd.SHOP_ID,
                bsn_gd.BSN_DT,
                bsn_gd.BSN_NO,
@@ -453,17 +473,9 @@ def fetch_rtn_gd_rtv(
                bsn_gd.BG_TAX_ST,
                bsn_gd.BG_APL_VOS_AMT,
                bsn_gd.BG_APL_TAX_AMT,
-               (SELECT stb_nm FROM stable WITH(NOLOCK)
-                 WHERE stable.h_id = bsn_gd.h_id
-                   AND stable.s_id = bsn_gd.s_id
-                   AND stable.shop_id = bsn_gd.shop_id
-                   AND stable.stb_id = bsn_gd.stb_id) AS stb_nm,
+               {_STB_NM},
                bsn_gd.CS_ID,
-               (SELECT pos_nm FROM pos WITH(NOLOCK)
-                 WHERE pos.h_id = bsn_gd.h_id
-                   AND pos.s_id = bsn_gd.s_id
-                   AND pos.shop_id = bsn_gd.shop_id
-                   AND pos.pos_id = bsn_gd.bg_ord_pos_id) AS bg_ord_pos_nm,
+               {_POS_NM},
                bsn_gd.LIVE_YN,
                bsn_gd.MEMO,
                bsn_gd.CRET_USRID,
@@ -498,5 +510,5 @@ def fetch_rtn_gd_rtv(
     """
     cur = conn.cursor()
     # shop_id CASE에 2번 바인딩
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_dt, to_dt)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, fm_dt, to_dt]))
     return _rows_to_list(cur)

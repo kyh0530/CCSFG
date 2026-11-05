@@ -6,16 +6,30 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ClearableInput from './ClearableInput';
+import { PbGrid } from './pbdw/PbReport';
 
 const MENU_ID = 'stt_bsn_gd';
 
 /* ─── 탭 목록 ─── */
+// PB w_stt_bsn_gd 탭 순서 (2026-10-26 '상품 ABC 분석'·'일자별 분류 분석' 추가, 웹 전용 '세트상품 분석'은 맨 끝)
 const TABS = [
   { key: 'tab1', label: '상품 분석' },
   { key: 'tab2', label: '상품 분류 분석' },
+  { key: 'abc', label: '상품 ABC 분석' },
   { key: 'tab3', label: '상품 시간대 분석' },
   { key: 'tab4', label: '매장별 전체 상품' },
+  { key: 'cross', label: '일자별 분류 분석' },
   { key: 'tab5', label: '세트상품 분석' },
+];
+const DW_ABC = 'd_stt_bsn_gd_abc_tp1';
+// PB d_stt_bsn_gd·_shop 의 상품 정보 칸 (2026-10-26)
+const GOODS_INFO_COLS = [
+  { key: 'goods_gd_kr_nm',         label: '대표상품명', width: 120 },
+  { key: 'goods_gd_unit_nm',       label: '그룹상품명', width: 120 },
+  { key: 'goods_gd_keep_desc',     label: '분류1',      width: 90 },
+  { key: 'goods_gd_origin_nm',     label: '분류2',      width: 90 },
+  { key: 'goods_gd_region_nm',     label: '분류3',      width: 90 },
+  { key: 'goods_gd_region_dtl_nm', label: '분류4',      width: 90 },
 ];
 
 
@@ -138,10 +152,12 @@ const COLS_TAB1 = [
   { key: 'sbg_bgg_qty',     label: '세트수량',     width: 90,  type: 'num' },
   { key: 'sbg_bgg_amt',     label: '세트추가금액', width: 110, type: 'num' },
   { key: 'gd_barcode',      label: '바코드',       width: 130 },
+  ...GOODS_INFO_COLS,
 ];
 
 /* ─── 탭2: 분류 공통 컬럼 (소분류/중분류/대분류) ─── */
-const makeCols_tab2 = (nameKey, nameLabel) => [
+const makeCols_tab2 = (nameKey, nameLabel, idKey) => [
+  ...(idKey ? [{ key: idKey, label: 'ID', width: 80, align: 'center' }] : []),   // PB d_stt_bsn_gdh·gdmj 첫 칸 (2026-10-26)
   { key: nameKey,            label: nameLabel,    width: 180 },
   { key: 'sbg_odr_num',     label: '주문건',      width: 80,  type: 'num' },
   { key: 'sbg_ccl_num',     label: '취소건',      width: 80,  type: 'num' },
@@ -233,6 +249,8 @@ const COLS_TAB4_SHOP = [
   { key: 'sbg_rtn_amt',     label: '반품금액',     width: 100, type: 'num' },
   { key: 'gdmr_nm',         label: '분류명',       width: 120 },
   { key: 'gd_id',           label: '상품ID',       width: 80,  align: 'center' },
+  { key: 'gdmr_id',         label: '분류ID',       width: 80,  align: 'center' },
+  ...GOODS_INFO_COLS,
 ];
 
 /* 탭4 일자별 (bsn_dt 추가) */
@@ -355,6 +373,24 @@ const SttBsnGd = ({ user, onClose }) => {
   /* ── 탭5 state ── */
   const [tab5Data, setTab5Data] = useState([]);
 
+  /* ── PB '상품 ABC 분석' (A·B 그룹 기준 %, PB 기본 70·90) · '일자별 분류 분석'(일자별·합계) ── */
+  const [abcA, setAbcA] = useState('70');
+  const [abcB, setAbcB] = useState('90');
+  const [abcData, setAbcData] = useState(null);
+  const [abcSpec, setAbcSpec] = useState(null);
+  const [crossKind, setCrossKind] = useState('day');
+  const [crossData, setCrossData] = useState({ cats: [], rows: [] });
+  const tabKey = TABS[activeTab]?.key;
+  useEffect(() => {
+    apiFetchRaw('/api/pbdw/specs', { dws: DW_ABC }).then((d) => d && setAbcSpec(d[DW_ABC])).catch(() => {});
+  }, []);
+  const crossCols = useMemo(() => [
+    { key: 'shop_nm', label: '매장명', width: 140 },
+    ...(crossKind === 'day' ? [{ key: 'bsn_dt', label: '일자', width: 95, align: 'center' }] : []),
+    ...crossData.cats.map((c) => ({ key: c.key, label: c.nm || '(분류 없음)', width: 100, type: 'num' })),
+    { key: '_total', label: '합계', width: 120, type: 'num' },
+  ], [crossKind, crossData.cats]);
+
   /* ── 조회 시점의 분류 스냅샷 (PB ue_filter용) ──
      상단 드롭다운(gdClass)은 실시간 값이므로, 조회 직후 값을 따로 보관해
      결과 프론트 필터에 사용한다. (드롭다운만 바꾸고 재조회 안 한 경우의 오필터 방지) */
@@ -418,8 +454,8 @@ const SttBsnGd = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════════ */
   const tab2Columns = useMemo(() => {
     if (tab2View === 'gdmr')      return COLS_TAB2_GDMR;   // ★ 소분류: 중분류 컬럼 포함
-    if (tab2View === 'gdmj')      return makeCols_tab2('gdmj_nm', '중분류 명칭');
-    if (tab2View === 'gdh')       return makeCols_tab2('gdh_nm', '대분류 명칭');
+    if (tab2View === 'gdmj')      return makeCols_tab2('gdmj_nm', '중분류 명칭', 'gdmj_id');
+    if (tab2View === 'gdh')       return makeCols_tab2('gdh_nm', '대분류 명칭', 'gdh_id');
     if (tab2View === 'gdmr_shop') return COLS_TAB2_SHOP;
     return COLS_TAB2_GDMR;
   }, [tab2View]);
@@ -554,7 +590,7 @@ const SttBsnGd = ({ user, onClose }) => {
     setSearched(true);
     setAppliedClass(classParams);   // ★ 조회 시점 분류 스냅샷 (프론트 필터용)
     try {
-      if (activeTab === 0) {
+      if (tabKey === 'tab1') {
         // ★ 분류 필터는 프론트(tab1Filtered)에서 처리 → 서버엔 분류 미전달.
         //   서버로 분류를 넘기면 LEFT JOIN ON절이 선택 분류 밖 상품명을 NULL('미등록')로
         //   잘라 내려서 '선택 분류 제외' 모드에서 실제 상품명이 사라짐. 미전달 시 goods가
@@ -563,12 +599,12 @@ const SttBsnGd = ({ user, onClose }) => {
         if (!json) return;
         setTab1Data(addComputedFields(json));
 
-      } else if (activeTab === 1) {
+      } else if (tabKey === 'tab2') {
         const json = await apiFetch('/api/stt_bsn_gd/tab2-class', { ...base, ...classParams, view_type: tab2View });
         if (!json) return;
         setTab2Data(addComputedClass(json));
 
-      } else if (activeTab === 2) {
+      } else if (tabKey === 'tab3') {
         if (!filters.shop_id || filters.shop_id === 'ALL') {
           showMsg('매장을 선택하세요.', 'warning'); return;
         }
@@ -576,12 +612,27 @@ const SttBsnGd = ({ user, onClose }) => {
         if (!json) return;
         setTab3Data(addComputedTm(json));
 
-      } else if (activeTab === 3) {
+      } else if (tabKey === 'tab4') {
         const json = await apiFetch('/api/stt_bsn_gd/tab4-shop', { ...base, ...classParams, view_type: tab4View });
         if (!json) return;
         setTab4Data(addComputedClass(json));
 
-      } else if (activeTab === 4) {
+      } else if (tabKey === 'abc') {
+        if (Number.isNaN(Number(abcA)) || Number.isNaN(Number(abcB)) || abcA === '' || abcB === '') {
+          showMsg('A·B 그룹 기준은 숫자로 입력하세요.', 'warning'); return;
+        }
+        const json = await apiFetch('/api/stt_bsn_gd/tab-abc', { ...base, ...classParams, a: abcA, b: abcB });
+        if (!json) return;
+        setAbcData(json);
+        if (!json.rows?.length) showMsg('조회된 자료가 없습니다.', 'info');   // PB f_msg(204)
+
+      } else if (tabKey === 'cross') {
+        const json = await apiFetch('/api/stt_bsn_gd/tab-cross', { ...base, ...classParams, kind: crossKind });
+        if (!json) return;
+        setCrossData(json);
+        if (!json.rows?.length) showMsg('조회된 자료가 없습니다.', 'info');
+
+      } else if (tabKey === 'tab5') {
         // ★ 탭1과 동일: 분류 필터는 프론트(tab5Filtered)에서 처리 → 서버엔 분류 미전달
         const json = await apiFetch('/api/stt_bsn_gd/tab5-gds', base);
         if (!json) return;
@@ -592,7 +643,7 @@ const SttBsnGd = ({ user, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, filters, dates, gdClass, tab2View, tab4View, apiFetch]);
+  }, [activeTab, tabKey, filters, dates, gdClass, tab2View, tab4View, abcA, abcB, crossKind, apiFetch]);
 
 
   /* ═══════════════════════════════════════════════ */
@@ -601,7 +652,7 @@ const SttBsnGd = ({ user, onClose }) => {
   const onButton = useCallback((action) => {
     if (action === 'search') {
       if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-      if (activeTab === 2 && (!filters.shop_id || filters.shop_id === 'ALL')) {
+      if (tabKey === 'tab3' && (!filters.shop_id || filters.shop_id === 'ALL')) {
         showMsg('매장을 선택하세요.', 'warning'); return;
       }
       doSearch();
@@ -699,7 +750,7 @@ const SttBsnGd = ({ user, onClose }) => {
       </div>
 
       {/* ═══ 탭1: 상품 분석 (★ 이슈2: gdmr_nm 그루핑) ═══ */}
-      {activeTab === 0 && (
+      {tabKey === 'tab1' && (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '6px 12px',
             background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
@@ -729,7 +780,7 @@ const SttBsnGd = ({ user, onClose }) => {
       )}
 
       {/* ═══ 탭2: 상품 분류 분석 (★ 이슈3: 소분류 뷰 중분류 그루핑) ═══ */}
-      {activeTab === 1 && (
+      {tabKey === 'tab2' && (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '6px 12px',
             background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
@@ -763,7 +814,7 @@ const SttBsnGd = ({ user, onClose }) => {
       )}
 
       {/* ═══ 탭3: 상품 시간대 분석 ═══ */}
-      {activeTab === 2 && (
+      {tabKey === 'tab3' && (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 12px',
             background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0 }}>
@@ -795,7 +846,7 @@ const SttBsnGd = ({ user, onClose }) => {
       )}
 
       {/* ═══ 탭4: 매장별 전체 상품 ═══ */}
-      {activeTab === 3 && (
+      {tabKey === 'tab4' && (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 12px',
             background: '#fafafa', borderBottom: '1px solid #e0e0e0', flexShrink: 0, flexWrap: 'wrap' }}>
@@ -840,8 +891,46 @@ const SttBsnGd = ({ user, onClose }) => {
         </div>
       )}
 
+      {/* ═══ PB '상품 ABC 분석' — PbGrid 그대로(등급 A·B·C = 매출% 누적이 A 미만 A, B 미만 B, 나머지 C) ═══ */}
+      {tabKey === 'abc' && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderBottom: '1px solid #e5e7eb', flexWrap: 'wrap' }}>
+            <span className="filter-label">A Group</span>
+            <input value={abcA} onChange={(e) => setAbcA(e.target.value.replace(/[^0-9.]/g, ''))} inputMode="decimal"
+              style={{ height: 26, width: 50, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px', textAlign: 'right' }} />
+            <span className="filter-label">B Group</span>
+            <input value={abcB} onChange={(e) => setAbcB(e.target.value.replace(/[^0-9.]/g, ''))} inputMode="decimal"
+              style={{ height: 26, width: 50, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 6px', textAlign: 'right' }} />
+            <span style={{ fontSize: 12, color: '#2563eb' }}>※매출 대비 % 그룹 A, B, C (C 그룹은 A, B 제외 %)</span>
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            {abcSpec && abcData ? <PbGrid spec={abcSpec} data={abcData} />
+              : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
+          </div>
+        </>
+      )}
+
+      {/* ═══ PB '일자별 분류 분석' — 교차표(소분류가 칸, 맨 오른쪽 합계) ═══ */}
+      {tabKey === 'cross' && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderBottom: '1px solid #e5e7eb' }}>
+            <div className="toolbar-radio-group">
+              {[['day', '일자별'], ['sum', '합계']].map(([v, l]) => (
+                <label key={v}><input type="radio" name="sbg_cross" checked={crossKind === v}
+                  onChange={() => { setCrossKind(v); setCrossData({ cats: [], rows: [] }); }} /><span>{l}</span></label>
+              ))}
+            </div>
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <DataGrid menuId={MENU_ID} gridId={crossKind === 'day' ? 'dw_6_day' : 'dw_6_sum'} columns={crossCols} data={crossData.rows}
+              showFooter excelName="export"
+              emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
+          </div>
+        </>
+      )}
+
       {/* ═══ 탭5: 세트상품 분석 (★ 이슈4,5: 정렬 + 분류명/ID 추가) ═══ */}
-      {activeTab === 4 && (
+      {tabKey === 'tab5' && (
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <DataGrid
             menuId={MENU_ID} gridId="dw_7"

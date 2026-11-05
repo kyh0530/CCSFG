@@ -279,12 +279,12 @@ def sync_spl_gds_nm(conn: pyodbc.Connection, h_id: str, s_id: str,
                gs.mod_usrid = ?,
                gs.mod_dt    = GETDATE()
           FROM goods_special gs
-          JOIN goods g
+          JOIN goods g WITH(NOLOCK)
             ON gs.h_id = g.h_id AND gs.s_id = g.s_id AND gs.shop_id = g.shop_id
            AND gs.gds_id = g.gd_id
          WHERE gs.h_id = ? AND gs.s_id = ? AND gs.shop_id = ?
            AND ISNULL(gs.live_yn, 'Y') = 'Y'
-           AND ISNULL(g.gd_nm, '') <> ''
+           AND g.gd_nm IS NOT NULL AND g.gd_nm <> ''
            AND ISNULL(gs.gds_nm, '') <> ISNULL(g.gd_nm, '')
     """, (username, h_id, s_id, shop_id))
     updated = cur.rowcount

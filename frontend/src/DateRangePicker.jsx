@@ -361,7 +361,8 @@ const DateRangePicker = ({
             className="date-range-preset"
             value={presetIdx}
             onChange={handlePresetChange}
-            style={{ minWidth: 60, maxWidth: 90 }}
+            /* [2026-10-21] 최대 90px 고정이라 '임의지정'·'최근3개월'·'사용자 선택' 이 잘림 → 가장 긴 항목 글자 수로 너비 (한글 1자 ≈ 1em, 여백·기본 화살표 44px) */
+            style={{ minWidth: `calc(${Math.max(...presets.map((p) => String(p.label).length))}em + 44px)` }}
           >
             {presets.map((p, i) => (
               <option key={i} value={i}>{p.label}</option>

@@ -14,9 +14,11 @@ function isMobile() {
     || window.innerWidth < 768;
 }
 
-/* 로그인 후 모바일이면 /webcc-mobile/ 로 이동 */
+/* 로그인 후 모바일이면 /webcc-mobile/ 로 이동
+   [CCSFG] 모바일 화면이 없어(범위 밖) 이동하지 않는다 — 좁은 창에서도 PC 화면 그대로 */
+const MOBILE_REDIRECT = false;
 function redirectIfMobile() {
-  if (isMobile()) {
+  if (MOBILE_REDIRECT && isMobile()) {
     window.location.href = '/webcc-mobile/';
     return true;
   }

@@ -5,6 +5,7 @@ PB 원본: w_foodcourt_stt_rtv
   - 탭1: d_foodcourt_gdmj_day_stt_rtv (크로스탭: 날짜 × 대분류 → 실매출)
 """
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 from collections import OrderedDict
 
@@ -83,7 +84,7 @@ def fetch_foodcourt_gdmj_day_stt(
     """
     params = [h_id, s_id, shop_id, shop_id, fm_dt, to_dt]
 
-    cur.execute(sql, params)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))
     columns = [desc[0] for desc in cur.description]
     raw_rows = cur.fetchall()
 

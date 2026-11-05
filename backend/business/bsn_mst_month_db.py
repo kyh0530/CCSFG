@@ -5,6 +5,7 @@ bsn_mst_month_db.py  –  월별 매출 분석 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from typing import List, Dict, Any
 
 
@@ -48,7 +49,7 @@ def fetch_monthly_sales(
          ORDER BY stt_bsn_mst.bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_date, to_date)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, fm_date, to_date]))
 
     columns = [desc[0] for desc in cur.description]
     rows = []
@@ -101,7 +102,7 @@ def fetch_weekly_sales(
          ORDER BY bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, fm_date, to_date)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, fm_date, to_date]))
 
     columns = [desc[0] for desc in cur.description]
     rows = []

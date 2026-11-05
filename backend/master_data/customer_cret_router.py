@@ -34,7 +34,7 @@ def _get_session(request: Request) -> dict:
 
 
 # CC 마스터/관리자 계정(ccu_st 없음, auth_type만 보유) → 전체 권한
-_CC_MASTER = ("admin", "bixdev", "master", "date_pw")
+from common_db import CC_AUTH_TYPES as _CC_MASTER  # [CCSFG] CC 계정 종류 공통 (common_db)
 
 
 def _is_cc_master(session: dict) -> bool:

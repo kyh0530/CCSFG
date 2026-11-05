@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SttBsnGd.jsx · 예전 화면 w_stt_bsn_gd
+     (d_stt_bsn_gd · d_stt_bsn_gdh/gdmj/gdmr · d_stt_bsn_gd_abc_tp1 · d_stt_bsn_gd_tm · d_stt_bsn_gd_shop/_shop_day · d_stt_bsn_gdmr_day_cross/_shop) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매출분석</p>
+  <h1 class="title">상품 분석</h1>
+  <p class="title-sub">메뉴 위치: 매출분석 › 상품 분석 · 최종 수정 2026-10-26</p>
+  <div class="rule"><span>매출분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>어떤 상품이 얼마나 팔렸는지, 매출에서 몇 %인지 볼 때</li>
+    <li>분류별·시간대별·매장별·일자별로 나눠 볼 때</li>
+    <li>매출이 큰 상품을 A·B·C 등급으로 나눠 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>위쪽 탭을 고릅니다: 상품 분석 · 상품 분류 분석 · 상품 ABC 분석 · 상품 시간대 분석 · 매장별 전체 상품 · 일자별 분류 분석 · 세트상품 분석.</li>
+    <li>브랜드를 고릅니다. 꼭 골라야 합니다. <b>상품 시간대 분석</b>은 매장도 꼭 골라야 합니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 오늘입니다. 필요하면 대분류·중분류·소분류로 좁힙니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 지금 보고 있는 탭만 조회합니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 상품 ABC 분석</h2>
+  <ol>
+    <li><b>A Group</b>·<b>B Group</b> 칸에 % 기준을 넣습니다. 처음에는 70 과 90 입니다.</li>
+    <li><span class="btn go">조회</span>를 누르면 매출이 큰 상품부터 나옵니다.</li>
+    <li>위에서부터 매출 %를 더해 가며 A 기준 미만이면 <b>A</b>, B 기준 미만이면 <b>B</b>, 나머지는 <b>C</b> 입니다. 예: 50% → A, 50+30 = 80% → B, 92% → C.</li>
+  </ol>
+
+  <h2>따라 하기 — 일자별 분류 분석</h2>
+  <ol>
+    <li><b>일자별</b> 또는 <b>합계</b>를 고릅니다. 일자별은 매장·날짜마다 한 줄, 합계는 매장마다 한 줄입니다.</li>
+    <li><span class="btn go">조회</span>를 누르면 소분류가 옆으로 칸이 되어 매출 금액이 나옵니다. 맨 오른쪽은 그 줄의 합계입니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>매출 금액</td><td>= 실매출 − 주문 할인</td></tr>
+    <tr><td>% (수량·매출)</td><td>전체 중 이 줄이 차지하는 비율. 예: 전체 100만원 중 30만원 → 30%</td></tr>
+    <tr><td>대표상품명 · 그룹상품명 · 분류1~4</td><td>상품 등록 때 적어 둔 추가 이름과 분류</td></tr>
+    <tr><td>분류ID · ID</td><td>분류 번호 (상품 분류 분석의 대분류·중분류 보기, 매장별 전체 상품)</td></tr>
+    <tr><td>ABC</td><td>매출 등급 (위 'ABC 분석' 참고)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>마감한 매출로 계산합니다. 마감 전 매출은 들어가지 않습니다. 상품 시간대 분석만 결제 시간 기준입니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

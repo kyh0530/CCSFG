@@ -5,6 +5,7 @@ stt_bsn_tm_db.py – 시간대별 분석 DB 함수
 """
 
 import pyodbc
+from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 from typing import List, Dict, Any
 
@@ -101,7 +102,7 @@ def fetch_stt_bsn_tm_crg(
               stt_bsn_tm.TM_ID
     """
     cur = conn.cursor()
-    cur.execute(sql, h_id, s_id, shop_id, shop_id, sbt_st, fm_dt, to_dt)
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, [h_id, s_id, shop_id, shop_id, sbt_st, fm_dt, to_dt]))
     columns = [desc[0] for desc in cur.description]
     rows = cur.fetchall()
     return [_row_to_dict(columns, row) for row in rows]

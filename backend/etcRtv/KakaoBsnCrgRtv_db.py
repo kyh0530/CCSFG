@@ -6,6 +6,7 @@ PB 원본: w_kakao_pay_bsn_crg_rtv
   - 탭2: d_kakao_pay_bsn_crg          (세부내역)
 """
 import pyodbc
+from common_db import build_shop_seek_filter  # [CCSFG 2026-10-21] 매장 ALL → 브랜드 매장 IN
 from decimal import Decimal
 
 
@@ -53,6 +54,11 @@ def fetch_kakao_shop_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id:
     if shop_id and shop_id != 'ALL':
         where.append("SHOP.shop_id = ?")
         params.append(shop_id)
+    # [CCSFG 2026-10-21 성능] 결제 원장도 매장으로 좁힘 — 매장 ALL 이면 브랜드 매장 목록 IN (BSN_CRG (H,S,SHOP,BSN_DT) Seek, 결과 같음)
+    if s_id:
+        frag, sp = build_shop_seek_filter(conn, h_id, s_id, shop_id or "ALL", "bsn_crg.shop_id")
+        where.append(frag[len("AND "):])
+        params.extend(sp)
 
     where.append("bsn_crg.bsn_dt BETWEEN ? AND ?")
     params.extend([fm_dt, to_dt])
@@ -107,6 +113,11 @@ def fetch_kakao_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: s
     if shop_id and shop_id != 'ALL':
         where.append("SHOP.shop_id = ?")
         params.append(shop_id)
+    # [CCSFG 2026-10-21 성능] 결제 원장도 매장으로 좁힘 — 매장 ALL 이면 브랜드 매장 목록 IN (BSN_CRG (H,S,SHOP,BSN_DT) Seek, 결과 같음)
+    if s_id:
+        frag, sp = build_shop_seek_filter(conn, h_id, s_id, shop_id or "ALL", "bsn_crg.shop_id")
+        where.append(frag[len("AND "):])
+        params.extend(sp)
 
     where.append("bsn_crg.bsn_dt BETWEEN ? AND ?")
     params.extend([fm_dt, to_dt])
