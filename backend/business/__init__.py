@@ -48,6 +48,7 @@ from business.bsn_close_suw_router import router as bsn_close_suw_router #[CCSFG
 from business.bsn_close_router import router as bsn_close_router #[CCSFG] 등록 마감 관리
 from business.customer_pnt_check_router import router as customer_pnt_check_router #[CCSFG] 고객포인트 검증
 from business.customer_merge_router import router as customer_merge_router #[CCSFG] 고객통합
+from business.department_entry_router import router as department_entry_router #[CCSFG] 기안 관리
 
 
 routers = [bsn_day_router,
@@ -89,5 +90,5 @@ routers = [bsn_day_router,
            customer_shop_pnt_rtv_router,
            customer_pnt_rtv_router,
            bsn_gd_pcost_cret_router,
-           bsn_mst_term_avg_rpt_router, bsn_target_cret_router, main_expense_rtv_router, shop_money_rtv_router, shop_bankbook_rtv_router, suser_dtl_rtv_router, card_loan_compare_router, bsn_close_suw_router, bsn_close_router, customer_pnt_check_router, customer_merge_router,
+           bsn_mst_term_avg_rpt_router, bsn_target_cret_router, main_expense_rtv_router, shop_money_rtv_router, shop_bankbook_rtv_router, suser_dtl_rtv_router, card_loan_compare_router, bsn_close_suw_router, bsn_close_router, customer_pnt_check_router, customer_merge_router, department_entry_router,
           ]

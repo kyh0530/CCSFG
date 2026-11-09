@@ -6,6 +6,7 @@
  * 사용: BsnFreeform.jsx (영업일보), PbReport.jsx(PbGrid·PbReport 오른쪽 버튼 메뉴)
  */
 import * as XLSX from 'xlsx';
+import { canSaveFile } from '../fileSavePerm';
 
 export const printReport = (el, title = '') => {
   if (!el) return false;
@@ -49,6 +50,7 @@ export const reportToExcel = (data, specs, fileName = '영업일보') => {
   add(data, fileName);
   Object.entries(data.nested || {}).forEach(([obj, sub]) => add(sub, obj));
   if (!wb.SheetNames.length) return false;
+  if (!canSaveFile()) return 'denied';   // 파일 저장 권한 없음 — 안내는 이미 떴다 (자료 없음 안내와 구분해 참 값)
   XLSX.writeFile(wb, `${fileName}.xlsx`);
   return true;
 };
@@ -59,6 +61,7 @@ export const htmlTableToExcel = (html, fileName = 'export') => {
   div.innerHTML = html;
   const table = div.querySelector('table');
   if (!table) return false;
+  if (!canSaveFile()) return 'denied';
   const ws = XLSX.utils.table_to_sheet(table, { raw: false });
   const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
   const widths = [];

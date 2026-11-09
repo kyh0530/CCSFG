@@ -27,6 +27,7 @@ import { PbGrid } from './pbdw/PbReport';
 import { pbTermPresets, todayStr, ymd, relDate } from './pbTerm';
 import { isCcUser } from './ccUser';
 import * as XLSX from 'xlsx';
+import { canSaveFile } from './fileSavePerm';
 
 const MENU_ID = 'm_sua_cret';
 const PRESETS = pbTermPresets(['user', 'today', 'yesterday', 'monthA', 'lastMonthA']);
@@ -318,6 +319,7 @@ const SuaCret = ({ user, onClose }) => {
   const doAnumExcel = () => {
     const rows = shownAnum();
     if (!rows.length) { showMsg('조회된 자료가 없습니다.', 'warning'); return; }
+    if (!canSaveFile()) return;   // [CCSFG] 파일 저장 권한 (fileSavePerm.js)
     setConfirmDlg({
       show: true, message: '화면에 조회된 자료를 엑셀파일로 다운로드 하시겠습니까?',   // PB 문구
       onOk: () => {

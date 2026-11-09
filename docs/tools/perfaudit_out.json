@@ -1,8 +1,617 @@
 [
  {
+  "sql": "select department_entry.dpt_id ,department.dpt_nm ,dpte_nm ,dpte_sub_nm ,isnull(trader.trd_id, '') trd_id ,isnull(trd_nm , '') as dpte_mst_trd_nm ,isnull(shop.s_id, '') as s_id ,isnull(shop.memo, '') as shop_memo ,isnull(shop.shop_id, '') as shop_id ,isnull(shop_nm, '') as shop_nm ,max( dpte_content ) dpte_content ,sum(case when convert(varchar(7), ?, 121) = convert(varchar(7), dpte_cfm_dt, 121) t",
+  "routes": [
+   "/api/department-entry/month"
+  ],
+  "cost": 2.4887,
+  "bad": [],
+  "worst": 0,
+  "missing": [],
+  "acc": [
+   {
+    "table": "DEPARTMENT_ENTRY",
+    "index": "PK_DEPARTMENT_ENTRY",
+    "rows": 144189,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPTE_DT",
+     "DPTE_NO"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT",
+    "index": "PK_DEPARTMENT",
+    "rows": 113,
+    "seek_keys": [
+     "H_ID",
+     "DPT_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPT_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "SHOP",
+    "index": "PK__SHOP__D5A4888E70B3A6A6",
+    "rows": 822,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "verdict": "SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/month?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "select department_entry.dpte_cfm_dt ,department.dpt_nm ,department_entry.shop_id ,dpte_nm ,dpte_sub_nm ,case when isnull(EPSE_ANUM, '') <> '' then isnull(EPSE_TRD_BIZ_NO , '') else isnull(department_entry.dpte_mst_trd_biz_no, '') end as dpte_mst_trd_biz_no ,case when isnull(EPSE_ANUM, '') <> '' then isnull(EPSE_TRD_BIZ_NO , '') else replace(trader.trd_biz_no , '-', '') end as trd_biz_no ,departmen",
+  "routes": [
+   "/api/department-entry/list"
+  ],
+  "cost": 1.47985,
+  "bad": [],
+  "worst": 0,
+  "missing": [
+   {
+    "impact": 29.811,
+    "table": "TRADER",
+    "cols": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_BIZ_NO",
+     "LIVE_YN"
+    ]
+   }
+  ],
+  "acc": [
+   {
+    "table": "CC_USER",
+    "index": "PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [
+     "CCU_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "CC_USER",
+    "index": "PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [
+     "CCU_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "SUBSIDIARY",
+    "index": "PK_SUBSIDIARY",
+    "rows": 125,
+    "seek_keys": [],
+    "index_keys": [
+     "H_ID",
+     "S_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "SHOP",
+    "index": "PK__SHOP__D5A4888E70B3A6A6",
+    "rows": 822,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "verdict": "HALF-SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT",
+    "index": "PK_DEPARTMENT",
+    "rows": 113,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPT_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT_ENTRY",
+    "index": "PK_DEPARTMENT_ENTRY",
+    "rows": 144189,
+    "seek_keys": [
+     "H_ID",
+     "DPTE_DT"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPTE_DT",
+     "DPTE_NO"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/list?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "select department_entry.dpte_cfm_dt ,department.dpt_nm ,department_entry.shop_id ,dpte_nm ,dpte_sub_nm ,isnull(department_entry.dpte_mst_trd_biz_no, '') as dpte_mst_trd_biz_no ,replace(trader.trd_biz_no , '-', '') as trd_biz_no ,department_entry.dpte_crg_st ,dpte_notice_amt ,dpte_content ,department_entry.memo ,department_entry.info ,department_entry.etax_dt ,isnull(department_entry.trd_crg_dt, ''",
+  "routes": [
+   "/api/department-entry/req"
+  ],
+  "cost": 1.47953,
+  "bad": [],
+  "worst": 0,
+  "missing": [
+   {
+    "impact": 29.8174,
+    "table": "TRADER",
+    "cols": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_BIZ_NO",
+     "LIVE_YN"
+    ]
+   }
+  ],
+  "acc": [
+   {
+    "table": "CC_USER",
+    "index": "PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [
+     "CCU_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "CC_USER",
+    "index": "PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [
+     "CCU_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "SUBSIDIARY",
+    "index": "PK_SUBSIDIARY",
+    "rows": 125,
+    "seek_keys": [],
+    "index_keys": [
+     "H_ID",
+     "S_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "SHOP",
+    "index": "PK__SHOP__D5A4888E70B3A6A6",
+    "rows": 822,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "verdict": "HALF-SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT",
+    "index": "PK_DEPARTMENT",
+    "rows": 113,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPT_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT_ENTRY",
+    "index": "PK_DEPARTMENT_ENTRY",
+    "rows": 144189,
+    "seek_keys": [
+     "H_ID",
+     "DPTE_DT"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPTE_DT",
+     "DPTE_NO"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/req?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "select department_entry.dpte_cfm_dt ,department.dpt_nm ,department_entry.shop_id ,dpte_nm ,dpte_sub_nm ,replace(trader.trd_biz_no , '-', '') as trd_biz_no ,dpte_notice_amt ,dpte_content ,dpte_no ,dpte_st ,dpte_fm_dt ,dpte_to_dt ,dpte_dt ,department_entry.live_yn ,department_entry.if_id ,department_entry.memo ,department_entry.info ,department_entry.sort_no ,department_entry.cret_usrid ,department_",
+  "routes": [
+   "/api/department-entry/cfm"
+  ],
+  "cost": 1.4407,
+  "bad": [],
+  "worst": 0,
+  "missing": [
+   {
+    "impact": 30.6209,
+    "table": "TRADER",
+    "cols": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_BIZ_NO",
+     "LIVE_YN"
+    ]
+   }
+  ],
+  "acc": [
+   {
+    "table": "CC_USER",
+    "index": "PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [
+     "CCU_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "CC_USER",
+    "index": "PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [
+     "CCU_ID"
+    ],
+    "verdict": "SCAN"
+   },
+   {
+    "table": "SHOP",
+    "index": "PK__SHOP__D5A4888E70B3A6A6",
+    "rows": 822,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "verdict": "HALF-SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT",
+    "index": "PK_DEPARTMENT",
+    "rows": 113,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPT_ID"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "DEPARTMENT_ENTRY",
+    "index": "PK_DEPARTMENT_ENTRY",
+    "rows": 144189,
+    "seek_keys": [
+     "H_ID",
+     "DPTE_DT"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPTE_DT",
+     "DPTE_NO"
+    ],
+    "verdict": "SEEK"
+   },
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/cfm?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "SELECT ccu_id, ISNULL(ccu_nm, '없음') FROM cc_user WITH(NOLOCK) WHERE h_id = ? AND ISNULL(live_yn, 'Y') = 'Y' AND ISNULL(trd_id, '') = '' ORDER BY ccu_nm, ccu_id",
+  "routes": [
+   "/api/department-entry/cfm",
+   "/api/department-entry/codes",
+   "/api/department-entry/list",
+   "/api/department-entry/req"
+  ],
+  "cost": 0.0688308,
+  "bad": [],
+  "worst": 0,
+  "missing": [
+   {
+    "impact": 77.8401,
+    "table": "CC_USER",
+    "cols": [
+     "H_ID",
+     "LIVE_YN"
+    ]
+   }
+  ],
+  "acc": [
+   {
+    "table": "CC_USER",
+    "index": "\u0000PK_CC_USER",
+    "rows": 1593,
+    "seek_keys": [],
+    "index_keys": [],
+    "verdict": "SCAN"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/codes?h_id=SFGTEST",
+   "/api/department-entry/list?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/req?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "SELECT trd_id, trd_nm, trd_biz_no FROM trader WITH(NOLOCK) WHERE h_id = ? AND s_id = 'ALL' AND shop_id = 'ALL' AND ISNULL(live_yn, 'Y') = 'Y' ORDER BY sort_no, trd_nm",
+  "routes": [
+   "/api/department-entry/cfm",
+   "/api/department-entry/codes",
+   "/api/department-entry/list",
+   "/api/department-entry/req"
+  ],
+  "cost": 0.0222965,
+  "bad": [],
+  "worst": 0,
+  "missing": [],
+  "acc": [
+   {
+    "table": "TRADER",
+    "index": "PK__TRADER__A803421C1F8E9120",
+    "rows": 11150,
+    "seek_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID",
+     "TRD_ID"
+    ],
+    "verdict": "SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/codes?h_id=SFGTEST",
+   "/api/department-entry/list?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/req?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "SELECT dpt_id, dpt_nm FROM department WITH(NOLOCK) WHERE h_id = ? AND live_yn = 'Y' ORDER BY sort_no, dpt_nm",
+  "routes": [
+   "/api/department-entry/cfm",
+   "/api/department-entry/codes",
+   "/api/department-entry/list",
+   "/api/department-entry/req"
+  ],
+  "cost": 0.0146947,
+  "bad": [],
+  "worst": 0,
+  "missing": [],
+  "acc": [
+   {
+    "table": "DEPARTMENT",
+    "index": "PK_DEPARTMENT",
+    "rows": 113,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "DPT_ID"
+    ],
+    "verdict": "SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/codes?h_id=SFGTEST",
+   "/api/department-entry/list?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/req?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
+  "sql": "SELECT shop_id, shop_nm FROM shop WITH(NOLOCK) WHERE h_id = ?",
+  "routes": [
+   "/api/department-entry/cfm",
+   "/api/department-entry/list",
+   "/api/department-entry/req"
+  ],
+  "cost": 0.00329133,
+  "bad": [],
+  "worst": 0,
+  "missing": [],
+  "acc": [
+   {
+    "table": "SHOP",
+    "index": "PK__SHOP__D5A4888E70B3A6A6",
+    "rows": 822,
+    "seek_keys": [
+     "H_ID"
+    ],
+    "index_keys": [
+     "H_ID",
+     "S_ID",
+     "SHOP_ID"
+    ],
+    "verdict": "HALF-SEEK"
+   }
+  ],
+  "samples": [
+   "/api/department-entry/list?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/req?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/cfm?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
+  ]
+ },
+ {
   "sql": "SELECT 1",
   "routes": [
-   "/api/customer-merge/preview"
+   "/api/department-entry/cfm",
+   "/api/department-entry/month",
+   "/api/department-entry/req"
   ],
   "cost": 0,
   "bad": [],
@@ -10,8 +619,9 @@
   "missing": [],
   "acc": [],
   "samples": [
-   "/api/customer-merge/preview?h_id=SFGTEST&by_name=false",
-   "/api/customer-merge/preview?h_id=SFGTEST&by_name=true"
+   "/api/department-entry/month?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/req?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14",
+   "/api/department-entry/cfm?h_id=SFGTEST&fm_dt=2026-10-01&to_dt=2026-10-14"
   ]
  }
 ]

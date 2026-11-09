@@ -21,3 +21,6 @@ temp/
 mobile-twa/
 # [CCSFG] 개발 서버 느린 조회 기록 (sql_view.py)
 backend/logs/
+
+# 배포 묶음 (docs/tools/make_release.ps1 결과)
+release/

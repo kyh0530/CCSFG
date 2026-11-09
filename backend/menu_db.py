@@ -316,6 +316,54 @@ def fetch_menus(db_conn, h_id: str = "ALL", s_id: str = "ALL", platform: str = "
 #  즐겨찾기 관련 함수
 # ═══════════════════════════════════════════════════════════
 
+def fetch_file_save_perm(db_conn, username: str, h_id: str, sct_id: str) -> dict:
+    """
+    [CCSFG 2026-11-05] 파일(엑셀) 저장 권한 — PB m_dw_menu '파일로 저장' + wf_check_permission('FILE')
+      · user_ok : cc_user.file_save_yn ('N' → 모든 화면 막음, PB w_login sct.file_save_yn)
+      · main_ok : security.sct_mdi_file_save_yn (메인 화면, PB w_mdi_main.wf_check_permission)
+      · blocked : SECURITY_DISPLAY.sctd_file_save_yn='N' 인 메뉴ID.
+                  PB 는 'm'+화면 이름(m_bsn_mst_day)으로 확인하고 권한 등록은 메뉴 이름(m_54)으로 저장 → 둘 다 본다
+    cc_user 에 없는 계정(CC·CCSFG 등 규칙 로그인)은 PB 처럼 모두 허용.
+    """
+    from menu_bundle import FILE_SAVE_KEYS
+    out = {"user_ok": True, "main_ok": True, "blocked": []}
+    cur = db_conn.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT ISNULL(u.file_save_yn, 'Y'),
+                   ISNULL((SELECT s.sct_mdi_file_save_yn FROM security s WITH(NOLOCK)
+                            WHERE s.h_id = u.h_id AND s.sct_id = u.sct_id), 'Y')
+              FROM cc_user u WITH(NOLOCK)
+             WHERE u.ccu_id = ?
+            """,
+            username,
+        )
+        r = cur.fetchone()
+        if r:
+            out["user_ok"] = (r[0] or "Y").strip().upper() != "N"
+            out["main_ok"] = (r[1] or "Y").strip().upper() != "N"
+    except Exception as e:   # 칸이 없는 DB — 막지 않는다 (로그인·화면은 계속)
+        print(f"[WARN] 파일 저장 권한(cc_user) 조회 실패: {e}")
+    _h, _sct = (h_id or "").strip(), (sct_id or "").strip()
+    if _h and _sct:
+        try:
+            cur.execute(
+                """
+                SELECT sctd_menu_nm
+                  FROM security_display WITH(NOLOCK)
+                 WHERE h_id = ? AND sct_id = ? AND sctd_file_save_yn = 'N'
+                """,
+                _h, _sct,
+            )
+            names = {(x[0] or "").strip() for x in cur.fetchall()}
+            ids = {n for n in names if n} | {m for m, k in FILE_SAVE_KEYS.items() if k in names}
+            out["blocked"] = sorted(ids)
+        except Exception as e:
+            print(f"[WARN] 파일 저장 권한(security_display) 조회 실패: {e}")
+    return out
+
+
 def fetch_favorites(db_conn, h_id: str, username: str) -> list:
     """
     사용자별 즐겨찾기 목록 조회

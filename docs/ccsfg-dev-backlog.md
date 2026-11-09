@@ -50,7 +50,7 @@
 | ◐ | 37 | 수도광열비 분석 | `w_main_expense_rtv` | ccBussiness_Etc | C | 중 | **현황·매장별 통합 조회·수도광열비 등록 완료·확인 대기** (MainExpenseRtv.jsx·MainExpenseReg.jsx, `/api/main-expense`). 등록 = S-22~ (2026-10-23). 순번: PB 음수 규칙 유지 — webCC 입출금 등록(expense_entry_cret_db, 9001부터)과 채번 방식이 달라 공통화 보류(사용자 판단) |
 | ◐ | 40 | 통장거래 현황 | `w_shop_bankbook_rtv` | ccBussiness_Etc | C | 중 | **조회 2탭 + 거래 고치기·매장별 통장 등록·계정분류 창 완료·확인 대기** (ShopBankbookRtv.jsx·BankbookMinorPop.jsx, `/api/shop-bankbook`). 저장 = S-28~ (2026-10-23). 인덱스 IX_BANK_ENTRY_ANUM_DT 실행 요청 |
 | ◐ | 41 | 카드승인 입금 현황 | `w_card_loan_compare` | ccBussiness_Etc | C | 중 | **일자별 비교 내역 완료·확인 대기** (CardLoanCompare.jsx, `/api/card-loan`). 카드사 입금 = ERP 연결 서버 SH_KRP — CC1 에서 7303 오류(연결 서버 점검 필요, 사용자 결정: PB 그대로) |
-| ☐ | 42 | 기안 관리 | `w_department_entry_cret` | ccBussiness_Etc | C | 상 | 기안·결재 흐름 — **유지(2026-10-21 사용자 결정)** |
+| ◐ | 42 | 기안 관리 | `w_department_entry_cret` | ccBussiness_Etc | C | 상 | **1단계(조회·기안 분석)·2단계(기안 요청, S-98)·3단계(기안 확정, S-99) 완료(2026-11-06)** (DepartmentEntryCret.jsx, `/api/department-entry`). 남음: 고정비 등록(저장), 조회 탭 계산서/증빙/송금리스트·인쇄·첨부파일(FTP) · 기안 요청 줄의 첨부파일·계산서번호 팝업 |
 | ☐ | 43 | 전자계산서 관리 | `w_etax_cret` | ccBussiness_Etc | C | 상 | **유지(2026-10-21 사용자 결정)** — 외부 연동 방식은 개발 때 확인 |
 | ☐ | 45 | UNIERP I/F | `w_if_unierp` | ccBussiness_Etc | C | 상 | ERP 연동 — **유지(2026-10-21 사용자 결정, 지침 §15)** |
 | ☐ | 46 | DUZON I/F | `w_if_duzon` | ccBussiness_Etc | C | 상 | ERP 연동 — **유지(2026-10-21 사용자 결정, 지침 §15)** |
@@ -154,7 +154,8 @@
 
 | 상태 | 과제 | 내용 |
 |---|---|---|
-| ☐ | 보안그룹별 파일(엑셀) 저장 차단 | PB 는 `SECURITY_DISPLAY.sctd_file_save_yn='N'` 이면 화면의 파일 저장을 막는다(`wf_check_permission`, 키 = `m` + 화면 윈도우명). 웹 DataGrid 의 [엑셀 전환]에는 아직 없음 → 공통 부품에 적용 필요 (2026-10-14 매뉴얼 작성 중 확인) |
+| ☐ | 엑셀 날짜 변환 공용화 | 같은 `excelDate`(엑셀 일자 → YYYY-MM-DD)가 BsnInfoReg·CustomerCret·GiftCouponCret·MainExpenseReg·PrepaidCardRtv·SttBsnMst 에 각각 복사돼 있음 → 그 화면을 고칠 때 `frontend/src/excelImport.js` 로 합친다 (2026-11-06 기안 요청 개발 중 확인) |
+| ◐ | 보안그룹별 파일(엑셀) 저장 차단 | **완료·확인 대기 (2026-11-05, S-96)** — `fileSavePerm.js` + `/api/menu/file-save`, 계정·화면·메인 3단계. 남은 일: 계정의 파일 저장 권한(cc_user.file_save_yn)·보안그룹 '메인화면 파일저장'(security.sct_mdi_file_save_yn)을 웹에서 고치는 칸은 아직 없음(PB 에서 설정한 값은 그대로 적용). 원래 내용: | PB 는 `SECURITY_DISPLAY.sctd_file_save_yn='N'` 이면 화면의 파일 저장을 막는다(`wf_check_permission`, 키 = `m` + 화면 윈도우명). 웹 DataGrid 의 [엑셀 전환]에는 아직 없음 → 공통 부품에 적용 필요 (2026-10-14 매뉴얼 작성 중 확인) |
 | ☐ | 성능: STT_SVC_CRG 인덱스 | 봉사료 지급 등록 조회가 기본 키(AUTO_PK)만 있는 STT_SVC_CRG 를 전체 훑음(PB 동일). 인덱스 (H_ID, S_ID, SHOP_ID, SSC_MM) 추가 권장 — DDL 이라 사용자 실행 (2026-10-14 실행 계획 확인) |
 
 ## 확인·결정 필요 (2026-10-16)

@@ -7,6 +7,8 @@ import { CCSFG_MENU_ALIAS, CCSFG_ICON_ALIAS, CCSFG_UNUSED_MENUS } from './ccsfgM
 import { isCcUser, isCcOwner as isCcOwnerUser } from './ccUser';
 import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView } from './sqlView';
 import SqlViewDialog from './SqlViewDialog';
+import AlertDialog from './AlertDialog';
+import { setFileSavePerm, setFileSaveScreen, FILE_SAVE_DENIED_EVENT } from './fileSavePerm';
 import './mdi.css';
 import './page-common.css';  // 오른쪽 버튼 메뉴(context-menu) — [SQL 보기]
 import './weather_widget.css';  // 날씨
@@ -188,6 +190,7 @@ const PrintFormAmtCret = lazy(() => import('./PrintFormAmtCret'));  // [CCSFG] �
 const BsnClose = lazy(() => import('./BsnClose'));  // [CCSFG] 등록 마감 관리 (PB w_bsn_close)
 const CustomerPntCheck = lazy(() => import('./CustomerPntCheck'));  // [CCSFG] 고객포인트 검증 (PB w_customer_pnt_check)
 const CustomerMergeCret = lazy(() => import('./CustomerMergeCret'));  // [CCSFG] 고객통합 (PB w_customer_merge_cret)
+const DepartmentEntryCret = lazy(() => import('./DepartmentEntryCret'));  // [CCSFG] 기안 관리 (PB w_department_entry_cret)
 const ComponentCret = lazy(() => import('./ComponentCret'));  // [CCSFG] 화면 디자인 관리 → 매장 POS 설정 화면 버튼 (PB w_component_cret)
 const ExpenseEntryIdRtv = lazy(() => import('./ExpenseEntryIdRtv'));  // [CCSFG] 계정/일자별 분석 (PB w_expense_entry)
 /*재고관리*/
@@ -382,6 +385,7 @@ const PAGE_MAP = {
   m_bsn_close: BsnClose, // [CCSFG] 등록 마감 관리
   m_cs_pnt_check: CustomerPntCheck, // [CCSFG] 고객포인트 검증 (CC·CCSFG 계정만)
   m_customer_merge_cret: CustomerMergeCret, // [CCSFG] 고객통합 (CC·CCSFG 계정만)
+  m_department_entry_cret: DepartmentEntryCret, // [CCSFG] 기안 관리 (1단계: 조회·기안 분석)
   m_component_cret: ComponentCret, // [CCSFG] 화면 디자인 관리 (매장 POS 설정 › 화면 버튼)
   m_pos_printer_cret: PosPrinterCret, // [CCSFG] 포스 프린터 관리
   m_63: PrintFormEventCret, // [CCSFG] 영수증 이벤트 관리 (PB 메뉴 ID m_63)
@@ -550,6 +554,19 @@ const MDI = ({ user, onLogout }) => {
   const ccSql = isCcOwnerUser(user);   // 아이디가 정확히 CC·CCSFG 인 계정만 (2026-10-16 사용자 지시)
   setSqlViewContext({ cc: ccSql, screen: ccSql ? (activeTabId || '') : '' });
   setActiveScreen(activeTabId || '');   // [조회 중단] — 지금 화면에서 보낸 요청만 취소하도록 (fetchUtils)
+  // [CCSFG] 파일(엑셀) 저장 권한 — 지금 화면(메뉴 ID·제목). 메뉴 ID 가 없으면 메인 화면 (fileSavePerm.js)
+  setFileSaveScreen(activeTabId || '', openTabs.find(t => t.id === activeTabId)?.name || '');
+  const [fileSaveMsg, setFileSaveMsg] = useState('');
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setFileSavePerm(null);
+    apiFetchRaw('/api/menu/file-save', {}, { signal: ctrl.signal })
+      .then((d) => { if (d) setFileSavePerm(d); })
+      .catch((err) => { if (err.name !== 'AbortError') console.error('파일 저장 권한 로드 실패:', err); });
+    const onDenied = (e) => setFileSaveMsg(String(e.detail || ''));
+    window.addEventListener(FILE_SAVE_DENIED_EVENT, onDenied);
+    return () => { ctrl.abort(); window.removeEventListener(FILE_SAVE_DENIED_EVENT, onDenied); };
+  }, [user]);
   const [sqlOpen, setSqlOpen] = useState(false);
   const [sqlMenu, setSqlMenu] = useState(null);   // 공통 오른쪽 버튼 메뉴 위치 (표(DataGrid) 밖: PB 양식·차트 등)
   useEffect(() => {
@@ -1032,6 +1049,7 @@ const MDI = ({ user, onLogout }) => {
         </>
       )}
       <SqlViewDialog show={sqlOpen} onClose={() => setSqlOpen(false)} />
+      <AlertDialog show={!!fileSaveMsg} message={fileSaveMsg} type="warning" onClose={() => setFileSaveMsg('')} />
     </div>
   );
 };

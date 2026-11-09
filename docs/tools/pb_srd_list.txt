@@ -48,6 +48,7 @@ d_card_info_cret
 d_card_loan_day
 d_cardreader_cret
 d_cc_user_cret_list
+d_cc_user_dddw_rtv
 d_common_cret
 d_common_cret_asset
 d_common_pattern_cret
@@ -79,6 +80,22 @@ d_customer_style_goods_rtv
 d_customer_style_rtv
 d_customer_use_style_cret
 d_customer_use_style_rtv
+d_department_dddw_rtv
+d_department_draft_cret
+d_department_entry_bank_rtv
+d_department_entry_cfm_cret
+d_department_entry_cret
+d_department_entry_cret_expense
+d_department_entry_excel_form
+d_department_entry_prt
+d_department_entry_prt_grp
+d_department_entry_prt_grp_all
+d_department_entry_prt_grp_trd
+d_department_entry_rtv
+d_department_etax_prt
+d_department_etax_rtv
+d_department_fixed_cret
+d_department_month_rtv
 d_dst_bm_rtv
 d_expense_entry_day
 d_expense_entry_day_sum
@@ -101,6 +118,7 @@ d_form_mpk_ramies
 d_form_ptm
 d_form_sh_new
 d_form_sh_suw_sum2
+d_ftp_department_entry
 d_ftp_shop
 d_goods_bom_giftset_bsn_gd_rtv
 d_goods_bom_giftset_bsn_gd_term_rtv
@@ -138,6 +156,7 @@ d_printer_cret
 d_shop_asset_cret
 d_shop_bankbook_cret
 d_shop_bankbook_minor_dddw_list
+d_shop_cret
 d_shop_dddw_list
 d_shop_money_cret
 d_shop_money_rtv
@@ -178,7 +197,9 @@ d_suw_move_rtv
 d_suw_style_rtv
 d_suws_cnt_rtv_cross
 d_sv_visit_entry_rtv
+d_trader_cret
 d_trader_dddw_list_hq
 d_trader_dddw_list_sorder
+d_trader_dddw_rtv
 d_unit_cret
 d_van_cret

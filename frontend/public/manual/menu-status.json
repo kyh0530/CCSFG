@@ -1,10 +1,10 @@
 {
- "generated": "2026-11-05 04:36",
+ "generated": "2026-11-09 02:08",
  "counts": {
   "total": 184,
-  "ok": 114,
+  "ok": 115,
   "phase1": 117,
-  "pages": 66
+  "pages": 67
  },
  "menus": [
   {
@@ -496,8 +496,8 @@
    "sort": 3090,
    "grp": 2,
    "phase": "1",
-   "ok": false,
-   "page": ""
+   "ok": true,
+   "page": "screens/m_department_entry_cret.html"
   },
   {
    "id": "m_etax_cret",

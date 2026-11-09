@@ -16,6 +16,7 @@ import { getShiftColors } from './shiftUtils';   // 시프트 색상 공용 (PB 
 import SuserWorkMonImport from './SuserWorkMonImport';   // 엑셀 일괄등록
 import * as XLSX from 'xlsx';   // vite alias → xlsx-js-style (셀 색상 지원)
 import './page-common.css';
+import { canSaveFile } from './fileSavePerm';
 
 const MENU_ID = 'm_suser_work_mon';
 
@@ -537,6 +538,7 @@ const SuserWorkMon = forwardRef(function SuserWorkMon({ user, filters, hasSearch
     const title = `${year}년 ${month}월`;
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, `${title} 근무표`);
+    if (!canSaveFile()) return;   // [CCSFG] 파일 저장 권한 (fileSavePerm.js)
     XLSX.writeFile(wb, `근무표_${title}.xlsx`);
   }, [searched, staff, assignMap, shiftMap, dailySummary, daysInMonth, year, month, showMsg]);
 

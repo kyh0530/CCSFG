@@ -1,0 +1,61 @@
+﻿CCSFG 실서버 환경 점검 · 2026-11-09 11:05:40
+컴퓨터 이름: SERVER247-59
+관리자 권한 실행: True
+
+== Windows ===========================================
+  Microsoft Windows Server 2022 Standard / 버전 10.0.20348 / 64비트
+  메모리 31.7 GB
+  CPU Intel(R) Xeon(R) Silver 4208 CPU @ 2.10GHz
+  시간대: Korea Standard Time
+  코드페이지(ACP): 949   ← 949 면 한글 cp949, 65001 이면 UTF-8 설정
+  시스템 로캘: ko-KR
+
+== 드라이브 ==============================================
+  C:  전체 300 GB / 남음 268 GB
+  D:  전체 631 GB / 남음 629 GB
+  E:  전체 931 GB / 남음 926 GB
+
+== Python ============================================
+  py 런처 설치 목록:
+     -V:3.14 *        C:\Users\cubetech2014\AppData\Local\Programs\Python\Python314\python.exe
+  python: C:\Users\cubetech2014\AppData\Local\Programs\Python\Python314\python.exe  → Python 3.14.10
+
+== ODBC 드라이버 (SQL Server) ============================
+  SQL Server
+  SQL Server Native Client 10.0
+
+== Nginx · Node · Git · IIS ==========================
+  흔한 위치(C:\nginx, D:\nginx …)에 nginx 없음
+  nginx 실행 중: True  (C:\WebServer\nginx\nginx.exe)
+  node: 없음 (괜찮음 — 빌드는 개발 PC)
+  git: 없음
+  IIS(W3SVC): 없음
+
+== 사용 중인 포트 (80 · 443 · 8000 · 81) ===================
+  80 ← nginx
+  8000 ← python
+
+== 관련 서비스 (python · nginx · uvicorn · webcc · ccsfg · nssm) ===
+  없음
+  nssm: 없음
+
+== DB 접속 (포트만 확인, 로그인 안 함) ===========================
+  cc1.cube-tech.co.kr:1198  → 접속 됨  (서버 IP 182.162.136.249)
+  accdt.cube-tech.co.kr:1198  → 접속 됨  (서버 IP 182.162.136.249)
+  (확인 실패: 작업 시간을 초과했습니다.)
+
+== 이 서버의 IP ==========================================
+  Embedded LOM 1 Port 1 : 211.172.247.59
+
+== 방화벽 ===============================================
+  Domain 켜짐=True
+  Private 켜짐=True
+  Public 켜짐=True
+  80·443·8000 들어오기 허용 규칙: 없음(또는 확인 권한 없음)
+
+== 인증서 (Nginx 가 쓸 pem 파일 후보) =========================
+  C·D·E 의 https·ssl·cert·nginx\conf 폴더에 인증서 파일 없음
+
+== 기존 CCSFG·webCC 폴더 =================================
+
+== 끝 — 이 파일 내용을 그대로 붙여 넣어 주세요. (비밀번호·키 값은 들어 있지 않습니다)

@@ -25,6 +25,7 @@ import { PbGrid } from './pbdw/PbReport';
 import { printReport } from './pbdw/pbPrint';
 import { pbTermPresets, firstOfMonth, todayStr } from './pbTerm';
 import { numFmt } from './formatUtils';
+import { canSaveFile } from './fileSavePerm';
 
 const PRESETS = pbTermPresets(['user', 'today', 'yesterday', 'monthA', 'lastMonthA']);   // PB ddlb_term
 const TABS = [
@@ -175,6 +176,7 @@ const ExpenseEntryShopRtv = ({ user, onClose }) => {
   const makePayeeFile = () => {
     const rows = (res.dtl?.rows || []).filter(rowFilter || (() => true));
     if (!rows.length) { showMsg('조회된 자료가 없습니다.', 'warning'); return; }
+    if (!canSaveFile()) return;   // [CCSFG] 파일 저장 권한 (fileSavePerm.js)
     const aoa = [['은행명', '계좌번호', '금액', '예금주', '법인명'],
       ...rows.map((r) => [r.epse_bank_nm ?? '', String(r.epse_anum ?? '').replace(/[-\s]/g, ''),
         numFmt(Number(r.epse_out_amt || 0)), r.epse_bank_onr_nm ?? '', r.shop_memo ?? ''])];

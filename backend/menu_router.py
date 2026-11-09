@@ -7,7 +7,7 @@ import os
 # 핵심: Depends를 fastapi 패키지에서 가져와야 합니다.
 from fastapi import APIRouter, HTTPException, Depends, Request, Body
 from common_db import get_db
-from menu_db import (fetch_menus, fetch_favorites, toggle_favorite, update_favorite_order,
+from menu_db import (fetch_menus, fetch_favorites, fetch_file_save_perm, toggle_favorite, update_favorite_order,
                      menu_template_h_id, MENU_TEMPLATE_S_ID)
 
 router = APIRouter(prefix="/api/menu", tags=["menu"])
@@ -73,6 +73,19 @@ def _get_session_info(request: Request) -> dict:
         "username": session.get("username", ""),
         "h_id": session.get("h_id", "ALL"),
     }
+
+
+@router.get("/file-save")
+def get_file_save_perm(request: Request, db=Depends(get_db)):
+    """[CCSFG] 로그인 계정의 파일(엑셀) 저장 권한 — 화면은 fileSavePerm.js 가 엑셀 저장 직전에 확인"""
+    from main import _get_current_session
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    try:
+        return fetch_file_save_perm(db, session.get("username", ""), session.get("h_id", ""), session.get("sct_id", ""))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"파일 저장 권한 조회 오류: {e}") from e
 
 
 @router.get("/favorites")

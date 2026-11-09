@@ -476,7 +476,7 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
  *  - rowAction: { label, onClick(row) } — PB detail 밴드의 버튼(예: [내역보기])을 맨 오른쪽 칸 버튼으로 (사용: CustomerShopTickRtv)
  *  - edit: { cols: { 칸이름: { num?, maxBytes?, options?[{value,label}], check?(true 또는 {on, off}), date?, time?, when?(row) } }, onChange(row, 칸이름, 값) } — PB 에서 입력 가능한(tabsequence) 칸을 입력 칸으로.
  *          화면이 data.rows 를 새 값으로 바꾸면 PB 계산식(이익·이익률 등)이 다시 계산된다 (2026-10-23, 사용: BsnGdPcostCret)
- *          onDblClick(row, 칸이름): 목록·체크·날짜·시각 칸 더블클릭 — PB doubleclicked '이 줄부터 끝까지 같은 값' (2026-10-27, 사용: SuserSalaryAnalysis)
+ *          onDblClick(row, 칸이름): 목록·체크·날짜·시각 칸 더블클릭 (글자 칸은 cols 에 dbl: true 인 칸만 — 2026-11-06 DepartmentEntryCret) — PB doubleclicked '이 줄부터 끝까지 같은 값' (2026-10-27, 사용: SuserSalaryAnalysis)
  *  - onRowClick(row) · selected(row) → 줄 고르기·강조 (PB GetRow) — 엑셀로 내보낼 때는 edit·선택 모두 빠짐
  *  - onCellClick(row, 칸이름) → PB clicked 의 dwo.name 처럼 누른 칸 (2026-10-27, 사용: SuwCret 월별 근태 코드 찍기)
  *  - 칸 배경·글자색이 PB 계산식(background.color / color 식)이면 줄마다 그 색으로 그린다(고정 색 칸은 전처럼) — 근태 코드 색 등
@@ -587,8 +587,10 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                   return wrap(<input type={ec.date ? 'date' : 'time'} key={`${k}:${val}`} defaultValue={val} onFocus={() => onRowClick?.(row)}
                     onBlur={(e) => { if (e.target.value !== val) edit.onChange(row, ek, e.target.value); }} style={box} />);
                 }
+                // 글자 칸 더블클릭은 dbl: true 인 칸만 (2026-11-06, 기안 관리 결제방식·기안문서번호 — 다른 화면 글자 칸은 그대로)
                 return (
-                  <td key={i} style={{ ...td, padding: '1px 2px', minWidth: PX_X(c.width), maxWidth: maxW(c), background: '#fffdf2' }}>
+                  <td key={i} style={{ ...td, padding: '1px 2px', minWidth: PX_X(c.width), maxWidth: maxW(c), background: '#fffdf2' }}
+                    onDoubleClick={ec.dbl && edit.onDblClick ? () => edit.onDblClick(row, ek) : undefined}>
                     <input key={`${k}:${v ?? ''}`} defaultValue={v ?? ''} inputMode={ec.num ? 'decimal' : 'text'}
                       title={ec.maxBytes ? `${limitText(ec.maxBytes)} 입력할 수 있습니다` : undefined}
                       onClick={(e) => e.stopPropagation()} onFocus={() => onRowClick?.(row)} onBlur={commit}

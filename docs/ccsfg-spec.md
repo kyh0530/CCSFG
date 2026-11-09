@@ -276,7 +276,7 @@ SELECT h_id, s_id, s_nm, ISNULL(S_GOODS_ST, 'S') AS s_goods_st
 |---|---|
 | 행 없음 | 메뉴 보임 |
 | `live_yn='Y'` | 메뉴 숨김 (PB `w_sct_dp_cret` 저장, `uo_menu` 조회) |
-| `sctd_file_save_yn='N'` | 엑셀·파일 저장 막음 (`wf_check_permission`, 화면 윈도우명 `w_`→`m_`로 조회) |
+| `sctd_file_save_yn='N'` | 엑셀·파일 저장 막음 (`wf_check_permission`, 화면 윈도우명 `w_`→`m_`로 조회). 웹: `fileSavePerm.js`·`/api/menu/file-save` 가 메뉴ID 와 화면 윈도우 키(`menu_bundle.FILE_SAVE_KEYS`) 둘 다 확인 (2026-11-05) |
 
 - webCC 권한 등록 화면은 숨김을 반대(`live_yn='N'`)로 저장하고 있었다. webCC 메뉴 트리(`menu_db`)는 PB와 같이 `'Y'`를 숨김으로 읽으므로 **둘이 어긋나 있었다**(엑셀만 막은 메뉴가 트리에서 사라짐). CCSFG에서는 PB 규약으로 고쳤다. **webCC에도 같은 문제가 있으므로 알린다.**
 - 파일 저장 권한 키는 `m_` + 화면 윈도우명(예: `m_bsn_mst_day`)이라 메뉴ID(`m_54`)와 다를 수 있다. 엑셀 막기를 화면에 적용할 때 이 키로 조회한다(화면 전환 단계에서 처리).
@@ -371,6 +371,8 @@ SELECT h_id, ISNULL(SORDER_ENV_ST, 'B') AS sorder_env_st, ISNULL(STOCK_ENV_ST, '
 | 백엔드 서비스 | webCC는 `D:\webcc\backend\python-service.exe`(서비스 래퍼)로 uvicorn을 서비스 등록 → 같은 방식으로 CCSFG 서비스 등록 |
 | 배포 스크립트 | 저장소의 `backend/deploy_backend.ps1`·`.bat`, `frontend/deploy_frontend.bat`은 **webCC 운영 서버 대상**이라 실행 첫 줄에서 **차단**해 둠(2026-10-14). 신규 서버 정보가 정해지면 CCSFG용으로 다시 작성 — 서버 비밀번호는 스크립트에 넣지 않는다 |
 | `.env` | 운영 서버용을 따로 작성 (§4-1 체크리스트, `backend/.env.example`) |
+| 실서버 구축 (2026-11-09) | 웹서버 SERVER247-59(Windows Server 2022, 211.172.247.59) 구축 완료, **DB 이관은 2026-12 초 — 그 전엔 CC1 사용**. 설치 순서 `docs/deploy/서버_설치_순서.md`, 환경 점검 `docs/tools/server_env_check.ps1`, 배포 묶음 `docs/tools/make_release.ps1`, 서버 스크립트 `docs/deploy/server/`(setup_backend.ps1·run_backend.bat·nginx-ccsfg-locations.conf). 백엔드 8100 번(8000 은 다른 python 사용 중), 기존 Nginx `C:\WebServer
+ginx` 80 번에 location 추가 |
 
 ## 9. 저장소 운영
 

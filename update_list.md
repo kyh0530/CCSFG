@@ -7,7 +7,61 @@
 ---
 
 
+## 2026-11-09
+
+### [2026-11-09.04] [CCSFG] 실서버 설치 완료 — https·자동 실행, 설치 문서를 실제 내용으로
+- **파일**: `docs/deploy/서버_설치_순서.md`(실제 설치 기준으로 다시 씀), `docs/deploy/server/nginx.conf.server247`(새 — 서버 nginx.conf 사본), `docs/deploy/server/nginx-ccsfg-locations.conf`
+- **내용**: SERVER247-59 에 E:\CCSFG 로 설치, https://ccsfg.cube-tech.co.kr/ccsfg/ 개통(CC1 사용자 테스트). IDC(AXGATE) 인바운드 80·443 허용, Windows 방화벽 80·443. 해외 IP 인·아웃바운드가 IDC 에서 막혀 Let's Encrypt HTTP 확인·acme-dns 불가 → win-acme DNS 수동 방식(가비아 TXT)으로 발급 — 자동 갱신 안 됨, 다음 갱신 2027-01-03 이후(만료 2027-02 초). Nginx·백엔드를 작업 스케줄러(SYSTEM, 부팅 시·멈추면 1분 뒤 다시)로 자동 실행(원래 Nginx 는 자동 실행 설정 없이 손으로 띄운 상태였음). SYSTEM Nginx 는 `-s reload` 거부 → 검사 후 다시 시작으로 적용.
+
+### [2026-11-09.03] [CCSFG] 실서버 .env — 서버 메모장 한글 깨짐·마스터 비밀번호 필수 검사 바로잡음
+- **파일**: `backend/main.py`(`load_dotenv(encoding="utf-8-sig")`), `docs/deploy/server/setup_backend.ps1`, `docs/deploy/서버_설치_순서.md`
+- **내용**: 서버(Windows Server 2022) 메모장이 BOM 없는 UTF-8 `.env` 를 ANSI 로 열어 한글 설명이 깨짐 → 설치 스크립트가 `.env.example` 을 BOM 붙은 UTF-8 로 복사, main.py 는 BOM 유무와 상관없이 읽음(utf-8-sig, BOM 파일 읽기 확인). 설치 스크립트가 `WEBCC_MASTER_PASSWORD` 를 필수로 검사하던 것 뺌 — 개발 PC 도 비워 두고 프로그램 기본값을 씀, admin 비밀번호는 비우면 로그인 불가(테스트 서버에 안전).
+
+### [2026-11-09.02] [CCSFG] 실서버 배포 — 묶음 스크립트·서버 설치 스크립트·설치 순서
+- **파일**: `docs/tools/make_release.ps1`(새, 개발 PC), `docs/deploy/server/setup_backend.ps1`·`run_backend.bat`(cp949)·`nginx-ccsfg-locations.conf`(새, 서버), `docs/deploy/서버_설치_순서.md`(새), `docs/ccsfg-spec.md` §9-1, `.gitignore`(release/)
+- **내용**: 서버 점검 결과(Windows Server 2022·ACP 949·Python 3.14 사용자 설치만·ODBC 17 없음·Nginx C:\WebServer
+ginx 80 번·8000 번 다른 python·CC1/인증 DB 접속 됨) 기준.
+  - make_release: srd_bundle 다시 생성 → npm run build → backend(*.py·requirements·.env.example, .srd·venv·.env·logs·webCC 배포 스크립트 제외)·dist·server 스크립트 복사 → 금지 파일 검사 → RELEASE.txt(커밋)·zip. 개발 PC 실행 확인(파일 780개, .srd 0).
+  - 서버: setup_backend(Python 3.12·ODBC 17 확인, venv·패키지, .env 필수 값 확인(값 표시 안 함), main 불러오기) · run_backend(127.0.0.1:8100, 작업자 1 — 세션이 메모리) · Nginx location(/ccsfg/ alias, /api/ → 8100, 기존 /api 와 겹치는지 먼저 확인).
+  - 서비스는 NSSM 으로 등록하는 순서를 문서에.
+
+### [2026-11-09.01] [CCSFG] 실서버 환경 점검 스크립트
+- **파일**: `docs/tools/server_env_check.ps1`(새, UTF-8 BOM — Windows PowerShell 5.1 한글)
+- **내용**: 신규 웹서버 구축(DB 이관은 2026-12 초, 그 전엔 CC1 사용)에 맞춰 배포 묶음·.env·Nginx 설정을 만들기 전 서버 환경을 읽기 전용으로 모으는 스크립트. Windows·코드페이지·드라이브·Python·ODBC 드라이버·Nginx/Node/Git/IIS·포트(80/443/8000/81)·관련 서비스·DB 포트 접속(CC1·인증 DB, 로그인 안 함)·IP·방화벽·인증서 파일·기존 폴더 → 바탕화면 ccsfg_server_env.txt. 비밀번호·키·환경변수 값은 모으지 않음. 개발 PC 에서 돌려 결과 확인(약 1~2분).
+
+## 2026-11-06
+
+### [2026-11-06.03] [CCSFG] 경영관리 > 기안 관리 (#42) 3단계 — 기안 확정 탭
+- **파일**: `backend/business/department_entry_req_db.py`(`fetch_cfm`·`save_cfm`), `backend/business/department_entry_router.py`(GET `/api/department-entry/cfm`, POST `/cfm/save`), `backend/common_db.py`(`is_dpte_admin` 새 공용), `frontend/src/DepartmentEntryCret.jsx`, 매뉴얼 `frontend/public/manual/screens/m_department_entry_cret.html`·`index.html`
+- **내용**: PB tabpage_3 (d_department_entry_cfm_cret). 탭은 기안 관리자(cc_user.dpte_admin_yn, PB open) — 서버도 403. 저장 칸은 DataWindow 갱신 칸 그대로(회계 dpte_cfm_yn·자금 dpte_crg_yn·계산서 발행일 etax_dt + 회계/자금 등록자·시각). 회계 = 입출금 관리자(epse_admin_yn), 자금 = 기안 관리자(PB selectionchanged protect). 바꾼 칸만 DB 값과 비교해 UPDATE, 회계·자금을 바꾸면 등록자·시각 = 로그인 아이디·지금(PB itemchanged). 더블클릭 = 그 줄부터 끝까지 같은 값(PB doubleclicked).
+  - 바로잡음: PB 는 자금 칸 더블클릭에 권한 확인이 없어 관리자가 아닌 계정도 일괄로 바꿀 수 있었음 → 서버가 권한 확인. 화면에 보여도 저장 안 되는 칸(계정과목·사용 등 PB 에서 입력만 되고 갱신 칸 아님)은 입력 칸을 열지 않음.
+  - 점검: writecheck — 확정 UPDATE 키 Seek, 입출금 관리자 아니면 회계 거절, 바뀐 칸 없으면 UPDATE 없음. perfaudit `department-entry` 문제 0. 가짜 자료로 탭 캡처 확인.
+
+### [2026-11-06.02] [CCSFG] 경영관리 > 기안 관리 (#42) 2단계 — 기안 요청 탭
+- **파일**: `backend/business/department_entry_req_db.py`(새), `backend/business/department_entry_router.py`(GET `/api/department-entry/req`, POST `/req/verify`·`/req/save`), `frontend/src/DepartmentEntryCret.jsx`, `frontend/src/excelImport.js`(새 공용 — 엑셀 읽기·날짜·빈 양식), `frontend/src/pbdw/PbReport.jsx`(PbGrid 글자 칸 더블클릭 옵션 `dbl`), `backend/pbdw/srd/` d_department_draft_cret · d_trader_cret · d_shop_cret 외 + `srd_bundle.py`, 매뉴얼 `frontend/public/manual/screens/m_department_entry_cret.html`·`index.html`
+- **내용**: PB tabpage_2 — 일반(d_department_entry_cret, dpte_st 'D') / 입출금(미검증)(d_department_entry_cret_expense, dpte_st 'E', 불러오면 검증 N).
+  - [검증] = PB ue_confirm / ue_confirm_epse 를 서버로: 회계·자금 확정 줄 거절, 거래처ID·계산서 발행일·정기결제(1/10/25/32)·계정과목·결제요청일 필수, 업체(본사 공통 trader, 사업자번호)·부서(이름)·매장(→브랜드)·계정과목(DEPARTMENT_DRAFT 이름 → dd_no) 찾아 채움, 기안요청자 비면 로그인 아이디, 입출금은 결제방식 필수·송금처 = 입출금 사업자번호 앞 10자·검증 후 dpte_st 'D'.
+  - [저장] = ue_save·ue_dw_validation: 보이는 줄 중 검증 안 된 줄 있으면 'NLine에 검증 작업을 먼저 하세요.', 서버가 다시 검증, 새 줄 = 오늘 + 그날 본사 MAX(dpte_no)+1, 고친 줄 UPDATE 는 키 + 회계·자금 미확정 조건. 사용 해제한 입출금(E)·수발주(O) 기안은 EXPENSE_ENTRY·SORDER_DEPOSIT 의 dpte_bill_no 지움(wf_delete_bill).
+  - [신규]=화면등록(S) 줄, [삭제]=저장 안 된 새 줄만(PB 문구), 엑셀등록=엑셀 2행부터 PB 양식 14칸 순서로 새 줄(등록 유형 엑셀), 엑셀형식 다운로드=빈 양식. 더블클릭(사용·결제방식·기안문서번호·정기결제) = 그 줄부터 끝까지 같은 값.
+  - 바꾼 점: 회계·자금 확정 줄은 입력 칸을 열지 않음(PB 는 고친 뒤 검증에서 거절), 정기결제는 목록(1/10/25/32)으로 고름, 사용 해제 줄은 거래처가 틀려도 통과(PB 는 '전표를 삭제 하시겠습니까?' 질문 후 통과), 입출금·수발주 연결 해제는 잠금 없이(NOLOCK) 키를 찾고 기본 키로만 UPDATE(PB 는 본사 범위 UPDATE).
+  - 공용: `excelImport.js` 새로 — 같은 엑셀 날짜 변환이 6개 화면에 복사돼 있어 백로그에 합칠 일로 적음. PbGrid 글자 칸 더블클릭은 `dbl: true` 칸만(다른 화면 그대로).
+  - 점검: writecheck — INSERT department_entry, UPDATE 키 Seek, EXPENSE_ENTRY 키 UPDATE, 막는 경로(검증 안 됨·금액 글자·글자 길이·정기결제 값·계정과목 없음) 정상, 검증 채움 값 확인. perfaudit `department-entry` 문제 0/8. 가짜 자료로 기안 요청 탭 캡처 확인.
+
+### [2026-11-06.01] [CCSFG] 경영관리 > 기안 관리 (#42) 1단계 — 조회·기안 분석
+- **파일**: `backend/business/department_entry_db.py`·`department_entry_router.py`(GET `/api/department-entry/codes`·`/list`·`/month`), `backend/business/__init__.py`, `frontend/src/DepartmentEntryCret.jsx`, `frontend/src/Mdi.jsx`(PAGE_MAP `m_department_entry_cret`), `backend/pbdw/srd/` d_department_entry_* · d_department_fixed_cret · d_department_month_rtv · d_department_etax_* · d_ftp_department_entry · d_department_dddw_* · d_cc_user_dddw_* · d_trader_dddw_* + `srd_bundle.py`(242개), 매뉴얼 `frontend/public/manual/screens/m_department_entry_cret.html`·`index.html`
+- **내용**: PB w_department_entry_cret(탭 5개 · 6천 줄)을 단계로 나눠 전환. 1단계 = 조회 전용 두 탭.
+  - 조회(기안 조회 d_department_entry_rtv): 기안일 기간으로 불러오고 위쪽 칸(업체·부서·매장·기안요청자·결제요청일·계산서발행일·검색 6칸 '!' 제외·정기결제 10일/25일/말일/비정기·회계팀검토·세금계산서 매칭/미매칭·등록방법 6종·자금팀확정)은 PB ue_filter_all 그대로 화면에서 거름. 결제요청일 체크 시 불러오는 기간 = 그 날짜 2달 전 1일 ~ 그 달 말일(PB ue_retrieve).
+  - 기안 분석(d_department_month_rtv): 기준 월 - 12개월 ~ 기준 월 말일, 월 제목 PB amt1_t~12_t 와 같이 기준 월 1~12개월 전.
+  - 바로잡음: PB 기안 분석은 수발주·임대차 체크를 끄면 입출금 칸에 'X' 를 넣어(cbx_10·11 의 else 가 ls_cret_st4) 입출금 기안까지 빠졌음 → 체크한 방법만 정확히.
+  - 권한: 본사 단위 자료라 본사가 같아야 하고 매장 계정(S·U)은 403(check_session_scope 매장 'ALL').
+  - 다음 단계: 기안 요청(일반·입출금 미검증·검증·엑셀 등록)·기안 확정(입출금 관리자)·고정비 등록·조회 탭의 계산서/증빙/송금리스트·인쇄·첨부 일괄 다운로드.
+  - 점검: writecheck SELECT 전부 정상(DEPARTMENT_ENTRY (H_ID, DPTE_DT) Seek), perfaudit `department-entry` 문제 SQL 0/7, 가짜 자료로 두 탭 화면 캡처 확인(제목·합계·월 제목).
+
 ## 2026-11-05
+
+### [2026-11-05.09] [CCSFG] 공통 — 보안그룹·계정별 파일(엑셀) 저장 차단 (PB [파일로 저장] 권한)
+- **파일**: `backend/menu_db.py`(`fetch_file_save_perm`), `backend/menu_router.py`(GET `/api/menu/file-save`), `backend/menu_bundle.py`·`docs/tools/gen_menu_bundle.py`(`FILE_SAVE_KEYS` 63개), `frontend/src/fileSavePerm.js`(새 공용), `frontend/src/Mdi.jsx`, `frontend/src/DataGrid.jsx`, `frontend/src/pbdw/pbPrint.js`, `frontend/src/BsnMstMonth.jsx`, `frontend/src/ExpenseEntryShopRtv.jsx`, `frontend/src/SuaCret.jsx`, `frontend/src/SuserWorkMon.jsx`, 매뉴얼 `frontend/public/manual/index.html`(3.4·6장)
+- **내용**: PB m_dw_menu [파일로 저장]과 같은 3단계 — ① 계정 `cc_user.file_save_yn='N'` → '사용자 ID에 파일 저장 권한이 없습니다…' ② 화면 `SECURITY_DISPLAY.sctd_file_save_yn='N'`(wf_check_permission) → '○○ 화면에 파일 저장 권한이 없습니다…' ③ 메인 화면 `security.sct_mdi_file_save_yn`(w_mdi_main). Mdi 가 로그인 뒤 권한을 한 번 받아 두고, 표(DataGrid) 엑셀 전환·PB 양식/표 엑셀(pbPrint)·자료를 내보내는 화면 버튼 4곳이 저장 직전 `canSaveFile()`. 빈 양식 내려받기는 대상 아님. PB 는 권한 등록을 메뉴 이름(m_54)으로 저장하고 확인은 'm'+화면 이름(m_bsn_mst_day)으로 해 이름이 다른 메뉴 63개는 막히지 않았음 → 둘 다 본다(PB m_main_menu.srm OpenSheet 에서 생성). CC·CCSFG 등 cc_user 에 없는 계정은 PB 처럼 모두 허용. 점검: writecheck SELECT 2개 Seek(CC_USER·SECURITY·SECURITY_DISPLAY), 가짜 연결로 계정·화면·메인 막음 확인, esbuild 7개 파일 오류 없음.
 
 ### [2026-11-05.08] [CCSFG] CC·CCSFG 로그인 메뉴 — DB 에 메뉴 행이 없어도 전체 메뉴
 - **파일**: `backend/menu_db.py`(`_bundle_rows`), `backend/menu_bundle.py`(자동 생성, 197행), `docs/tools/gen_menu_bundle.py`

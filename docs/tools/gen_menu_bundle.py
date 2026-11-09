@@ -13,6 +13,8 @@ import re
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SRC = os.path.join(ROOT, 'db_scripts', 'ccsfg_menu.sql')
 DST = os.path.join(ROOT, 'backend', 'menu_bundle.py')
+# PB 메뉴 원본 (UTF-16) — 메뉴가 여는 화면 이름 → 파일 저장 권한 키(PB wf_check_permission: 'm' + 화면 이름[1:])
+PB_MENU = r'C:\CUBE\CUBE-C-SFG\export\cube_center.pbl\m_main_menu.srm'
 
 _S = r"N?'((?:[^']|'')*)'"
 PAT = re.compile(
@@ -42,8 +44,25 @@ def main():
     ]
     out += [f'    {r!r},' for r in rows]
     out.append(']')
+    # 메뉴ID 와 PB 파일 저장 권한 키가 다른 것만 (예: m_54 → m_bsn_mst_day)
+    t = open(PB_MENU, 'rb').read().decode('utf-16-le', 'ignore')
+    keys, cur = {}, None
+    for line in t.splitlines():
+        mm = re.match(r'type (m_\w+) from menu within', line)
+        if mm:
+            cur = mm.group(1)
+        elif cur and 'opensheet' in line.lower() and not line.strip().startswith('//'):
+            w = re.findall(r'\bw_\w+', line)
+            if w and cur not in keys and cur != 'm' + w[0][1:]:
+                keys[cur] = 'm' + w[0][1:]
+    menu_ids = {r[1] for r in rows}
+    keys = {k: v for k, v in sorted(keys.items()) if k in menu_ids}
+    out += ['', '# 메뉴ID → PB 파일 저장 권한 키 (PB 는 SECURITY_DISPLAY 를 이 키로 확인, 권한 등록은 메뉴ID 로 저장 — 둘 다 본다)',
+            'FILE_SAVE_KEYS = {']
+    out += [f'    {k!r}: {v!r},' for k, v in keys.items()]
+    out.append('}')
     open(DST, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
-    print(f'{DST}: {len(rows)}행')
+    print(f'{DST}: {len(rows)}행, 파일 저장 키 {len(keys)}개')
 
 
 if __name__ == '__main__':

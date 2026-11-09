@@ -11,6 +11,7 @@ import { isNonSumCol } from './sumRule';
 import { sqlViewOn, openSqlView } from './sqlView';
 import { maskRowsForExport } from './excelMask';
 import { autoExcelName } from './excelName';
+import { canSaveFile } from './fileSavePerm';
 
 /**
  * DataGrid – PB의 user-object DataWindow에 해당하는 공통 그리드 컴포넌트
@@ -696,6 +697,7 @@ const DataGrid = ({
   const exportExcel = async () => {
     closeContextMenu();
     if (sortedData.length === 0) { showAlert('데이터가 없습니다.'); return; }
+    if (!canSaveFile()) return;   // [CCSFG] 계정·화면 파일 저장 권한 (PB [파일로 저장])
     let src = sortedData;
     if (excelMask) {
       try { src = await maskRowsForExport(sortedData, excelMask); } catch (e) { showAlert(e.message || '개인정보 가리기에 실패했습니다.'); return; }

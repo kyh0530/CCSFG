@@ -45,7 +45,7 @@ from datetime import date
 from typing import Any, Dict, Optional
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(encoding="utf-8-sig")   # [CCSFG 2026-11-09] 서버 메모장이 한글을 읽도록 .env 를 BOM 붙은 UTF-8 로 저장해도 됨 (BOM 없어도 같음)
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware

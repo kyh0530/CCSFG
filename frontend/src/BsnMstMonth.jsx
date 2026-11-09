@@ -9,6 +9,7 @@ import { numFmt } from './formatUtils';
 import { useAbort } from './fetchUtils';
 import './page-common.css';
 import './bsn-mst-month.css';
+import { canSaveFile } from './fileSavePerm';
 
 /**
  * BsnMstMonth – 월별 매출 분석
@@ -120,6 +121,7 @@ const MonthlyCalendar = ({ data, month, showMsg }) => {
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '월별매출');
+    if (!canSaveFile()) return;   // [CCSFG] 파일 저장 권한 (fileSavePerm.js)
     XLSX.writeFile(wb, `월별매출_${month}.xlsx`);
   };
 
@@ -336,6 +338,7 @@ const WeeklyCalendar = ({ data, fmDate, toDate, showMsg }) => {
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '주간매출');
+    if (!canSaveFile()) return;   // [CCSFG] 파일 저장 권한 (fileSavePerm.js)
     XLSX.writeFile(wb, `주간매출_${fmDate}_${toDate}.xlsx`);
   };
 

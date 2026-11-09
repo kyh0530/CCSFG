@@ -224,6 +224,15 @@ def is_epse_admin(session) -> bool:
     return str((session or {}).get("epse_admin_yn") or "N").strip().upper() == "Y"
 
 
+def is_dpte_admin(session) -> bool:
+    """[CCSFG 2026-11-06] 기안 관리자(PB sct.dpte_admin_yn = cc_user.dpte_admin_yn) — CC 계정은 통과.
+    사용: business/department_entry_router.py (기안 확정 탭 · 자금 체크) / 프론트 user.dpte_admin_yn
+    (매장 선/미수 저장 shop_money_rtv_router 는 ccu_st A·P 도 허용하는 다른 규칙이라 따로 둔다)"""
+    if is_cc_user(session):
+        return True
+    return str((session or {}).get("dpte_admin_yn") or "N").strip().upper() == "Y"
+
+
 def supervisor_shop_filter(conn, session: dict, h_id: str, shop_ids: list) -> list:
     """
     [CCSFG] PB f_supervisor_merge 대응 — 슈퍼바이저 계정(ccu_st = 'V')은 담당 매장(SHOP_SV)만 조회한다.
