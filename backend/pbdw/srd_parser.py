@@ -155,6 +155,7 @@ _OBJ_KEEP = {
     "pen.style", "pen.width", "pen.color", "brush.hatch", "brush.color", "id", "edit.style", "edit.codetable",
     "values", "dddw.name", "dddw.displaycolumn", "dddw.datacolumn", "ddlb.limit", "checkbox.on", "checkbox.off",
     "checkbox.text", "edit.displayonly", "tabsequence", "crosstab.repeat", "edit.limit", "trail_footer",
+    "editmask.mask",   # [CCSFG 2026-11-12] 글자 칸 표시 마스크 (예: 시간대 등록 시작 시간 char(6) '##:##:##') — pbFormat.pbEditMask
 }
 
 

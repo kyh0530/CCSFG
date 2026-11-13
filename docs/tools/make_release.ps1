@@ -17,9 +17,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $OutRoot) { $OutRoot = Join-Path $root 'release' }
-$stamp = Get-Date -Format 'yyyyMMdd_HHmm'
+$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'   # 초까지 — 같은 분에 두 번 돌려도 폴더가 겹치지 않게
 $dest = Join-Path $OutRoot "ccsfg_$stamp"
 Write-Host "배포 묶음: $dest"
+Set-Location $root   # 어느 폴더(C:\WINDOWS\system32 등)에서 실행해도 되게 — 프로젝트 폴더 기준으로
 
 # 1) PB 양식 묶음(srd_bundle.py)을 .srd 와 같게 — 운영에는 .srd 를 두지 않고 이 파일만 간다
 Write-Host '1/5 PB 양식 묶음 다시 만들기 …'

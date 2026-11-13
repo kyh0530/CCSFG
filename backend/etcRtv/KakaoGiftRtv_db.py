@@ -87,7 +87,8 @@ def fetch_gift_shop_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
                SUM(bc_otd_use_amt) AS bc_otd_use_amt,
                SUM(cnt_coop) AS cnt_coop,
                SUM(cnt_pays) AS cnt_pays,
-               SUM(b_real_amt) AS bc_amt
+               SUM(b_real_amt) AS bc_amt,
+               MAX(shop.memo) AS shop_memo   -- [CCSFG 2026-11-13] PB '매장정보' 칸
           FROM SHOP WITH(NOLOCK)
           JOIN subsidiary WITH(NOLOCK)
             ON SHOP.H_ID = subsidiary.H_ID
@@ -146,7 +147,8 @@ def fetch_gift_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: st
                bc_otd_use_amt,
                bc_otd_acc_amt,
                bsn_Crg.live_yn,
-               bsn_mst.b_real_amt
+               bsn_mst.b_real_amt,
+               shop.memo AS shop_memo   -- [CCSFG 2026-11-13] PB '매장정보' 칸
           FROM SHOP WITH(NOLOCK)
           JOIN bsn_Crg WITH(NOLOCK)
             ON SHOP.H_ID = BSN_CRG.H_ID

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 추가기능 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GoodsAddFctCret.jsx (API backend/master_data/goods_add_fct_cret_*) · 예전 화면 w_goods_add_fct_cret '세트 / 코스' 탭
+     양식 d_goods_spl_mst_rtv · d_goods_special_cret · d_goods_special_minor_cret. 메뉴 ID m_15. 2026-11-12 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">상품 추가기능 등록</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › 상품 추가기능 등록 · 최종 수정 2026-11-12</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>세트 · 코스 상품에 들어가는 구성 상품을 정할 때 (<b>상품등록</b>)</li>
+    <li>구성 상품을 묶는 세트 분류(예: 음료 선택, 사이드 선택)를 만들 때 (<b>분류등록</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드와 매장을 먼저 고릅니다.</li>
+    <li>세트 분류를 먼저 만들어 두어야 구성 상품에 분류를 고를 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 분류등록 (먼저)</h2>
+  <ol>
+    <li>위쪽에서 <b>분류등록</b>을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>세트 분류명</b>을 넣습니다. 이름은 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 상품등록 (세트 구성)</h2>
+  <ol>
+    <li>위쪽에서 <b>상품등록</b>을 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>가운데 위 표에서 세트 · 코스 상품을 누릅니다. 아래 표에 그 상품의 구성이 나옵니다.</li>
+    <li>왼쪽 상품 목록에서 넣을 상품을 <b>두 번 누르거나</b> 아래 표로 끌어다 놓습니다.</li>
+    <li>새 줄마다 <b>세트 분류</b>를 고릅니다. 꼭 골라야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <p>세트 상품이 위 표에 없으면 왼쪽 상품을 위 표로 끌어다 놓아 넣습니다.</p>
+
+  <h2>화면 보는 법 — 구성 표</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>명칭</td><td>포스에 보이는 구성 상품 이름</td></tr>
+    <tr><td>세트 분류</td><td>이 상품이 들어가는 묶음</td></tr>
+    <tr><td>사용</td><td>더 쓰지 않으면 체크를 해제합니다</td></tr>
+    <tr><td>순서</td><td>같은 세트 분류 안에서 나오는 순서. 작은 숫자가 위로 갑니다</td></tr>
+    <tr><td>상품 출력명(주방)</td><td>주방 주문서에 찍히는 이름</td></tr>
+    <tr><td>메인 수량</td><td>체크하면 세트의 기본 구성입니다</td></tr>
+    <tr><td>자동 주문 수량</td><td>세트를 고르면 자동으로 함께 주문되는 수량</td></tr>
+    <tr><td>추가 금액</td><td>이 구성을 고르면 더 받는 금액</td></tr>
+  </table>
+
+  <h2>화면 보는 법 — 분류 표</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>인쇄 자릿수</td><td>영수증 · 주방에 분류명을 몇 자까지 찍을지</td></tr>
+    <tr><td>제한수량 검증 · 제한수량</td><td>체크하면 이 분류에서 제한수량보다 많이 고를 수 없습니다. 0은 제한 없음</td></tr>
+    <tr><td>상품별수량 1개만</td><td>키오스크 · 태블릿에서 이 분류의 상품을 1개씩만 고르게 합니다</td></tr>
+    <tr><td>테블릿연동 메인분류</td><td>태블릿 · QR 주문에서 꼭 골라야 하는 분류로 씁니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>위쪽 <b>전체조회</b>는 처음에 체크되어 있어 사용을 해제한 줄도 보입니다. 체크를 풀면 사용 중인 줄만 보입니다.</li>
+    <li>포스 · 태블릿에는 세트 분류 순서대로, 그 안에서는 순서 칸 순서대로 나옵니다.</li>
+    <li><span class="btn">세트하위상품명 일괄변경</span>을 누르면 구성 상품의 명칭을 상품 등록의 상품명으로 한꺼번에 바꿉니다. 상품 출력명(주방)은 그대로입니다.</li>
+    <li><b>즐겨찾기 조회</b>를 켜면 자주 쓰는 구성을 저장해 두었다가 다른 세트 상품에 한 번에 넣을 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

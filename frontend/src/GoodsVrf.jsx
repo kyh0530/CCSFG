@@ -1,6 +1,6 @@
 /**
  * 매장별 등록상품 조회 (GoodsVrf.jsx)
- * PB w_goods_vrf 변환
+ * PB w_goods_vrf 변환 · [CCSFG 2026-11-13] 탭3 전체 비교형(교차표) 추가
  *
  * 3탭 구조:
  *   탭1: 상품현황 (크로스탭 - 상품 × 매장별 사용여부)
@@ -49,11 +49,25 @@ const HIST_COLUMNS = [
   { key: 'live_yn',   label: '사용',       width: 50,  align: 'center' },
 ];
 
+/* ── 탭3 '전체 비교형'(PB 기본, d_vrf_goods_hist_rtv 교차표) 칸 — 서버가 매장별로 펼침 (2026-11-13) ──
+   행 = 상품ID·변경일, 매장마다 변경전·변경후 (신규상품은 변경전 '신규상품') */
+const histXtabColumns = (shops) => [
+  { key: 'gd_id', label: '상품ID', width: 90 },
+  { key: 'gh_dt', label: '변경일', width: 90, align: 'center' },
+  ...shops.flatMap((nm, i) => {
+    const lb = nm === '-본사' ? '본사' : nm;
+    return [
+      { key: `s${i}_bf`, label: `${lb} 변경전`, width: 150 },
+      { key: `s${i}_af`, label: `${lb} 변경후`, width: 150 },
+    ];
+  }),
+];
+
 /* ── 탭 정의 ── */
 const TABS = [
-  { key: 'goods', label: '상품현황' },
-  { key: 'minor', label: '소분류현황' },
-  { key: 'hist',  label: '변경이력' },
+  { key: 'goods', label: '상품' },   // PB 탭 이름 (2026-11-13)
+  { key: 'minor', label: '상품 분류' },
+  { key: 'hist',  label: '상품 히스토리 조회' },
 ];
 
 /* ── 숫자 포맷 (툴팁용) ── */
@@ -254,6 +268,8 @@ export default function GoodsVrf({ user, onClose }) {
   const [goodsRaw, setGoodsRaw] = useState([]);
   const [minorRaw, setMinorRaw] = useState([]);
   const [histData, setHistData] = useState([]);
+  const [histView, setHistView] = useState('cross');   // PB rb_3_cross '전체 비교형'(기본) · rb_3_grid '리스트형(grid)'
+  const [histXtab, setHistXtab] = useState({ shops: [], rows: [] });
 
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -289,6 +305,16 @@ export default function GoodsVrf({ user, onClose }) {
         });
         if (!data) return;
         setMinorRaw(data);
+      } else if (activeTab === 'hist' && histView === 'cross') {
+        const data = await apiFetch('/api/goods-vrf/hist-xtab', {
+          h_id: filters.h_id, s_id: filters.s_id,
+          shop_id: filters.shop_id || 'ALL',
+          live_yn: liveYn,
+          fm_dt: dates.fromDate, to_dt: dates.toDate,
+          gd_nm: gdNm,
+        });
+        if (!data) return;
+        setHistXtab({ shops: data.shops || [], rows: data.rows || [] });
       } else if (activeTab === 'hist') {
         const data = await apiFetch('/api/goods-vrf/hist', {
           h_id: filters.h_id, s_id: filters.s_id,
@@ -306,7 +332,7 @@ export default function GoodsVrf({ user, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, filters, liveYn, gdNm, dates, activeTab]);
+  }, [apiFetch, filters, liveYn, gdNm, dates, activeTab, histView]);
 
   /* 탭 변경 */
   const handleTabChange = (tabKey) => {
@@ -315,12 +341,13 @@ export default function GoodsVrf({ user, onClose }) {
   };
 
   /* 현재 탭 데이터/컬럼 */
+  const histCross = activeTab === 'hist' && histView === 'cross';
   const currentData = activeTab === 'goods' ? goodsPivot.data
-    : activeTab === 'minor' ? minorPivot.data : histData;
+    : activeTab === 'minor' ? minorPivot.data : histCross ? histXtab.rows : histData;
   const currentColumns = activeTab === 'goods' ? goodsPivot.columns
-    : activeTab === 'minor' ? minorPivot.columns : HIST_COLUMNS;
+    : activeTab === 'minor' ? minorPivot.columns : histCross ? histXtabColumns(histXtab.shops) : HIST_COLUMNS;
   const currentGridId = activeTab === 'goods' ? 'dw_1'
-    : activeTab === 'minor' ? 'dw_2' : 'dw_3';
+    : activeTab === 'minor' ? 'dw_2' : histCross ? 'dw_3_cross' : 'dw_3';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
@@ -340,9 +367,9 @@ export default function GoodsVrf({ user, onClose }) {
         {/* 사용여부 라디오 */}
         <span className="filter-label">사용여부</span>
         <div className="toolbar-radio-group">
-          <label><input type="radio" name="live_yn" value="A" checked={liveYn === 'A'} onChange={() => setLiveYn('A')} /><span>전체</span></label>
-          <label><input type="radio" name="live_yn" value="Y" checked={liveYn === 'Y'} onChange={() => setLiveYn('Y')} /><span>사용</span></label>
-          <label><input type="radio" name="live_yn" value="N" checked={liveYn === 'N'} onChange={() => setLiveYn('N')} /><span>미사용</span></label>
+          <label><input type="radio" name="live_yn" value="A" checked={liveYn === 'A'} onChange={() => setLiveYn('A')} /><span>전체 조회</span></label>
+          <label><input type="radio" name="live_yn" value="Y" checked={liveYn === 'Y'} onChange={() => setLiveYn('Y')} /><span>사용 조회</span></label>
+          <label><input type="radio" name="live_yn" value="N" checked={liveYn === 'N'} onChange={() => setLiveYn('N')} /><span>중지 조회</span></label>
         </div>
 
         {/* 탭1/3에서 상품명 검색 */}
@@ -358,6 +385,14 @@ export default function GoodsVrf({ user, onClose }) {
               style={{ ...INPUT_STYLE, width: 120 }}
             />
           </span>
+        )}
+
+        {/* 탭3 보기 — PB 전체 비교형(기본) · 리스트형(grid) */}
+        {activeTab === 'hist' && (
+          <div className="toolbar-radio-group">
+            <label><input type="radio" name="hist_view" checked={histView === 'cross'} onChange={() => { setHistView('cross'); setSearched(false); }} /><span>전체 비교형</span></label>
+            <label><input type="radio" name="hist_view" checked={histView === 'grid'} onChange={() => { setHistView('grid'); setSearched(false); }} /><span>리스트형(grid)</span></label>
+          </div>
         )}
 
         {/* 탭3에서 기간 필터 */}

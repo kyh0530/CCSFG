@@ -22,6 +22,7 @@ import DateRangePicker from './DateRangePicker';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { PbGrid } from './pbdw/PbReport';
+import IfFtpDialog from './IfFtpDialog';
 import { printReport } from './pbdw/pbPrint';
 import { pbTermPresets, firstOfMonth, todayStr } from './pbTerm';
 import { numFmt } from './formatUtils';
@@ -75,6 +76,7 @@ const ExpenseEntryShopRtv = ({ user, onClose }) => {
   const [amtKw, setAmtKw] = useState('');
   const [specs, setSpecs] = useState({});
   const [res, setRes] = useState({});
+  const [ftpRow, setFtpRow] = useState(null);   // 세부 내역 줄 첨부 (PB dw_3 clicked cal_iff_no → w_if_ftp_cret EXPENSE_ENTRY) [2026-11-10]
   const [bank, setBank] = useState({ shop: null, day: null, dtl: null, selShop: null, selDay: null });
   const [selDtl, setSelDtl] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -284,7 +286,8 @@ const ExpenseEntryShopRtv = ({ user, onClose }) => {
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           {specs[cur.dw] && res[tab]
             ? <PbGrid spec={specs[cur.dw]} data={res[tab]} filter={rowFilter}
-                onRowClick={tab === 'dtl' ? (r) => setSelDtl(r) : undefined} selected={tab === 'dtl' ? (r) => r === selDtl : undefined} />
+                onRowClick={tab === 'dtl' ? (r) => setSelDtl(r) : undefined} selected={tab === 'dtl' ? (r) => r === selDtl : undefined}
+                onCellClick={tab === 'dtl' ? (r, k) => { if (k === 'cal_iff_no') setFtpRow(r); } : undefined} />
             : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
         </div>
       ) : (
@@ -310,6 +313,14 @@ const ExpenseEntryShopRtv = ({ user, onClose }) => {
       )}
 
       <LoadingOverlay show={loading} />
+      <IfFtpDialog show={!!ftpRow} kind="EXPENSE_ENTRY" title={ftpRow ? `입출금 ${ftpRow.expense_entry_memo || ''}` : ''}
+        target={ftpRow ? { h_id: ftpRow.expense_entry_h_id, s_id: ftpRow.expense_entry_s_id, shop_id: ftpRow.expense_entry_shop_id,
+          dt: ftpRow.expense_entry_bsn_dt, no: ftpRow.expense_entry_eps_no } : null}
+        onClose={(changed, inf) => {   // PB: 다시 조회 → 웹은 그 줄 첨부 표시만
+          const r0 = ftpRow;
+          setFtpRow(null);
+          if (changed && r0) setRes((p) => (p.dtl ? { ...p, dtl: { ...p.dtl, rows: p.dtl.rows.map((r) => (r === r0 ? { ...r, iff_no: inf?.iff_no || 0 } : r)) } } : p));
+        }} />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );

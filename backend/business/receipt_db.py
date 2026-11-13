@@ -86,6 +86,13 @@ def _fetch_mst(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> dict:
 # ── 상품 목록 (cur_bsn_gd_list) ──
 def _fetch_goods(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
     cur = conn.cursor()
+    # [CCSFG 2026-11-12 조회 최적화] 상품·할인을 매장 것으로 볼지('S') 본사 공통('ALL')으로 볼지 먼저 한 번 정한다.
+    # 예전에는 'goods.shop_id = CASE WHEN shop.dn_goods='S' …' 로 줄마다 계산해 상품을 키로 바로 찾지 못하고 브랜드 상품을 훑었다(결과 같음)
+    cur.execute("SELECT ISNULL(dn_goods, ''), ISNULL(dn_discount, '') FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?",
+                h_id, s_id, shop_id)
+    r = cur.fetchone()
+    g_shop = shop_id if r and str(r[0]).strip() == 'S' else 'ALL'
+    d_shop = shop_id if r and str(r[1]).strip() == 'S' else 'ALL'
     cur.execute("""
         SELECT
             CASE WHEN LEN(ISNULL(bsn_gd.bg_new_gd_nm,'')) < 1
@@ -99,7 +106,7 @@ def _fetch_goods(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
                 SELECT dst_nm FROM discount WITH(NOLOCK)
                  WHERE h_id    = bsn_gd.h_id
                    AND s_id    = bsn_gd.s_id
-                   AND shop_id = CASE WHEN dn_discount = 'S' THEN bsn_gd.shop_id ELSE 'ALL' END
+                   AND shop_id = ?
                    AND dst_id  = ISNULL(bsn_gd.dst_id, '')
             ), bsn_gd.dst_id)                                              AS dst_nm,
             ISNULL((
@@ -107,7 +114,7 @@ def _fetch_goods(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
                   FROM discount WITH(NOLOCK)
                  WHERE h_id    = bsn_gd.h_id
                    AND s_id    = bsn_gd.s_id
-                   AND shop_id = CASE WHEN dn_discount='S' THEN bsn_gd.shop_id ELSE 'ALL' END
+                   AND shop_id = ?
                    AND dst_st  IN ('R','X')
                    AND dst_id  = ISNULL(bsn_gd.dst_id,'')
             ), 0)                                                           AS dst_per,
@@ -118,11 +125,11 @@ def _fetch_goods(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
           ON  bsn_gd.h_id    = goods.h_id
           AND bsn_gd.s_id    = goods.s_id
           AND bsn_gd.gd_id   = goods.gd_id
+          AND goods.shop_id  = ?
         JOIN shop    WITH(NOLOCK)
           ON  bsn_gd.h_id    = shop.h_id
           AND bsn_gd.s_id    = shop.s_id
           AND bsn_gd.shop_id = shop.shop_id
-         AND goods.shop_id  = CASE WHEN shop.dn_goods='S' THEN bsn_gd.shop_id ELSE 'ALL' END
         WHERE bsn_gd.h_id    = ?
           AND bsn_gd.s_id    = ?
           AND bsn_gd.shop_id = ?
@@ -141,7 +148,7 @@ def _fetch_goods(conn, h_id, s_id, shop_id, bsn_dt, bsn_no) -> list:
             ISNULL(bsn_gd.dst_id,''), ISNULL(goods.gd_barcode,''),
             ISNULL(goods.gd_cs_uc,0), ISNULL(goods.gd_uc,0), ISNULL(goods.gd_spl_st,'N')
         ORDER BY gd_sort_no
-    """, h_id, s_id, shop_id, str(bsn_dt), bsn_no)
+    """, d_shop, d_shop, g_shop, h_id, s_id, shop_id, str(bsn_dt), bsn_no)
     return _all(cur)
 
 

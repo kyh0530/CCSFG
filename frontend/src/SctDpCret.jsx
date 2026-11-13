@@ -1,8 +1,10 @@
 /**
- * SctDpCret - CC보안그룹메뉴 등록
- * Tab1: 보안그룹 ↔ 메뉴 매칭 (SECURITY_DISPLAY)
- * Tab2: 보안그룹 등록 (cc_sct CRUD)
- * - 본사권한으로만 등록 (매장 선택 불필요)
+ * SctDpCret - CC 사용자 권한 등록 (PB w_sct_dp_cret)
+ * Tab1 '화면 보안 등록' (SECURITY_DISPLAY) — [CCSFG 2026-11-13] PB 처럼 두 표: 대메뉴(d_sct_dp_cret: 화면ID·사용·화면 명칭)
+ *       → 고른 대메뉴의 화면(d_sct_dp_sub_cret: 화면 명칭·사용·파일저장). '사용'(PB menu_yn) 해제 = 숨김, '파일저장' 해제 = 엑셀 저장 막음.
+ *       저장은 그룹 행을 모두 지우고 제한한 메뉴만 다시 넣음(PB 와 같음). PC·모바일 고르기는 webCC 기능(모바일 메뉴도 같은 표로 막음).
+ * Tab2 '화면 보안 그룹 등록' (SECURITY, d_security_cret 칸 그대로 — '메인화면 파일저장' 포함)
+ * - PB open: 관리자·대리점·본사 계정만 (서버도 403). 본사만 고르면 됨(브랜드 불필요 — PB 와 같음)
  */
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
@@ -16,17 +18,18 @@ const MENU_ID = 'm_sct_dp_cret';
 
 /* ── Tab2 보안그룹 그리드 컬럼 ── */
 const SCT_COLUMNS = [
-  { key: 'sct_id',      label: '보안그룹ID',  width: 100, editable: true },
-  { key: 'sct_nm',      label: '보안그룹명',  width: 140, editable: true },
+  // PB d_security_cret 보이는 칸·순서 (2026-11-13) — 글자 한도 = sys.columns SECURITY varchar
+  { key: 'sct_id',      label: 'ID',  width: 100, editable: true, maxBytes: 10 },
+  { key: 'sct_nm',      label: '보안 그룹 명칭',  width: 140, editable: true, maxBytes: 50 },
   { key: 'live_yn',     label: '사용',        width: 60,  editable: true, type: 'checkbox', align: 'center' },
-  { key: 'if_id',       label: 'IF_ID',       width: 100, editable: true },
-  { key: 'memo',        label: '메모',        width: 160, editable: true },
-  { key: 'info',        label: '정보',        width: 160, editable: true },
+  { key: 'sct_mdi_file_save_yn', label: '메인화면 파일저장', width: 110, editable: true, type: 'checkbox', align: 'center' },
   { key: 'sort_no',     label: '순서',        width: 50,  editable: true, type: 'num', noSum: true },
-  { key: 'cret_usrid',  label: '등록자',      width: 80 },
-  { key: 'cret_dt',     label: '등록일자',    width: 150 },
-  { key: 'mod_usrid',   label: '수정자',      width: 80 },
-  { key: 'mod_dt',      label: '수정일자',    width: 150 },
+  { key: 'memo',        label: 'Memo',        width: 160, editable: true, maxBytes: 200 },
+  { key: 'if_id',       label: '연동 ID',       width: 100, editable: true, maxBytes: 20 },
+  { key: 'cret_usrid',  label: '등록ID',      width: 80 },
+  { key: 'cret_dt',     label: '등록일',    width: 150 },
+  { key: 'mod_usrid',   label: '수정ID',      width: 80 },
+  { key: 'mod_dt',      label: '수정일',    width: 150 },
 ];
 
 export default function SctDpCret({ user, onClose }) {
@@ -58,18 +61,16 @@ export default function SctDpCret({ user, onClose }) {
 
   /* 보안그룹 콤보 로드 */
   const loadSctCombo = useCallback(async () => {
-    if (!filters.h_id || !filters.s_id) return;
-    const data = await apiFetch('/api/sct-dp/sct-combo', {
-      h_id: filters.h_id, s_id: filters.s_id,
-    });
+    if (!filters.h_id) return;   // PB: 본사만 (브랜드 불필요)
+    const data = await apiFetch('/api/sct-dp/sct-combo', { h_id: filters.h_id });
     if (!data) return;
     setSctCombo(data);
     setSelectedSct('');
     setMenuRows([]);
     setMenuSearched(false);
-  }, [filters.h_id, filters.s_id]);
+  }, [filters.h_id]);
 
-  /* 브랜드 변경 시 콤보 새로 로드 */
+  /* 본사 변경 시 콤보 새로 로드 */
   useEffect(() => { loadSctCombo(); }, [loadSctCombo]);
 
   /* 메뉴 매칭 조회 */
@@ -97,38 +98,29 @@ export default function SctDpCret({ user, onClose }) {
     loadMenuMatch(sctId);
   };
 
-  /* 숨김 토글 (하위 메뉴만) */
-  const toggleHidden = (menuId) => {
-    setMenuRows(prev => prev.map(r =>
-      r.menu_id === menuId ? { ...r, hidden: r.hidden === 'Y' ? 'N' : 'Y' } : r
-    ));
+  /* ── PB 두 표: 대메뉴 → 화면. 사용 = 숨김 아님, 파일저장 = 엑셀 막음 아님 ── */
+  const [platform, setPlatform] = useState('P');   // webCC: PC · 모바일 메뉴
+  const [selParent, setSelParent] = useState(null);
+  const parentRows = useMemo(() => menuRows
+    .filter((r) => r.platform_st === platform && r.parent_yn === 'Y')
+    .map((r) => ({ ...r, menu_yn: r.hidden === 'Y' ? 'N' : 'Y' })), [menuRows, platform]);
+  useEffect(() => {
+    if (!parentRows.some((r) => r.menu_id === selParent)) setSelParent(parentRows[0]?.menu_id || null);
+  }, [parentRows, selParent]);
+  const childRows = useMemo(() => menuRows
+    .filter((r) => r.platform_st === platform && r.parent_yn !== 'Y' && r.parent_id === selParent)
+    .map((r) => ({ ...r, menu_yn: r.hidden === 'Y' ? 'N' : 'Y', file_save_yn: r.excel_off === 'Y' ? 'N' : 'Y' })),
+  [menuRows, platform, selParent]);
+  const setMenuFlag = (menuId, key, value) => {
+    const k = key === 'menu_yn' ? 'hidden' : 'excel_off';
+    setMenuRows((prev) => prev.map((r) => (r.menu_id === menuId ? { ...r, [k]: value === 'Y' ? 'N' : 'Y' } : r)));
   };
-
-  /* 엑셀차단 토글 */
-  const toggleExcelOff = (menuId) => {
-    setMenuRows(prev => prev.map(r =>
-      r.menu_id === menuId ? { ...r, excel_off: r.excel_off === 'Y' ? 'N' : 'Y' } : r
-    ));
-  };
-
-  /* 전체 숨김 선택/해제 (대분류 + 하위 모두) */
-  const toggleAllHidden = () => {
-    const allHidden = menuRows.every(r => r.hidden === 'Y');
-    setMenuRows(prev => prev.map(r => ({ ...r, hidden: allHidden ? 'N' : 'Y' })));
-  };
-
-  /* 대분류 숨김 토글 → 하위도 함께 */
-  const toggleParentHidden = (parentId) => {
-    const parent = menuRows.find(r => r.menu_id === parentId);
-    const newVal = parent?.hidden === 'Y' ? 'N' : 'Y';
-    setMenuRows(prev => prev.map(r =>
-      r.menu_id === parentId || r.parent_id === parentId ? { ...r, hidden: newVal } : r
-    ));
-  };
+  const onParentChange = (rowIdx, key, value) => { const r = parentRows[rowIdx]; if (r && key === 'menu_yn') setMenuFlag(r.menu_id, key, value); };
+  const onChildChange = (rowIdx, key, value) => { const r = childRows[rowIdx]; if (r && (key === 'menu_yn' || key === 'file_save_yn')) setMenuFlag(r.menu_id, key, value); };
 
   /* 메뉴 매칭 저장 — 제한 설정만 SECURITY_DISPLAY에 저장 */
   const saveMenuMatch = async () => {
-    if (!selectedSct) { showMsg('보안그룹을 선택하세요.', 'warning'); return; }
+    if (!selectedSct) { showMsg('보안 그룹을 선택 하세요.', 'warning'); return; }   // PB 문구
     const allRows = menuRows.map(r => ({
       menu_id: r.menu_id,
       hidden: r.hidden || 'N',
@@ -138,8 +130,8 @@ export default function SctDpCret({ user, onClose }) {
     setConfirmDlg({
       show: true,
       message: restrictedCnt > 0
-        ? `제한 설정 ${restrictedCnt}건을 저장하시겠습니까?`
-        : '모든 메뉴가 보임 상태입니다. 기존 제한을 초기화하시겠습니까?',
+        ? `저장하시겠습니까?\n(사용 안 함·파일저장 막음 ${restrictedCnt}건)`
+        : '저장하시겠습니까?\n(모든 메뉴 사용 — 이 그룹의 제한이 모두 풀립니다)',
       onOk: async () => {
         setConfirmDlg(prev => ({ ...prev, show: false }));
         setLoading('저장 중입니다. 잠시만 기다려주세요...');
@@ -148,7 +140,7 @@ export default function SctDpCret({ user, onClose }) {
             method: 'POST',
             body: JSON.stringify({ h_id: filters.h_id, sct_id: selectedSct, rows: allRows }),
           });
-          if (res) showMsg(`메뉴 매칭 저장 완료: ${res.count}건`, 'success');
+          if (res) showMsg('저장되었습니다.', 'success');
         } catch (e) {
           showMsg('저장 오류: ' + e.message, 'error');
         } finally {
@@ -169,12 +161,10 @@ export default function SctDpCret({ user, onClose }) {
 
   /* 보안그룹 조회 */
   const doSearchSct = useCallback(async () => {
-    if (!filters.h_id || !filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }   // PB f_msg(403)
     setLoading(true);
     try {
-      const data = await apiFetch('/api/sct-dp/sct-list', {
-        h_id: filters.h_id, s_id: filters.s_id,
-      });
+      const data = await apiFetch('/api/sct-dp/sct-list', { h_id: filters.h_id });
       if (!data) return;
       setSctData((data || []).map(r => ({ ...r, _uid: ++uidRef.current })));
       setSctSearched(true);
@@ -183,14 +173,14 @@ export default function SctDpCret({ user, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, [filters.h_id, filters.s_id]);
+  }, [filters.h_id]);
 
   /* 신규 행 */
   const doNewSct = () => {
-    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }
     const newRow = {
       _uid: ++uidRef.current, _dirty: true, _new: true,
-      sct_id: '', sct_nm: '', live_yn: 'Y', if_id: '', memo: '', info: '',
+      sct_id: '', sct_nm: '', live_yn: 'Y', sct_mdi_file_save_yn: 'Y', if_id: '', memo: '', info: '',
       sort_no: 0, cret_usrid: '', cret_dt: '', mod_usrid: '', mod_dt: '',
     };
     setSctData(prev => [newRow, ...prev]);
@@ -275,7 +265,10 @@ export default function SctDpCret({ user, onClose }) {
   const handleButton = (action) => {
     if (action === 'close') { onClose?.(); return; }
     if (activeTab === 'tab1') {
-      if (action === 'search') loadMenuMatch(selectedSct);
+      if (action === 'search') {
+        if (!selectedSct) { showMsg('보안 그룹을 선택 하세요.', 'warning'); return; }   // PB 문구
+        loadMenuMatch(selectedSct);
+      }
       if (action === 'save') saveMenuMatch();
     } else {
       if (action === 'new') doNewSct();
@@ -288,19 +281,6 @@ export default function SctDpCret({ user, onClose }) {
   const buttons = activeTab === 'tab1'
     ? { search: true, save: true, close: true }
     : { new: true, search: true, delete: true, save: true, close: true };
-
-  /* ── 메뉴를 PC/모바일 → 부모-자식 그룹으로 정리 ── */
-  const { pcGroups, mobileGroups } = useMemo(() => {
-    const build = (platform) => {
-      const filtered = menuRows.filter(r => r.platform_st === platform);
-      const parents = filtered.filter(r => r.parent_yn === 'Y');
-      return parents.map(p => ({
-        ...p,
-        children: filtered.filter(r => r.parent_id === p.menu_id),
-      }));
-    };
-    return { pcGroups: build('P'), mobileGroups: build('M') };
-  }, [menuRows]);
 
   /* ══════════════════════════════════════════
      렌더링
@@ -318,8 +298,8 @@ export default function SctDpCret({ user, onClose }) {
       {/* 탭 바 */}
       <div className="tab-header">
         {[
-          { id: 'tab1', label: '보안그룹-메뉴 매칭' },
-          { id: 'tab2', label: '보안그룹 등록' },
+          { id: 'tab1', label: '화면 보안 등록' },
+          { id: 'tab2', label: '화면 보안 그룹 등록' },
         ].map(t => (
           <button
             type="button"
@@ -332,114 +312,49 @@ export default function SctDpCret({ user, onClose }) {
         ))}
       </div>
 
-      {/* Tab1: 보안그룹 ↔ 메뉴 매칭 */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: activeTab === 'tab1' ? 'block' : 'none', padding: '12px 16px' }}>
-        {/* 보안그룹 선택 */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <label style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>보안그룹</label>
-          <select
-            value={selectedSct}
-            onChange={handleSctChange}
-            style={{ height: 32, padding: '0 10px', fontSize: 13, border: '1px solid #cbd5e1', borderRadius: 6, minWidth: 200 }}
-          >
+      {/* Tab1: 화면 보안 등록 — PB 두 표 */}
+      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: activeTab === 'tab1' ? 'flex' : 'none', flexDirection: 'column', padding: '8px 12px', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <label style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>보안 그룹</label>
+          <select value={selectedSct} onChange={handleSctChange}
+            style={{ height: 28, padding: '0 8px', fontSize: 13, border: '1px solid #cbd5e1', borderRadius: 4, minWidth: 200 }}>
             <option value="">-- 선택 --</option>
-            {sctCombo.map(s => (
-              <option key={s.sct_id} value={s.sct_id}>{s.sct_id} - {s.sct_nm}</option>
-            ))}
+            {sctCombo.map(s => (<option key={s.sct_id} value={s.sct_id}>{s.sct_id} - {s.sct_nm}</option>))}
           </select>
-          <button type="button" onClick={toggleAllHidden}
-            className="toolbar-btn"
-          >전체 숨김 선택/해제</button>
+          <span className="toolbar-radio-group">
+            <label><input type="radio" name="sctPlat" checked={platform === 'P'} onChange={() => setPlatform('P')} /><span>PC 메뉴</span></label>
+            <label><input type="radio" name="sctPlat" checked={platform === 'M'} onChange={() => setPlatform('M')} /><span>모바일 메뉴</span></label>
+          </span>
+          <span style={{ fontSize: 11, color: '#6b7280' }}>'사용'을 풀면 그 메뉴가 숨겨지고, '파일저장'을 풀면 그 화면에서 엑셀로 저장할 수 없습니다.</span>
         </div>
-
-        {/* 메뉴 체크리스트 (부모-자식 그룹) */}
-        {!menuSearched ? (
-          <div style={{ color: '#9ca3af', fontSize: 13, padding: 20, textAlign: 'center' }}>
-            보안그룹을 선택하면 메뉴 목록이 표시됩니다.
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 8 }}>
+          <div style={{ width: 360, minWidth: 280, display: 'flex', flexDirection: 'column' }}>
+            <DataGrid menuId={MENU_ID} gridId="dw_1"
+              columns={[
+                { key: 'menu_id', label: '화면ID', width: 110 },
+                { key: 'menu_yn', label: '사용', width: 50, editable: true, type: 'checkbox', align: 'center' },
+                { key: 'menu_nm', label: '화면 명칭', width: 160 },
+              ]}
+              data={parentRows}
+              selectedRowIndex={parentRows.findIndex((r) => r.menu_id === selParent)}
+              onRowClick={(row) => row && setSelParent(row.menu_id)}
+              onCellChange={onParentChange}
+              showFooter={false}
+              emptyMessage={menuSearched ? '메뉴가 없습니다.' : '보안 그룹을 고르면 메뉴가 나옵니다.'} />
           </div>
-        ) : pcGroups.length === 0 && mobileGroups.length === 0 ? (
-          <div style={{ color: '#9ca3af', fontSize: 13, padding: 20, textAlign: 'center' }}>
-            메뉴가 없습니다.
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <DataGrid menuId={MENU_ID} gridId="dw_1_1"
+              columns={[
+                { key: 'menu_nm', label: '화면 명칭', width: 220 },
+                { key: 'menu_yn', label: '사용', width: 50, editable: true, type: 'checkbox', align: 'center' },
+                { key: 'file_save_yn', label: '파일저장', width: 70, editable: true, type: 'checkbox', align: 'center' },
+              ]}
+              data={childRows}
+              onCellChange={onChildChange}
+              showFooter={false}
+              emptyMessage={menuSearched ? '왼쪽에서 대메뉴를 고르세요.' : ''} />
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {[
-              { label: 'PC 메뉴', groups: pcGroups },
-              { label: '모바일 메뉴', groups: mobileGroups },
-            ].map(section => section.groups.length > 0 && (
-              <div key={section.label}>
-                <div style={{
-                  fontSize: 14, fontWeight: 800, color: '#1e293b', padding: '6px 0',
-                  borderBottom: '2px solid #1e293b', marginBottom: 8,
-                  display: 'flex', alignItems: 'center', gap: 6,
-                }}>
-                  {section.label === '모바일 메뉴' ? '📱' : '🖥️'} {section.label}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {section.groups.map(group => {
-                    const hiddenCnt = group.children.filter(c => c.hidden === 'Y').length;
-                    const childTotal = group.children.length;
-                    return (
-                      <div key={group.menu_id} style={{
-                        background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8, overflow: 'hidden',
-                      }}>
-                        {/* 부모 메뉴 헤더 */}
-                        <div style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                          padding: '8px 14px',
-                          background: group.hidden === 'Y' ? '#fef2f2' : hiddenCnt > 0 ? '#fffbeb' : '#f8fafc',
-                          borderBottom: '1px solid #e5e7eb', userSelect: 'none',
-                          textDecoration: group.hidden === 'Y' ? 'line-through' : 'none',
-                          color: group.hidden === 'Y' ? '#9ca3af' : '#1e293b',
-                        }}>
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
-                            <input type="checkbox" checked={group.hidden === 'Y'}
-                              onChange={() => toggleParentHidden(group.menu_id)}
-                              style={{ width: 16, height: 16, accentColor: '#dc2626' }} />
-                            {group.menu_nm}
-                          </label>
-                          <span style={{ fontSize: 11, fontWeight: 500, color: hiddenCnt > 0 ? '#dc2626' : '#6b7280' }}>
-                            {hiddenCnt > 0 ? `숨김 ${hiddenCnt}/${childTotal}` : `${childTotal}개`}
-                          </span>
-                        </div>
-                        {/* 자식 메뉴 */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 0 }}>
-                          {group.children.map(child => (
-                            <div key={child.menu_id} style={{
-                              display: 'flex', alignItems: 'center', gap: 8,
-                              padding: '6px 14px', fontSize: 13,
-                              color: child.hidden === 'Y' ? '#9ca3af' : '#374151',
-                              background: child.hidden === 'Y' ? '#fafafa' : 'transparent',
-                              borderBottom: '1px solid #f3f4f6',
-                              textDecoration: child.hidden === 'Y' ? 'line-through' : 'none',
-                            }}>
-                              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', flex: 1, minWidth: 0 }}
-                                title="체크 시 숨김 처리">
-                                <input type="checkbox" checked={child.hidden === 'Y'}
-                                  onChange={() => toggleHidden(child.menu_id)}
-                                  style={{ width: 16, height: 16, accentColor: '#dc2626', flexShrink: 0 }} />
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{child.menu_nm}</span>
-                              </label>
-                              <label style={{
-                                display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', flexShrink: 0,
-                                fontSize: 11, color: child.excel_off === 'Y' ? '#dc2626' : '#9ca3af',
-                              }} title="체크 시 엑셀저장 차단">
-                                <input type="checkbox" checked={child.excel_off === 'Y'}
-                                  onChange={() => toggleExcelOff(child.menu_id)}
-                                  style={{ width: 13, height: 13, accentColor: '#dc2626' }} />
-                                엑셀차단
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Tab2: 보안그룹 등록 */}

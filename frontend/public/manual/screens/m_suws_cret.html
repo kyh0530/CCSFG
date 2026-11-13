@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>근태 기초정보 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SuserWorkSkdCret.jsx (API backend/suser_work/suws_pb_*) · 예전 화면 w_suws_cret
+     양식 d_suws_cret · d_common_suser_env_cret · d_suser_env_cret(+_clone) · d_common_suser_style_cret. 2026-11-12 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
+  <h1 class="title">근태 기초정보 등록</h1>
+  <p class="title-sub">메뉴 위치: 근태관리 › 근태 기초정보 등록 · 최종 수정 2026-11-12</p>
+  <div class="rule"><span>근태관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>근태에 쓰는 일정 종류(휴무·연차·기본 근무 등)와 그 색을 정할 때 (<b>일정 등록</b>)</li>
+    <li>한 달 출근일수에 따른 인정휴무·만근일수 표를 만들고, 매장마다 어느 표를 쓸지 정할 때 (<b>휴무 조견표 등록</b>)</li>
+    <li>직원의 계정유형·고용형태·직종·직책·재직 목록과 기타 인건비 항목을 정할 때 (<b>근태 부가정보 · 인건비 부가정보</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>쓸 수 있는 계정</b>
+  <ul>
+    <li>일정 등록은 누구나 쓸 수 있습니다. 나머지 세 탭은 <b>관리자 · 대리점 · 근태 관리자</b> 계정만 열립니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 일정 등록</h2>
+  <ol>
+    <li>브랜드(필요하면 매장)를 고르고 <span class="btn go">조회</span>를 누릅니다. 브랜드는 꼭 골라야 합니다.</li>
+    <li>새로 넣을 때는 <span class="btn">신규</span>를 누르고 <b>명칭</b>을 넣습니다. 명칭은 꼭 넣어야 합니다.</li>
+    <li>ID 칸을 비워 두면 저장할 때 'S00001' 처럼 자동으로 번호가 붙습니다.</li>
+    <li><b>바탕색 · 글씨색</b> 칸을 두 번 누르면 색을 고르는 창이 열립니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>구분</td><td>휴무 · 기본 · 시간 · 미등록 · 매장이동 · 입사 · 퇴사 · 기타 중 하나</td></tr>
+    <tr><td>시작 시간 · 종료 시간</td><td>그 일정의 기본 근무 시각</td></tr>
+    <tr><td>근무 일수</td><td>하루를 며칠로 셀지: 0 · 0.5(반차) · 1</td></tr>
+    <tr><td>무급 · 보임 · 시간수정</td><td>체크하면 급여를 주지 않는 일정 / 근무표에 보이는 일정 / 시간을 고칠 수 있는 일정</td></tr>
+    <tr><td>사용</td><td>더 쓰지 않는 일정은 체크를 해제합니다. 저장한 일정은 지울 수 없습니다.</td></tr>
+  </table>
+
+  <h2>따라 하기 — 휴무 조견표 등록</h2>
+  <ol>
+    <li><b>휴무 조견표 등록</b> 탭에서 <b>조견표 등록</b>을 고르면 표가 바로 나옵니다.</li>
+    <li>위쪽 <b>유형</b>을 고르면 그 유형의 줄만 보입니다. 새 줄을 넣으려면 유형을 꼭 골라야 합니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>출근일수 · 인정휴무 · 만근일수</b>를 숫자로 넣습니다. 셋 다 꼭 넣어야 합니다. 예: 출근일수 26, 인정휴무 4, 만근일수 26</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <ul>
+    <li><b>매장 등록</b>을 고르면 매장마다 쓸 휴무 유형이 나옵니다. <span class="btn">신규</span>를 누르면 아직 휴무 유형이 없는 매장이 표에 들어옵니다. 휴무 유형을 고르고 저장합니다.</li>
+    <li>저장한 줄을 고르고 <span class="btn">삭제</span>를 누르면 '삭제하시겠습니까?' 를 확인한 뒤 지워집니다.</li>
+  </ul>
+
+  <h2>따라 하기 — 근태 부가정보 · 인건비 부가정보</h2>
+  <ol>
+    <li><b>근태 부가정보 등록</b> 탭에서 계정유형 · 고용형태 · 직종 · 직책 · 재직 중 하나를 고르면 그 목록이 나옵니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>ERP ID</b>와 <b>명칭</b>을 넣습니다. 둘 다 꼭 넣어야 합니다.</li>
+    <li><b>리포트 출력</b>을 체크하면 리포트에 그 항목이 나옵니다. 새 줄은 처음에 체크되어 있습니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <ul>
+    <li><b>인건비 부가정보 등록</b> 탭은 '기타 인건비' 항목을 같은 방법으로 넣습니다. 저장한 줄은 지울 수 없고, 사용 체크를 해제합니다.</li>
+    <li>두 탭의 자료는 본사 전체가 같이 씁니다.</li>
+  </ul>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>일정 등록·부가정보 탭에서 위쪽 <b>전체조회</b>를 체크하고 조회하면 사용을 해제한 줄도 보입니다.</li>
+    <li>저장하지 않고 탭이나 종류를 바꾸려 하면 '저장하지 않은 내용이 있습니다' 를 묻습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

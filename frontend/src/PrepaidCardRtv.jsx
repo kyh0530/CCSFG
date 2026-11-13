@@ -4,7 +4,7 @@
  *
  * 7개 탭:
  *   1) 사용 세부 내역   (dw_1 → d_bsn_mst_etc_rtv)
- *   2) 충전 세부 내역   (dw_2 → d_prepaid_card_entry_save_rtv)
+ *   2) 적립 세부 내역   (dw_2 → d_prepaid_card_entry_save_rtv)
  *   3) 매장별 합계      (dw_3 → d_prepaid_card_entry_save_sum_rtv)
  *   4) 카드 발행 현황   (dw_4 → d_prepaid_card_rtv) — 저장 가능
  *   5) 매장별 환경 설정 (dw_5 → d_prepaid_shop_cret) — 저장 가능, ppcard_admin_yn 권한
@@ -31,22 +31,35 @@ const MENU_ID = 'PrepaidCardRtv';
  *   NONE = 차감만 되고 주문 없음 / CCL = 연결된 주문이 취소됨 (판매번호 = 그 주문)
  */
 const ORPHAN_LABEL = { NONE: '주문 없음', CCL: '주문 취소됨' };
+/* [CCSFG 2026-11-13] 탭1~4 칸: PB 양식(d_bsn_mst_etc_rtv · d_prepaid_card_entry_save_rtv · _sum_rtv · d_prepaid_card_rtv)의
+   보이는 칸을 PB 순서·이름으로 앞에 두고, webCC 가 더한 칸(사용 순번·판매 구분·결제 포스·메모·전화번호·마일리지 등)은 뒤에 남김.
+   예전엔 사용 세부에 결제No·현/영·상품권·후불·포인트·봉사료·객수가 없었음(자료는 서버가 이미 보냄). */
+const fmtDate = (v) => (v ? String(v).substring(0, 10) : '');
+const fmtDtm = (v) => (v ? String(v).replace('T', ' ').substring(0, 19) : '');
 const COLS_TAB1 = [
   { key: 'shop_shop_nm',       label: '매장명',       width: 120 },
-  { key: 'bsn_dt',             label: '일자',         width: 100, type: 'date',   format: (v) => v ? v.substring(0, 10) : '' },
-  { key: 'bsn_no',             label: '판매번호',     width: 70,  type: 'num', noSum: true },
+  { key: 'bsn_dt',             label: '일자',         width: 100, type: 'date', format: fmtDate },
+  { key: 'bsn_no',             label: '판매No',       width: 70,  type: 'num', noSum: true },
+  { key: 'bsn_crg_bc_no',      label: '결제No',       width: 60,  type: 'num', noSum: true },
   { key: 'bsn_crg_bc_card_nb', label: 'PP카드 번호',  width: 150, align: 'center' },
-  { key: 'ppce_no',            label: '사용 순번',    width: 70,  align: 'center' },
   { key: 'bsn_crg_bc_amt',     label: 'PP카드금액',   width: 100, type: 'num' },
-  { key: 'b_crg_dt',           label: '결제 시간',    width: 140, type: 'date',   format: (v) => v ? v.replace('T', ' ').substring(0, 19) : '' },
+  { key: 'b_rcb_amt',          label: '총 결제 금액', width: 100, type: 'num' },
+  { key: 'b_crt_amt',          label: '카드',         width: 90,  type: 'num' },
+  { key: 'b_cash_amt',         label: '현금',         width: 90,  type: 'num' },
+  { key: 'b_cash_rct_yn',      label: '현/영',        width: 50,  align: 'center' },
+  { key: 'b_vcr_amt',          label: '상품권',       width: 90,  type: 'num' },
+  { key: 'b_tick_amt',         label: '후불',         width: 90,  type: 'num' },
+  { key: 'b_pnt_amt',          label: '포인트',       width: 90,  type: 'num' },
+  { key: 'b_svc_crg_amt',      label: '봉사료',       width: 90,  type: 'num' },
+  { key: 'b_vst_cnt',          label: '객수',         width: 60,  type: 'num' },
+  { key: 'b_crg_dt',           label: '결제 시간',    width: 140, type: 'date', format: fmtDtm },
+  // ── webCC 가 더한 칸 ──
+  { key: 'ppce_no',            label: '사용 순번',    width: 70,  align: 'center' },
   { key: 'b_st',               label: '판매 구분',    width: 95,  align: 'center',
     format: (v, row) => (row?.orphan_st ? ORPHAN_LABEL[row.orphan_st] || '주문 미연결'
       : ({ N: '정상', R: '반품', H: '이동' }[v] || v || '')) },
   { key: 'b_amt',              label: '총 판매금액',  width: 100, type: 'num' },
   { key: 'b_real_amt',         label: '매출 금액',    width: 100, type: 'num' },
-  { key: 'b_rcb_amt',          label: '총 결제 금액', width: 100, type: 'num' },
-  { key: 'b_cash_amt',         label: '현금',         width: 90,  type: 'num' },
-  { key: 'b_crt_amt',          label: '카드',         width: 90,  type: 'num' },
   { key: 'b_oln_amt',          label: '계좌 입금',    width: 90,  type: 'num' },
   { key: 'pos_nm',             label: '결제 포스',    width: 90 },
   { key: 'live_yn',            label: '상태',         width: 50,  align: 'center' },
@@ -54,27 +67,28 @@ const COLS_TAB1 = [
   { key: 'ppc_mst_tel',        label: '전화번호',     width: 110 },
 ];
 
-/* ── 탭2: 충전 세부 내역 컬럼 ── */
+/* ── 탭2: 적립 세부 내역 컬럼 ── */
 const COLS_TAB2 = [
+  { key: 'pce_bsn_dt',            label: '영업일자',   width: 100, type: 'date', format: fmtDate },
+  { key: 'pce_ppce_no',           label: '순번',       width: 60,  type: 'num', noSum: true },
   { key: 'shop_shop_nm',          label: '매장명',     width: 120 },
-  { key: 'pce_bsn_dt',            label: '일자',       width: 100, type: 'date',   format: (v) => v ? v.substring(0, 10) : '' },
-  { key: 'pce_ppc_no',            label: 'PP 카드번호', width: 150, align: 'center' },
-  { key: 'pce_ppce_dt',           label: '충전일시',   width: 140, type: 'date',   format: (v) => v ? v.replace('T', ' ').substring(0, 19) : '' },
-  { key: 'pce_ppce_no',           label: '순번',       width: 60,  type: 'num' },
-  { key: 'pce_ppce_amt',          label: '충전금액',   width: 100, type: 'num' },
+  { key: 'pce_ppc_no',            label: '카드번호',   width: 150, align: 'center' },
+  { key: 'pce_ppce_amt',          label: '적립금액',   width: 100, type: 'num' },
+  { key: 'pce_ppce_dt',           label: '적립일시',   width: 140, type: 'date', format: fmtDtm },
   { key: 'pce_bc_st',             label: '결제구분',   width: 70,  align: 'center',
     format: (v) => ({ C: '현금', D: '카드', O: '온라인', J: '조정' }[v] || v || '') },
   { key: 'pce_ppce_crg_cash_amt', label: '현금',       width: 90,  type: 'num' },
   { key: 'pce_ppce_crg_card_amt', label: '카드',       width: 90,  type: 'num' },
   { key: 'pce_ppce_crg_oln_amt',  label: '온라인',     width: 90,  type: 'num' },
+  { key: 'apv',                   label: '승인',       width: 50,  align: 'center' },
+  { key: 'pce_ppce_apv_nb',       label: '승인번호',   width: 110 },
+  { key: 'card_nm',               label: '카드사',     width: 90 },
   { key: 'pce_ppce_add_amt',      label: '누적적립금', width: 100, type: 'num' },
   { key: 'pce_ppce_use_amt',      label: '누적사용금', width: 100, type: 'num' },
-  { key: 'pce_ppce_avb_amt',      label: '가용금액',   width: 100, type: 'num' },
+  { key: 'pce_ppce_avb_amt',      label: '유효금액',   width: 100, type: 'num' },
   { key: 'live_yn',               label: '취소',       width: 50,  align: 'center',
     format: (v) => <input type="checkbox" checked={v === 'N'} readOnly style={{ cursor: 'default' }} /> },
-  { key: 'pce_ppce_apv_nb',       label: '승인번호',   width: 110 },
-  { key: 'apv',                   label: '승인',       width: 50,  align: 'center' },
-  { key: 'card_nm',               label: '카드사',     width: 90 },
+  // ── webCC 가 더한 칸 ──
   { key: 'pce_memo',              label: '내역 메모',  width: 150 },
   { key: 'pc_nemo',               label: '선불카드 메모', width: 150 },
   { key: 'ppc_mst_tel',           label: '전화번호',   width: 110 },
@@ -82,15 +96,16 @@ const COLS_TAB2 = [
 
 /* ── 탭3: 매장별 합계 컬럼 ── */
 const COLS_TAB3 = [
+  { key: 'pce_bsn_dt',            label: '영업일자',   width: 100, format: fmtDate },
   { key: 'shop_shop_nm',          label: '매장명',     width: 140 },
-  { key: 'pce_bsn_dt',            label: '영업일자',   width: 100, format: (v) => v ? v.substring(0, 10) : '' },
   { key: 'ppc_cnt',               label: '총 건수',    width: 80,  type: 'num' },
   { key: 'ppce_use_amt',          label: '사용금액',   width: 110, type: 'num' },
-  { key: 'ppce_use_mile_amt',     label: '마일리지 사용', width: 110, type: 'num' },
-  { key: 'pce_ppce_amt',          label: '충전합계',   width: 110, type: 'num' },
+  { key: 'pce_ppce_amt',          label: '적립금액',   width: 110, type: 'num' },
   { key: 'pce_ppce_crg_cash_amt', label: '현금',       width: 100, type: 'num' },
   { key: 'pce_ppce_crg_card_amt', label: '카드',       width: 100, type: 'num' },
   { key: 'pce_ppce_crg_oln_amt',  label: '온라인',     width: 100, type: 'num' },
+  // ── webCC 가 더한 칸 ──
+  { key: 'ppce_use_mile_amt',     label: '마일리지 사용', width: 110, type: 'num' },
 ];
 
 /* ── 탭4: 카드 발행 현황 컬럼 ── */
@@ -98,15 +113,16 @@ const COLS_TAB4 = [
   { key: 'shop_shop_nm',    label: '발급매장명',  width: 120 },
   { key: 'pc_ppc_no',       label: '카드번호',    width: 150, align: 'center' },
   { key: 'pc_ppc_st',       label: '상태',        width: 60,  align: 'center' },
-  { key: 'pc_ppc_cret_dt',  label: '카드생성일자', width: 100, type: 'date',   format: (v) => v ? v.substring(0, 10) : '' },
   { key: 'pc_ppc_add_amt',  label: '적립누적액',  width: 100, type: 'num' },
   { key: 'pc_ppc_use_amt',  label: '사용누적액',  width: 100, type: 'num' },
-  { key: 'pc_ppc_avb_amt',  label: '가용금액',    width: 100, type: 'num' },
-  { key: 'pc_ppc_avb_dt',   label: '유효일자',    width: 100, type: 'date',   format: (v) => v ? v.substring(0, 10) : '' },
-  { key: 'pc_ppc_cret_suser', label: '생성ID',    width: 80 },
+  { key: 'pc_ppc_avb_amt',  label: '가용누적액',  width: 100, type: 'num' },
+  { key: 'pc_ppc_cret_dt',  label: '카드생성일자', width: 100, type: 'date', format: fmtDate },
   { key: 'live_yn',         label: '사용',        width: 50,  align: 'center' },
+  { key: 'pc_ppc_avb_dt',   label: '가용일자',    width: 100, type: 'date', format: fmtDate },
   { key: 'pc_memo',         label: '메모',        width: 150 },
   { key: 'pc_info',         label: '특기사항',    width: 180 },
+  { key: 'pc_ppc_cret_suser', label: '생성ID',    width: 80 },
+  // ── webCC 가 더한 칸 ──
   { key: 'pc_ppc_mst_tel',  label: '전화번호',    width: 110 },
   { key: 'pc_ppc_m_add_pnt', label: '총 적립 마일리지', width: 110, type: 'num' },
   { key: 'pc_ppc_m_use_pnt', label: '총 사용 마일리지', width: 110, type: 'num' },
@@ -270,7 +286,7 @@ const resolveCretField = (header) => {
 
 const TAB_LIST = [
   { key: 'usage',    label: '사용 세부 내역' },
-  { key: 'entry',    label: '충전 세부 내역' },
+  { key: 'entry',    label: '적립 세부 내역' },   // PB 탭 이름 (2026-11-13)
   { key: 'sum',      label: '매장별 합계' },
   { key: 'card',     label: '카드 발행 현황' },
   { key: 'config',   label: '매장별 환경 설정' },
@@ -1481,7 +1497,8 @@ const PrepaidCardRtv = ({ user, onClose }) => {
 
       {/* ── 탭 바 ── */}
       <div className="tab-header">
-        {TAB_LIST.map(t => (
+        {/* PB ue_security: 선불카드 관리 권한(ppcard_admin_yn)이 없으면 '매장별 환경 설정' 탭을 숨김 */}
+        {TAB_LIST.filter(t => t.key !== 'config' || canPpcard).map(t => (
           <button type="button" key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`} onClick={() => handleTabChange(t.key)}>
             {t.label}
           </button>
@@ -1740,7 +1757,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
                       <div style={{ fontWeight: 700, color: '#111827', margin: '8px 0 4px' }}>처리 방식</div>
                       <div style={{ color: '#6b7280' }}>
                         POS 충전/사용과 같은 방식으로 수불 내역이 생성됩니다. 증액은 충전 내역, 감액은 사용 내역으로 남고
-                        결제구분은 <b>조정</b>으로 표시됩니다. 충전 세부 내역(증액)·매장별 합계·카드 발행 현황 더블클릭 상세에서 확인할 수 있습니다.
+                        결제구분은 <b>조정</b>으로 표시됩니다. 적립 세부 내역(증액)·매장별 합계·카드 발행 현황 더블클릭 상세에서 확인할 수 있습니다.
                       </div>
                     </div>
                   </>

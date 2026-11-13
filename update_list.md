@@ -7,7 +7,226 @@
 ---
 
 
+## 2026-11-13
+
+### [2026-11-13.15] [CCSFG] 배포 묶음 ccsfg_20261113_125534 (매뉴얼 31페이지·안내 문구 포함)
+- **파일**: `release/ccsfg_20261113_125534.zip`(make_release — 파일 839개, .srd 0·.env 없음)
+- **내용**: 2026-11-13.13 묶음(ccsfg_20261113_122249)에 2026-11-13.14(사용자 매뉴얼 31페이지·공통 설명·화면 안내 문구)를 더한 묶음. 앞 묶음을 서버에 올리지 않았으면 이것만 올리면 된다.
+
+### [2026-11-13.14] [CCSFG] 사용자 매뉴얼 — 사용법 페이지 31개 새로 · 공통 설명 갱신 (쓸 수 있는 메뉴 전부 사용법 있음)
+- **파일**: `frontend/public/manual/screens/` 신규 31개(m_bm_bg_bc_bd_day · m_stt_bsn_mst · m_bsn_mst_month · m_bsn_mst_term · m_stt_bsn_tm · m_bsn_ccl_term_analysis · m_bsn_dst_term · m_stt_bsn_crg_card · m_bsn_all_graph_rtv · m_bsn_rct_event_rtv · m_customer_cret · m_customer_minor_cret · m_expense_cret · m_expense_minor_cret · m_suw_rtv_term_all · m_suw_rtv_term · m_suw_rtv_day · m_good_cret · m_pos_printer_gd_cret · m_goods_kind_cret · m_goods_vrf · m_hsb_cret · m_suser_cret · m_suser_minor_cret · m_print_form_cret · m_stable_minor_cret · m_discount_cret · m_discount_minor_cret · m_voucher_cret · m_del_pps_cret · m_env_cret), `frontend/public/manual/index.html`(2.1 왼쪽 메뉴 '미사용' 표시·숨김 설명, 3.4 엑셀 막는 설정 이름을 'CC 사용자 권한 등록의 파일저장'으로, 6장), 기존 화면 페이지 '신규</span>을' → '를' 맞춤법, `frontend/src/DiscountCret.jsx`·`frontend/src/SuserMinorCret.jsx`·`frontend/src/PrepaidCardRtv.jsx`(안내 문구)
+- **내용**: menu-status 기준 '사용 가능' 115개 중 미사용 3개(재고관리 — 매뉴얼에 싣지 않음)를 빼고 페이지 없던 31개를 화면 코드(탭·고르는 칸·칸 이름·안내 문구·버튼)를 읽어 _template 순서로 작성 → 사용법 페이지 112개. 같은 화면을 쓰는 메뉴(입출금 계정/분류 = ExpenseCret, 직원별/기간별 근태조회 = SuserWorkRtv)는 서로 안내.
+  - 화면 안내 문구 정리: 할인 등록의 '할인 마스터 탭' → '할인 등록 탭'(탭 이름 바꾼 뒤 남아 있던 것), 직원 분류 등록 삭제 안내의 '활성 여부(live_yn)를 N' → '사용 체크를 풀고 저장'.
+
+### [2026-11-13.13] [CCSFG] 배포 묶음 ccsfg_20261113_122249 · webCC 기능 유지 결정 · 설치 문서 명령 오타
+- **파일**: `release/ccsfg_20261113_122249.zip`(make_release — 파일 810개, PB 양식 묶음 다시 만듦·화면 빌드), `docs/deploy/서버_설치_순서.md`
+- **내용**: 사용자 결정(2026-11-13): 선불카드 현황·카카오톡 상품권 현황의 webCC 기능·칸(주문 미연결 사용 포함, 메모·전화번호·결제 포스·마일리지, 선불카드 등록·잔액 조정, 건수합계·정산 세부 추가 칸)은 계속 둔다. 2026-11-12~13 작업(시간대 등록·카카오페이 현황·SMS 환경등록·상품 추가기능·포스 관리·고객쿠폰·A 대조 ② 전체·왼쪽 메뉴 미사용 대메뉴 숨김 등)을 묶음으로. 묶음 점검: .srd 0개, .env 없음(.env.example 만), requirements 변경 없음(서버 setup 불필요).
+  - 설치 문서 2장 화면 폴더 robocopy 명령의 `\frontend` 가 제어 문자(\f)로 깨져 있던 것 바로잡음.
+
+### [2026-11-13.12] [CCSFG] CC 사용자 권한 등록 — 화면 보안 등록 PB 두 표·저장 칸 PB 대로, 보안 그룹 '메인화면 파일저장', 권한 검사 (A 대조 ② 마지막)
+- **파일**: `backend/sct_dp_cret_db.py`, `backend/sct_dp_cret_router.py`, `frontend/src/SctDpCret.jsx`, `frontend/public/manual/screens/m_sct_dp_cret.html`(신규)
+- **내용**: PB w_sct_dp_cret 탭1 = 대메뉴 표(d_sct_dp_cret: 화면ID·사용·화면 명칭) → 고른 대메뉴의 화면 표(d_sct_dp_sub_cret: 화면 명칭·사용·파일저장). webCC 는 한 목록에 '숨김·엑셀차단'(PB 와 반대 뜻) → PB 두 표·'사용/파일저장'으로. PC·모바일 고르기는 webCC 기능이라 남김(모바일 메뉴도 같은 표로 막음).
+  - 저장(SECURITY_DISPLAY, 그룹 행 모두 지우고 다시 넣기 — PB 와 같음): PB 처럼 SCTD_ST(숨김 'N'/보임 'Y')·SCTD_LV(1 대메뉴/2 화면) 채움, 파일저장만 막은 행은 보이는 화면만(PB). SCTD_LV_1ST/2ND(PB 메뉴 객체 배열 순번)는 웹 메뉴로 같게 못 만들어 비움 — PB 메뉴 숨김(uo_menu)·웹 메뉴(menu_db)는 live_yn='Y' 만 봄(호환 확인). 오류면 되돌림.
+  - 탭2(SECURITY): PB d_security_cret 칸·순서로, '메인화면 파일저장'(sct_mdi_file_save_yn) 추가, '정보' 칸 뺌(값 유지). 글자 길이(check_varchar_bytes·maxBytes)·순서 숫자·ID 중복 확인, 오류면 되돌림.
+  - 권한: PB open 처럼 관리자 A·대리점 P·본사 H(+CC 계정)만, 아니면 403 '사용 권한이 없습니다.' + 계정 범위(check_session_scope). 브랜드 없이 본사만으로 조회(PB 와 같음 — 예전엔 브랜드를 요구).
+  - 점검: writecheck(SHOWPLAN) SYS_MENU 조회·SECURITY_DISPLAY 삭제/추가·SECURITY 추가/수정/삭제 모두 키 Seek, 막는 경로 4개(명칭 빈칸·길이·순서 숫자·ID 중복) 예외 확인. 테스트 시트 S-110.
+
+### [2026-11-13.11] [CCSFG] 왼쪽 메뉴 — 하위 메뉴가 모두 '미사용'인 대메뉴 숨김 (사용자 지시)
+- **파일**: `frontend/src/Mdi.jsx`(메뉴 불러온 뒤 거르기), `frontend/public/manual/index.html`(메뉴 안내 3장·6장)
+- **내용**: 사용자 지시 '수발주관리HQ 처럼 전체 메뉴가 미사용이면 대메뉴도 화면에서 안 보이게, 다른 메뉴도 같게'. `/api/menu` 결과에서 하위 메뉴가 하나 이상이고 모두 `ccsfgMenuMap.CCSFG_UNUSED_MENUS` 인 대메뉴를 뺀다. 지금 기준(ccsfg_menu.sql) 숨겨지는 대메뉴: 수발주관리(23)·수발주관리HQ(16)·재고관리(16). 일부만 미사용인 경영관리(3/15)·입출금관리(3/9)·재고관리HQ(6/8)는 그대로 보이고 미사용 메뉴에 '미사용' 표시 유지. 서버·DB 변경 없음(미사용 목록에서 빼면 다시 보임).
+
+### [2026-11-13.10] [CCSFG] 카카오톡 상품권 현황 — 표 칸을 PB 순서·이름으로, 빠진 PB 칸(취소·카드 번호·매장정보) 추가 (A 대조 ② 조회 표 4)
+- **파일**: `frontend/src/KakaoGiftRtv.jsx`, `backend/etcRtv/KakaoGiftRtv_db.py`(매장별 합계·세부내역에 `shop.memo AS shop_memo`), `frontend/public/manual/screens/m_kakao_bsn_crg_rtv.html`(신규)
+- **내용**: PB 양식(d_kakao_bsn_crg_shop_sum · d_kakao_bsn_crg · d_kakao_stt_bsn_crg · d_kakao_bsn_crg_dtl) 보이는 칸 순서·이름으로. 세부내역: 구분→대행사, 승인 일시→실 승인일자, 적립→상품권 액면가액, 영수증금액→최종 영수증 금액, '취소'(live_yn 'N' → Y)·'매장정보' 추가. 매장별 합계: 머리글 띄어쓰기 PB 대로, '매장정보' 추가. 정산 세부 자료: '카드 번호'·'취소' 추가, PB 에 없는 대행사·POS 액면가액·POS 잔액은 뒤로. 정산 자료: '취소 금액 합계'·'정산금액 합계(POS)'.
+  - 이 화면도 webCC 칸(건수합계 등)이 있어 PbGrid 로 통째로 바꾸지 않음. 점검: 바꾼 SQL 2개 FMTONLY 컴파일 OK(SHOP 칸 하나 추가라 계획 변화 없음).
+
+### [2026-11-13.09] [CCSFG] 선불카드 현황 — 탭1~4 표 칸을 PB 순서·이름으로, 빠진 PB 칸 추가 (A 대조 ② 조회 표 3)
+- **파일**: `frontend/src/PrepaidCardRtv.jsx`, `backend/pbdw/srd/d_bsn_mst_etc_rtv.srd`(대조용 신규)·`srd_bundle.py`, `frontend/public/manual/screens/m_prepaid_card_rtv.html`(신규)
+- **내용**: 이 화면은 webCC 가 PB 에 없는 기능(주문 미연결 사용 포함, 선불카드 메모·전화번호·결제 포스, 마일리지, 선불카드 등록·잔액 조정 탭)을 많이 더해 PbGrid 로 통째로 바꾸지 않고, 표 칸만 PB 양식(d_bsn_mst_etc_rtv · d_prepaid_card_entry_save_rtv · _sum_rtv · d_prepaid_card_rtv) 보이는 칸 순서·이름으로 앞에 두고 webCC 칸은 뒤에 남김.
+  - 사용 세부 내역: 빠져 있던 PB 칸 결제No·현/영·상품권·후불·포인트·봉사료·객수 추가(서버는 이미 보내고 있었음), '판매번호' → '판매No'.
+  - 적립 세부 내역: 일자→영업일자, PP 카드번호→카드번호, 충전금액→적립금액, 충전일시→적립일시, 가용금액→유효금액. 매장별 합계: 일자→영업일자, 충전합계→적립금액. 카드 발행 현황: 가용금액→가용누적액, 유효일자→가용일자, 칸 순서 PB.
+  - 서버·저장 변경 없음. 잔액 조정 도움말의 '충전 세부 내역' → '적립 세부 내역'.
+
+### [2026-11-13.08] [CCSFG] 식권 사용 현황 — 상세·집계 탭 PB 양식 그대로(PbReport) + 식권 고르기 (A 대조 ② 조회 표 전환 2)
+- **파일**: `backend/etcRtv/bsn_mlt_rtv_db.py`(`fetch_report`·`fetch_vcr_list`, 예전 탭1·2 손 SQL 삭제), `backend/etcRtv/bsn_mlt_rtv_router.py`(`/gd-term`·`/term` → `/list?kind=`, `/vcr-list` 추가, 계정 범위 확인), `frontend/src/BsnMltRtv.jsx`, `backend/pbdw/srd/d_bsn_mlt_gd_term.srd`·`d_bsn_mlt_term.srd`·`d_bsn_mlt_term_month.srd`·`d_voucher_dddw_list.srd`·`d_voucher_dddw_rtv.srd`(신규)·`srd_bundle.py`(280개), `docs/tools/perfaudit.py`, `frontend/public/manual/screens/m_bsn_mlt_rtv.html`(신규)
+- **내용**: 예전 상세 탭은 주문마다 상품을 한 칸('상품내역')에 묶고 PB 의 상품명·단가·수량·금액 칸이 없었음 → PB 표 형식 양식(processing=0, 매장별 합계·전체 합계) 두 개를 SRD SQL 그대로 + PbReport. PB 식권 고르기(dw_ts, d_voucher_dddw_list (h,s,shop,'N'))를 조회 뒤 거르기로(탭1 vcr_id · 탭2 bsn_crg_vcr_id, PB ue_filter). 기간 기본·목록 PB 그대로, 0건 안내 PB 문구. 월 내역 합계(교차표)는 예전 펼침 그대로. '내역' 탭은 PB 숨긴 탭.
+  - 점검: pbdw_check 칸 수 OK·Seek 만(3 양식), FMTONLY 함수 실행 OK, perfaudit 문제 0/5.
+
+### [2026-11-13.07] [CCSFG] 상품권 사용 현황 — PB 양식 그대로(PbGrid) (A 대조 ② 조회 표 전환 1)
+- **파일**: `backend/etcRtv/BsnVoucherRtv_db.py`·`BsnVoucherRtv_router.py`(다시 씀 — `/collectDetail`·`/issueSum`·`/issueDetail` → `/list?kind=`), `frontend/src/BsnVoucherRtv.jsx`(다시 씀), `backend/pbdw/srd/d_bsn_mst_vcr_rtv.srd`·`d_bsn_voucher_sum_rtv.srd`·`d_bsn_voucher_rtv.srd`(신규)·`srd_bundle.py`(276개), `docs/tools/perfaudit.py`(kind 값), `frontend/public/manual/screens/m_bsn_voucher_rtv.html`(신규)
+- **내용**: 예전 화면은 손으로 옮긴 SQL·칸이라 PB 와 칸 구성이 달랐음(회수 내역에 후불·현/영·봉사료·포인트 없음, 발행 합계·세부 발행 내역 칸 다름 — docs/ccsfg-compare-a2.md). PB 세 탭(매장별 회수 내역·매장별 발행 합계·매장별 세부 발행 내역)을 SRD SQL 원본 그대로(pbdw) + PbGrid(칸·순서·합계 줄 PB 그대로). '매장별 회수 합계'는 PB 숨긴 탭. 기간 기본 이번 달 1일~오늘·목록(사용자 선택·오늘·어제·이번달·지난달) PB 그대로, 0건이면 '조회된 자료가 없습니다.', 엑셀 버튼. 계정 범위 확인(check_session_scope) 추가.
+  - DB 부하: PB 매장 CASE → 브랜드 매장 목록 IN, 브랜드 비면 브랜드별로. 점검: pbdw_check 칸 수 OK·Seek 만, FMTONLY 함수 실행 OK, perfaudit 문제 0(같이 돌린 SMS 환경등록·매장별 상품 현황 비교형 포함 6 SQL).
+
+### [2026-11-13.06] [CCSFG] A 대조 ② 칸 대조 — 등록 화면 칸 이름을 PB 로 (58칸)
+- **파일**: `frontend/src/GoodsCret.jsx`, `PrinterGdCret.jsx`, `HsbCret.jsx`, `SctDpCret.jsx`, `DiscountCret.jsx`, `GoodsKindCret.jsx`, `DelPpsCret.jsx`, `BsnAllGraphRtv.jsx`, `docs/tools/pb_compare_keys.py`(신규), `docs/ccsfg-compare-a2.md`(신규)
+- **내용**: PB 창의 보이는 양식(숨긴 탭 제외) 칸 이름을 웹 칸 key 와 맞대는 도구로 ② 14개 화면 대조 → 결과 `docs/ccsfg-compare-a2.md`. 웹 key 가 있고 머리글만 다른 칸을 PB 이름으로(상품 등록 6·프린터 상품 5·본사 등록 14·CC 사용자 권한 8·할인 20·상품 분류 1·취소원인 2·통합 영업 분석 2).
+  - 그대로 둔 것: PB 머리글이 서로 바뀐 두 쌍(할인 최소/최대금액, 브랜드 업종/업태 — PB 원본 머리글이 칸과 엇갈림), 뜻이 바뀌는 칸(상품 '포인트 적립안함'·'원산지'(PB '분류2')), PB 자동 머리글(If Id·Cret Usrid…), 한 화면 여러 표에 같은 key 가 있어 PB 이름이 표마다 다를 수 있는 칸.
+  - 조회 화면은 칸 구성 자체가 다른 표가 있어 PB 양식(PbGrid)으로 바꿀 차례(백로그): 상품권 사용 현황(회수 내역 후불·현/영·봉사료·포인트, 발행 합계·세부 발행 내역), 식권 사용 현황 상세(상품명·단가·수량·금액), 선불카드 사용 세부(상품권·후불·객수…), 카카오톡 상품권 세부(대행사·잔액·액면가액·취소), CC 사용자 권한 화면 보안 탭.
+
+### [2026-11-13.05] [CCSFG] 매장별 상품 현황 — 상품 히스토리 조회 '전체 비교형'(PB 기본) 추가
+- **파일**: `backend/master_data/goods_vrf_db.py`(`fetch_goods_hist_xtab`), `backend/master_data/goods_vrf_router.py`(`GET /api/goods-vrf/hist-xtab`), `frontend/src/GoodsVrf.jsx`, `backend/pbdw/srd/d_vrf_goods_hist_rtv.srd`(신규)·`srd_bundle.py`(274개)
+- **내용**: PB w_goods_vrf 탭3 라디오 '리스트형(grid)'(d_vrf_goods_hist_rtv_1) / '전체 비교형'(d_vrf_goods_hist_rtv, 기본 체크). 웹은 리스트형만 있었음 → 비교형 추가, 기본값도 PB 처럼 비교형. PB 교차표(행 상품ID·변경일, 칸 매장별 변경전·변경후, 신규상품 포함)를 SRD SQL 원본 그대로 pbdw 로 받아(by_name) 서버에서 펼침. 같은 칸 여러 건은 ' / ' 로 이음.
+  - 점검: pbdw_check Seek 만(칸 수 차이는 교차표라 정상), FMTONLY 로 함수 실행 오류 없음.
+
+### [2026-11-13.04] [CCSFG] A 대조 ② — 체크·라디오 이름·기본값을 PB 로
+- **파일**: `frontend/src/KakaoGiftRtv.jsx`, `GoodsVrf.jsx`, `GoodsCret.jsx`, `PrinterGdCret.jsx`, `DiscountCret.jsx`
+- **내용**: ② 14개 화면의 PB 체크·라디오·버튼(보이는 것만)을 웹 글자와 맞댐(도구: 스크래치 pbctl).
+  - 카카오톡 상품권 세부내역: 라디오 '승인' → PB '정상', 기본값 전체 → PB '정상'(정상 결제만 먼저 보임).
+  - 매장별 상품 현황: 전체·사용·미사용 → PB 전체 조회·사용 조회·중지 조회. / 상품 등록: → 전체 상품 조회·사용 상품 조회·중지 상품 조회.
+  - 프린터 상품 등록 '사용안함 포함' → PB '전체조회'(뜻·기본 체크 같음). / 할인 등록 '사용만'(기본 해제) → PB '전체조회'(기본 체크, 결과 같음).
+  - PB 에서 숨긴 체크(세부내역·전체조회 등: 상품 등록·할인·본사·상품 분류·취소원인·충전유형)는 옮기지 않음.
+  - 남은 차이(백로그): 매장별 상품 현황 PB '리스트형(grid) / 전체 비교형' 보기 전환 — 웹은 비교형만.
+
+### [2026-11-13.03] [CCSFG] A 대조 ② — 탭 이름을 PB 로 · 숨긴 탭 판정 · 선불카드 환경 설정 탭 권한
+- **파일**: `frontend/src/BsnAllGraphRtv.jsx`, `BsnMltRtv.jsx`, `PrepaidCardRtv.jsx`, `KakaoGiftRtv.jsx`, `GoodsVrf.jsx`, `DiscountCret.jsx`, `DelPpsCret.jsx`, `SctDpCret.jsx`
+- **내용**: ② 14개 화면의 PB 탭(이름·visible·실행 중 숨김)을 뽑아 웹과 맞댐.
+  - PB 에서 숨긴 탭이라 옮기지 않음(대조표 '빠진 탭' 거짓 경보): 통합 영업 분석 '매장별 세부 발행 내역', 식권 사용 현황 '내역', 상품권 사용 현황 '매장별 회수 합계', 선불카드 충전유형 'xx'.
+  - 탭 이름 PB 로: 통합 영업 분석(월별 판매 내역·시간대 분석·상품 분류 분석), 식권(식권사용내역(집계)·월 내역 합계), 선불카드(적립 세부 내역), 카카오톡 상품권(정산 세부 자료), 매장별 상품 현황(상품·상품 분류·상품 히스토리 조회), 할인(할인 등록·할인별 상품 등록), 취소원인(취소, 반품·취소, 반품 분류), CC 사용자 권한(화면 보안 등록·화면 보안 그룹 등록).
+  - 선불카드 현황 '매장별 환경 설정' 탭: PB ue_security 처럼 선불카드 관리 권한(ppcard_admin_yn, CC 계정 포함)이 없으면 탭을 숨김(전에는 보이고 저장만 막음).
+  - 이미 PB 와 같음: 카카오톡 상품권 정산 탭 SHINHWA 본사만, 본사 등록의 본사·브랜드 탭 관리자·대리점만.
+  - 매뉴얼에 예전 탭 이름을 쓴 곳 없음. 칸·버튼(세부내역·전체조회 체크 등)은 다음 차례.
+
+### [2026-11-13.02] [CCSFG] 고객쿠폰 문자 발송 — SMS 환경등록 계정·발신번호 먼저 (사용자 결정)
+- **파일**: `backend/crm/sms_env_db.py`(`env_account`·`send_account` — sms_send_router 에서 옮겨 공용), `backend/crm/sms_send_router.py`, `backend/crm/customer_coupon_router.py`
+- **내용**: 사용자 결정(2026-11-13): 고객쿠폰도 SMS 환경등록을 먼저 쓴다 · SMS 환경등록이 없으면 예전 방식(cc_user SMS_ID/PW → 세션 매장) 남김. 쿠폰 발행·발송·단가 안내 3곳이 `send_account()` 를 쓰고, 환경등록 계정이면 그 발신번호를 `send_personalized(sender_tel=)` 로 넘김(예전 방식 계정은 지금처럼 surem 기본 발신번호). 매장명([매장명] 머리)은 환경등록의 문자 발송 매장명.
+
+### [2026-11-13.01] [CCSFG] 포스 관리 — PB 칸 + 나머지 옵션 접어 두기 (A 대조 7순위)
+- **파일**: `frontend/src/PosCret.jsx`, `frontend/public/manual/screens/m_pos_cret.html`(신규), `frontend/public/manual/index.html`
+- **내용**: PB `w_pos_cret` 신화푸드판 = 목록 d_pos_cret(ID·포스 명칭·사용·순서) + 'POS 옵션 설정' d_pos_cret_option1 에 보이는 칸은 포스명·ID·포스 로그인 유형(기본 방식/에스원 근태 연동 방식) 뿐, 나머지 옵션 70여 칸은 visible=0. '추가설정' 탭(d_pos_sub2_cret)·전체조회 체크도 PB 에서 숨김.
+  - 사용자 결정 'PB 칸 + 나머지 접어 두기': 목록 칸 PB 그대로, 폼 맨 위 'POS 옵션 설정'(포스명·ID·포스 로그인 유형·사용·순서), webCC 옵션 폼은 '▸ 추가 설정 (관리자용)' 접힌 묶음(기본 접힘). 이름 빈칸 안내를 PB 문구('NLine에 이름을 입력하세요!')로. 저장 SQL 변경 없음.
+  - 같은 날 사용자 결정: SMS 환경등록 없는 계정의 예전 발송 방식 남김 · 상품 추가기능 등록의 즐겨찾기 패널·세트하위상품명 일괄변경 남김.
+
+## 2026-11-12
+
+### [2026-11-12.07] [CCSFG] 상품 추가기능 등록 — PB 칸 이름·순서·전체조회 맞춤 (A 대조 6순위)
+- **파일**: `frontend/src/GoodsAddFctCret.jsx`, `frontend/public/manual/screens/m_15.html`(신규), `frontend/public/manual/index.html`
+- **내용**: A 대조표의 '조리 방식 상품·옵션 상품 탭 없음'은 PB `w_goods_add_fct_cret` 에서 tabpage_2(조리 방식)·3(하위 상품)·4(옵션 상품) 모두 `visible=false` 이고 보이게 하는 코드도 없음 → PB 화면은 '세트 / 코스' 한 탭뿐이라 옮기지 않음.
+  - 세트 구성 표(d_goods_special_cret): PB 보이는 칸·이름·순서로 — ID·명칭·세트 분류·사용·순서·상품 출력명(주방)·메인 수량·자동 주문 수량·추가 금액·등록/수정. PB 에서 숨긴 '자동주문(gds_bs_sub_yn)'·'수량(gds_kd_qty)' 칸은 화면에서 뺌(값은 그대로 저장, 자동주문 Y/N 은 자동 주문 수량으로 자동).
+  - 세트 상품 표(d_goods_spl_mst_rtv): ID·상품 명칭·구분 (webCC 가 더한 단가·소분류·가상분류 뺌). 분류 표 if_id 이름 '필수선택' → PB '테블릿연동 메인분류'. 라디오 '세트상품' → PB '상품등록'.
+  - '사용만'(기본 체크 = 사용 중만) → PB '전체조회'(기본 체크 = 사용 안 하는 줄도). 서버 SQL 은 그대로(값만 반대로 보냄).
+  - 남긴 webCC 기능(사용자 결정 대기): 즐겨찾기 패널, 세트하위상품명 일괄변경. 저장 SQL 변경 없음.
+
+### [2026-11-12.06] [CCSFG] SMS — PB 'SMS 환경등록' 탭·발송 탭 '즐겨찾기 문자' (A 대조 4순위)
+- **파일**: `backend/crm/sms_env_db.py`(신규), `backend/crm/sms_send_router.py`(`/env`·`/env/verify`·`/env/save`·`/forms`·`/forms/save` 추가, `/shop-login` 없앰, `/shop-balance` 지금 발송 계정만), `backend/crm/sms_send_db.py`(`verify_shop_account` 추가, `shop_login_status` 없앰), `frontend/src/SmsSend.jsx`, `frontend/public/manual/screens/m_sms.html`(신규), `frontend/public/manual/index.html`
+- **내용**: PB `w_sms_cret` 탭 = SMS 발송(+특수문자·기타문자 글자판, 즐겨찾기 문자 9칸) · 즐겨찾기 등록(**PB 에서 visible=false — 옮기지 않음**) · 발송 내역 조회 · SMS 환경등록. webCC 화면은 발송·발송내역·'매장계정 로그인'(cc_user.SMS_ID/PW 저장 — PB 에 없음).
+  - SMS 환경등록(PB d_sms_cret·ue_sms_check·ue_save 그대로): 매장코드·ID·Password → [검증](SMS 서버 sms_shop (p_id, 매장코드) ID·비밀번호 확인 → 단가·금액, 수신 거부 080-139-5510 고정) → 발신자 전화번호(필수)·문자 발송 매장명 → [저장] = 센터 DB SMS_ENV (로그인 계정, 매장코드) 있으면 UPDATE 없으면 INSERT. PB 문구 그대로.
+  - 즐겨찾기 문자(PB dw_fmsg d_sms_form_all_rtv): SMS_FORM (계정, 환경등록 매장코드), 없으면 '자주쓰는 문자 1~9', 더블클릭 → 문자 메시지('문자 발송 내용을 바꾸시겠습니까?'), [저장].
+  - 발송·발송 내역·잔액은 SMS 환경등록(매장코드·발신번호·매장명·수신 거부 번호)을 먼저 쓰고(PB gst_sms_env), 없으면 예전 방식(cc_user SMS_ID/PW → 세션 매장). 화면이 보내던 `sms_shop`(아무 매장 계정 지정) 은 더 받지 않음. 고객쿠폰 발송(customer_coupon_router)은 그대로 cc_user 방식.
+  - PB 와 다르게 한 것(개발 이력): 비밀번호를 화면에 돌려주지 않음(비우면 저장된 값) · 저장 때 서버가 다시 검증 · 환경등록 여러 행이면 최근 행 · PB 도 저장 안 하는 '기본 발송 문구' 칸 뺌.
+  - 점검: writecheck(SHOWPLAN) SMS_ENV INSERT·UPDATE·조회, SMS_FORM INSERT·UPDATE·조회 모두 키 Seek / 막는 경로 4개(발신번호 없음·매장명 길이·문자 길이·변경 없음) 예외 확인. 테스트 시트 S-109.
+
+### [2026-11-12.05] [CCSFG] 시간대 등록 — PB 그대로 다시 만듦 (A 대조 3순위) · PB 양식 글자 칸 편집 마스크 표시
+- **파일**: `backend/master_data/shop_tm_minor_cret_db.py`·`shop_tm_minor_cret_router.py`(다시 씀 — `/tab`·`/save`·`/delete`), `frontend/src/ShopTmMinorCret.jsx`(다시 씀), `backend/pbdw/srd/d_shop_tm_cret·d_shop_tm_minor_cret·d_shop_tm_minor_dddw_list.srd`·`srd_bundle.py`(272개), `backend/pbdw/srd_parser.py`(`editmask.mask` 보관), `frontend/src/pbdw/pbFormat.js`(`pbEditMask`)·`PbReport.jsx`, `docs/tools/perfaudit.py`(tab 값), `frontend/public/manual/screens/m_shop_tm_minor_cret.html`(신규)·`index.html` 6장
+- **내용**: PB `w_shop_tm_minor_cret` 은 탭 2개(시간 관리 d_shop_tm_cret · 시간 분류 관리 d_shop_tm_minor_cret), 관리자 A·본사 H 만, 두 탭 모두 매장 'ALL'(브랜드 공통). webCC 화면은 시간 분류 한 표 + PB 에 없는 매장 선택·분배였음 → PB 그대로(PbGrid 입력). 저장 규칙: 시간 관리 이름·분류 필수(PB 문구), 시간 분류 이름 필수·새 줄 ID 자동 번호, 키 칸 고치면 그 자리에서(updatekeyinplace), 삭제는 확인 뒤 바로. 세부내역(IF ID·Memo·Info·등록·수정 칸)·전체조회(기본 체크) PB 그대로.
+  - PB 와 다르게 한 것(개발 이력): 시간 관리 ID 빈칸·중복을 저장 전에 안내(PB 는 DB 키 오류) / 시간 분류 자동 번호는 숫자 ID 최대 + 1(PB 는 2번째 글자부터 읽어 '10' 다음이 '01' 로 겹침) / 시작·종료 시간 '09:00'·'0900' 도 받아 'HHMMSS' 저장, 시각 범위 확인
+  - 공용(PbReport): PB 글자 칸 `editmask.mask` 를 표시에 적용('090000' → '09:00:00'). 대상 글자 칸 9개 — 나머지는 '##'·'####'(그대로)·주민번호 '######-#'(이미 '-'·'*' 가 든 값은 그대로)
+  - 점검: writecheck(SHOWPLAN) 저장·삭제 SQL 모두 키 Seek, 막는 경로 7개 예외 확인, 컬럼 SORT_NO smallint → 순서 32767 까지 / pbdw_check 칸 수 OK·Seek / perfaudit 4 SQL 문제 0. 테스트 시트 S-108
+
+### [2026-11-12.04] [CCSFG] 카카오페이 현황 — PB 양식 그대로(PbGrid) (A 대조 5순위)
+- **파일**: `backend/etcRtv/KakaoBsnCrgRtv_db.py`, `backend/etcRtv/KakaoBsnCrgRtv_router.py`(`/shopSum`·`/detail` → `/list?kind=`), `frontend/src/KakaoBsnCrgRtv.jsx`, `backend/pbdw/srd/d_kakao_pay_bsn_crg*.srd`·`srd_bundle.py`(269개), `docs/tools/perfaudit.py`(kind 값), `frontend/public/manual/screens/m_kakao_pay_bsn_crg_rtv.html`(신규)·`index.html` 6장
+- **내용**: A 대조표의 '주문취소·봉사료 양식 탭 없음'은 PB `w_kakao_pay_bsn_crg_rtv` 에서 두 탭이 `visible=false, enabled=false` 이고 ue_retrieve 도 조회하지 않음 → 옮기지 않음(PB 에서도 안 보임). 대신 보이는 두 탭의 칸이 PB 와 달랐다(세부내역: 이름·순서 다름, PB 에 없는 '취소' 칸, 합계 줄의 승인합계·취소합계 없음) → PB DataWindow 그대로 그리는 PbGrid 로 전환, SQL 도 SRD 원본 실행. 거르기 전체·승인(L)·취소(C)는 PB ue_filter 그대로. 계정 범위 확인(check_session_scope) 추가.
+  - DB 부하: PB SQL 은 SHOP 에만 매장 조건 → 결제 원장 BSN_CRG 에 본사·브랜드·매장 조건을 덧붙임(OVERRIDE_SQL, 결과 같음), 매장 'ALL' 은 매장 목록 IN, 브랜드 비면 브랜드별 조회. pbdw_check: 칸 수 OK·Seek 만 / perfaudit(값 바인딩 계획) 4 SQL 문제 0
+
+### [2026-11-12.03] [CCSFG] 조회 쿼리 전수 최적화 (perfaudit 전체 514 SQL)
+- **파일**: `backend/bsnManagement/bsn_mst_shop_term_db.py`(`_ledger_seek` — 브랜드별 기간 합계·특정 일자 매장별·일별 합산), `backend/business/receipt_db.py`(`_fetch_goods`), `db_scripts/ccsfg_perf_index.sql`(8·9 추가), `docs/perf-audit.md`·`docs/tools/perfaudit_out.json`(다시 생성)
+- **내용**: 사용자 지시 '지금까지 개발한 거 전체 쿼리 최적화'. `docs/tools/perfaudit.py` 로 모든 GET API 를 실행 없이(인자 바인딩과 같은 계획) 점검 — SCAN 0, 문제(HALF-SEEK) 20 → 18.
+  - 고침: 매장별 기간 분석 STT_BSN_MST — PB 식 `s_id = CASE WHEN ISNULL(?, '') …` 로 본사까지만 찾던 것을 브랜드·매장 목록 IN 으로(키 H·S·SHOP·BSN_DT, 결과 같음) — 그 화면 SQL 9개 문제 0
+  - 고침: 영수증 조회 상품·할인 — `goods.shop_id = CASE WHEN shop.dn_goods='S' …` 를 줄마다 계산해 브랜드 상품을 훑던 것을 매장 설정을 먼저 읽어 값으로(결과 같음) — 문제 0
+  - 인덱스 실행 시점(사용자 결정): 운영 중 CC1 에는 만들지 않고 12월 이관 때 새 서버에서 사용 시작 전에(`docs/ccsfg-spec.md` §4-1 6번, 파일 머리말)
+  - SQL 로 못 좁혀 인덱스 권장(사용자 실행): 8) SUSER_WORK (H_ID, SUW_SHOP_ID, SUW_DT) — 인건비 관리의 파견 근무 찾기 · 9) SORDER_DEPOSIT_SETTLE (H_ID, SODE_ID) — 마감 관리 수발주 정산(정산 행이 'ALL'·매장별로 섞여 조건을 못 더함, PB w_sorder_deposit_settle 확인)
+  - 그대로 둠(이유): 고객 목록 5건 — 2026-10-22 권장 인덱스(IX_CUSTOMER_SHOP 등) 미실행이라 남음 / 상품 목록 8건 — 매장 '전체'면 브랜드 상품 전부가 필요(기초 정보 표는 'ALL' 공통 행) · 발주 조회는 키 전체로 연결되나 값을 모를 때 서버가 한꺼번에 읽는 계획을 고름 / 직원 목록 5건 — 6만 줄 작은 표, 브랜드 전체 명단 / `/api/suser-salary-rtv/list` 는 인건비 분석을 PB 로 바꾼 뒤 쓰는 화면 없음
+
+### [2026-11-12.02] [CCSFG] 로컬 백엔드 자동 다시 읽기 멈춤 — 원인 기록
+- **파일**: `CLAUDE.md`(§28 표)
+- **내용**: AI 가 백그라운드로 띄운 `uvicorn --reload` 가 파일 변경 뒤 새 코드를 못 읽고 예전 코드로 계속 응답(2026-11-10·12 두 번). 원인 = Windows 에서 uvicorn 0.54 는 다시 읽을 때 예전 작업 프로세스에 Ctrl+C 신호를 보내 끝내는데(supervisors/basereload.py), 콘솔 창이 없는 백그라운드 실행에는 닿지 않음. `--timeout-graceful-shutdown` 로는 안 풀림. → AI 백그라운드 실행은 `--reload` 없이, 고친 뒤 직접 다시 시작. 창으로 띄우는 `로컬실행.bat` 은 그대로(`--reload` 정상)
+
+### [2026-11-12.01] [CCSFG] 근태 기초정보 등록 — PB 그대로 다시 만듦 (A 대조 2순위)
+- **파일**: `backend/suser_work/suws_pb_db.py`·`suws_pb_router.py`(신규, `/api/suws-pb/tab`·`/store/missing`·`/save`·`/delete`), `backend/suser_work/__init__.py`, `backend/pbdw/srd/d_suws_cret.srd`·`d_common_suser_env_cret.srd`·`d_suser_env_cret.srd`·`d_suser_env_cret_clone.srd`·`d_common_suser_style_cret.srd`·`d_common_pattern_suser_dddw_list.srd`(신규)·`srd_bundle.py`, `frontend/src/SuserWorkSkdCret.jsx`(다시 씀), `frontend/src/formatUtils.js`(`cssToPbColor` 추가), 매뉴얼 `frontend/public/manual/screens/m_suws_cret.html`(신규)·`index.html`, `backend/dev_history_data.py`, `docs/ccsfg-compare-a.md`, `docs/ccsfg-dev-backlog.md`
+- **내용**: 웹이 webCC 일정 등록 한 표뿐이던 것을 PB w_suws_cret 탭 4개로. 일정 등록(SUSER_WORK_SKD — 명칭 필수, ID 비면 'S'+5자리 매장 최대+1, 바탕색·글씨색 더블클릭 색 고르기, 저장된 줄 삭제 불가) · 휴무 조견표 등록(조견표 COMMON 'SUSER_ENV' — 유형 필수·출근일수/인정휴무/만근일수 필수·숫자 / 매장 SUSER_ENV — [신규] = 휴무 유형 없는 매장 가져오기·휴무 유형 필수) · 근태 부가정보(COMMON SUSER_STYLE·ATTB1~4 — ERP ID·명칭 필수) · 인건비 부가정보(EXTRA_SALARY, 저장된 줄 삭제 불가). 2~4 탭은 관리자 A·대리점 P·근태 관리자만(서버도 403). 키 칸을 고치면 원래 키로 찾아 UPDATE(PB updatekeyinplace). 순서 칸 smallint 범위 검사
+  - 확인: pbdw_check 6개 양식 cols OK / seek only · writecheck 저장 5경로·삭제 3경로 키 Seek, 막는 경로 6개 예외 · vite build
+
+## 2026-11-10
+
+### [2026-11-10.08] [CCSFG] 인건비 분석 — PB 그대로 다시 만듦 (A 대조 1순위) · 'PB 화면 기준' 원칙
+- **파일**: `backend/suser_work/suser_salary_pb_db.py`·`suser_salary_pb_router.py`(신규, `/api/suser-salary-pb/detail`·`/all`), `backend/suser_work/__init__.py`, `backend/pbdw/srd/d_suser_salary_rtv.srd`·`d_suser_salary_rtv_all_ff.srd`(신규)·`srd_bundle.py`(260개), `frontend/src/SuserSalaryRtv.jsx`(다시 씀), 매뉴얼 `frontend/public/manual/screens/m_suser_salary_rtv.html`(신규)·`index.html`, `CLAUDE.md`(핵심 원칙 4), `backend/dev_history_data.py`, `docs/ccsfg-compare-a.md`, `docs/ccsfg-dev-backlog.md`
+- **내용**: 웹이 webCC '급여 조회'(직원 급여 정산 목록)였던 것을 PB w_suser_salary_rtv 로. 보이는 탭 2개 — 인건비 내역(d_suser_salary_rtv, 브랜드·매장 필수, 같은 달; PB chg_dayname 계산을 서버 `_recalc` 로: 인건비 합계·인건비율 일일/누적/목표차이·운용인원 합계·객단가·빌단가·좌석/테이블/평/직원당, 합계 칸 = 합 또는 평균; 날짜 칸 제목 MM/DD+요일 색, 기간 밖 날짜 숨김; 매출액~효율성 체크 = 줄 묶음 보이기) · 전체 인건비(d_suser_salary_rtv_all_ff, 위쪽 브랜드·매장은 서버에서 거름, 브랜드·매장명 검색 쉼표 여러 개). PB 의 근태 확인·출금 확인·이체 확인·기간별 내역 탭은 PB 에서 숨긴 탭이라 뺌. 예전 `/api/suser-salary-rtv`(webCC)는 남겨 두되 쓰는 화면 없음
+  - 원칙: 사용자 지시 '기본적으로 PB 화면을 기준으로' → CLAUDE.md 핵심 원칙 4 · 메모리
+  - 확인: pbdw_check cols OK(인건비 내역은 SYS_NUMBER 숫자 표만 훑음 — PB 동일, all_ff Seek) · plancheck 원장 Seek · `_recalc` 가짜 줄 검산(예 인건비율 26%·누적 24%) · vite build
+
+### [2026-11-10.07] [CCSFG] A 분류(webCC 에서 가져온 화면) PB 대조 — 점검 도구·1차 판정
+- **파일**: `docs/tools/pb_compare_a.py`(신규, 소스 파일만 읽음 — DB 안 씀), `docs/ccsfg-compare-a.md`(신규), `docs/ccsfg-dev-backlog.md`
+- **내용**: 매출분석 밖 A 33개 화면(입출금 내역 등록은 이미 다시 만듦)을 PB 창의 탭·버튼·DataWindow 칸 머리글과 웹 화면 글자로 비교. 탭을 직접 맞대 판정: 다시 만들 것 7개(인건비 분석은 webCC '급여 조회'로 PB 와 다른 화면 · 근태 기초정보 등록 탭 3 · 시간대 등록 '시간 관리' 탭 · SMS 즐겨찾기·환경등록 · 카카오페이 주문취소·봉사료 양식 · 상품 추가기능 조리 방식·옵션 · 포스 관리 옵션 2탭), 칸만 살펴볼 것 14개, 차이 거의 없음 12개
+
+### [2026-11-10.06] [CCSFG] 매뉴얼 — 매장 등록 사용법 페이지
+- **파일**: `frontend/public/manual/screens/m_shpo_cret.html`(신규), `frontend/public/manual/index.html`(6장), `frontend/public/manual/menu-status.json`
+- **내용**: 매장 등록(ShopCret.jsx) 사용법 — 고치기·새 매장·주소와 위치(좌표찾기·출퇴근 반경·기상관측소)·첨부파일·화면 보는 법·삭제 주의. 파일 이름은 메뉴 표(ccsfg_menu.sql)의 PB 메뉴 ID `m_shpo_cret` 그대로(4장 메뉴 이름 링크)
+
+### [2026-11-10.05] [CCSFG] 첨부파일 공용 창 넓히기 — 매장 등록 · 일용직 관리 · 매장별 입출금 분석
+- **파일**: `backend/if_ftp_db.py`(KINDS SHOP·SUSER_ARBEIT·SUSER_WORK, live_by_count), `backend/if_ftp_router.py`(키 `id`, `_admin_check`, `can_read`), `frontend/src/IfFtpDialog.jsx`, `frontend/src/ShopCret.jsx`, `frontend/src/SuaCret.jsx`, `frontend/src/ExpenseEntryShopRtv.jsx`, 매뉴얼 `screens/m_sua_cret.html`·`m_expense_entry_shop_rtv.html`·`index.html`, `backend/dev_history_data.py`, `docs/ccsfg-dev-backlog.md`
+- **내용**: PB w_if_ftp_cret 를 쓰는 화면에 같은 창.
+  - 매장 등록(w_shop_cret dw_1 cal_iff_no, SHOP: h_id·s_id·shop_id): 오른쪽 상세 위 [📎 첨부파일 O/-] (화면이 목록+상세 구조라 버튼으로)
+  - 일용직 관리(w_sua_cret): 일용직 등록 표 '첨부파일' 칸(SUSER_ARBEIT: s_id·shop_id·sua_id) — PB 그대로 저장 때 파일 2개 이상이면 live_yn 'Y' 아니면 'N', 내려받기·미리보기·지우기는 근태 관리자(suw_admin_yn)만(wf_security, 서버 403 + 창 버튼 막음) / 이체 확인 표(dw_4 d_sua_work_anum_rtv) 첨부 칸(SUSER_WORK: s_id·shop_id·suw_dt·suser_id·suw_no)
+  - 매장별 입출금 분석(w_expense_entry_shop_rtv dw_3 세부 내역): 첨부 칸 → EXPENSE_ENTRY (입출금 내역 등록과 같은 파일)
+  - 창을 닫으면 PB 는 다시 조회 → 웹은 그 줄 첨부 표시만 바꿈(고치던 내용 보존)
+  - 확인: writecheck SHOP·SUSER_ARBEIT(live_yn 포함)·SUSER_WORK 저장 키 Seek · vite build 통과
+
+### [2026-11-10.04] [CCSFG] 자동 로그아웃 1시간 → 30분
+- **파일**: `backend/main.py`(SESSION_TIMEOUT_SEC 기본 1800), `backend/.env.example`, `frontend/public/manual/index.html`(1장 로그아웃 안내 2곳·6장 이력)
+- **내용**: 사용자 결정 — 고객 개인정보 화면이 있어 '일정 시간 무조작 시 접속 차단'(개인정보 안전성 확보조치) 실무 기준 30분으로. 마지막 요청 뒤 30분(롤링), PC·모바일 공통. 서버 `.env` 에 `WEBCC_SESSION_TIMEOUT_SEC` 가 없어 기본값이 그대로 적용됨(넣으면 그 값 우선). 배포 때 백엔드를 다시 시작하므로 모든 사용자가 다시 로그인
+  - `backend/.env.example` 도 1800 으로. ⚠ 실서버 `.env` 는 예시를 복사해 만들어 `WEBCC_SESSION_TIMEOUT_SEC=3600` 줄이 남아 있을 수 있음 → 서버에서 그 줄을 1800 으로 고쳐야 적용(사용자 안내)
+
+### [2026-11-10.03] [CCSFG] 기안 관리 5단계 — 조회 탭 계산서·증빙·송금리스트·인쇄·일괄 다운로드·첨부·계산서 창
+- **파일**: `backend/business/department_entry_db.py`(VIEWS·PRINTS·fetch_view·fetch_print·fetch_etax), `backend/business/department_entry_router.py`(/view·/print·/etax), `backend/if_ftp_db.py`(KINDS DEPARTMENT_ENTRY), `backend/if_ftp_router.py`(POST /api/if-ftp/zip 공용), `backend/pbdw/srd/d_etax_excel_cret.srd`(신규)·`srd_bundle.py`(258개), `frontend/src/DepartmentEntryCret.jsx`, 매뉴얼 `frontend/public/manual/screens/m_department_entry_cret.html`·`index.html`, `backend/dev_history_data.py`, `docs/ccsfg-dev-backlog.md`
+- **내용**: PB w_department_entry_cret tabpage_1 그대로. 보기 rb_8 기안 조회 · rb_9 계산서 조회(d_department_etax_rtv) · rb_10 증빙 조회(d_ftp_department_entry) · rb_14 송금리스트(d_department_entry_bank_rtv, 결제요청일 하루, 송금처·지급처적요 같음 거르기). 인쇄(pb_prt): 법인별·업체별 체크 → prt / prt_grp / prt_grp_trd / prt_grp_all, 계산서 = d_department_etax_prt — 화면 밖 PbGrid → `pbPrint.printReport`. 증빙 일괄 다운로드(pb_dn): 선택(prt_flag) 줄 첨부를 서버가 zip 으로(`/api/if-ftp/zip`, 이름 = 기안번호_파일, 못 받은 파일 목록 포함, 300건·500MB 한도, FTP 동안 DB 세션 안 잡음). 기안 조회 cal_iff_no → IfFtpDialog(DEPARTMENT_ENTRY), etax_no → 계산서 세부내역 창(w_etax_rtv_pop: 그 계산서 날짜 하루만 불러와 그 계산서만 — PB 는 그 달 전체를 불러와 거름, 결과 같음). 위쪽 거르기는 보기 양식에 있는 칸 조건만(PB 는 없는 칸 조건이 끼면 거르기 실패)
+  - 기안 요청·기안 확정 탭 줄의 첨부파일·계산서번호 칸도 같게(PB tabpage_2·3 clicked) — 새 줄은 '먼저 저장', 창을 닫으면 그 줄 첨부 표시만 바꿈(다시 조회하면 고치던 내용이 사라져서)
+  - 확인: pbdw_check 9개 양식 cols OK / seek only · 계산서 번호 조회 Seek(plancheck) · writecheck 기안 첨부 저장(DEPARTMENT_ENTRY 키 Seek) · vite build 통과 · 로컬 백엔드 새 경로 등록 확인
+
+### [2026-11-10.02] [CCSFG] 개발 PC 로컬 확인 실행 파일 · 로컬 확인 후 서버 적용 규칙
+- **파일**: `로컬실행.bat`(신규, cp949), `docs/tools/run_local.ps1`(신규, UTF-8 BOM), `CLAUDE.md`(핵심 원칙 4 · §28), `docs/deploy/서버_설치_순서.md`
+- **내용**: 사용자 지시 '개발시 항상 로컬에서 확인할 수 있게'. `로컬실행.bat` 더블클릭 → 백엔드 8000(uvicorn --reload)·화면 5173(npm run dev) 창 두 개 + 브라우저 http://localhost:5173/ccsfg/ (이미 떠 있으면 그대로). 개발 → 로컬 확인(사용자) → 배포 묶음·서버 적용 순서를 CLAUDE.md §28 로. 로컬도 CC1(운영) DB 라 저장 테스트는 SFGTEST 로만
+
+### [2026-11-10.01] [CCSFG] 기안 관리 4단계 — 고정비 등록 탭 (고정비등록·기안요청·고르기 창·첨부파일)
+- **파일**: `backend/business/department_fixed_db.py`(신규), `backend/business/department_entry_router.py`, `backend/business/department_entry_req_db.py`, `backend/if_ftp_db.py`, `backend/pbdw/srd/d_department_entry_fixed_cret.srd`(신규)·`srd_bundle.py`(257개), `frontend/src/DepartmentEntryCret.jsx`, `frontend/src/DepartmentFixedPickDialog.jsx`(신규), `frontend/src/pbdw/PbReport.jsx`, `frontend/src/IfFtpDialog.jsx`(주석), `frontend/public/manual/screens/m_department_entry_cret.html`, `frontend/public/manual/index.html`, `backend/dev_history_data.py`, `docs/ccsfg-dev-backlog.md`
+- **내용**: PB w_department_entry_cret tabpage_4 그대로.
+  - 고정비등록(rb_4, d_department_fixed_cret): `/api/department-entry/fixed`·`/fixed/verify`·`/fixed/save`. [신규]는 위쪽 업체 필수(ue_new), [고정비 등록검증](pb_2: 부서명→부서ID, 거래처코드→업체, 매장→브랜드, 계정과목·정기 결제일·계산서 발행일), 저장(ue_dw_validation: 검증 필수, dptf_no 본사 MAX+1). 확정(dptf_usable_yn)은 기안 관리자만(서버도 막음). 엑셀 업로드(DW 칸 순서 14칸, 2행부터)·엑셀형식 다운로드(pb_8). 전체조회(cbx_9)
+  - 기안요청(rb_5, d_department_entry_cret): [기안요청] → 고르기 창 `DepartmentFixedPickDialog`(w_department_entry_fix_rtv_pop, `/fixed/pick`, '+'/'-' 더블클릭 줄 더하기·지우기, 선택 더블클릭 아래로 같은 값) → ue_fix_cret 로 기안 줄(오늘, 등록 방법 F, 같은 dptf_no_dec 줄은 고침) → [검증]·저장은 기안 요청과 같은 `/req/*`. `department_entry_req_db._vals` 에 dptf_no·dptf_no_dec(칸이 온 줄만)
+  - 첨부: `if_ftp_db.KINDS` 에 `DEPARTMENT_FIXED`(department_fixed, dptf_no) — 첨부파일 칸 클릭 → IfFtpDialog
+  - PbGrid `onCellDblClick`(입력 칸 아닌 칸 더블클릭) 추가
+  - 바로잡음: 결제일 32(말일)·31 처럼 그 달에 없는 날 → PB 는 날짜가 비정상(1900-01-01)이 됨 → 그 달 말일. 엑셀로 넣은 줄 사용 'Y'(PB 는 비어 고르기 창에 안 나옴)
+  - 확인: writecheck(DEPARTMENT_FIXED INSERT·UPDATE 키 Seek, 막는 경로 5개 예외, 고정비 기안 저장, 첨부 슬롯) 통과 · pbdw_check 두 양식 cols OK / seek only · vite build 통과
+
 ## 2026-11-09
+
+### [2026-11-09.09] [CCSFG] 입출금 내역 등록 — 새 줄 매장명 바로 채움
+- **파일**: `backend/expense/expense_entry_pb_db.py`(조회 응답에 고른 매장 이름), `frontend/src/ExpenseEntryCret.jsx`
+- **내용**: 사용자 문의 '매장명은 자동으로 들어가는 게 맞는지' — 저장된 줄은 매장 표에서 이름을 가져와 자동(PB 와 같음). 저장 전 새 줄은 PB 가 엑셀 줄만 고른 매장 이름을 채우고 계정 더블클릭 줄은 비워 둠 → 둘 다 고른 매장 이름을 바로 채움('(새 줄)' 표시 대신). 매장 이름 조회 SHOP 키 Seek.
+
+### [2026-11-09.08] [CCSFG] 입출금관리 > 입출금 내역 등록 — PB 그대로 다시 만듦 (공급가·부가세 자동 계산만 webCC 것 남김)
+- **파일**: `backend/expense/expense_entry_pb_db.py`·`expense_entry_pb_router.py`(새, GET `/api/expense-entry-pb/day`, POST `/save`), `backend/expense/__init__.py`, `frontend/src/ExpenseEntryCret.jsx`(다시 씀), `backend/pbdw/srd/` d_expense_entry_cret·d_expense_rtv·d_expense_dddw_list·d_expense_minor_dddw_*·d_expense_entry_import_excel + `srd_bundle.py`, 매뉴얼 `frontend/public/manual/screens/m_expense_entry_cret.html`(다시 씀)·`index.html`
+- **내용**: 사용자 문의 '원 소스를 반영하지 않은 것 같다' — 이 화면은 기획서 A 분류(webCC 화면 그대로 사용)라 PB 와 화면·규칙이 달랐음(기간 조회·[신규] 빈 줄·삭제·공급가/부가세 등). 사용자 결정: PB 그대로 + webCC 공급가·부가세 자동 계산만 남김.
+  - PB w_expense_entry_cret: 하루 단위(날짜 바꾸면 조회), 왼쪽 지출/수입 명칭(d_expense_rtv, 분류 d_expense_minor_dddw_list 로 거름) 더블클릭 → 새 줄(계정의 입금 값, 거래 구분 일반, POS ID = 로그인 아이디), [신규]는 PB 안내만, 전체/입금/출금(조회 인자), 전체조회(취소 줄 보기), [삭제] = 새 줄 지움·저장 줄 취소 체크, 엑셀 등록 A~G(계정명·사업자번호·거래처명·메모·증빙유형·결제유형·금액, PB 오류 문구, 공급가 = 금액·부가세 0), 표 칸 PB 순서(취소·거래 구분·입금·첨부파일·일급여·직원명·직원 전화번호·전자문서번호·은행명·계좌번호·예금주 포함), 하단 합계 = 취소 안 한 줄.
+  - 저장(서버): 마감 확인(공용 close_check 'ALL' — 줄의 매장마다), 금액 0·내역 없음 막음(PB 문구), 새 줄 번호 — 화면 줄은 그날 그 매장 가장 작은 번호와 0 중 작은 것 − 1(음수), 엑셀 줄은 그날 브랜드 100번대 최대 + 1(101~). 고친 줄은 키(+자기 매장) UPDATE, 계정 범위 확인.
+  - 바로잡음(개발 이력): PB 는 화면 줄 번호를 '불러온 줄 최소 − 1' 로 매겨 POS 줄(1,2…)만 있는 날 여러 줄을 넣으면 기존 번호와 겹쳤음 / 저장 검사(금액·내역)를 불러온 모든 줄에 해서 손대지 않은 옛 줄 때문에 막힐 수 있었음 → 저장하는 줄만 / PB '세부내역' 체크는 없는 칸 이름을 바꿔 아무 동작이 없어 뺌.
+  - 기존 webCC 방식 API(/api/expense-entry-cret)는 모바일(ExpenseEntryCretMobile)이 쓰므로 그대로 둠(일자 변경 때 첨부 번호 옮김은 거기에 유지).
+  - 점검: writecheck — INSERT 3줄(화면 2·엑셀 1)·UPDATE 키 Seek, 가장 작은 번호 조회 Seek, 막는 경로(금액 0·내역 없음·매장 전체에서 새 줄·마감·글자 길이) 정상. 가짜 자료로 화면 캡처(왼쪽 계정 목록·취소 줄 숨김·합계).
+
+### [2026-11-09.07] [CCSFG] 영수증 이벤트 관리·영수증 금액 이벤트 — 조회 오류 'datetime has no attribute items'
+- **파일**: `backend/master_data/print_form_event_db.py`
+- **내용**: 위쪽 '영수증 이벤트 사용·기간'(PRINT_FORM B2 줄)을 읽을 때 날짜 값을 줄 전체용 변환 함수(_iso)에 넘겨, 기간이 저장된 브랜드(예: SHINHWA 한식사업부)에서 조회가 오류로 멈춤 → 값 하나용 `_iso_v`. 같은 fetch 를 쓰는 영수증 금액 이벤트(print_form_amt_db)도 같이 해결. 저장된 기간이 없는 SFGTEST 로만 확인해 놓쳤던 것 — 가짜 자료(기간 있음)로 확인.
+
+### [2026-11-09.06] [CCSFG] 배포 묶음 스크립트 — 다른 드라이브에서 실행 오류
+- **파일**: `docs/tools/make_release.ps1`, `docs/tools/sync_pb_srd.py`
+- **내용**: C:\WINDOWS\system32 에서 실행하면 sync_pb_srd 의 경로 표시(relpath)가 'path is on mount E:' 오류로 멈춤 → 전체 경로로 표시, make_release 는 시작 때 프로젝트 폴더로 이동. 같은 분에 두 번 돌리면 같은 폴더를 써서 압축이 막히던 것 → 폴더 이름에 초까지(yyyyMMdd_HHmmss). C:\Windows\System32 에서 실행해 확인(파일 785개).
+
+### [2026-11-09.05] [CCSFG] 첨부파일 공용 기능 (PB w_if_ftp_cret) — 입출금 내역 등록에 먼저 적용
+- **파일**: `backend/if_ftp_db.py`·`backend/if_ftp_router.py`(새 공용, GET `/api/if-ftp/files`·`/file`, POST `/upload`·`/delete`), `backend/main.py`(등록), `backend/master_data/shop_info_rtv_db.py`(FTP 받기를 공용으로 합침), `backend/expense/expense_entry_cret_db.py`(목록에 iff_no, 일자 변경 때 첨부 번호 옮김), `frontend/src/IfFtpDialog.jsx`(새 공용 창), `frontend/src/ExpenseEntryCret.jsx`('첨부파일' 칸), 매뉴얼 `frontend/public/manual/screens/m_expense_entry_cret.html`(새)·`index.html`, `CLAUDE.md` §4 공통 모듈 표
+- **내용**: 사용자 문의 '입출금 내역 등록에 첨부파일 기능이 빠짐' — webCC 에서 가져온 화면(기획서 A 분류)이라 PB 의 첨부파일 칸·창이 없었음.
+  - PB 공용 창 w_if_ftp_cret 그대로: 한 건에 파일 5칸(IF_FTP iff_file_01~05), FTP 접속 COMMON(h_id, 'IF_FTP', 종류), 폴더 '{본사}/{종류}', 서버 파일 이름 = 첫 '.' 앞 + YYMMDDhhmmssfff + 나머지, 새 IF_FTP 행 = 본사·종류 MAX+1(s·shop 'ALL', live 'Y'), 저장 뒤 그 건의 IFF_NO = 번호 / 파일이 하나도 없으면 NULL, 미리보기·내려받기·삭제(PB 문구).
+  - 웹: 그 건의 IFF_NO 는 서버가 DB 에서 읽음(화면 값 안 믿음), 권한 = 그 건의 본사·브랜드·매장이 로그인 범위(check_session_scope), FTP 를 쓰는 동안 센터 DB 연결을 잡지 않음(get_pool_conn 짧게), 이름은 PB 와 같이 cp949(이모지 등은 안내), 50MB 한도, 경로 문자 거절, FTP 에 이미 없는 파일을 지우면 목록에서만 지움(PB 는 실패로 멈춤), 칸에 파일이 있으면 지운 뒤 올리게 함.
+  - 종류는 `if_ftp_db.KINDS` 에 한 줄씩 — 지금 EXPENSE_ENTRY. 기안 관리·일용직 관리·매장 등록·매장별 입출금 분석은 다음(백로그).
+  - 바로잡음: 입출금 내역에서 일자를 바꿔 저장하면 새 번호로 다시 넣어 첨부 번호가 끊어지던 것 → 새 줄로 옮김.
+  - 매장 정보 조회의 FTP 받기(복사본)를 공용 `if_ftp_db.ftp_get` 으로 합침(동작 같음).
+  - 점검: writecheck — IF_FTP INSERT·UPDATE·EXPENSE_ENTRY IFF_NO UPDATE 모두 키 Seek, 이름 규칙(점 없음·경로·이모지·길이). 로컬 가짜 FTP(cp949)로 올리기·받기·지우기·이미 없음·폴더 없음·530. API 함수를 가짜 DB 로 불러 흐름 확인(같은 칸 막음·빈 칸·다른 매장 403·저장 안 된 건·잘못된 종류). 첨부 창 2배 캡처.
 
 ### [2026-11-09.04] [CCSFG] 실서버 설치 완료 — https·자동 실행, 설치 문서를 실제 내용으로
 - **파일**: `docs/deploy/서버_설치_순서.md`(실제 설치 기준으로 다시 씀), `docs/deploy/server/nginx.conf.server247`(새 — 서버 nginx.conf 사본), `docs/deploy/server/nginx-ccsfg-locations.conf`

@@ -44,7 +44,7 @@ def bundle():
     sys.path.insert(0, os.path.join(HERE, "..", "..", "backend"))
     from pbdw.srd_parser import build_bundle, BUNDLE_PATH
     n = build_bundle()
-    print(f"  묶음: {n}개 양식 → {os.path.relpath(BUNDLE_PATH)}")
+    print(f"  묶음: {n}개 양식 → {BUNDLE_PATH}")   # relpath 는 다른 드라이브(C:)에서 실행하면 오류 → 전체 경로로
 
 
 if __name__ == "__main__":

@@ -67,3 +67,46 @@ def fetch_month(conn: pyodbc.Connection, h_id: str, fm_dt: str, to_dt: str, cfm_
             "dpte_cret_usrid": usrid or ""}
     rows = retrieve(conn, DW_MONTH, args)
     return {"dw": DW_MONTH, "args": args, "rows": rows, "nested": {}}
+
+
+# ── 조회 탭 나머지 (5단계 2026-11-10, PB tabpage_1 rb_8~10·14 · pb_prt · w_etax_rtv_pop) ──
+# 보기: 기안 조회(rb_8) · 계산서 조회(rb_9) · 증빙 조회(rb_10) · 송금리스트(rb_14) — 모두 (h_id, fm_dt, to_dt)
+#   송금리스트는 PB 처럼 결제요청일 하루(fm = to = 결제요청일 칸) — 화면이 그 날짜로 부름
+VIEWS = {"list": DW_LIST, "etax": "d_department_etax_rtv", "ftp": "d_ftp_department_entry", "bank": "d_department_entry_bank_rtv"}
+# 인쇄(pb_prt): 기안 조회 = 법인별·업체별 체크에 따라 4가지, 계산서 조회 = d_department_etax_prt
+PRINTS = {"list": "d_department_entry_prt", "corp": "d_department_entry_prt_grp", "trd": "d_department_entry_prt_grp_trd",
+          "all": "d_department_entry_prt_grp_all", "etax": "d_department_etax_prt"}
+DW_ETAX_POP = "d_etax_excel_cret"
+
+
+def fetch_view(conn: pyodbc.Connection, h_id: str, view: str, fm_dt: str, to_dt: str) -> dict:
+    dw = VIEWS[view]
+    args = {"h_id": h_id, "fm_dt": fm_dt, "to_dt": to_dt}
+    rows = retrieve(conn, dw, args)
+    users = {u["ccu_id"]: u["ccu_nm"] for u in fetch_codes(conn, h_id)["users"]}
+    return {"dw": dw, "args": args, "rows": rows, "nested": {},
+            "dddw": {"shop_id": _shop_names(conn, h_id), "dpte_cret_usrid": users}}
+
+
+def fetch_print(conn: pyodbc.Connection, h_id: str, form: str, fm_dt: str, to_dt: str) -> dict:
+    dw = PRINTS[form]
+    args = {"h_id": h_id, "fm_dt": fm_dt, "to_dt": to_dt}
+    rows = retrieve(conn, dw, args)
+    users = {u["ccu_id"]: u["ccu_nm"] for u in fetch_codes(conn, h_id)["users"]}
+    depts = {d["dpt_id"]: d["dpt_nm"] for d in fetch_codes(conn, h_id)["depts"]}
+    return {"dw": dw, "args": args, "rows": rows, "nested": {},
+            "dddw": {"shop_id": _shop_names(conn, h_id), "dpte_cret_usrid": users, "dpt_id": depts}}
+
+
+def fetch_etax(conn: pyodbc.Connection, h_id: str, etax_no: int) -> dict:
+    """계산서번호 팝업 (PB w_etax_rtv_pop) — 처음 보이는 것은 그 계산서 한 건(PB ue_filter_all 'etax_no = '). 
+    PB 는 그 계산서 작성 월 전체를 불러온 뒤 거른다 → 웹은 그 계산서 날짜 하루만 불러와 거름(결과 같음, 부하 적음)"""
+    cur = conn.cursor()
+    cur.execute("SELECT TOP 1 etax_dt FROM etax_entry WITH(NOLOCK) WHERE h_id = ? AND etax_no = ?", h_id, etax_no)
+    r = cur.fetchone()
+    if not r or not r[0]:
+        raise ValueError("조회된 계산서가 없습니다.")   # PB 문구
+    d = r[0].strftime("%Y-%m-%d")
+    args = {"h_id": h_id, "fm_bt": d, "to_dt": d}
+    rows = [x for x in retrieve(conn, DW_ETAX_POP, args) if str(x.get("etax_no") or "") == str(etax_no)]
+    return {"dw": DW_ETAX_POP, "args": args, "rows": rows, "nested": {}}

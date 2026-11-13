@@ -35,6 +35,11 @@ def _iso(r: dict) -> dict:
     return r
 
 
+def _iso_v(v):
+    """값 하나 (날짜면 문자열) — 위쪽 사용·기간 줄용. [2026-11-09] 전에는 _iso(줄 전체용)에 날짜를 넘겨 기간이 저장된 브랜드에서 오류"""
+    return v.isoformat() if hasattr(v, "isoformat") else v
+
+
 def fetch(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, live_all: bool, prtf_id: str, hdr_no: int) -> dict:
     """문구 줄 + 위쪽 사용·기간 (B2 / hdr_no)"""
     args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id or "ALL", "live_yn": "Y" if live_all else "N", "prtf_id": prtf_id}
@@ -45,8 +50,8 @@ def fetch(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, live_all:
     r = cur.fetchone()
     hdr = None
     if r:
-        hdr = {"live_yn": r[0], "prtf_fm_dt": _iso(r[1]), "prtf_to_dt": _iso(r[2]), "info": r[3], "cret_dt": _iso(r[4]), "cret_id": r[5],
-               "mod_dt": _iso(r[6]), "mod_id": r[7]}
+        hdr = {"live_yn": r[0], "prtf_fm_dt": _iso_v(r[1]), "prtf_to_dt": _iso_v(r[2]), "info": r[3], "cret_dt": _iso_v(r[4]), "cret_id": r[5],
+               "mod_dt": _iso_v(r[6]), "mod_id": r[7]}
     return {"dw": DW, "args": args, "rows": rows, "header": hdr, "nested": {}}
 
 

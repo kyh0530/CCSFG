@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장별 상품 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/GoodsVrf.jsx · 예전 화면 w_goods_vrf · 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 상품관리</p>
+  <h1 class="title">매장별 상품 현황</h1>
+  <p class="title-sub">메뉴 위치: 상품관리 › 매장별 상품 현황 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>상품관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장마다 상품 · 분류가 본사와 같은지 비교할 때</li>
+    <li>상품 이름 · 단가가 언제 바뀌었는지 볼 때 (<b>상품 히스토리 조회</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드를 꼭 골라야 합니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>탭(<b>상품 · 상품 분류 · 상품 히스토리 조회</b>)을 고릅니다. <b>전체 조회 · 사용 조회 · 중지 조회</b>를 고릅니다.</li>
+    <li>상품 히스토리 조회는 <b>기간</b>과 <b>전체 비교형 · 리스트형(grid)</b>을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법 — 상품 · 상품 분류</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>✓</td><td>본사와 같음</td></tr>
+    <tr><td>명 · 가 · 명가</td><td>이름이 다름 · 단가가 다름 · 둘 다 다름 (마우스를 올리면 자세히)</td></tr>
+    <tr><td>N · —</td><td>매장에서 사용 안 함 · 매장에 없음</td></tr>
+  </table>
+
+  <h2>화면 보는 법 — 상품 히스토리 조회</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>전체 비교형</td><td>상품 · 날짜마다 매장별로 바뀌기 전 · 후 [단가]를 옆으로 펼친 표. 그 기간에 새로 만든 상품은 '신규상품'</td></tr>
+    <tr><td>리스트형(grid)</td><td>바뀐 기록을 한 줄씩. 바꾼 사람(작업자)도 보입니다</td></tr>
+  </table>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -36,17 +36,20 @@ const crgPtFmt = (v) => crgPtMap[v] || v || '';
 const vcrIdMap = { COOP: '상품권', PAYS: '금액권' };
 const vcrIdFmt = (v) => vcrIdMap[v] || v || '';
 
+/* [CCSFG 2026-11-13] 탭1·2·4 칸: PB 양식 보이는 칸을 PB 순서·이름으로, webCC 가 더한 칸은 뒤에 (매장정보·취소·카드 번호 추가) */
+const ynCancel = (v) => (v === 'N' ? 'Y' : '');   // PB '취소' 칸 = bsn_crg.live_yn 'N'
 /* ── 탭1: 매장별 합계 컬럼 (d_kakao_bsn_crg_shop_sum) ── */
 const COLS_SHOP_SUM = [
   { key: 's_nm',           label: '브랜드명',           width: 120 },
   { key: 'shop_nm',        label: '매장명',             width: 140 },
-  { key: 'bc_amt_pays',    label: '금액권사용합계',     width: 130, type: 'num' },
-  { key: 'cnt_coop',       label: '상품권건수',         width: 100, type: 'num' },
-  { key: 'cnt_pays',       label: '금액권건수',         width: 100, type: 'num' },
+  { key: 'bc_amt_pays',    label: '금액권 사용합계',    width: 130, type: 'num' },
+  { key: 'bc_otd_use_amt', label: '금액권 잔액 합계',   width: 130, type: 'num' },
+  { key: 'cnt_coop',       label: '상품권 건수',        width: 100, type: 'num' },
+  { key: 'cnt_pays',       label: '금액권 건수',        width: 100, type: 'num' },
   { key: '_cnt_total',     label: '건수합계',           width: 100, type: 'num' },
-  { key: 'bc_amt_coop',    label: '상품권실사용',       width: 130, type: 'num' },
-  { key: 'bc_otd_use_amt', label: '금액권잔액합계',     width: 130, type: 'num' },
-  { key: 'bc_amt',         label: '최종영수증합계',     width: 130, type: 'num' },
+  { key: 'bc_amt_coop',    label: '상품권 실사용',      width: 130, type: 'num' },
+  { key: 'bc_amt',         label: '최종영수증 합계',    width: 130, type: 'num' },
+  { key: 'shop_memo',      label: '매장정보',           width: 160 },
 ];
 
 /* ── 탭2: 세부내역 컬럼 (d_kakao_bsn_crg) ── */
@@ -56,13 +59,15 @@ const COLS_DETAIL = [
   { key: 'bsn_no',         label: '판매번호',     width: 80,  align: 'center' },
   { key: 'bc_amt',         label: '결제 금액',    width: 110, type: 'num' },
   { key: 'bc_crg_pt',      label: '상태',         width: 60,  align: 'center', format: crgPtFmt },
-  { key: 'bc_apv_dt',      label: '승인 일시',    width: 150, align: 'center', format: datetimeFmt },
+  { key: 'bc_apv_dt',      label: '실 승인일자',  width: 150, align: 'center', format: datetimeFmt },
   { key: 'bc_card_nb',     label: '카드 번호',    width: 200, align: 'center' },
-  { key: 'card_nm',        label: '구분',         width: 80,  align: 'center', format: vcrIdFmt },
-  { key: 'bc_apv_nb',      label: '승인 번호',    width: 130, align: 'center' },
+  { key: 'card_nm',        label: '대행사',       width: 80,  align: 'center', format: vcrIdFmt },
   { key: 'bc_otd_use_amt', label: '잔액',         width: 100, type: 'num' },
-  { key: 'bc_otd_acc_amt', label: '적립',         width: 100, type: 'num' },
-  { key: 'b_real_amt',     label: '영수증금액',   width: 110, type: 'num' },
+  { key: 'bc_apv_nb',      label: '승인번호',     width: 130, align: 'center' },
+  { key: 'live_yn',        label: '취소',         width: 50,  align: 'center', format: ynCancel },
+  { key: 'b_real_amt',     label: '최종 영수증 금액', width: 120, type: 'num' },
+  { key: 'bc_otd_acc_amt', label: '상품권 액면가액', width: 110, type: 'num' },
+  { key: 'shop_memo',      label: '매장정보',     width: 160 },
 ];
 
 /* ── 탭3: 정산 자료 컬럼 (d_kakao_stt_bsn_crg) ──
@@ -83,7 +88,7 @@ const COLS_SETTLEMENT = [
   { key: 'bc_amt',             label: '결제 금액',      width: 110, type: 'num', ...hdrPos },
   { key: 'BC_QTY',             label: '사용건',         width: 80,  type: 'num', ...hdrPos },
   { key: 'BC_CCL_QTY',         label: '취소건',         width: 80,  type: 'num', ...hdrPos },
-  { key: 'bc_CCL_amt',         label: '취소금액 합계',  width: 110, type: 'num', ...hdrPos },
+  { key: 'bc_CCL_amt',         label: '취소 금액 합계',  width: 110, type: 'num', ...hdrPos },
   { key: 'bc_otd_acc_amt',     label: '액면가액',       width: 110, type: 'num', ...hdrPos },
   { key: 'bc_otd_use_amt',     label: '잔액',           width: 100, type: 'num', ...hdrPos },
   // ── PAYS 정산 (interface_data) ──
@@ -97,7 +102,7 @@ const COLS_SETTLEMENT = [
   { key: 'IFD_AMT7',           label: '정산금액 합계',  width: 110, type: 'num', ...hdrPays },
   { key: 'IFD_AMT8',           label: '할인금액',       width: 100, type: 'num', ...hdrPays },
   // ── POS vs PAYS 비교 ──
-  { key: '_cal_pos_stt_amt',   label: '정산금액(POS)',  width: 110, type: 'num', ...hdrCmp },
+  { key: '_cal_pos_stt_amt',   label: '정산금액 합계(POS)', width: 120, type: 'num', ...hdrCmp },
   { key: '_cal_gap_amt',       label: '차액',           width: 100, type: 'num', ...hdrCmp },
   // ── 기타 ──
   { key: 'SHOP_MEMO',          label: '매장정보',       width: 160 },
@@ -112,14 +117,13 @@ const COLS_SETTLEMENT_DTL = [
   { key: 'shop_nm',        label: '매장명',       width: 140 },
   { key: 'bsn_dt',         label: '일자',         width: 100, align: 'center', format: dateFmt },
   { key: 'bsn_no',         label: '판매번호',     width: 80,  align: 'center' },
-  { key: 'card_nm',        label: '대행사',       width: 80,  align: 'center', format: vcrIdFmt },
   // ── POS 매출 ──
-  { key: 'bc_amt',         label: '결제 금액',    width: 110, type: 'num', ...hdrPos },
   { key: 'bc_crg_pt',      label: '상태',         width: 60,  align: 'center', format: crgPtFmt, ...hdrPos },
+  { key: 'bc_amt',         label: '결제 금액',    width: 110, type: 'num', ...hdrPos },
   { key: 'bc_apv_dt',      label: '실 승인일자',  width: 150, align: 'center', format: datetimeFmt, ...hdrPos },
+  { key: 'bc_card_nb',     label: '카드 번호',    width: 200, align: 'center', ...hdrPos },
   { key: 'bc_apv_nb',      label: '승인번호',     width: 130, align: 'center', ...hdrPos },
-  { key: 'bc_otd_acc_amt', label: '액면가액',     width: 100, type: 'num', ...hdrPos },
-  { key: 'bc_otd_use_amt', label: '잔액',         width: 100, type: 'num', ...hdrPos },
+  { key: 'live_yn',        label: '취소',         width: 50,  align: 'center', format: ynCancel, ...hdrPos },
   // ── PAYS 정산 ──
   { key: 'IFD_AMT1',       label: '액면가액',     width: 100, type: 'num', ...hdrPays },
   { key: 'IFD_AMT2',       label: '발행가',       width: 100, type: 'num', ...hdrPays },
@@ -133,6 +137,10 @@ const COLS_SETTLEMENT_DTL = [
   { key: '_cal_gap_amt',     label: '차액',          width: 100, type: 'num', ...hdrCmp },
   // ── 기타 ──
   { key: 'SHOP_MEMO',      label: '매장정보',     width: 160 },
+  // ── webCC 가 더한 칸 ──
+  { key: 'card_nm',        label: '대행사',       width: 80,  align: 'center', format: vcrIdFmt },
+  { key: 'bc_otd_acc_amt', label: 'POS 액면가액', width: 100, type: 'num', ...hdrPos },
+  { key: 'bc_otd_use_amt', label: 'POS 잔액',     width: 100, type: 'num', ...hdrPos },
 ];
 
 /* ── 취소/보류 행 빨간색 표시 ── */
@@ -148,7 +156,7 @@ const TABS_BASE = [
 ];
 const TABS_SHINHWA = [
   { key: 'settlement',        label: '정산 자료',     api: '/api/etcRtv/kakaoGift/settlement',        gridId: 'dw_3', columns: COLS_SETTLEMENT },
-  { key: 'settlementDetail',  label: '정산 상세',     api: '/api/etcRtv/kakaoGift/settlementDetail',  gridId: 'dw_4', columns: COLS_SETTLEMENT_DTL },
+  { key: 'settlementDetail',  label: '정산 세부 자료',     api: '/api/etcRtv/kakaoGift/settlementDetail',  gridId: 'dw_4', columns: COLS_SETTLEMENT_DTL },
 ];
 
 
@@ -177,7 +185,7 @@ const KakaoGiftRtv = ({ user, onClose }) => {
   const [dataMap, setDataMap] = useState({});
 
   // 탭2 필터: 전체/승인/취소
-  const [crgFilter, setCrgFilter] = useState('ALL');
+  const [crgFilter, setCrgFilter] = useState('L');   // PB 세부내역 라디오 기본 '정상' (2026-11-13)
 
   /* ── 현재 탭 정보 ── */
   const currentTab = TABS.find(t => t.key === activeTab) || TABS[0];
@@ -280,7 +288,7 @@ const KakaoGiftRtv = ({ user, onClose }) => {
         <div style={{ padding: '6px 12px', borderBottom: '1px solid #e5e7eb', flexShrink: 0, display: 'flex', gap: 16, alignItems: 'center' }}>
           <div className="toolbar-radio-group">
             <span className="filter-label">구분:</span>
-            {[['ALL', '전체'], ['L', '승인'], ['C', '취소']].map(([val, lbl]) => (
+            {[['ALL', '전체'], ['L', '정상'], ['C', '취소']].map(([val, lbl]) => (
               <label key={val}>
                 <input type="radio" name="crgFilter" value={val} checked={crgFilter === val} onChange={e => setCrgFilter(e.target.value)} />
                 <span>{lbl}</span>

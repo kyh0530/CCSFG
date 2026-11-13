@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>포스 관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/PosCret.jsx (API backend/master_data/pos_cret_*) · 예전 화면 w_pos_cret
+     양식 d_pos_cret · d_pos_cret_option1. 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 매장관리</p>
+  <h1 class="title">포스 관리</h1>
+  <p class="title-sub">메뉴 위치: 매장관리 › 포스 관리 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>매장관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장에서 쓰는 포스를 등록하거나 이름 · 순서를 바꿀 때</li>
+    <li>포스 로그인 유형(기본 방식 · 에스원 근태 연동 방식)을 정할 때</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드와 매장을 꼭 골라야 합니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>매장을 고르고 <span class="btn go">조회</span>를 누릅니다. 왼쪽에 포스 목록이 나옵니다.</li>
+    <li>목록에서 포스를 누르면 오른쪽 <b>POS 옵션 설정</b>에 그 포스가 나옵니다.</li>
+    <li>새 포스는 <span class="btn">신규</span>를 누르고 <b>포스명</b>을 넣습니다. 이름은 꼭 넣어야 합니다.</li>
+    <li><b>ID</b>는 매장 포스의 ID와 같게 넣습니다. 비워 두면 저장할 때 자동으로 붙습니다.</li>
+    <li><b>포스 로그인 유형</b>을 고르고 <span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>포스명 · ID</td><td>포스 이름과 번호</td></tr>
+    <tr><td>포스 로그인 유형</td><td>기본 방식, 또는 에스원 근태와 연동해 로그인하는 방식</td></tr>
+    <tr><td>사용</td><td>더 쓰지 않는 포스는 끕니다. 목록에 빨간 취소선으로 보입니다</td></tr>
+    <tr><td>순서</td><td>목록에 나오는 순서</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><span class="btn">▸ 추가 설정 (관리자용)</span>을 누르면 포스 상태 · 주방 전표 · 프린터 · 주변장치 같은 옵션이 펼쳐집니다. 잘 모르면 바꾸지 마세요. 바꾸면 포스 동작이 달라질 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

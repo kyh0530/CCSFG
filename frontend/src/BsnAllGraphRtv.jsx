@@ -296,7 +296,7 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
       format: (v) => v !== null && v !== undefined ? `${String(v).padStart(2,'0')}시` : '' },
     { key: 'real_cnt',     label: '건수',     width: 70,  type: 'num' },
     { key: 'cal_real_amt', label: '실매출',   width: 110, type: 'num' },
-    { key: 'sbt_rcb_amt',  label: '수납액',   width: 110, type: 'num' },
+    { key: 'sbt_rcb_amt',  label: '결제금액',   width: 110, type: 'num' },
     { key: 'sbt_cash_amt', label: '현금',     width: 100, type: 'num' },
     { key: 'sbt_crt_amt',  label: '카드',     width: 100, type: 'num' },
     { key: 'sbt_vcr_amt',  label: '상품권',   width: 90,  type: 'num' },
@@ -361,7 +361,7 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
   const GDMR_COLUMNS = [
     { key: 'gdh_nm',       label: '대분류',   width: 100 },
     { key: 'gdmj_nm',      label: '중분류',   width: 100 },
-    { key: 'gdmr_nm',      label: '소분류',   width: 100 },
+    { key: 'gdmr_nm',      label: '분류 명칭',   width: 100 },
     { key: 'sbg_odr_num',  label: '주문건수', width: 80,  type: 'num' },
     { key: 'cal_real_uc',  label: '실 단가',  width: 90,  type: 'num' },
     { key: 'sbg_real_qty', label: '판매수량', width: 80,  type: 'num' },
@@ -482,9 +482,9 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
 
   /* ── 탭 정의 ── */
   const tabs = [
-    { label: '월별 매출 분석',      render: renderTab1 },
-    { label: '시간대별 매출 분석',   render: renderTab2 },
-    { label: '상품분류별 매출 분석', render: renderTab3 },
+    { label: '월별 판매 내역',      render: renderTab1 },   // PB 탭 이름 (2026-11-13)
+    { label: '시간대 분석',   render: renderTab2 },
+    { label: '상품 분류 분석', render: renderTab3 },
   ];
 
   const getTabContent = () => {

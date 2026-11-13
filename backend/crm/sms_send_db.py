@@ -204,40 +204,6 @@ def shop_login(sms_id, sms_pw):
             pass
 
 
-def shop_login_status(sms_id, sms_pw):
-    """로그인 실패 사유 구분용 진단. live_yn 필터 없이 id·pw 일치 행을 찾아 상태 판정.
-    반환: (status, account)
-      · 'ok'       : 활성 계정 존재 → account(dict, 발송용과 동일)
-      · 'disabled' : id·pw는 맞으나 사용 중지(live_yn<>'Y') → account=None
-      · 'invalid'  : id·pw 불일치 or SMS DB 미설정/연결실패 → account=None
-    (발송 경로의 shop_login 은 활성계정만 반환하도록 그대로 유지.)"""
-    sid = (sms_id or '').strip()
-    if not sid:
-        return ('invalid', None)
-    sms_conn = _open_sms_conn()
-    if sms_conn is None:
-        return ('invalid', None)
-    try:
-        cur = sms_conn.cursor()
-        cur.execute(
-            f"""SELECT TOP 1 {_ACCOUNT_COLS}
-                  FROM SMS_SHOP WITH(NOLOCK)
-                 WHERE sms_id = ? AND sms_pw = ?
-                 ORDER BY CASE WHEN ISNULL(live_yn,'Y') = 'Y' THEN 0 ELSE 1 END""",  # 활성 우선(중복행 대비)
-            [sid, sms_pw or ''])
-        acct = _row_to_account(cur)
-        if acct is None:
-            return ('invalid', None)
-        if (acct.get('live_yn') or 'Y') == 'Y':
-            return ('ok', acct)
-        return ('disabled', None)
-    finally:
-        try:
-            sms_conn.close()
-        except Exception:
-            pass
-
-
 def shop_account(p_id, shop_id):
     """(p_id, shop_id) 매장 계정 재조회(발송 재검증·서버 권위). 미설정/미존재 → None."""
     if not p_id or not shop_id:
@@ -258,6 +224,41 @@ def shop_account(p_id, shop_id):
             sms_conn.close()
         except Exception:
             pass
+
+
+def verify_shop_account(p_id, shop_id, sms_id, sms_pw):
+    """[CCSFG 2026-11-12] SMS 환경등록 [검증] — PB uo_sms.of_id_check 그대로.
+    SMS 서버 sms_shop 에서 (p_id, 매장코드) 1행을 찾아 ID·비밀번호가 같은지 본다. 맞으면 단가·금액 dict, 아니면 ValueError(PB 문구)."""
+    shop_id, sms_id = (shop_id or '').strip(), (sms_id or '').strip()
+    if not shop_id:
+        raise ValueError("SMS 매장코드를 입력하세요.")
+    if not sms_id:
+        raise ValueError("SMS ID를 입력하세요.")
+    if not sms_pw:
+        raise ValueError("SMS 비밀번호를 입력하세요.")
+    sms_conn = _open_sms_conn()
+    if sms_conn is None:
+        raise ValueError("SMS 서버에 연결할 수 없습니다. 관리자에게 문의하세요.")
+    try:
+        cur = sms_conn.cursor()
+        cur.execute(
+            f"""SELECT TOP 1 {_ACCOUNT_COLS}, ISNULL(sms_id,'') AS _id, ISNULL(sms_pw,'') AS _pw
+                  FROM SMS_SHOP WITH(NOLOCK)
+                 WHERE p_id = ? AND shop_id = ?""",
+            [p_id or '', shop_id])
+        acct = _row_to_account(cur)
+    finally:
+        try:
+            sms_conn.close()
+        except Exception:
+            pass
+    if acct is None:
+        raise ValueError(f"요청하신 매장 코드가 SMS서버에 등록되지 않았습니다.({shop_id})")
+    if str(acct.pop('_id')).strip() != sms_id:
+        raise ValueError("등록된 SMS ID가 다릅니다. ID를 확인하시기 바랍니다.")
+    if str(acct.pop('_pw')).strip() != sms_pw.strip():
+        raise ValueError("등록된 SMS 비밀번호가 다릅니다. 비밀번호를 확인하시기 바랍니다.")
+    return acct
 
 
 def shop_balance(p_id, shop_id):

@@ -28,6 +28,8 @@ PB의 DataWindow 소스(SRD/SRW)를 던지면 React + FastAPI 코드로 변환�
 1. **모든 설명은 한국어로** — 응답, 진행 안내, 계획서, 사고 과정, 서브에이전트 지시·보고 요약까지 전부 포함 (코드·식별자·원문 인용만 예외)
 2. **작업 전 지침·메모리 확인 필수** — 작업 시작 전 이 CLAUDE.md의 관련 절과 MEMORY.md의 관련 항목을 먼저 확인하고, 계획서/완료 보고에 어떤 지침·메모리를 따랐는지 명시한다
 3. PB DataWindow → React(DataGrid) + FastAPI 엔드포인트로 변환
+4. **화면은 PB 화면을 기준으로 만든다** (2026-11-10 사용자 지시) — 탭·칸·버튼·저장 규칙·메시지를 PB 원본(SRW/SRD) 그대로. webCC 에서 가져온 화면(A 분류)도 PB 와 다르면 PB 에 맞춘다(대조표 `docs/ccsfg-compare-a.md`). webCC 쪽 기능을 남길 때는 사용자 결정으로만(예: 입출금 내역 공급가·부가세 자동 계산), PB 와 달라진 점은 개발 이력(`dev_history_data.py`)에
+5. **개발한 것은 항상 개발 PC 로컬에서 먼저 확인 → 사용자 확인 뒤 서버 적용** (2026-11-10 사용자 지시, →§28)
 
 ---
 
@@ -179,8 +181,8 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 | 구분 | 주요 공통 모듈 |
 |---|---|
-| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) |
-| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황) |
+| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · [CCSFG] `if_ftp_db.py`+`if_ftp_router.py`(첨부파일 공용 — PB w_if_ftp_cret, FTP·IF_FTP, 종류는 `KINDS` 에 추가) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) |
+| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기) |
 | 모바일 `mobile-frontend/src/` | `fetchUtils.js`, `formatUtils.js`·`mobileUtils.js`, `MobileToolbar.jsx`, `VirtualList.jsx`, `AlertDialog.jsx`·`ConfirmDialog.jsx` |
 
 - 공용 파일 상단 주석에 **용도와 사용 화면**을 적는다 (`PanelFold.jsx`·`goodsSaveUtils.js` 형식). 공용 파일을 고칠 때는 사용처를 grep 으로 모두 찾아 영향 범위를 확인한다.
@@ -1096,3 +1098,19 @@ AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 
 - **주인 계정은 `CC_OWNER_IDS` 목록으로만 판별한다** (2026-10-21 사용자 지시): `CC` = 기존 DB 서버의 master, `CCSFG` = 신규 DB 서버용 master — SQL 보기·개발 이력·DDL 관리·QR 발행 권한 같음. 백엔드 `common_db.CC_OWNER_IDS` · 프론트 `ccUser.CC_OWNER_IDS` 를 같이 고친다.
   - CCSFG 로그인: 소스에서 마스터 ID 로 항상 포함(`main._master_ids`), 비밀번호 = `WEBCC_MASTER_PASSWORD`.
   - CCSFG 접속 DB: `.env` `WEBCC_CCSFG_CC_ID`(비우면 CC1) — `main._resolve_cc_id_for_rule_account`·`auth_db._map_special_cc_id`. 신규 DB 서버 전환 때는 이 값과 `WEBCC_CENTER_DB_CONN_STR_<ID>` 만 바꾼다.
+
+---
+
+## 28. 로컬 확인 후 서버 적용 (2026-11-10 사용자 지시 '개발시 항상 로컬에서 확인할 수 있게')
+
+화면·기능을 고치면 **개발 PC 로컬에서 사용자가 먼저 확인**하고, 확인됐다고 한 뒤에만 실서버(SERVER247-59)에 배포한다.
+
+| 구분 | 내용 |
+|---|---|
+| 띄우기 | 저장소 루트 **`로컬실행.bat`** 더블클릭 (→ `docs/tools/run_local.ps1`) — 백엔드 8000(`uvicorn --reload`)·화면 5173(`npm run dev`) 창 두 개 + 브라우저 http://localhost:5173/ccsfg/ . 이미 떠 있으면 그대로 씀 |
+| AI 작업 중 | 작업 시작 때 8000·5173 이 떠 있는지 확인하고, 없으면 백그라운드로 띄워 둔다. 백엔드는 `--reload` 라 .py 를 고치면 저절로 다시 읽고, 화면은 저장하면 바로 바뀐다 |
+| DB | 로컬 백엔드도 `backend/.env` 의 DB(지금 CC1 = 운영)에 붙는다 → 저장 확인은 **SFGTEST 본사·테스트 매장으로만** (§25) |
+| 완료 보고 | "로컬 확인: http://localhost:5173/ccsfg/ → 메뉴 › 화면 › 확인할 것" 을 적는다. 배포 묶음(`make_release.ps1`)·서버 적용 안내는 **사용자가 로컬 확인을 마쳤다고 한 뒤**에 |
+| AI 가 백그라운드로 띄울 때 | `--reload` 를 쓰지 않는다 — Windows 에서 uvicorn 은 다시 읽을 때 예전 프로세스에 Ctrl+C 신호를 보내는데, 콘솔 창이 없는 백그라운드 실행에는 닿지 않아 다시 읽기가 멈춘다(예전 코드로 계속 응답, 2026-11-12 확인). 코드를 고치면 직접 껐다 켠다. 창으로 띄우는 `로컬실행.bat` 은 `--reload` 정상 |
+| 백엔드 재시작이 필요한 경우 | `.env`·`requirements.txt` 변경, 새 라우터를 main.py 에 등록했는데 --reload 가 못 잡을 때 — '로컬실행' 백엔드 창에서 Ctrl+C 후 다시 실행 |
+

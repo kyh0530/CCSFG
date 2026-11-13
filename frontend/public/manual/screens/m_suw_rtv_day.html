@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>기간별 근태조회 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SuserWorkRtv.jsx (직원별 근태조회와 같은 화면) · 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
+  <h1 class="title">기간별 근태조회</h1>
+  <p class="title-sub">메뉴 위치: 근태관리 › 기간별 근태조회 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>근태관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>고른 기간의 출퇴근 기록을 날짜별로 보고 고칠 때</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드와 기간을 꼭 골라야 합니다.</li>
+    <li>이 메뉴는 <b>직원별 근태조회</b>와 같은 화면입니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, <b>매장명</b> 칸으로 구분됩니다.</li>
+    <li><b>기간</b>을 고르고, 필요하면 <b>직원분류 · 직원</b>을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 고치기</h2>
+  <ol>
+    <li>지각 · 조퇴 · 결근 · 메모 칸을 고치고 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>출퇴근 기록을 손으로 넣으려면 매장을 고른 뒤 <span class="btn">신규</span>를 누릅니다.</li>
+    <li>지울 줄을 고르고 <span class="btn">삭제</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>근무일 · 출근 · 퇴근</td><td>그날 출근 · 퇴근한 시각</td></tr>
+    <tr><td>총시간(분) · 잔업(분) · 야간(분)</td><td>일한 시간을 분으로</td></tr>
+    <tr><td>지각 · 조퇴 · 결근</td><td>Y 면 해당</td></tr>
+    <tr><td>출근거리(m) · GPS오차(m) · 기기번호</td><td>휴대폰으로 출근할 때 매장과의 거리와 쓴 휴대폰</td></tr>
+  </table>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

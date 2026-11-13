@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>입출금 내역 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ExpenseEntryCret.jsx (API backend/expense/expense_entry_pb_*, 첨부 IfFtpDialog.jsx) · 예전 화면 w_expense_entry_cret
+     2026-11-09 PB 그대로 다시 만듦 (공급가·부가세 자동 계산만 webCC 것 남김) -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 입출금관리</p>
+  <h1 class="title">입출금 내역 등록</h1>
+  <p class="title-sub">메뉴 위치: 입출금관리 › 입출금 내역 등록 · 최종 수정 2026-11-09</p>
+  <div class="rule"><span>입출금관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장에서 하루 동안 쓴 돈(출금)이나 들어온 돈(입금)을 적을 때</li>
+    <li>영수증·계산서 같은 증빙 파일을 내역에 붙여 둘 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드와 매장, <b>날짜</b>를 고릅니다. 날짜를 바꾸면 그날 내역이 바로 나옵니다. 내역을 새로 쓰려면 매장을 꼭 골라야 합니다.</li>
+    <li>왼쪽 <b>지출/수입 명칭</b> 목록에서 계정을 <b>두 번 누릅니다</b>(더블클릭). 오른쪽 표에 새 줄이 생깁니다.
+      <br>위쪽 분류 칸(!분류 선택!)을 고르면 그 분류의 계정만 보입니다.</li>
+    <li>새 줄에 내역·증빙유형·결제 유형·금액 등을 넣습니다. 내역과 금액은 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>엑셀로 한꺼번에 넣기</h2>
+  <ol>
+    <li>엑셀 1행은 제목, 2행부터 한 줄에 내역 하나를 이 순서로 씁니다.
+      <br>A 계정명 · B 사업자번호 · C 거래처명 · D 메모(내역) · E 증빙유형 · F 결제유형 · G 금액</li>
+    <li>증빙유형은 영수증 · 세금계산서 · 계산서 · 지출증빙 중 하나, 결제유형은 현금 · 신용카드 · 온라인 · 체크카드 · 외상 · 기타 중 하나로 씁니다.</li>
+    <li>매장과 날짜를 고르고 <span class="btn">조회</span> → <span class="btn">엑셀 등록</span>을 눌러 파일을 고릅니다. 그 날짜로 줄이 들어오면 확인하고 <span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>취소</td><td>체크하면 그 내역을 쓰지 않는 것(취소)으로 바꿉니다. 저장해야 반영됩니다.</td></tr>
+    <tr><td>입금</td><td>계정에 정해진 값입니다. 체크면 입금, 아니면 출금.</td></tr>
+    <tr><td>금액 · 공급가 · 부가세</td><td>금액을 넣으면 공급가 = 금액 ÷ 1.1, 부가세 = 금액 − 공급가 로 채워집니다. 예: 11,000 → 공급가 10,000, 부가세 1,000. 부가세가 없는 것(인건비·보험료 등)은 부가세를 0 으로 고치면 공급가가 금액과 같아집니다.</td></tr>
+    <tr><td>첨부파일</td><td>O = 붙인 파일이 있음, - = 없음. 누르면 첨부 파일관리 창이 열립니다.</td></tr>
+    <tr><td>일급여 · 직원명 · 은행명 · 계좌번호 …</td><td>일용직 급여 같은 내역에 필요한 칸입니다.</td></tr>
+    <tr><td>맨 아래 합계</td><td>취소하지 않은 줄의 금액 합계입니다.</td></tr>
+  </table>
+
+  <h2>첨부파일 붙이기</h2>
+  <ol>
+    <li>저장된 줄의 <b>첨부파일</b> 칸(O 또는 -)을 누릅니다. 새로 넣은 줄은 먼저 저장해야 합니다.</li>
+    <li>빈 칸의 <span class="btn">올리기</span>로 파일을 고릅니다. 한 내역에 <b>5개</b>까지, 한 파일 50MB 까지.</li>
+    <li>붙인 파일은 <span class="btn">미리보기</span>(그림·PDF 는 새 창), <span class="btn">내려받기</span>, <span class="btn">삭제</span>를 할 수 있습니다.</li>
+  </ol>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><span class="btn">신규</span>를 누르면 '좌측의 계정을 더블클릭하면 내역이 자동 생성됩니다!' 안내만 나옵니다. 새 줄은 왼쪽 계정을 더블클릭해서 만듭니다.</li>
+    <li><span class="btn">삭제</span>: 저장하기 전 새 줄은 바로 지워지고, 저장된 줄은 '취소'로 체크됩니다. 저장해야 반영됩니다.</li>
+    <li>취소된 줄은 보이지 않습니다. 위쪽 <b>전체조회</b>를 체크하면 같이 보입니다.</li>
+    <li>마감된 날짜는 저장할 수 없습니다. 본사 담당자에게 문의하세요.</li>
+    <li>파일 이름 뒤에는 올린 시각(숫자 15자리)이 붙어 저장됩니다. 이모지 같은 특수 글자가 있는 이름은 올라가지 않습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

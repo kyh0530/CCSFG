@@ -2,7 +2,7 @@
  * 할인 등록 (DiscountCret.jsx)
  * PB w_discount_cret 변환
  *
- * Tab1 (할인 마스터) – discount 테이블 CRUD
+ * Tab1 (할인 등록) – discount 테이블 CRUD
  * Tab2 (할인 상품)   – discount_goods 테이블 CRUD (Tab1에서 행 선택 후 진입)
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
@@ -83,7 +83,7 @@ const ALL_GOODS_COLUMNS = [
 
 /* ── Tab2: 우하단 할인 상품 컬럼 (dw_2) ── */
 const GOODS_COLUMNS = [
-  { key: 'dst_id',     label: '할인ID',  width: 70 },
+  { key: 'dst_id',     label: 'ID',  width: 70 },
   { key: 'gd_id',      label: '상품ID',  width: 100, editable: true },
   { key: 'gd_nm',      label: '상품명',  width: 200 },
   { key: 'dstg_st',    label: '유형',    width: 85,  type: 'select', editable: true, options: OPT_DSTG_ST },
@@ -109,7 +109,8 @@ export default function DiscountCret({ user, onClose }) {
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
   const [activeTab, setActiveTab] = useState('master');
-  const [liveOnly,  setLiveOnly]  = useState(false);
+  const [showAll,  setShowAll]  = useState(true);   // PB cbx_live '전체조회'(기본 체크) — 풀면 사용 중만 (2026-11-13)
+  const liveOnly = !showAll;
   const [selDstmrId, setSelDstmrId] = useState('');  // 소분류 필터
   const [minorList, setMinorList] = useState([]);     // 소분류 드롭다운 목록
 
@@ -155,27 +156,27 @@ export default function DiscountCret({ user, onClose }) {
   const MASTER_COLUMNS = useMemo(() => {
     const minorOpts = [{ value: '', label: '(전체)' }, ...minorList.map(m => ({ value: m.dstmr_id, label: m.dstmr_nm }))];
     return [
-      { key: 'dst_id',        label: '할인ID',    width: 70 },
-      { key: 'dst_nm',        label: '할인명',    width: 160, editable: true },
-      { key: 'dst_prt_nm',    label: '인쇄명',    width: 160, editable: true },
-      { key: 'dstmr_id',      label: '소분류',    width: 110, type: 'select', editable: true, options: minorOpts },
-      { key: 'dst_ext_yn',    label: '할인/할증', width: 70,  type: 'select', editable: true, options: OPT_DST_EXT },
-      { key: 'dst_st',        label: '유형',      width: 90,  type: 'select', editable: true, options: OPT_DST_ST },
-      { key: 'dst_per',       label: '할인율(%)', width: 75,  type: 'num', editable: (r) => r.dst_st === 'R', noSum: true },
-      { key: 'dst_amt',       label: '할인액',    width: 80,  type: 'num', editable: (r) => r.dst_st === 'C', noSum: true },
-      { key: 'dst_trd_st',    label: '버림방식',  width: 75,  type: 'select', editable: true, options: OPT_TRD_ST },
-      { key: 'dst_trd_amt',   label: '버림단위',  width: 70,  type: 'num', editable: true, noSum: true },
+      { key: 'dst_id',        label: 'ID',    width: 70 },
+      { key: 'dst_nm',        label: '할인 명칭',    width: 160, editable: true },
+      { key: 'dst_prt_nm',    label: '인쇄시 명칭',    width: 160, editable: true },
+      { key: 'dstmr_id',      label: '분류명',    width: 110, type: 'select', editable: true, options: minorOpts },
+      { key: 'dst_ext_yn',    label: '할인 구분', width: 70,  type: 'select', editable: true, options: OPT_DST_EXT },
+      { key: 'dst_st',        label: '할인 방식',      width: 90,  type: 'select', editable: true, options: OPT_DST_ST },
+      { key: 'dst_per',       label: '비율(%)', width: 75,  type: 'num', editable: (r) => r.dst_st === 'R', noSum: true },
+      { key: 'dst_amt',       label: '금액',    width: 80,  type: 'num', editable: (r) => r.dst_st === 'C', noSum: true },
+      { key: 'dst_trd_st',    label: '절사 구분',  width: 75,  type: 'select', editable: true, options: OPT_TRD_ST },
+      { key: 'dst_trd_amt',   label: '절사금액',  width: 70,  type: 'num', editable: true, noSum: true },
       { key: 'dst_apl_amt_st',label: '적용금액',  width: 85,  type: 'select', editable: true, options: OPT_APL_AMT },
       { key: 'dst_min_amt',   label: '최소금액',  width: 80,  type: 'num', editable: true, noSum: true },
       { key: 'dst_max_amt',   label: '최대금액',  width: 80,  type: 'num', editable: true, noSum: true },
-      { key: 'dst_auto_yn',   label: '자동적용',  width: 65,  type: 'checkbox', align: 'center' },
-      { key: 'dst_gd_st',     label: '상품적용',  width: 100, type: 'select', editable: true, options: OPT_GD_ST },
-      { key: 'dst_otd_st',    label: '기타할인',  width: 85,  type: 'select', editable: true, options: OPT_OTD_ST },
-      { key: 'dst_ovp_yn',    label: '중복가능',  width: 65,  type: 'checkbox', align: 'center' },
-      { key: 'dst_mt_yn',     label: '다중',      width: 55,  type: 'checkbox', align: 'center' },
-      { key: 'dst_bs_st',     label: '사용구분',  width: 85,  type: 'select', editable: true, options: OPT_BS_ST },
-      { key: 'dst_fm_dt',     label: '시작일',    width: 100, editable: true },
-      { key: 'dst_to_dt',     label: '종료일',    width: 100, editable: true },
+      { key: 'dst_auto_yn',   label: '자동 할인',  width: 65,  type: 'checkbox', align: 'center' },
+      { key: 'dst_gd_st',     label: '상품별 할인',  width: 100, type: 'select', editable: true, options: OPT_GD_ST },
+      { key: 'dst_otd_st',    label: '할인 연동 방식',  width: 85,  type: 'select', editable: true, options: OPT_OTD_ST },
+      { key: 'dst_ovp_yn',    label: '동일 할인 가능',  width: 65,  type: 'checkbox', align: 'center' },
+      { key: 'dst_mt_yn',     label: '타할인 중복 가능',      width: 55,  type: 'checkbox', align: 'center' },
+      { key: 'dst_bs_st',     label: '할인 유형',  width: 85,  type: 'select', editable: true, options: OPT_BS_ST },
+      { key: 'dst_fm_dt',     label: '시작일자',    width: 100, editable: true },
+      { key: 'dst_to_dt',     label: '종료일자',    width: 100, editable: true },
       { key: 'dst_fm_tm',     label: '시작시간',  width: 75,  editable: true },
       { key: 'dst_to_tm',     label: '종료시간',  width: 75,  editable: true },
       { key: 'dst_wkd_yn',    label: '평일',      width: 50,  type: 'checkbox', align: 'center' },
@@ -187,9 +188,9 @@ export default function DiscountCret({ user, onClose }) {
       { key: 'dst_sat_yn',    label: '토',        width: 45,  type: 'checkbox', align: 'center' },
       { key: 'dst_sun_yn',    label: '일',        width: 45,  type: 'checkbox', align: 'center' },
       { key: 'dst_hday_yn',   label: '휴일',      width: 50,  type: 'checkbox', align: 'center' },
-      { key: 'dst_dp_yn',     label: '진열',      width: 50,  type: 'checkbox', align: 'center' },
+      { key: 'dst_dp_yn',     label: '화면 보임',      width: 50,  type: 'checkbox', align: 'center' },
       { key: 'dst_pps_yn',    label: '원인입력',  width: 65,  type: 'checkbox', align: 'center' },
-      { key: 'dst_qty_yn',    label: '수량연계',  width: 65,  type: 'checkbox', align: 'center' },
+      { key: 'dst_qty_yn',    label: '수량 확인',  width: 65,  type: 'checkbox', align: 'center' },
       { key: 'live_yn',       label: '사용',      width: 50,  type: 'checkbox', align: 'center' },
       { key: 'sort_no',       label: '순서',      width: 55,  type: 'num', editable: true, noSum: true },
       { key: 'if_id',         label: 'IF ID',     width: 90,  editable: true },
@@ -359,7 +360,7 @@ export default function DiscountCret({ user, onClose }) {
       setSearched(true);
     } else {
       // Tab2: 선택된 할인에 상품 신규 추가
-      if (!selRow) { showMsg('할인 마스터 탭에서 할인을 선택 후 진입하세요.', 'warning'); return; }
+      if (!selRow) { showMsg('할인 등록 탭에서 할인을 고른 뒤 들어오세요.', 'warning'); return; }
       const newRow = {
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
         dst_id: selRow.dst_id, gd_id: '', gd_nm: '',
@@ -518,7 +519,7 @@ export default function DiscountCret({ user, onClose }) {
     else {
       loadAllGoods();
       if (selRow) doSearchGoods(selRow.dst_id);
-      else showMsg('할인 마스터 탭에서 할인을 선택 후 진입하세요.', 'warning');
+      else showMsg('할인 등록 탭에서 할인을 고른 뒤 들어오세요.', 'warning');
     }
   }, [activeTab, selRow, doSearchMaster, doSearchGoods, loadAllGoods]);
 
@@ -562,7 +563,7 @@ export default function DiscountCret({ user, onClose }) {
 
   /* ── Tab2: ID 목록으로 상품 추가 (공통) ── */
   const addGoodsByIds = useCallback((ids) => {
-    if (!selRow) { showMsg('할인 마스터를 먼저 선택하세요.', 'warning'); return; }
+    if (!selRow) { showMsg('할인 등록 탭에서 할인을 먼저 고르세요.', 'warning'); return; }
     const idSet = new Set(ids);
     const newRows = [];
     for (const gd of filteredAllGoodsRef.current) {
@@ -670,8 +671,8 @@ export default function DiscountCret({ user, onClose }) {
         {/* 탭 버튼 */}
         <div className="tab-header">
           {[
-            { id: 'master', label: '할인 마스터' },
-            { id: 'goods',  label: '할인 상품' },
+            { id: 'master', label: '할인 등록' },
+            { id: 'goods',  label: '할인별 상품 등록' },
           ].map(t => (
             <button
               key={t.id}
@@ -708,18 +709,18 @@ export default function DiscountCret({ user, onClose }) {
           </span>
         )}
         {activeTab === 'goods' && !selRow && (
-          <span style={{ fontSize: 12, color: '#9ca3af' }}>할인 마스터 탭에서 할인을 선택하세요.</span>
+          <span style={{ fontSize: 12, color: '#9ca3af' }}>할인 등록 탭에서 할인을 고르세요.</span>
         )}
 
-        {/* 사용만 */}
+        {/* 전체조회 (PB cbx_live) */}
         <label className="filter-label" style={{ cursor: 'pointer', userSelect: 'none', marginLeft: 'auto' }}>
           <input
             type="checkbox"
-            checked={liveOnly}
-            onChange={e => setLiveOnly(e.target.checked)}
+            checked={showAll}
+            onChange={e => setShowAll(e.target.checked)}
             style={{ marginRight: 3 }}
           />
-          사용만
+          전체조회
         </label>
       </div>
 
@@ -813,7 +814,7 @@ export default function DiscountCret({ user, onClose }) {
                 onCellChange={handleGoodsCellChange}
                 emptyMessage={
                   !selRow
-                    ? '할인 마스터 탭에서 할인을 선택하세요.'
+                    ? '할인 등록 탭에서 할인을 고르세요.'
                     : goodsSearched ? '조회 결과가 없습니다.' : '할인을 선택하세요.'
                 }
                 cancelField="live_yn"

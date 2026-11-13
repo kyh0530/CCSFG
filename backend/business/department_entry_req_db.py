@@ -191,6 +191,14 @@ def _vals(r: dict) -> dict:
         else:
             v = None if v is None else _s(v)
         out[c] = v
+    # 고정비에서 만든 기안(등록 방법 F, PB ue_fix_cret) — 고정비 번호·고정비 줄 구분(복사 줄 0.1 단위). 칸이 온 줄만 (다른 줄 값 지우지 않게)
+    for c in ("dptf_no", "dptf_no_dec"):
+        if c in r:
+            v = _s(r.get(c))
+            try:
+                out[c] = None if v == "" else (int(Decimal(v)) if c == "dptf_no" else Decimal(v).quantize(Decimal("0.1")))
+            except InvalidOperation:
+                _err(r.get("_line"), "고정비 번호 값 오류")
     return out
 
 

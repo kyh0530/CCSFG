@@ -9,6 +9,7 @@ import pyodbc
 from datetime import datetime
 from decimal import Decimal
 from menu_db import menu_template_h_id, MENU_TEMPLATE_S_ID
+from common_db import check_varchar_bytes
 
 
 def _rows_from_cursor(cur) -> list:
@@ -73,42 +74,44 @@ def fetch_menu_with_sct(conn: pyodbc.Connection, h_id: str, sct_id: str) -> list
 # ──────────────────────────────────────────────
 def save_sct_dp(conn: pyodbc.Connection, h_id: str, sct_id: str,
                 rows: list, username: str) -> int:
+    """PB w_sct_dp_cret ue_save(tabpage_1) — 그룹의 SECURITY_DISPLAY 를 모두 지우고 제한한 메뉴만 다시 넣는다.
+    [CCSFG 2026-11-13] PB 와 같게 SCTD_ST(사용 Y/N)·SCTD_LV(1 대메뉴 / 2 화면)도 채움. 숨긴 메뉴 = live_yn 'Y'·SCTD_ST 'N',
+      파일저장만 막은 화면 = live_yn 'N'·SCTD_ST 'Y'·SCTD_FILE_SAVE_YN 'N' (PB 는 보이는 화면에만 파일저장 행). 오류면 되돌림.
+      SCTD_LV_1ST/2ND(PB 메뉴 객체의 배열 순번)는 웹 메뉴로 같게 만들 수 없어 비움 — PB 메뉴 숨김(uo_menu)은 live_yn 만 봄."""
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # 기존 매칭 전체 삭제
     cur.execute("""
-        DELETE FROM security_display WHERE h_id = ? AND sct_id = ?
-    """, (h_id, sct_id))
-
-    # 제한(숨김 또는 엑셀차단) 설정된 메뉴만 INSERT
+        SELECT m.menu_id, m.parent_yn
+          FROM sys_menu m WITH(NOLOCK)
+         WHERE m.h_id = ? AND m.s_id = ?
+    """, (menu_template_h_id(), MENU_TEMPLATE_S_ID))
+    lv = {(r[0] or "").strip(): (1 if (r[1] or "").strip().upper() == "Y" else 2) for r in cur.fetchall()}
     cnt = 0
-    for row in rows:
-        menu_id = (row.get("menu_id") or "").strip()
-        if not menu_id:
-            continue
-        hidden = row.get("hidden", "N")
-        excel_off = row.get("excel_off", "N")
-        # 둘 다 N이면 제한 없음 → row 불필요
-        if hidden != "Y" and excel_off != "Y":
-            continue
-        # [CCSFG] PB 규약: live_yn='Y' = 숨김 (PB w_sct_dp_cret 저장, uo_menu 조회, menu_db.fetch_menus 와 동일).
-        #   webCC 원본은 반대('N'=숨김)로 저장해 메뉴 트리와 어긋났다 → 엑셀만 막은 메뉴가 트리에서 사라짐.
-        live_yn = "Y" if hidden == "Y" else "N"
-        file_save_yn = "N" if excel_off == "Y" else "Y"
-        cur.execute("""
-            INSERT INTO security_display
-                   (h_id, sct_id, sctd_menu_nm, live_yn,
-                    sctd_file_save_yn, cret_usrid, cret_dt)
-            VALUES (?, ?, ?, ?,
-                    ?, ?, ?)
-        """, (
-            h_id, sct_id, menu_id, live_yn,
-            file_save_yn, username, now,
-        ))
-        cnt += 1
-
-    conn.commit()
+    try:
+        cur.execute("DELETE FROM security_display WHERE h_id = ? AND sct_id = ?", (h_id, sct_id))
+        for row in rows:
+            menu_id = (row.get("menu_id") or "").strip()
+            if not menu_id:
+                continue
+            hidden = row.get("hidden", "N") == "Y"
+            excel_off = row.get("excel_off", "N") == "Y"
+            if not hidden and not excel_off:
+                continue   # 제한 없음 → 행 없음 (PB 와 같음)
+            if hidden:
+                live_yn, st, file_save_yn = "Y", "N", None
+            else:
+                live_yn, st, file_save_yn = "N", "Y", "N"
+            cur.execute("""
+                INSERT INTO security_display
+                       (h_id, sct_id, sctd_menu_nm, sctd_st, sctd_lv, live_yn,
+                        sctd_file_save_yn, cret_usrid, cret_dt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (h_id, sct_id, menu_id, st, lv.get(menu_id, 2), live_yn, file_save_yn, username, now))
+            cnt += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return cnt
 
 
@@ -118,8 +121,8 @@ def save_sct_dp(conn: pyodbc.Connection, h_id: str, sct_id: str,
 def fetch_sct_list(conn: pyodbc.Connection, h_id: str) -> list:
     cur = conn.cursor()
     cur.execute("""
-        SELECT sct_id, sct_nm, live_yn, if_id, memo, info,
-               sort_no, cret_usrid, cret_dt, mod_usrid, mod_dt
+        SELECT sct_id, sct_nm, live_yn, ISNULL(sct_mdi_file_save_yn, 'Y') AS sct_mdi_file_save_yn,
+               if_id, memo, info, sort_no, cret_usrid, cret_dt, mod_usrid, mod_dt
           FROM security WITH(NOLOCK)
          WHERE h_id = ?
          ORDER BY sort_no, sct_id
@@ -130,62 +133,64 @@ def fetch_sct_list(conn: pyodbc.Connection, h_id: str) -> list:
 # ──────────────────────────────────────────────
 # [Tab2] 보안그룹 저장 (INSERT/UPDATE)
 # ──────────────────────────────────────────────
+# 글자 한도(바이트) = sys.columns SECURITY varchar — 화면 maxBytes 와 같게
+SCT_BYTES = {"sct_id": (10, "ID"), "sct_nm": (50, "보안 그룹 명칭"), "if_id": (20, "연동 ID"), "memo": (200, "Memo")}
+
+
 def save_sct_rows(conn: pyodbc.Connection, h_id: str,
                   rows: list, username: str) -> dict:
+    """PB tabpage_2 dw_2(d_security_cret) Update — [CCSFG 2026-11-13] '메인화면 파일저장'(sct_mdi_file_save_yn) 칸 추가,
+    글자 길이·순서 숫자 확인, ID 중복 확인, 오류면 되돌림"""
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    inserted = 0
-    updated = 0
-
-    for row in rows:
-        sct_id = (row.get("sct_id") or "").strip()
-        if not sct_id:
-            continue
-
-        is_new = row.get("_new", False)
-
-        if is_new:
-            cur.execute("""
-                INSERT INTO security (h_id, sct_id, sct_nm, live_yn,
-                                      if_id, memo, info, sort_no,
-                                      cret_usrid, cret_dt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                h_id, sct_id,
-                row.get("sct_nm", ""),
-                row.get("live_yn", "Y"),
-                row.get("if_id", ""),
-                row.get("memo", ""),
-                row.get("info", ""),
-                row.get("sort_no", 0),
-                username, now,
-            ))
-            inserted += 1
-        else:
-            cur.execute("""
-                UPDATE security
-                   SET sct_nm    = ?,
-                       live_yn   = ?,
-                       if_id     = ?,
-                       memo      = ?,
-                       info      = ?,
-                       sort_no   = ?,
-                       mod_usrid = ?,
-                       mod_dt    = ?
-                 WHERE h_id = ? AND sct_id = ?
-            """, (
-                row.get("sct_nm", ""),
-                row.get("live_yn", "Y"),
-                row.get("if_id", ""),
-                row.get("memo", ""),
-                row.get("info", ""),
-                row.get("sort_no", 0),
-                username, now,
-                h_id, sct_id,
-            ))
-            updated += 1
-
-    conn.commit()
+    inserted = updated = 0
+    cur.execute("SELECT sct_id FROM security WITH(NOLOCK) WHERE h_id = ?", (h_id,))
+    have = {(r[0] or "").strip() for r in cur.fetchall()}
+    seen = set()
+    try:
+        for i, row in enumerate(rows, 1):
+            sct_id = (row.get("sct_id") or "").strip()
+            if not sct_id:
+                raise ValueError("보안그룹ID를 입력하세요.")
+            if not (row.get("sct_nm") or "").strip():
+                raise ValueError("보안그룹명을 입력하세요.")
+            is_new = bool(row.get("_new"))
+            if sct_id in seen or (is_new and sct_id in have):
+                raise ValueError(f"ID '{sct_id}' 는 이미 있습니다. 다른 ID 를 넣으세요.")
+            seen.add(sct_id)
+            v = {k: (str(row.get(k) or "").strip() or None) for k in ("sct_nm", "if_id", "memo")}
+            check_varchar_bytes([(lb, sct_id if k == "sct_id" else v.get(k), n) for k, (n, lb) in SCT_BYTES.items()])
+            s = str(row.get("sort_no") if row.get("sort_no") is not None else "").replace(",", "").strip()
+            try:
+                sort_no = int(float(s)) if s else None
+            except ValueError:
+                raise ValueError("순서는 숫자로 입력하세요.") from None
+            if sort_no is not None and abs(sort_no) > 32767:
+                raise ValueError("순서 값이 너무 큽니다.")
+            live = "N" if row.get("live_yn") == "N" else "Y"
+            mdi = "N" if row.get("sct_mdi_file_save_yn") == "N" else "Y"
+            if is_new:
+                cur.execute("""
+                    INSERT INTO security (h_id, sct_id, sct_nm, live_yn, sct_mdi_file_save_yn,
+                                          if_id, memo, info, sort_no, cret_usrid, cret_dt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (h_id, sct_id, v["sct_nm"], live, mdi, v["if_id"], v["memo"],
+                      (str(row.get("info") or "").strip() or None), sort_no, username, now))
+                inserted += 1
+            else:
+                cur.execute("""
+                    UPDATE security
+                       SET sct_nm = ?, live_yn = ?, sct_mdi_file_save_yn = ?, if_id = ?, memo = ?, sort_no = ?,
+                           mod_usrid = ?, mod_dt = ?
+                     WHERE h_id = ? AND sct_id = ?
+                """, (v["sct_nm"], live, mdi, v["if_id"], v["memo"], sort_no, username, now, h_id, sct_id))
+                if cur.rowcount != 1:
+                    raise ValueError(f"ID '{sct_id}' 자료가 없습니다. 다시 조회하세요.")
+                updated += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return {"inserted": inserted, "updated": updated}
 
 
@@ -194,13 +199,13 @@ def save_sct_rows(conn: pyodbc.Connection, h_id: str,
 # ──────────────────────────────────────────────
 def delete_sct(conn: pyodbc.Connection, h_id: str, sct_id: str) -> int:
     cur = conn.cursor()
-    # SECURITY_DISPLAY 매칭도 함께 삭제
-    cur.execute("""
-        DELETE FROM security_display WHERE h_id = ? AND sct_id = ?
-    """, (h_id, sct_id))
-    cur.execute("""
-        DELETE FROM security WHERE h_id = ? AND sct_id = ?
-    """, (h_id, sct_id))
-    cnt = cur.rowcount
-    conn.commit()
+    try:
+        # SECURITY_DISPLAY 매칭도 함께 삭제 (webCC — PB 는 그룹 행만 지움)
+        cur.execute("DELETE FROM security_display WHERE h_id = ? AND sct_id = ?", (h_id, sct_id))
+        cur.execute("DELETE FROM security WHERE h_id = ? AND sct_id = ?", (h_id, sct_id))
+        cnt = cur.rowcount
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     return cnt

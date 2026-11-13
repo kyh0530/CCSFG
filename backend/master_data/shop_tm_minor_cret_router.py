@@ -1,131 +1,68 @@
 """
-시간대 소분류 등록 - FastAPI 라우터
-/api/shop-tm-minor-cret 경로
-shop_tm_minor 테이블 CRUD + 다매장 분배
+shop_tm_minor_cret_router.py  –  기본환경관리 > 시간대 등록 API (PB w_shop_tm_minor_cret 그대로)  [CCSFG 2026-11-12 다시 만듦]
+  GET  /api/shop-tm-minor-cret/tab?tab=tm|mr&h_id&s_id&live   조회 (tm 시간 관리 · mr 시간 분류 관리)
+  POST /api/shop-tm-minor-cret/save    {tab, h_id, s_id, rows}  새 줄(_new)·고친 줄
+  POST /api/shop-tm-minor-cret/delete  {tab, h_id, s_id, row}   저장된 줄 지우기
+DB: shop_tm_minor_cret_db.py · 권한: 관리자 A·본사 H 계정(+ CC 계정)만 (PB open) + 계정 범위
+(예전 webCC API /list·/shop-sel·/distribute(매장 분배)는 PB 에 없는 기능이라 없앰 — PB 는 브랜드 공통 'ALL' 만)
 """
+
 import pyodbc
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
-from typing import List
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 
-from common_db import get_db
-from master_data.shop_tm_minor_cret_db import (
-    fetch_list, fetch_shop_sel_list,
-    save_shop_tm_minor, distribute_to_shops, delete_shop_tm_minor,
-)
+from common_db import check_session_scope, get_db, is_cc_user
+from master_data.shop_tm_minor_cret_db import DW, delete, fetch_tab, save
 
-router = APIRouter(prefix="/api/shop-tm-minor-cret", tags=["시간대소분류등록"])
+router = APIRouter(prefix="/api/shop-tm-minor-cret", tags=["시간대 등록"])
 
 
-def _get_username(request: Request) -> str:
-    from main import _get_current_session
+def _session(request: Request, tab: str, h_id: str, s_id: str) -> dict:
+    from main import _get_current_session   # 순환 참조 방지
     session = _get_current_session(request)
     if not session:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return session.get("username", "")
+    if not (is_cc_user(session) or str(session.get("ccu_st") or "") in ("A", "H")):
+        raise HTTPException(status_code=403, detail="사용 권한이 없습니다.")   # PB open f_msg(201)
+    if tab not in DW:
+        raise HTTPException(status_code=400, detail="탭 값 오류")
+    if not h_id:
+        raise HTTPException(status_code=400, detail="본사를 선택하세요.")
+    if not s_id:
+        raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")
+    check_session_scope(session, h_id, s_id, "ALL")
+    return session
 
 
-# ── 목록 조회 ──
-@router.get("/list")
-def get_list(
-    request: Request,
-    h_id:    str = Query(...,  description="본사 ID"),
-    s_id:    str = Query(...,  description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
-    live_yn: str = Query("N",   description="전체조회 Y/N"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
+@router.get("/tab")
+def get_tab(request: Request, tab: str = Query(..., description="tm 시간 관리 · mr 시간 분류 관리"),
+            h_id: str = Query(..., description="본사 ID"), s_id: str = Query(..., description="브랜드 ID"),
+            live: str = Query("Y", description="전체조회 Y/N (PB 기본 체크)"), conn: pyodbc.Connection = Depends(get_db)):
+    _session(request, tab, h_id, s_id)
     try:
-        return fetch_list(conn, h_id, s_id, shop_id, live_yn)
+        return fetch_tab(conn, tab, h_id, s_id, "Y" if live == "Y" else "N")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 
 
-# ── 매장 선택 목록 ──
-@router.get("/shop-sel")
-def get_shop_sel_list(
-    request: Request,
-    h_id: str = Query(..., description="본사 ID"),
-    s_id: str = Query(..., description="브랜드 ID"),
-    b_id: str = Query("",  description="지사 ID"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
-    try:
-        return fetch_shop_sel_list(conn, h_id, s_id, b_id)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"매장 목록 조회 오류: {e}") from e
-
-
-# ── 저장 ──
-class SaveRequest(BaseModel):
-    rows: List[dict]
-
-
 @router.post("/save")
-def save(
-    request: Request,
-    body: SaveRequest,
-    h_id:    str = Query(...,   description="본사 ID"),
-    s_id:    str = Query(...,   description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    username = _get_username(request)
-    if not body.rows:
-        raise HTTPException(status_code=400, detail="저장할 데이터가 없습니다.")
+def post_save(request: Request, body: dict = Body(...), conn: pyodbc.Connection = Depends(get_db)):
+    tab, h_id, s_id = str(body.get("tab") or ""), str(body.get("h_id") or ""), str(body.get("s_id") or "")
+    session = _session(request, tab, h_id, s_id)
     try:
-        return save_shop_tm_minor(conn, h_id, s_id, shop_id, body.rows, username)
+        return save(conn, tab, h_id, s_id, list(body.get("rows") or []), session.get("username", ""))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e
 
 
-# ── 다매장 분배 ──
-class DistributeRequest(BaseModel):
-    target_shop_ids: List[str]
-    rows: List[dict]
-
-
-@router.post("/distribute")
-def distribute(
-    request: Request,
-    body: DistributeRequest,
-    h_id: str = Query(..., description="본사 ID"),
-    s_id: str = Query(..., description="브랜드 ID"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    username = _get_username(request)
-    if not body.target_shop_ids:
-        raise HTTPException(status_code=400, detail="대상 매장을 선택하세요.")
-    if not body.rows:
-        raise HTTPException(status_code=400, detail="분배할 데이터가 없습니다.")
-    try:
-        return distribute_to_shops(conn, h_id, s_id, body.target_shop_ids, body.rows, username)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"분배 오류: {e}") from e
-
-
-# ── 삭제 ──
-class DeleteRequest(BaseModel):
-    tmmr_id: str
-
-
 @router.post("/delete")
-def delete(
-    request: Request,
-    body: DeleteRequest,
-    h_id:    str = Query(...,   description="본사 ID"),
-    s_id:    str = Query(...,   description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
-    if not body.tmmr_id:
-        raise HTTPException(status_code=400, detail="삭제할 ID가 없습니다.")
+def post_delete(request: Request, body: dict = Body(...), conn: pyodbc.Connection = Depends(get_db)):
+    tab, h_id, s_id = str(body.get("tab") or ""), str(body.get("h_id") or ""), str(body.get("s_id") or "")
+    _session(request, tab, h_id, s_id)
     try:
-        return delete_shop_tm_minor(conn, h_id, s_id, shop_id, body.tmmr_id)
+        return delete(conn, tab, h_id, s_id, dict(body.get("row") or {}))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"삭제 오류: {e}") from e

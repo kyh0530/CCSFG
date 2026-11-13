@@ -660,6 +660,9 @@ const MDI = ({ user, onLogout }) => {
             children: (p.children || []).filter(c => !CC_ONLY_MENUS.has(c.id)),
           })).filter(p => p.children?.length > 0 || !p.parent_yn);
         }
+        // [CCSFG 2026-11-13 사용자 지시] 하위 메뉴가 모두 '미사용'(ccsfgMenuMap.CCSFG_UNUSED_MENUS)인 대메뉴는 왼쪽 메뉴에서 숨김
+        //   (예: 수발주관리HQ). 하위 메뉴가 하나라도 사용이면 그대로 보이고, 미사용 메뉴는 지금처럼 '미사용' 표시.
+        menuData = menuData.filter(p => !(p.children?.length && p.children.every(c => CCSFG_UNUSED_MENUS.has(c.id))));
         setMenus(menuData);
       } catch (err) {
         console.error("메뉴 로드 실패:", err);

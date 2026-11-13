@@ -23,17 +23,17 @@ const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) 
 
 /* ── 프린터상품 그리드 컬럼 (d_pos_printer_gd_cret visible 기반) ── */
 const PRT_GD_COLUMNS = [
-  { key: 'pprt_id',      label: '프린터ID',          width: 90 },
+  { key: 'pprt_id',      label: '프린터명',          width: 90 },
   { key: 'ppg_no',       label: 'Key',              width: 60, type: 'num', noSum: true },
   { key: 'gd_id',        label: '상품 ID',           width: 90 },
-  { key: 'goods_gd_nm',  label: '기본 상품명',        width: 160 },
-  { key: 'ppg_gd_nm',    label: '표시 상품명(프린터)', width: 180, editable: true },
+  { key: 'goods_gd_nm',  label: '기본 출력 상품명',        width: 160 },
+  { key: 'ppg_gd_nm',    label: '출력 상품명(변경시)', width: 180, editable: true },
   { key: 'live_yn',      label: '사용',              width: 55, align: 'center', type: 'checkbox' },
   { key: 'shop_id',      label: '매장 ID',           width: 80 },
   { key: 'cret_usrid',   label: '등록ID',            width: 80 },
-  { key: 'cret_dt',      label: '등록일자',           width: 150, align: 'center', format: dtFmt },
+  { key: 'cret_dt',      label: '등록일',           width: 150, align: 'center', format: dtFmt },
   { key: 'mod_usrid',    label: '수정ID',            width: 80 },
-  { key: 'mod_dt',       label: '수정일자',           width: 150, align: 'center', format: dtFmt },
+  { key: 'mod_dt',       label: '수정일',           width: 150, align: 'center', format: dtFmt },
 ];
 
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 240 };
@@ -372,7 +372,7 @@ const PrinterGdCret = ({ user, onClose }) => {
               checked={liveYn}
               onChange={e => setLiveYn(e.target.checked)}
             />
-            사용안함 포함
+            전체조회
           </label>
 
           {/* + 상품 추가 */}

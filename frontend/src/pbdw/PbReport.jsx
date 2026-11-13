@@ -18,7 +18,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compile, evaluate } from './pbExpr';
-import { pbFormat } from './pbFormat';
+import { pbFormat, pbEditMask } from './pbFormat';
 import { isNonSumCol, isNonSumExpr } from '../sumRule';
 import PbGraph from './PbGraph';
 import { printReport, reportToExcel, htmlTableToExcel } from './pbPrint';
@@ -260,6 +260,8 @@ const cellText = (m, o, r) => {
     }
     const map = m.colValues[name] || m.dddw[name];
     if (map && v != null) { const d = map[String(v).trim()] ?? map[v]; if (d !== undefined) return d; }
+    // [CCSFG 2026-11-12] 글자 칸 편집 마스크 (PB editmask.mask — 예: '090000' → '09:00:00'). 숫자·날짜 칸은 format 을 따른다
+    if (o['editmask.mask'] && /^(char|varchar|string)/i.test(String(m.colTypes[name] || ''))) return pbEditMask(v, o['editmask.mask']);
     return pbFormat(v, m.attr(o, 'format', r), m.colTypes[name]);
   }
   if (o.type === 'compute') {
@@ -479,9 +481,10 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
  *          onDblClick(row, 칸이름): 목록·체크·날짜·시각 칸 더블클릭 (글자 칸은 cols 에 dbl: true 인 칸만 — 2026-11-06 DepartmentEntryCret) — PB doubleclicked '이 줄부터 끝까지 같은 값' (2026-10-27, 사용: SuserSalaryAnalysis)
  *  - onRowClick(row) · selected(row) → 줄 고르기·강조 (PB GetRow) — 엑셀로 내보낼 때는 edit·선택 모두 빠짐
  *  - onCellClick(row, 칸이름) → PB clicked 의 dwo.name 처럼 누른 칸 (2026-10-27, 사용: SuwCret 월별 근태 코드 찍기)
+ *  - onCellDblClick(row, 칸이름) → 입력 칸이 아닌 칸 더블클릭 (PB doubleclicked dwo.name, 2026-11-10 사용: DepartmentFixedPickDialog '+'·'-')
  *  - 칸 배경·글자색이 PB 계산식(background.color / color 식)이면 줄마다 그 색으로 그린다(고정 색 칸은 전처럼) — 근태 코드 색 등
  */
-const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: rowActionIn, forExport, edit: editIn, onRowClick, selected, onCellClick }) => {
+const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: rowActionIn, forExport, edit: editIn, onRowClick, selected, onCellClick, onCellDblClick }) => {
   const rowAction = forExport ? undefined : rowActionIn;   // 엑셀로 내보낼 때는 줄 버튼 칸 없음
   const edit = forExport ? undefined : editIn;
   const m = useMemo(() => makeModel(spec, data, {}), [spec, data]);
@@ -608,6 +611,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
               const ckey = c.type === 'column' ? String(c.column || c.name).toLowerCase() : c.name;
               return <td key={i} title={typeof t === 'string' && t.length > 12 ? t : undefined}
                 onClick={onCellClick && !forExport ? () => onCellClick(fm.rows[k], ckey) : undefined}
+                onDoubleClick={onCellDblClick && !forExport ? () => onCellDblClick(fm.rows[k], ckey) : undefined}
                 style={{ ...td, textAlign: alignOf(c), overflow: 'hidden', textOverflow: 'ellipsis', minWidth: PX_X(c.width), maxWidth: maxW(c),
                   ...(bg ? { background: bg } : {}), ...(fg ? { color: fg } : {}),
                   cursor: (onRowClick || onCellClick) && !forExport ? 'pointer' : undefined }}>{t}</td>;

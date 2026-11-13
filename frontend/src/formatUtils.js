@@ -92,6 +92,13 @@ export const pbColorToCss = (c) => {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 };
 
+/** '#rrggbb' → PB 색 숫자(BGR = r + g×256 + b×65536) — pbColorToCss 의 반대 [CCSFG 2026-11-12, 사용: SuserWorkSkdCret 바탕색·글씨색] */
+export const cssToPbColor = (hex) => {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''));
+  if (!m) return null;
+  return parseInt(m[1], 16) + parseInt(m[2], 16) * 256 + parseInt(m[3], 16) * 65536;
+};
+
 /**
  * 달러 금액 (AI 사용 비용 등, 소수 자릿수 지정)
  * @example fmtUsd(0.012345) → '$0.0123'

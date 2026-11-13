@@ -4,7 +4,9 @@
  *
  * rb_1(세트상품): 좌측 상품목록 + 우측 마스터(세트상품) / 하단 상세(세트구성)
  *   + 즐겨찾기 패널 (cbx_1 토글, rb_3~7으로 번호 선택, cb_1으로 적용)
- * rb_2(기타): 특상 소분류 관리 (goods_special_minor CRUD)
+ * rb_2(분류등록): 특상 소분류 관리 (goods_special_minor CRUD)
+ * [CCSFG 2026-11-12] PB 조리 방식·하위·옵션 상품 탭은 PB 에서도 숨긴 탭(visible=false) → 옮기지 않음.
+ *   칸 이름·순서·'전체조회'(기본 체크) 를 PB 에 맞춤. 즐겨찾기 패널은 webCC 기능(PB SFG 에 없음)
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -52,30 +54,26 @@ const GOODS_LEFT_COLS = [
   { key: 'gd_uc',   label: '단가',  width: 70, type: 'num', noSum: true },
 ];
 
-/* ── 세트 마스터 컬럼 (dw_1 = d_goods_spl_mst_rtv) ── */
+/* ── 세트 마스터 컬럼 (dw_1 = d_goods_spl_mst_rtv) — PB 보이는 칸·이름·순서 그대로 (2026-11-12) ── */
 const SPL_MASTER_COLS = [
   { key: 'gd_id',     label: 'ID',    width: 80, align: 'center' },
-  { key: 'gd_nm',     label: '상품명',  width: 200 },
-  { key: 'gd_uc',     label: '단가',   width: 80, type: 'num', noSum: true },
-  { key: 'gdmr_nm',   label: '소분류',  width: 100 },
-  { key: 'gdtmr_nm',  label: '가상분류', width: 100 },
+  { key: 'gd_nm',     label: '상품 명칭',  width: 200 },
   { key: 'gd_spl_st', label: '구분',   width: 80, align: 'center', format: (v) => v === 'S' ? '세트상품' : v === 'C' ? '코스상품' : v },
 ];
 
-/* ── 세트 구성 상세 컬럼 (dw_1_1 = d_goods_special_cret) ── */
+/* ── 세트 구성 상세 컬럼 (dw_1_1 = d_goods_special_cret) — PB 보이는 칸·이름·순서 그대로 (2026-11-12)
+   PB 에서 숨긴 칸: gds_bs_sub_yn(자동 주문 수량 ≠ 0 이면 'Y', autoFlags) · gds_kd_qty(수량, 기본 1) — 값은 그대로 저장 ── */
 const SPL_DETAIL_COLS = [
   { key: 'gds_id',       label: 'ID',          width: 80, align: 'center' },
-  { key: 'gds_nm',       label: '구성 상품명',   width: 150, editable: true },
+  { key: 'gds_nm',       label: '명칭',        width: 150, editable: true },
   { key: 'gdsmr_id',     label: '세트 분류',    width: 120, type: 'select', editable: true },
-  { key: 'gds_uc',       label: '세트 단가',    width: 80, type: 'num', editable: true, noSum: true },
-  { key: 'gds_bs_yn',    label: '기본',         width: 50, align: 'center', type: 'checkbox' },
-  { key: 'gds_bs_sub_yn',  label: '자동주문',   width: 60, align: 'center', type: 'checkbox' },
-  { key: 'gds_bs_sub_qty', label: '자동주문수량',   width: 70, type: 'num', editable: true, noSum: true },
-  { key: 'gds_kd_qty',   label: '수량',         width: 50, type: 'num', editable: true, noSum: true },
   { key: 'live_yn',      label: '사용',         width: 50, align: 'center', type: 'checkbox' },
   { key: 'sort_no',      label: '순서',         width: 50, type: 'num', align: 'center', noSum: true, editable: true,
     headerTitle: '숫자가 작을수록 위로 옵니다.\n같은 세트 분류 안에서만 적용됩니다.\n행을 끌어 옮기거나 숫자를 직접 입력할 수 있습니다.' },
-  { key: 'gds_prt_nm',   label: '영수증 출력명', width: 120, editable: true },
+  { key: 'gds_prt_nm',   label: '상품 출력명(주방)', width: 130, editable: true },
+  { key: 'gds_bs_yn',    label: '메인 수량',     width: 64, align: 'center', type: 'checkbox' },
+  { key: 'gds_bs_sub_qty', label: '자동 주문 수량', width: 90, type: 'num', editable: true, noSum: true },
+  { key: 'gds_uc',       label: '추가 금액',     width: 80, type: 'num', editable: true, noSum: true },
   { key: 'cret_usrid',   label: '등록ID',       width: 70, align: 'center', cellStyle: grayStyle },
   { key: 'cret_dt',      label: '등록일',       width: 130, align: 'center', format: dtFmt, cellStyle: grayStyle },
   { key: 'mod_usrid',    label: '수정ID',       width: 70, align: 'center', cellStyle: grayStyle },
@@ -109,7 +107,7 @@ const SPL_MINOR_COLS = [
     headerTitle: '제한 수량 1인 경우 상품 선택 기능' },
   { key: 'gdsmr_one_odr_chk_yn', label: '상품별수량 1개만', width: 110, align: 'center', type: 'checkbox',
     headerTitle: '키오스크, 태블릿 전용 옵션\n분류에 속한 상품은 1개 수량만 가능\n제한수량이 1인 경우 사용 금지' },
-  { key: 'if_id', label: '필수선택', width: 80, align: 'center', type: 'checkbox',
+  { key: 'if_id', label: '테블릿연동 메인분류', width: 120, align: 'center', type: 'checkbox',
     checkedValue: 'M', uncheckedValue: 'S',
     headerTitle: '태블릿·QR 연동 전용 옵션\n체크 시 해당 분류는 필수 선택 그룹으로 동작합니다.\n분류에 상품이 1개인 경우 화면에 노출되지 않으며,\n세트상품은 1개의 필수선택 분류만 가질 수 있습니다.' },
   { key: 'cret_usrid', label: '등록ID', width: 70, align: 'center' },
@@ -272,7 +270,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   }, [masterPct]);
 
   const [mode, setMode] = useState('set'); // 'set'=rb_1(세트상품), 'etc'=rb_2(기타)
-  const [showLiveOnly, setShowLiveOnly] = useState(true);
+  const [showAll, setShowAll] = useState(true);   // PB cbx_live '전체조회'(기본 체크) — 체크 풀면 사용 중인 줄만
   const [selectedMinorIdx, setSelectedMinorIdx] = useState(-1);
   const uidRef = useRef(0);
 
@@ -480,7 +478,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
     searchCtrlRef.current = ctrl;
     const opts = { signal: ctrl.signal };
     const p = { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id };
-    const liveYn = showLiveOnly ? 'Y' : 'N';
+    const liveYn = showAll ? 'N' : 'Y';   // 서버 SQL: 'Y' = 사용 중만 (PB 는 반대 값이지만 결과 같음)
 
     setLoading(true);
     try {
@@ -1077,7 +1075,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
         >
           <div className="toolbar-radio-group">
             <label><input type="radio" name="mode" value="set"
-              checked={mode === 'set'} onChange={() => setMode('set')} /><span>세트상품</span></label>
+              checked={mode === 'set'} onChange={() => setMode('set')} /><span>상품등록</span></label>
             <label><input type="radio" name="mode" value="etc"
               checked={mode === 'etc'} onChange={() => setMode('etc')} /><span>분류등록</span></label>
           </div>
@@ -1233,9 +1231,9 @@ const GoodsAddFctCret = ({ user, onClose }) => {
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flexShrink: 0 }}>
                     <label style={{ ...NOWRAP, display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
-                      <input type="checkbox" checked={showLiveOnly}
-                        onChange={e => setShowLiveOnly(e.target.checked)} />
-                      사용만
+                      <input type="checkbox" checked={showAll}
+                        onChange={e => setShowAll(e.target.checked)} />
+                      전체조회
                     </label>
                     <div style={{ width: 1, height: 12, background: '#d1d5db' }} />
                     <span style={{ ...NOWRAP, fontSize: 11, color: '#555' }}>즐겨찾기</span>
@@ -1327,9 +1325,9 @@ const GoodsAddFctCret = ({ user, onClose }) => {
               borderRadius: '10px 10px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span>특상 소분류 목록</span>
               <label style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, color: '#555', cursor: 'pointer', userSelect: 'none' }}>
-                <input type="checkbox" checked={showLiveOnly}
-                  onChange={e => setShowLiveOnly(e.target.checked)} />
-                사용만
+                <input type="checkbox" checked={showAll}
+                  onChange={e => setShowAll(e.target.checked)} />
+                전체조회
               </label>
             </div>
             <div ref={minorGridRef} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

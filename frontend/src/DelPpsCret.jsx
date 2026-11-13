@@ -36,9 +36,9 @@ const PPS_BASE_COLUMNS = [
   { key: 'sort_no',   label: '순서',    width: 60,  type: 'num', editable: true, noSum: true },
   { key: 'memo',      label: 'Memo',    width: 200, editable: true },
   { key: 'cret_usrid', label: '등록ID', width: 80 },
-  { key: 'cret_dt',   label: '등록일',  width: 130, align: 'center', format: dtFmt },
+  { key: 'cret_dt',   label: '등록일시',  width: 130, align: 'center', format: dtFmt },
   { key: 'mod_usrid', label: '수정ID',  width: 80 },
-  { key: 'mod_dt',    label: '수정일',  width: 130, align: 'center', format: dtFmt },
+  { key: 'mod_dt',    label: '수정일시',  width: 130, align: 'center', format: dtFmt },
 ];
 
 /* ── 세부분류(del_pps_minor) 컬럼 ── */
@@ -530,8 +530,8 @@ const DelPpsCret = ({ user, onClose }) => {
             display: 'flex', borderBottom: '2px solid #c7d2fe', padding: '4px 4px 0', background: '#f8faff',
           }}>
             {[
-              { key: 'pps',   label: '취소·반품 원인' },
-              { key: 'minor', label: '취소·반품 세부분류' },
+              { key: 'pps',   label: '취소, 반품' },
+              { key: 'minor', label: '취소, 반품 분류' },
             ].map(t => (
               <button
                 key={t.key}

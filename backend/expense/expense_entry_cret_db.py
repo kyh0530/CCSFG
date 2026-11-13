@@ -92,7 +92,8 @@ def fetch_entry_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str
            e.epse_amt, e.epse_tax_amt, e.epse_real_amt,
            e.epse_trd_nm, e.epse_trd_biz_no, e.memo,
            e.pos_id, ISNULL(e.epse_sys_st, 'N') AS epse_sys_st,
-           e.cret_usrid, e.cret_dt, e.mod_usrid, e.mod_dt
+           e.cret_usrid, e.cret_dt, e.mod_usrid, e.mod_dt,
+           ISNULL(e.iff_no, 0) AS iff_no   -- [CCSFG] 첨부파일 (IF_FTP, 공용 첨부 창)
       FROM expense_entry e WITH(NOLOCK)
       LEFT JOIN shop s WITH(NOLOCK)
              ON s.h_id = e.h_id AND s.s_id = e.s_id AND s.shop_id = e.shop_id
@@ -296,12 +297,24 @@ def save_entries(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 _insert(cur, h_id, s_id, b_id, shop_id, eps_no, v, pos_id, username)
                 inserted += 1
             elif v['bsn_dt'] != orig_dt:
+                # [CCSFG 2026-11-09] 일자를 바꾸면 새 번호로 다시 넣는다 → 첨부파일 번호(IFF_NO)를 새 줄로 옮긴다
+                cur.execute("""
+                    SELECT iff_no FROM expense_entry WITH(NOLOCK)
+                     WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ? AND eps_no = ?
+                """, (h_id, s_id, shop_id, orig_dt, orig_no))
+                old = cur.fetchone()
+                old_iff = old[0] if old else None
                 cur.execute("""
                     DELETE FROM expense_entry
                      WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ? AND eps_no = ?
                 """, (h_id, s_id, shop_id, orig_dt, orig_no))
                 eps_no = _alloc_eps_no(cur, h_id, s_id, shop_id, v['bsn_dt'], no_cache)
                 _insert(cur, h_id, s_id, b_id, shop_id, eps_no, v, pos_id, username)
+                if old_iff:
+                    cur.execute("""
+                        UPDATE expense_entry SET iff_no = ?
+                         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ? AND eps_no = ?
+                    """, (old_iff, h_id, s_id, shop_id, v['bsn_dt'], eps_no))
                 updated += 1
             else:
                 cur.execute("""

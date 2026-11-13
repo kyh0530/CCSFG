@@ -1,403 +1,205 @@
 /**
- * 시간대 소분류 등록 (ShopTmMinorCret.jsx)
- * PB w_shop_tm_minor_cret 변환 (Tab2: 시간대 소분류 등록)
+ * ShopTmMinorCret – 시간대 등록 (기본환경관리 > 시간대 등록)  [CCSFG 2026-11-12 PB 그대로 다시 만듦]
+ * PB 원본: w_shop_tm_minor_cret (ccenvmng.pbl, 창 제목 '마감 시간관리') / 메뉴 m_shop_tm_minor_cret
+ * API: backend/master_data/shop_tm_minor_cret_router.py (/api/shop-tm-minor-cret/tab · /save · /delete) · 양식 배치 /api/pbdw/specs
+ *   (예전 webCC 화면은 '시간 분류' 한 표 + 왼쪽 매장 선택·분배 — PB 에 없는 분배는 없앰, PB 는 브랜드 공통 'ALL' 만)
  *
- * 구조: 좌측 매장 선택 패널 + 우측 shop_tm_minor 그리드
- * ID 자동채번(001~998), 다매장 분배 지원
+ * 관리자 A·본사 H 계정만 (PB open: 아니면 '사용 권한이 없습니다.' 후 닫음)
+ * 탭 (PB 순서)
+ *  1 시간 관리 d_shop_tm_cret — ID·시간 명칭·시간 분류(목록)·시작·종료 시간(char(6), PB 마스크 ##:##:##)·사용·순서. 이름·분류 필수
+ *  2 시간 분류 관리 d_shop_tm_minor_cret — 이름 필수, 새 줄 ID 는 저장 때 자동 번호
+ *  위쪽 세부내역(PB cbx_visible, 기본 해제) = IF ID·Memo·Info·등록·수정 칸 보이기 · 전체조회(PB cbx_live, 기본 체크) = 사용 안 하는 줄도
+ *  삭제: 저장된 줄은 확인 뒤 바로 지움 (PB ue_delete → ue_save('D'))
  */
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PageToolbar from './PageToolbar';
-import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
-import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
+import ConfirmDialog from './ConfirmDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
+import { PbGrid } from './pbdw/PbReport';
+import { isCcUser } from './ccUser';
 
-const MENU_ID = 'm_shop_tm_minor_cret';
-
-const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) : '';
-
-/* ── 컬럼 정의 (d_shop_tm_minor_cret visible=1 기준) ── */
-const BASE_COLUMNS = [
-  { key: 'flag',       label: '분배',   width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'tmmr_id',   label: 'ID',     width: 80,  editable: true },
-  { key: 'tmmr_nm',   label: '시간대 소분류 명칭', width: 200, editable: true },
-  { key: 'live_yn',   label: '사용',   width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'sort_no',   label: '순서',   width: 60,  type: 'num', editable: true, noSum: true },
-  { key: 'if_id',     label: 'IF ID',  width: 100, editable: true },
-  { key: 'memo',      label: 'Memo',   width: 200, editable: true },
-  { key: 'cret_usrid', label: '등록ID', width: 80 },
-  { key: 'cret_dt',   label: '등록일', width: 130, align: 'center', format: dtFmt },
-  { key: 'mod_usrid', label: '수정ID', width: 80 },
-  { key: 'mod_dt',    label: '수정일', width: 130, align: 'center', format: dtFmt },
-];
-
-/* ── 매장 선택 컬럼 ── */
-const SHOP_COLUMNS = [
-  { key: 'use_yn',  label: '등록', width: 50, align: 'center', type: 'checkbox' },
-  { key: 'shop_nm', label: '매장명', width: 130 },
-  { key: 'shop_id', label: '매장ID', width: 70 },
-];
+const DW = { tm: 'd_shop_tm_cret', mr: 'd_shop_tm_minor_cret' };
+const TABS = [['tm', '시간 관리'], ['mr', '시간 분류 관리']];
+const DETAIL = ['if_id', 'memo', 'info', 'cret_usrid', 'cret_dt', 'mod_usrid', 'mod_dt'];   // PB cbx_visible 이 켜고 끄는 칸
+const post = (url, body) => apiFetchRaw(url, null, { method: 'POST', body: JSON.stringify(body) });
+/** char(6) 'HHMMSS' → 'HH:MM:SS' (시각 입력 칸용 — 서버가 다시 'HHMMSS' 로) */
+const hms = (v) => { const s = String(v ?? '').trim(); return /^\d{6}$/.test(s) ? `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4)}` : s; };
+// 입력 칸 — 글자 한도 = varchar 바이트 (SRD 칸 길이 · writecheck sys.columns, 서버 shop_tm_minor_cret_db 와 같게)
+const COMMON_EDIT = { live_yn: { check: true }, sort_no: { num: true }, if_id: { maxBytes: 20 }, memo: { maxBytes: 200 }, info: { maxBytes: 200 } };
 
 const ShopTmMinorCret = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
-  const searchCtrlRef = useRef(null);
-  const uidRef = useRef(0);
-
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: user?.s_id || '',
-    b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
+    h_id: user?.h_id || '', s_id: user?.s_id || '', b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [showAll, setShowAll] = useState(true);  // PB cbx_live.checked=true (기본 사용중만)
+  const allowed = isCcUser(user) || ['A', 'H'].includes(user?.ccu_st);   // PB open
+  const [tab, setTab] = useState('tm');
+  const [live, setLive] = useState(true);       // PB cbx_live (기본 체크)
+  const [detail, setDetail] = useState(false);  // PB cbx_visible
+  const [specs, setSpecs] = useState({});
+  const [res, setRes] = useState({});
+  const [sel, setSel] = useState(null);
+  const uidRef = useRef(0);
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
-  const [alertMsg, setAlertMsg] = useState('');
-  const [alertType, setAlertType] = useState('info');
+  const closeConfirm = () => setConfirmDlg((p) => ({ ...p, show: false }));
+  const [loading, setLoading] = useState(false);
+  const [alertMsg, setAlertMsg] = useState(allowed ? '' : '사용 권한이 없습니다.');
+  const [alertType, setAlertType] = useState(allowed ? 'info' : 'warning');
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
-  const [data, setData] = useState([]);
-  const [selectedIdx, setSelectedIdx] = useState(-1);
-  const [shopData, setShopData] = useState([]);
-  const [shopPanelOpen, setShopPanelOpen] = useState(true);
+  const cur = res[tab] || null;
+  const curRef = useRef(null);
+  curRef.current = cur;
 
-  const filteredRef = useRef([]);
-
-  useEffect(() => { return () => { searchCtrlRef.current?.abort(); }; }, []);
-
-  const isShopSelected = filters.shop_id && filters.shop_id !== 'ALL';
-
-  /* ── 상단 브랜드/매장 변경 시 자동 재조회 ── */
-  const prevFiltersRef = useRef(filters);
   useEffect(() => {
-    const prev = prevFiltersRef.current;
-    prevFiltersRef.current = filters;
-    if (prev.s_id === filters.s_id && prev.shop_id === filters.shop_id) return;
-    if (!filters.s_id) return;
-    if (!searched && prev.s_id === filters.s_id) return;
-    doSearch();
-  }, [filters.s_id, filters.shop_id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /* ── _uid + 원본 ID 보존 ── */
-  const withUid = (rows) => (rows || []).map(r => ({
-    ...r, _uid: ++uidRef.current,
-    _orig_tmmr_id: r.tmmr_id || '',
-  }));
-
-  /* ── 조회 ── */
-  const doSearch = async () => {
-    if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
-
-    searchCtrlRef.current?.abort();
+    if (!allowed) return undefined;
     const ctrl = new AbortController();
-    searchCtrlRef.current = ctrl;
+    apiFetchRaw('/api/pbdw/specs', { dws: Object.values(DW).join(',') }, { signal: ctrl.signal })
+      .then((d) => d && setSpecs(d))
+      .catch((e) => { if (e?.name !== 'AbortError') showMsg('화면 구성 오류: ' + (e?.message || e), 'error'); });
+    return () => ctrl.abort();
+  }, [allowed]);
 
-    const params = {
-      h_id: filters.h_id, s_id: filters.s_id,
-      shop_id: filters.shop_id || 'ALL',
-      live_yn: showAll ? 'Y' : 'N',
-    };
-
+  const load = async (k = tab) => {
+    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
     setLoading(true);
     try {
-      const opts = { signal: ctrl.signal };
-      const [rows, shops] = await Promise.all([
-        apiFetchRaw('/api/shop-tm-minor-cret/list', params, opts),
-        apiFetchRaw('/api/shop-tm-minor-cret/shop-sel',
-          { h_id: filters.h_id, s_id: filters.s_id, b_id: filters.b_id }, opts),
-      ]);
-      setData(withUid(rows));
-      buildShopPanel(shops);
-      setSearched(true);
+      const d = await apiFetch('/api/shop-tm-minor-cret/tab', { tab: k, h_id: filters.h_id, s_id: filters.s_id, live: live ? 'Y' : 'N' });
+      if (!d) return;
+      // 원래 키 보관 (PB updatekeyinplace — ID 를 고쳐도 원래 ID 로 찾아 고침)
+      const rows = (d.rows || []).map((r) => ({ ...r, _uid: ++uidRef.current, _o_tm_id: r.tm_id, _o_tmmr_id: r.tmmr_id,
+        tm_fm_tm: hms(r.tm_fm_tm), tm_to_tm: hms(r.tm_to_tm) }))
+        // PB sort 'live_yn D sort_no A' (화면 정렬은 끔 — 새 줄이 맨 아래에 남게)
+        .sort((a, b) => String(b.live_yn || '').localeCompare(String(a.live_yn || '')) || (a.sort_no ?? -1e9) - (b.sort_no ?? -1e9));
+      setRes((p) => ({ ...p, [k]: { ...d, rows, _s_id: filters.s_id } }));
+      setSel(null);
     } catch (e) {
-      if (e.name === 'AbortError') return;
-      showMsg('조회 오류: ' + e.message, 'error');
+      showMsg('조회 오류: ' + (e?.message || e), 'error');
     } finally {
       setLoading(false);
     }
   };
 
-  /* ── 매장 패널 구성 ── */
-  const buildShopPanel = (shops) => {
-    if (isShopSelected) {
-      const sel = (shops || []).filter(s => s.shop_id === filters.shop_id);
-      setShopData(sel.map(s => ({ ...s, use_yn: 'Y' })));
-    } else {
-      const list = (shops || []).map(s => ({ ...s, use_yn: s.use_yn || 'N' }));
-      if (!list.some(s => s.shop_id === 'ALL')) {
-        list.unshift({ shop_id: 'ALL', shop_nm: '전체(ALL)', use_yn: 'Y' });
-      }
-      setShopData(list);
-    }
-  };
+  const setRows = (fn) => setRes((p) => ({ ...p, [tab]: { ...p[tab], rows: fn(p[tab]?.rows || []) } }));
+  const onChange = (row, k, v) => setRows((rows) => rows.map((r) => (r._uid === row._uid ? { ...r, [k]: v, _dirty: true } : r)));
 
-  /* ── 신규 행 ── */
+  // 세부내역: PB 가 숨겨 둔 Info 칸도 같이 보임 (Modify INFO.Visible)
+  const spec = useMemo(() => {
+    const s = specs[DW[tab]];
+    if (!s) return null;
+    return { ...s, sort: '', objects: s.objects.map((o) => (detail && ['info', 'info_t'].includes(o.name) ? { ...o, visible: '1' } : o)) };
+  }, [specs, tab, detail]);
+  const hide = detail ? [] : DETAIL;
+  const minorOpts = useMemo(() => (res.tm?.minors || []).map((m) => ({ value: m.tmmr_id, label: m.tmmr_nm })), [res.tm]);
+  const edit = useMemo(() => {
+    const cols = tab === 'tm'
+      ? { tm_id: { maxBytes: 10 }, tm_nm: { maxBytes: 50 }, tmmr_id: { options: minorOpts }, tm_fm_tm: { time: true }, tm_to_tm: { time: true }, ...COMMON_EDIT }
+      : { tmmr_id: { maxBytes: 10, when: (r) => !r._new }, tmmr_nm: { maxBytes: 50 }, ...COMMON_EDIT };
+    return { cols, onChange };
+  }, [tab, minorOpts]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lineOf = (uid) => (curRef.current?.rows || []).findIndex((r) => r._uid === uid) + 1 || '';
+
   const doNew = () => {
-    if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
-    setData(prev => [...prev, {
-      _uid: ++uidRef.current, _dirty: true, flag: 'N',
-      h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
-      tmmr_id: '', tmmr_nm: '', live_yn: 'Y',
-      sort_no: 0, if_id: '', memo: '', info: '',
-    }]);
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
+    if (!cur) { showMsg('먼저 조회하세요.', 'warning'); return; }
+    // PB ue_new: h·s = 위쪽 값, 매장 'ALL' · 사용 'Y'(initial)
+    const row = { _uid: ++uidRef.current, _new: true, _dirty: true, h_id: filters.h_id, s_id: cur._s_id, shop_id: 'ALL', live_yn: 'Y' };
+    setRows((rows) => [...rows, row]);
+    setSel(row._uid);
   };
 
-  /* ── 삭제 ── */
   const doDelete = () => {
-    const filtered = filteredRef.current || [];
-    if (selectedIdx < 0 || selectedIdx >= filtered.length) {
-      showMsg('삭제할 행을 선택하세요.');
-      return;
-    }
-    const target = filtered[selectedIdx];
-    const idVal = (target.tmmr_id || '').trim();
-
-    // 신규 행(ID 없음)이면 로컬에서만 제거
-    if (!idVal) {
-      setData(prev => prev.filter(r => r._uid !== target._uid));
-      setSelectedIdx(-1);
-      return;
-    }
-
-    setConfirmDlg({
-      show: true,
-      type: 'error',
-      message: `[${idVal}] ${target.tmmr_nm || ''} 행을 삭제하시겠습니까?`,
-      onOk: async () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading('삭제 중입니다. 잠시만 기다려주세요...');
-        try {
-          const result = await apiFetch(
-            `/api/shop-tm-minor-cret/delete?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(filters.shop_id || 'ALL')}`,
-            null,
-            { method: 'POST', body: JSON.stringify({ tmmr_id: idVal }) },
-          );
-          if (!result) return;
-          showMsg('삭제 완료', 'success');
-          setSelectedIdx(-1);
-          doSearch();
-        } catch (e) { showMsg('삭제 오류: ' + e.message, 'error'); }
-        finally { setLoading(false); }
-      },
-    });
+    const row = (curRef.current?.rows || []).find((r) => r._uid === sel);
+    if (!row) { showMsg('선택된 항목이 없습니다.', 'warning'); return; }
+    if (row._new) { setRows((rows) => rows.filter((r) => r._uid !== row._uid)); setSel(null); return; }   // PB: 새 줄은 그냥 지움
+    setConfirmDlg({ show: true, type: 'error', message: '삭제하시겠습니까?', onOk: async () => {   // PB f_msg(104)
+      closeConfirm();
+      setLoading(true);
+      try {
+        const d = await post('/api/shop-tm-minor-cret/delete', { tab, h_id: filters.h_id, s_id: cur._s_id, row });
+        if (!d) return;
+        showMsg('삭제했습니다.', 'success');
+        await load();
+      } catch (e) {
+        showMsg('삭제 오류: ' + (e?.message || e), 'error');
+      } finally {
+        setLoading(false);
+      }
+    } });
   };
 
-  /* ── 저장 ── */
   const doSave = () => {
-    const dirtyRows = data.filter(r => r._dirty);
-    if (dirtyRows.length === 0) { showMsg('수정된 데이터가 없습니다.'); return; }
-
-    // PB ue_dw_validation: tmmr_nm 필수
-    const noName = dirtyRows.find(r => !(r.tmmr_nm || '').trim());
-    if (noName) { showMsg('시간대명이 입력되지 않은 항목이 있습니다.', 'warning'); return; }
-
-    const shopLabel = isShopSelected ? `매장 [${filters.shop_id}]에` : '전체 매장(ALL)에';
-    const shopId = isShopSelected ? filters.shop_id : 'ALL';
-
-    setConfirmDlg({
-      show: true,
-      message: `${dirtyRows.length}건을\n${shopLabel} 저장하시겠습니까?`,
-      onOk: async () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading('저장 중입니다. 잠시만 기다려주세요...');
-        try {
-          const result = await apiFetch(
-            `/api/shop-tm-minor-cret/save?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}&shop_id=${encodeURIComponent(shopId)}`,
-            null,
-            { method: 'POST', body: JSON.stringify({ rows: dirtyRows }) },
-          );
-          if (!result) return;
-          showMsg(`저장 완료: ${result.saved}건`, 'success');
-          doSearch();
-        } catch (e) { showMsg('저장 오류: ' + e.message, 'error'); }
-        finally { setLoading(false); }
-      },
-    });
+    const rows = (curRef.current?.rows || []).filter((r) => r._dirty).map((r) => ({ ...r, _line: lineOf(r._uid) }));
+    if (!rows.length) { showMsg('저장할 자료가 없습니다.', 'warning'); return; }   // PB f_msg(207)
+    setConfirmDlg({ show: true, message: `${rows.length}건을 저장하시겠습니까?`, onOk: async () => {   // PB f_msg(206)
+      closeConfirm();
+      setLoading(true);
+      try {
+        const d = await post('/api/shop-tm-minor-cret/save', { tab, h_id: filters.h_id, s_id: cur._s_id, rows });
+        if (!d) return;
+        showMsg(`저장했습니다. (새 줄 ${d.inserted}건 · 고친 줄 ${d.updated}건)`, 'success');
+        await load();
+      } catch (e) {
+        showMsg('저장 오류: ' + (e?.message || e), 'error');
+      } finally {
+        setLoading(false);
+      }
+    } });
   };
 
-  /* ── 분배 ── */
-  const doDistribute = () => {
-    const flagged = data.filter(r => r.flag === 'Y');
-    if (flagged.length === 0) { showMsg('분배할 항목을 선택하세요. (분배 체크박스)'); return; }
-
-    const noName = flagged.find(r => !(r.tmmr_nm || '').trim());
-    if (noName) { showMsg('시간대명이 입력되지 않은 항목이 있습니다.', 'warning'); return; }
-
-    const targetShops = shopData.filter(r => r.use_yn === 'Y');
-    const realShopCount = targetShops.filter(r => r.shop_id !== 'ALL').length;
-    if (realShopCount === 0) { showMsg('분배할 매장을 선택하세요.'); return; }
-
-    setConfirmDlg({
-      show: true,
-      message: `분배 선택한 ${flagged.length}건을\n${realShopCount}개 매장에 분배하시겠습니까?`,
-      onOk: async () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        setLoading('분배 중입니다. 잠시만 기다려주세요...');
-        try {
-          const result = await apiFetch(
-            `/api/shop-tm-minor-cret/distribute?h_id=${encodeURIComponent(filters.h_id)}&s_id=${encodeURIComponent(filters.s_id)}`,
-            null,
-            {
-              method: 'POST',
-              body: JSON.stringify({
-                target_shop_ids: targetShops.map(s => s.shop_id),
-                rows: flagged,
-              }),
-            },
-          );
-          if (!result) return;
-          showMsg(`분배 완료: ${result.saved}건`, 'success');
-          setData(prev => prev.map(r => ({ ...r, flag: 'N' })));
-        } catch (e) { showMsg('분배 오류: ' + e.message, 'error'); }
-        finally { setLoading(false); }
-      },
-    });
+  const switchTab = (k) => {
+    const go = () => { setTab(k); setSel(null); };
+    if ((curRef.current?.rows || []).some((r) => r._dirty)) {
+      setConfirmDlg({ show: true, message: '저장하지 않은 내용이 있습니다. 그래도 바꾸시겠습니까?', onOk: () => { closeConfirm(); go(); } });
+    } else go();
   };
 
-  const onButton = (action) => {
-    if (action === 'new') doNew();
-    if (action === 'search') doSearch();
-    if (action === 'delete') doDelete();
-    if (action === 'save') doSave();
-    if (action === 'close') onClose?.();
-  };
-
-  /* ── 셀 변경: _uid로 원본 매칭 ── */
-  const handleCellChange = useCallback((rowIdx, key, value) => {
-    const target = filteredRef.current?.[rowIdx];
-    if (!target || target[key] === value) return;
-    setData(prev => prev.map(r =>
-      r._uid === target._uid ? { ...r, [key]: value, _dirty: true } : r
-    ));
-  }, []);
-
-  const handleShopCell = useCallback((rowIdx, key, value) => {
-    setShopData(prev => {
-      const next = [...prev];
-      if (next[rowIdx]?.shop_id === 'ALL') return prev;
-      next[rowIdx] = { ...next[rowIdx], [key]: value };
-      return next;
-    });
-  }, []);
-
-  /* ── 셀 더블클릭: checkbox/select 일괄 적용 (PB doubleclicked) ── */
-  const handleCellDblClick = useCallback((row, rowIdx, col) => {
-    if (col.type !== 'checkbox' && col.type !== 'select') return;
-    const value = row[col.key];
-    const label = col.label || col.key;
-
-    setConfirmDlg({
-      show: true,
-      message: `[${label}] 컬럼을\n${rowIdx + 1}행부터 마지막 행까지\n동일 값으로 설정하시겠습니까?`,
-      onOk: () => {
-        setConfirmDlg(prev => ({ ...prev, show: false }));
-        const filtered = filteredRef.current;
-        const targetUids = new Set();
-        for (let i = rowIdx; i < filtered.length; i++) targetUids.add(filtered[i]._uid);
-        setData(prev => prev.map(r =>
-          targetUids.has(r._uid) ? { ...r, [col.key]: value, _dirty: true } : r
-        ));
-      },
-    });
-  }, []);
-
-  /* ── 매장 전체 선택/해제 ── */
-  const toggleAllShops = useCallback(() => {
-    const allChecked = shopData.every(r => r.use_yn === 'Y');
-    setShopData(prev => prev.map(r => ({ ...r, use_yn: allChecked ? 'N' : 'Y' })));
-  }, [shopData]);
-
-  /* ── 컬럼: 매장 선택 시 분배 컬럼 제거 ── */
-  const columns = useMemo(() => {
-    if (isShopSelected) return BASE_COLUMNS.filter(c => c.key !== 'flag');
-    return BASE_COLUMNS;
-  }, [isShopSelected]);
-
-  /* ── filteredRef 동기화 ── */
-  useMemo(() => { filteredRef.current = data; }, [data]);
-
-  const shopPanelWidth = shopPanelOpen ? 280 : 40;
+  if (!allowed) {
+    return (
+      <div style={{ height: '100vh', position: 'relative' }}>
+        <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => { setAlertMsg(''); onClose?.(); }} />
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
-      {/* ── 툴바 ── */}
-      <PageToolbar
-        user={user} filters={filters} onFilterChange={setFilters}
+      <PageToolbar user={user} filters={filters} onFilterChange={setFilters}
         buttons={{ new: true, search: true, delete: true, save: true, close: true }}
-        onButton={onButton}
-      >
-        <div className="toolbar-radio-group">
-          <label>
-            <input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />
-            <span>전체조회</span>
-          </label>
-        </div>
+        onButton={(k) => ({ search: () => load(), new: doNew, delete: doDelete, save: doSave, close: () => onClose?.() }[k]?.())}>
+        <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input type="checkbox" checked={detail} onChange={(e) => setDetail(e.target.checked)} />세부내역
+        </label>
+        <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />전체조회
+        </label>
       </PageToolbar>
 
-      {/* ── 본문: 좌측 매장 + 우측 그리드 ── */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', gap: 4 }}>
-        {/* ── 좌측: 매장 선택 패널 ── */}
-        <div style={{
-          width: shopPanelWidth, minWidth: shopPanelWidth, maxWidth: shopPanelWidth,
-          transition: 'width 0.2s', borderRight: '1px solid #ddd',
-          display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#fafafa',
-        }}>
-          <div style={{
-            height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', borderBottom: '1px solid #ddd', fontSize: 12, fontWeight: 700,
-            background: '#e8eaf6', userSelect: 'none',
-          }}
-            onClick={() => setShopPanelOpen(prev => !prev)}
-            title={shopPanelOpen ? '매장 패널 접기' : '매장 패널 펼치기'}>
-            {shopPanelOpen ? '◀ 매장 선택' : '▶'}
-          </div>
-          {shopPanelOpen && (
-            <>
-              {!isShopSelected && (
-                <div style={{ padding: '4px 6px', borderBottom: '1px solid #eee', display: 'flex', gap: 4 }}>
-                  <button type="button" className="shop-toggle-btn" onClick={toggleAllShops}>전체 선택/해제</button>
-                  <button type="button" className="shop-toggle-btn distribute" onClick={doDistribute}>분배</button>
-                </div>
-              )}
-              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <DataGrid menuId={MENU_ID} gridId="dw_shop_sel" columns={SHOP_COLUMNS}
-                  data={shopData}
-                  onCellChange={isShopSelected ? undefined : handleShopCell}
-                  emptyMessage={searched ? '매장 없음' : '조회하세요'} />
-              </div>
-            </>
-          )}
-        </div>
+      <div className="tab-header">
+        {TABS.map(([k, l]) => (
+          <button key={k} type="button" className={`tab-btn ${tab === k ? 'active' : ''}`} onClick={() => switchTab(k)}>{l}</button>
+        ))}
+      </div>
 
-        {/* ── 우측: 시간대 소분류 그리드 ── */}
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <DataGrid menuId={MENU_ID} gridId="dw_1" columns={columns}
-            data={data}
-            onCellChange={handleCellChange}
-            onCellDblClick={handleCellDblClick}
-            onRowClick={(row, idx) => setSelectedIdx(idx)}
-            showFooter
-            emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
-            excelName="시간대소분류"
-            cancelField="live_yn"
-          />
-        </div>
+      <div style={{ padding: '6px 8px 0', fontSize: 12, color: '#6b7280' }}>
+        {tab === 'tm' ? '시간 분류는 [시간 분류 관리] 탭에서 먼저 등록합니다 · 브랜드 전체 매장이 같이 씁니다'
+          : '새 줄의 ID 는 저장할 때 자동으로 매깁니다 · 브랜드 전체 매장이 같이 씁니다'}
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
+        {spec && cur
+          ? <PbGrid spec={spec} data={cur} hide={hide} edit={edit}
+              onRowClick={(r) => setSel(r._uid)} selected={(r) => r._uid === sel} noSum={['sort_no']} />
+          : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>브랜드를 고르고 조회 버튼을 누르세요.</div>}
       </div>
 
       <LoadingOverlay show={loading} />
-      <ConfirmDialog
-        show={confirmDlg.show}
-        message={confirmDlg.message}
-        type={confirmDlg.type}
-        onConfirm={confirmDlg.onOk}
-        onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
-      />
-      <AlertDialog
-        show={!!alertMsg}
-        message={alertMsg}
-        type={alertType}
-        onClose={() => setAlertMsg('')}
-      />
+      <ConfirmDialog show={confirmDlg.show} message={confirmDlg.message} type={confirmDlg.type} onConfirm={confirmDlg.onOk} onCancel={closeConfirm} />
+      <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );
 };

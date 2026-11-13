@@ -24,7 +24,8 @@ from crm.customer_coupon_db import (
     fetch_coupon_shop_list, fetch_coupon_shop_map, fetch_unsent_list,
 )
 from crm.surem_send_db import send_personalized, surem_enabled
-from crm.sms_send_db import shop_account, classify_kind, session_shop_account
+from crm.sms_send_db import shop_account, classify_kind
+from crm.sms_env_db import send_account   # SMS 환경등록 → 예전 방식 (2026-11-13 사용자 결정)
 
 router = APIRouter(prefix="/api/customer-coupon", tags=["고객쿠폰"])
 
@@ -222,8 +223,15 @@ def _acct_shop_nm(acct) -> str:
     return (acct.get('shop_ab_nm') or acct.get('shop_nm') or '').strip()
 
 
+def _acct_sender(acct) -> str:
+    """SMS 환경등록 계정이면 그 발신번호 (PB gst_sms_env.shop_tel_nb). 예전 방식 계정은 '' → 예전처럼 surem 기본 발신번호"""
+    if not acct or not acct.get('env'):
+        return ''
+    return (acct.get('shop_tel_nb') or '').replace('-', '').strip()
+
+
 def _do_send(conn, h_id, s_id, dst_id, p_id, shop_id, suserid, kind, templatecode,
-             yellowid_key, shop_nm=''):
+             yellowid_key, shop_nm='', sender_tel=''):
     """미발송·동의자 발행분에 쿠폰 발송. shop_id = WebCC 접속 ID의 매장 → SMS 계정 SMS_SHOP(p_id, shop_id) 사용.
     shop_nm: 문자(SMS/LMS) 본문 상단에 [매장명] 발신자 표기(알림톡은 템플릿 고정이라 미적용)."""
     master = _get_master(conn, h_id, s_id, dst_id)
@@ -254,6 +262,7 @@ def _do_send(conn, h_id, s_id, dst_id, p_id, shop_id, suserid, kind, templatecod
         conn, h_id, s_id, shop_id, p_id, suserid, items,
         kind=kind, templatecode=(templatecode if kind == 'T' else ''),
         yellowid_key=(yk if kind == 'T' else ''),
+        sender_tel=sender_tel,   # SMS 환경등록의 발신번호 (없으면 surem 기본값)
     )
     if not res.get('dry_run'):
         ok_codes = [x['ref'] for x in res.get('results', []) if x.get('ok') and x.get('ref')]
@@ -281,14 +290,14 @@ def post_issue(
         result = issue_coupons(conn, h_id, s_id, body.dst_id, cs_ids,
                                session.get("username", ""), info=body.source)
         if body.send:
-            acct = session_shop_account(session, h_id)   # cc_user SMS_ID/PW → 발송 매장 계정
+            acct = send_account(conn, session, h_id)   # SMS 환경등록 → cc_user SMS_ID/PW → 발송 매장 계정
             result['send'] = _do_send(
                 conn, h_id, s_id, body.dst_id,
                 (acct['p_id'] if acct else (session.get('p_id') or h_id)),
                 (acct['shop_id'] if acct else (session.get('shop_id') or '')),
                 session.get('username', ''),
                 body.kind, body.templatecode, body.yellowid_key,
-                shop_nm=_acct_shop_nm(acct))
+                shop_nm=_acct_shop_nm(acct), sender_tel=_acct_sender(acct))
         return result
     except HTTPException:
         raise
@@ -319,13 +328,13 @@ def post_send(
     if not body.dst_id:
         raise HTTPException(status_code=400, detail="쿠폰을 선택하세요.")
     try:
-        acct = session_shop_account(session, h_id)   # cc_user SMS_ID/PW → 발송 매장 계정
+        acct = send_account(conn, session, h_id)   # SMS 환경등록 → cc_user SMS_ID/PW → 발송 매장 계정
         return _do_send(conn, h_id, s_id, body.dst_id,
                         (acct['p_id'] if acct else (session.get('p_id') or h_id)),
                         (acct['shop_id'] if acct else (session.get('shop_id') or '')),
                         session.get('username', ''),
                         body.kind, body.templatecode, body.yellowid_key,
-                        shop_nm=_acct_shop_nm(acct))
+                        shop_nm=_acct_shop_nm(acct), sender_tel=_acct_sender(acct))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
@@ -372,7 +381,7 @@ def get_send_rate(
     require_access(session)
     h_id, s_id, _ = scope_shop_user(session, h_id, s_id, session.get('shop_id') or 'ALL')
     try:
-        acct = session_shop_account(session, h_id)   # cc_user SMS_ID/PW → 매장 SMS 계정
+        acct = send_account(conn, session, h_id)   # SMS 환경등록 → cc_user SMS_ID/PW → 매장 SMS 계정
         return {
             "surem_enabled": surem_enabled(),
             "has_account": acct is not None,

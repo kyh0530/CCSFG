@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>시간대 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ShopTmMinorCret.jsx (API backend/master_data/shop_tm_minor_cret_*) · 예전 화면 w_shop_tm_minor_cret
+     양식 d_shop_tm_cret · d_shop_tm_minor_cret · d_shop_tm_minor_dddw_list. 2026-11-12 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 기본환경관리</p>
+  <h1 class="title">시간대 등록</h1>
+  <p class="title-sub">메뉴 위치: 기본환경관리 › 시간대 등록 · 최종 수정 2026-11-12</p>
+  <div class="rule"><span>기본환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>점심 · 저녁처럼 하루를 나누는 시간대의 묶음 이름을 정할 때 (<b>시간 분류 관리</b>)</li>
+    <li>시간대마다 이름 · 시작 시간 · 종료 시간을 정할 때 (<b>시간 관리</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li><b>관리자 · 본사</b> 계정만 열 수 있습니다. 다른 계정은 '사용 권한이 없습니다.' 가 나오고 화면이 닫힙니다.</li>
+    <li>여기서 정한 내용은 <b>브랜드의 모든 매장</b>이 같이 씁니다. 브랜드는 꼭 골라야 합니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 시간 분류 관리 (먼저)</h2>
+  <ol>
+    <li><b>시간 분류 관리</b> 탭을 누르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>시간 분류 명칭</b>을 넣습니다. 이름은 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다. ID는 저장할 때 01, 02 … 처럼 자동으로 붙습니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 시간 관리</h2>
+  <ol>
+    <li><b>시간 관리</b> 탭에서 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>ID</b> · <b>시간 명칭</b>을 넣습니다. 둘 다 꼭 넣어야 하고, ID는 다른 줄과 겹치면 안 됩니다.</li>
+    <li><b>시간 분류</b>를 목록에서 고릅니다. 꼭 골라야 합니다. 목록이 비어 있으면 시간 분류 관리에서 먼저 만듭니다.</li>
+    <li><b>시작 시간 · 종료 시간</b>을 고릅니다. 예: 11:00 ~ 14:00</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>사용</td><td>더 쓰지 않는 줄은 체크를 해제합니다</td></tr>
+    <tr><td>순서</td><td>표에 나오는 순서. 작은 숫자가 위로 갑니다</td></tr>
+    <tr><td>IF ID · Memo · Info</td><td>다른 프로그램과 맞추는 번호, 메모. 위쪽 <b>세부내역</b>을 체크하면 보입니다</td></tr>
+    <tr><td>등록ID · 등록일 · 수정ID · 수정일</td><td>누가 언제 넣고 고쳤는지. <b>세부내역</b>을 체크하면 보입니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>위쪽 <b>전체조회</b>는 처음에 체크되어 있어 사용을 해제한 줄도 보입니다. 체크를 풀고 조회하면 사용 중인 줄만 보입니다.</li>
+    <li>저장한 줄을 고르고 <span class="btn">삭제</span>를 누르면 '삭제하시겠습니까?' 를 확인한 뒤 바로 지워집니다.</li>
+    <li>저장하지 않고 탭을 바꾸려 하면 '저장하지 않은 내용이 있습니다' 를 묻습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품권 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/VoucherCret.jsx · 예전 화면 w_voucher_cret · 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 기본환경관리</p>
+  <h1 class="title">상품권 등록</h1>
+  <p class="title-sub">메뉴 위치: 기본환경관리 › 상품권 등록 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>기본환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>받는 상품권 종류를 등록할 때 (<b>상품권 등록</b>)</li>
+    <li>매장에서 파는 상품권 번호를 만들고 매장에 내줄 때 (<b>상품권 발행(시리얼 등록)</b>)</li>
+    <li>상품권을 묶는 분류를 만들 때 (<b>상품권 분류등록</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드를 꼭 골라야 합니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 상품권 등록</h2>
+  <ol>
+    <li><span class="btn go">조회</span>를 누르고 <span class="btn">신규</span>으로 <b>명칭 · 금액 · 유형</b>(일반 · 외부 · 발행)을 넣습니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 발행(시리얼 등록)</h2>
+  <ol>
+    <li>왼쪽에서 상품권을 고르고 생성 수량을 넣은 뒤 <span class="btn">상품권 생성</span>을 누릅니다.</li>
+    <li>만든 번호를 고르고 매장ID 를 넣어 <span class="btn">반출</span>을 누르면 그 매장에 내줍니다. 잘못 내줬으면 <span class="btn">선택 반출취소</span>.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>유형</td><td>일반 · 외부(다른 곳에서 발행) · 발행(직접 번호를 만들어 파는 상품권)</td></tr>
+    <tr><td>자릿수</td><td>발행 상품권 번호 길이 (5~10자리)</td></tr>
+    <tr><td>유효기간(일) · 잔액환불 · 환불율(%)</td><td>쓸 수 있는 기간, 남은 금액을 돌려줄지</td></tr>
+    <tr><td>식권</td><td>식권으로 쓰는 상품권인지</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>이미 사용된 상품권 번호는 반출을 취소할 수 없습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

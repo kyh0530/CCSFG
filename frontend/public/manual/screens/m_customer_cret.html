@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>고객 관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CustomerCret.jsx · 예전 화면 w_customer_cret · 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 고객관리</p>
+  <h1 class="title">고객 관리</h1>
+  <p class="title-sub">메뉴 위치: 고객관리 › 고객 관리 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>고객관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>고객을 찾아보거나 정보를 고칠 때 (<b>고객 목록</b>)</li>
+    <li>고객을 엑셀로 한꺼번에 등록할 때 (<b>일괄등록</b>)</li>
+    <li>고객 포인트를 손으로 더하거나 뺄 때 (<b>수동포인트관리</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드를 꼭 골라야 합니다.</li>
+    <li>전화번호 · 주소 같은 개인정보는 가려져 보입니다. 권한이 있는 계정은 칸을 누르면 원래 값이 보이고 고칠 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 고객 찾기</h2>
+  <ol>
+    <li><b>분류</b> · <b>전체 · 가입 · 탈퇴</b>를 고르고, 고객명 · 전화번호 · 고객ID 중 아는 것을 넣습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 고치기 · 새로 넣기</h2>
+  <ol>
+    <li>칸을 고치고 <span class="btn">저장</span>을 누릅니다. 고객명은 꼭 넣어야 합니다.</li>
+    <li>새 고객은 매장을 고른 뒤 <span class="btn">신규</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 일괄등록</h2>
+  <ol>
+    <li><b>일괄등록</b> 탭에서 <span class="btn">양식 다운로드</span>로 엑셀 양식을 받습니다.</li>
+    <li>양식에 고객을 채워 <span class="btn">📥 엑셀 불러오기</span>로 올립니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 수동포인트관리</h2>
+  <ol>
+    <li><b>수동포인트관리</b> 탭에서 <span class="btn">👤 고객선택</span>으로 고객을 고르거나 엑셀로 올립니다.</li>
+    <li><b>조정포인트</b>(더하기 · 빼기)와 <b>사유</b>를 넣고 <span class="btn">저장</span>을 누릅니다. 저장하면 되돌릴 수 없습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>분류</td><td>고객 등급(고객 분류 등록에서 만든 것)</td></tr>
+    <tr><td>문자 · 메일 · 개인정보</td><td>문자 · 메일 받기, 개인정보 이용에 동의했는지</td></tr>
+    <tr><td>미/선수금</td><td>외상으로 남은 금액이나 미리 받은 금액</td></tr>
+    <tr><td>총매출 · 방문수 · 마지막방문</td><td>그 고객의 매출 합계, 방문 횟수, 마지막 방문일</td></tr>
+    <tr><td>적립P · 사용P · 가용P</td><td>쌓은 포인트, 쓴 포인트, 남은 포인트</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>칸을 두 번 누르면 그 줄부터 끝까지 같은 값으로 바꿀지 묻습니다.</li>
+    <li>결과가 너무 많으면 앞의 일부만 보입니다. 검색 조건을 좁혀 주세요.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -24,6 +24,7 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import DataGrid from './DataGrid';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { PbGrid } from './pbdw/PbReport';
+import IfFtpDialog from './IfFtpDialog';
 import { pbTermPresets, todayStr, ymd, relDate } from './pbTerm';
 import { isCcUser } from './ccUser';
 import * as XLSX from 'xlsx';
@@ -100,6 +101,8 @@ const SuaCret = ({ user, onClose }) => {
   const [anumSt, setAnumSt] = useState({ req: true, proc: true, fin: true });   // cbx_3 요청 · cbx_4 진행 · cbx_5 완료
   // 일용직 등록
   const [reg, setReg] = useState([]);
+  // 첨부파일 (PB w_if_ftp_cret) — 일용직 등록 줄 SUSER_ARBEIT / 이체 확인 줄 SUSER_WORK [2026-11-10]
+  const [ftp, setFtp] = useState(null);   // { kind, target, title, uid, tab }
   const [regSearched, setRegSearched] = useState(false);
   const [minors, setMinors] = useState([]);
   const [sel, setSel] = useState(null);
@@ -418,6 +421,7 @@ const SuaCret = ({ user, onClose }) => {
     { key: 'suser_otd_id', label: '연동ID', width: 90, editable: true, maxBytes: 20 },
     { key: 'suamr_id', label: '근무구분', width: 100, type: 'select', editable: true, options: minors },
     { key: 'live_yn', label: '근무', width: 50, type: 'checkbox', align: 'center' },
+    { key: 'iff_no', label: '첨부파일', width: 65, align: 'center', format: (v) => (Number(v) ? 'O' : '-') },   // PB cal_iff_no — 누르면 첨부 창
     { key: 'sua_rgst_nb', label: '주민번호', width: 120, editable: true, maxBytes: 20 },
     { key: 'sua_tel_nb', label: '대표번호', width: 115, editable: true, maxBytes: 20 },
     { key: 'sua_bank_nm', label: '은행명', width: 90, editable: true, maxBytes: 50 },
@@ -539,6 +543,12 @@ const SuaCret = ({ user, onClose }) => {
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <DataGrid menuId={MENU_ID} gridId="dw_1" columns={regCols} data={shownReg} onCellChange={onRegChange} cancelField="_none"
             onRowClick={(r) => setSel(r._uid)} excelName="export" excelMask={REG_EXCEL_MASK}
+            onCellSingleClick={(r, _i, col) => {   // PB dw_1 clicked cal_iff_no
+              if (col?.key !== 'iff_no' || !r) return;
+              if (r._new) { showMsg('내역 저장 후 파일 등록이 가능합니다. \n파일 등록을 하려면 내역을 먼저 저장하세요.', 'warning'); return; }   // PB 문구
+              setFtp({ kind: 'SUSER_ARBEIT', tab: 'reg', uid: r._uid, title: `일용직 ${r.sua_nm || r.sua_id}`,
+                target: { h_id: r.h_id || filters.h_id, s_id: r.s_id, shop_id: r.shop_id, id: r.sua_id } });
+            }}
             showFooter={false} /* 등록 명부 — 더할 숫자 없음(CLAUDE.md §26) */
             emptyMessage={regSearched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
         </div>
@@ -546,7 +556,13 @@ const SuaCret = ({ user, onClose }) => {
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           {specs[cur.dw] && res[tab]
             ? <PbGrid spec={specs[cur.dw]} data={res[tab]} filter={gridFilter} edit={gridEdit}
-                onRowClick={gridEdit ? (r) => setSelRow(r._uid) : undefined} selected={gridEdit ? (r) => r._uid === selRow : undefined} />
+                onRowClick={gridEdit ? (r) => setSelRow(r._uid) : undefined} selected={gridEdit ? (r) => r._uid === selRow : undefined}
+                onCellClick={tab === 'anum' ? (r, k) => {   // PB dw_4 clicked cal_iff_no (이체 확인 — 근태 줄 첨부)
+                  if (k !== 'cal_iff_no') return;
+                  setFtp({ kind: 'SUSER_WORK', tab: 'anum', uid: r._uid, title: `근태 ${r.suser_work_info || ''}`,
+                    target: { h_id: r.suser_work_h_id || filters.h_id, s_id: r.suser_work_s_id, shop_id: r.suser_work_shop_id,
+                      dt: r.suser_work_suw_dt, id: r.suser_work_suser_id, no: r.suser_work_suw_no } });
+                } : undefined} />
             : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
         </div>
       )}
@@ -580,6 +596,20 @@ const SuaCret = ({ user, onClose }) => {
         </div>
       )}
       <ConfirmDialog show={confirmDlg.show} message={confirmDlg.message} type={confirmDlg.type} onConfirm={confirmDlg.onOk} onCancel={closeConfirm} />
+      <IfFtpDialog show={!!ftp} kind={ftp?.kind} title={ftp?.title || ''} target={ftp?.target || null}
+        onClose={(changed, inf) => {   // PB: 다시 조회 → 웹은 그 줄 첨부 표시만 (고치던 내용 보존)
+          const f0 = ftp;
+          setFtp(null);
+          if (!changed || !f0) return;
+          const iff = inf?.iff_no || 0;
+          if (f0.tab === 'reg') {
+            // PB w_if_ftp_cret: 일용직은 파일이 2개 이상이면 근무 'Y', 아니면 'N' (서버가 같이 저장)
+            const live = (inf?.files || []).filter(Boolean).length >= 2 ? 'Y' : 'N';
+            setReg((p) => p.map((r) => (r._uid === f0.uid ? { ...r, iff_no: iff, live_yn: live, ...(r._orig ? { _orig: { ...r._orig, iff_no: iff, live_yn: live } } : {}) } : r)));
+          } else {
+            setRes((p) => (p.anum ? { ...p, anum: { ...p.anum, rows: p.anum.rows.map((r) => (r._uid === f0.uid ? { ...r, iff_no: iff } : r)) } } : p));
+          }
+        }} />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );

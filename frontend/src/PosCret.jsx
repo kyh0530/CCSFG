@@ -8,6 +8,8 @@
  * - 저장: 신규/수정 행 일괄 저장
  * - 삭제: 선택 POS 즉시 삭제 후 목록 갱신
  * - pos_mst_yn='Y' 설정 시 동일 매장 다른 POS 자동 'N' 처리
+ * [CCSFG 2026-11-13] PB 신화푸드판 기준 — 목록 ID·포스 명칭·사용·순서, 'POS 옵션 설정' 은 포스명·ID·포스 로그인 유형만 보인다.
+ *   PB 에서 숨긴 나머지 옵션(webCC 폼)은 사용자 결정으로 '추가 설정 (관리자용)' 접힌 묶음에 남김. PB '추가설정' 탭은 PB 에서도 숨긴 탭.
  */
 import { useState, useCallback, useRef, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
@@ -22,6 +24,7 @@ import ConfirmDialog from './ConfirmDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 
 const MENU_ID = 'm_pos_cret';
+const MORE_BTN = { title: '__more', fields: [] };   // 폼 안 '추가 설정 (관리자용)' 버튼 자리
 
 /* ── 드롭다운 옵션 ── */
 /* POS 유형·화면 유형 — CubeStation PosConfig.jsx POS_ST_OPTIONS / POS_RUN_ST_OPTIONS 와 같은 코드·이름.
@@ -68,7 +71,7 @@ const OPT_CRT_VER = [
 ];
 const OPT_LOGIN_ST = [
   { value: 'N', label: '기본 방식' },
-  { value: 'Y', label: '에스원 근태 연동' },
+  { value: 'Y', label: '에스원 근태 연동 방식' },   // PB d_pos_cret_option1 values
 ];
 const OPT_YN = [
   { value: 'Y', label: 'Y' },
@@ -101,11 +104,11 @@ const OPT_PGR_MKR = [
 
 /* ── 좌측 목록 컬럼 — POS 화면(1024×768)에서 우측 설정 폼 자리를 남기도록 좁게.
    순번·사용은 폼에 있고, 사용 안 함인 POS 는 목록에 빨간 취소선으로 보인다(cancelField) ── */
-const LIST_COLS = [
-  { key: 'pos_id', label: 'POS ID', width: 58 },
-  { key: 'pos_nm', label: 'POS명', width: 96 },
-  { key: 'pos_st', label: '상태', width: 78,            // '후불제(하단)' 이 들어가는 폭
-    format: v => OPT_POS_ST.find(o => o.value === v)?.label || v },
+const LIST_COLS = [   // PB d_pos_cret 보이는 칸 그대로 (2026-11-13)
+  { key: 'pos_id', label: 'ID', width: 58 },
+  { key: 'pos_nm', label: '포스 명칭', width: 110 },
+  { key: 'live_yn', label: '사용', width: 44, align: 'center', format: v => (v === 'N' ? '' : '✓') },
+  { key: 'sort_no', label: '순서', width: 44, type: 'num', noSum: true, align: 'center' },
 ];
 const LIST_W_DEFAULT = 284;             // 좌측 목록 기본 폭 (드래그로 조절) — 1024 화면에서 우측 2열 유지
 const LIST_W_MIN = 200;
@@ -129,20 +132,28 @@ const resolveYnField = (f, def) => {
   return { ...base, kind: 'input', options: undefined, type: undefined, maxLength: def.len };
 };
 
-/* ── 폼 섹션 정의 ── */
+/* ── PB 'POS 옵션 설정'(d_pos_cret_option1) 에 보이는 칸 — 포스명·ID·포스 로그인 유형. 사용·순서는 PB 목록 칸 ── */
+const PB_SECTION = {
+  title: 'POS 옵션 설정',
+  fields: [
+    { key: 'pos_nm',       label: '포스명',  wide: true },
+    // POS ID 는 매장 POS 와 같아야 포스별 분류 설정이 매장에서 먹는다. 직접 입력을 허용한다.
+    { key: 'pos_id',       label: 'ID',      hint: '매장 POS ID 와 같게 · 비우면 자동' },
+    { key: 'pos_login_st', label: '포스 로그인 유형', type: 'select', options: OPT_LOGIN_ST },
+    { key: 'live_yn',      label: '사용',    type: 'select', options: OPT_YN, keepLabel: true },
+    { key: 'sort_no',      label: '순서',    type: 'num' },
+  ],
+};
+
+/* ── 추가 설정 (관리자용) — PB 에서 숨긴 칸. webCC 폼 그대로 (2026-11-13 사용자 결정 '접어 두기') ── */
 const FORM_SECTIONS = [
   {
     title: '기본 정보',
     fields: [
-      // POS ID 는 매장 POS 와 같아야 포스별 분류 설정이 매장에서 먹는다. 직접 입력을 허용한다.
-      { key: 'pos_id',    label: 'POS ID',    hint: '매장 POS ID 와 같게' },
-      { key: 'pos_nm',    label: 'POS명',     wide: true },
       { key: 'pos_st',    label: 'POS 상태',  type: 'select', options: OPT_POS_ST },
       { key: 'pos_mst_yn',label: '마스터 POS', type: 'select', options: OPT_YN },
       { key: 'pos_open_yn',label: '개점여부', type: 'select', options: OPT_YN },
       { key: 'pos_run_st',label: '동작상태',  type: 'select', options: OPT_RUN_ST },
-      { key: 'sort_no',   label: '순번',      type: 'num' },
-      { key: 'live_yn',   label: '사용여부',  type: 'select', options: OPT_YN },
     ],
   },
   {
@@ -243,7 +254,6 @@ const FORM_SECTIONS = [
   {
     title: '기타',
     fields: [
-      { key: 'pos_login_st', label: '로그인 방식', type: 'select', options: OPT_LOGIN_ST },
       { key: 'if_id',        label: 'IF ID' },
       { key: 'pos_dp_min_x', label: '최소화 X', type: 'num' },
       { key: 'pos_dp_min_y', label: '최소화 Y', type: 'num' },
@@ -312,6 +322,7 @@ export default function PosCret({ user, onClose }) {
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', type: 'confirm', onOk: null });
   const [importDlg, setImportDlg] = useState(false);   // 매장 POS 설정 가져오기
+  const [moreOpen, setMoreOpen] = useState(false);     // 추가 설정 (관리자용) 펼침 — 기본 접힘
 
   /* ── pos 표 항목 정의 (매장 POS 설정과 같은 원본) — Y/N 로 두었던 칸을 제대로 그리기 위함 ── */
   const [posDefs, setPosDefs] = useState({});
@@ -448,7 +459,7 @@ export default function PosCret({ user, onClose }) {
     // 유효성 검사
     for (const r of saveRows) {
       if (!r.pos_nm || r.pos_nm.trim() === '') {
-        showMsg(`POS명이 비어 있는 행이 있습니다.`, 'warning');
+        showMsg(`${data.indexOf(r) + 1}Line에 이름을 입력하세요!`, 'warning');   // PB 문구
         setSelectedUid(r._uid);
         return;
       }
@@ -557,7 +568,16 @@ export default function PosCret({ user, onClose }) {
             매장 기기와 맞추려면 매장에서 쓰는 POS ID 를 그대로 입력하세요.
           </div>
         )}
-        {FORM_SECTIONS.map(section => (
+        {[PB_SECTION, MORE_BTN, ...(moreOpen ? FORM_SECTIONS : [])].map((section) => section === MORE_BTN ? (
+          <div key="__more" style={{ marginBottom: 12 }}>
+            <button type="button" onClick={() => setMoreOpen(v => !v)}
+              style={{ height: 26, padding: '0 12px', fontSize: 12, fontWeight: 600, borderRadius: 4, cursor: 'pointer',
+                border: '1px solid #d1d5db', background: moreOpen ? '#f3f4f6' : '#fff', color: '#374151' }}>
+              {moreOpen ? '▾' : '▸'} 추가 설정 (관리자용)
+            </button>
+            {moreOpen && <span style={{ fontSize: 11, color: '#9ca3af', marginLeft: 8 }}>예전 프로그램에서는 보이지 않던 포스 옵션입니다. 잘 모르면 바꾸지 마세요.</span>}
+          </div>
+        ) : (
           <div key={section.title} style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: '#374151',
               borderBottom: '1px solid #e5e7eb', paddingBottom: 4, marginBottom: 8 }}>

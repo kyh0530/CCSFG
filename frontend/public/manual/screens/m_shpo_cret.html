@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>매장 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ShopCret.jsx (API backend/master_data/shop_cret_*, 첨부 IfFtpDialog 종류 SHOP) · 예전 화면 w_shop_cret
+     메뉴 ID: ccsfg_menu.sql 은 m_shpo_cret(PB 원본 표기) → 화면 m_shop_cret (ccsfgMenuMap). 2026-11-10 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 환경관리</p>
+  <h1 class="title">매장 등록</h1>
+  <p class="title-sub">메뉴 위치: 환경관리 › 매장 등록 · 최종 수정 2026-11-10</p>
+  <div class="rule"><span>환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>새 매장을 만들거나, 매장 이름·주소·전화번호 같은 기본 정보를 고칠 때</li>
+    <li>매장이 포스·QR 오더·태블릿·재고·선불카드 같은 기능을 쓸지 정할 때</li>
+    <li>포스가 본사에서 받아 갈 자료(상품·할인·상품권 등)를 정할 때</li>
+    <li>계약서·사업자등록증 같은 매장 파일을 붙여 둘 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 매장 고치기</h2>
+  <ol>
+    <li>위쪽에서 <b>브랜드</b>를 고릅니다. 꼭 골라야 합니다. 브랜드를 고르면 매장 목록이 바로 나옵니다.</li>
+    <li>왼쪽 목록에서 매장을 누릅니다. 오른쪽에 그 매장의 내용이 나옵니다.</li>
+    <li>고칠 칸을 고칩니다. 칸은 <b>기본 정보 · 연동 설정 · 재고관리 · 선불 / 외상 · 기타 설정 · 다운로드 설정</b>으로 묶여 있습니다. 묶음 제목을 누르면 펼치고 접습니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다. '○건을 저장하시겠습니까?' 에서 <b>확인</b>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 새 매장 만들기</h2>
+  <ol>
+    <li>브랜드를 고르고 <span class="btn">신규</span>를 누릅니다. 목록 맨 아래에 빈 매장이 생기고 오른쪽이 비어 있는 상태로 열립니다.</li>
+    <li><b>매장ID</b>와 <b>매장명</b>을 넣습니다. 둘 다 꼭 넣어야 합니다. 매장ID는 영문 대문자로 바뀝니다.</li>
+    <li>필요한 칸을 채우고 <span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+  <ul>
+    <li>다운로드 설정은 목록의 마지막 매장 설정을 그대로 가져옵니다. 단 온라인결제 구분·영수증 이벤트·POS화면 버튼 배치·POS·상품이미지·거래처·매장옵션은 '안함'으로 시작합니다.</li>
+    <li>매장ID는 저장한 뒤에는 바꿀 수 없습니다.</li>
+  </ul>
+
+  <h2>따라 하기 — 주소와 위치</h2>
+  <ol>
+    <li>기본 정보의 <b>주소</b> 옆 <span class="btn">📍 좌표찾기</span>를 누릅니다.</li>
+    <li>우편번호 검색 창에서 주소를 고르면 우편번호·주소와 위도·경도가 채워집니다.</li>
+    <li>위도·경도가 채워지지 않으면 '좌표 변환 실패' 안내가 나옵니다. 이때는 위도·경도를 직접 넣습니다.</li>
+  </ol>
+  <ul>
+    <li><b>출퇴근 허용 반경(m)</b>: 직원 출퇴근을 찍을 수 있는 매장 둘레 거리입니다. 예: 100 → 매장에서 100m 안에서만 출퇴근 가능.</li>
+    <li><b>기상관측소</b>: 날씨 매출분석에서 이 매장의 날씨로 쓸 관측소입니다. 고르지 않으면 서울 날씨를 씁니다.</li>
+  </ul>
+
+  <h2>따라 하기 — 첨부파일</h2>
+  <ol>
+    <li>매장을 고르고 오른쪽 맨 위 <span class="btn">📎 첨부파일</span>을 누릅니다. 버튼의 O = 붙인 파일이 있음, - = 없음.</li>
+    <li>빈 칸의 <span class="btn">올리기</span>로 파일을 고릅니다. 한 매장에 <b>5개</b>까지, 한 파일 50MB 까지.</li>
+    <li>붙인 파일은 <span class="btn">미리보기</span>, <span class="btn">내려받기</span>, <span class="btn">삭제</span>를 할 수 있습니다.</li>
+  </ol>
+  <ul>
+    <li>새로 만든 매장은 먼저 저장해야 파일을 붙일 수 있습니다.</li>
+  </ul>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸 · 버튼</th><th>뜻</th></tr>
+    <tr><td>활성만</td><td>체크하면 쓰고 있는 매장만 목록에 나옵니다. 체크한 뒤 <span class="btn go">조회</span>를 누릅니다.</td></tr>
+    <tr><td>매장명 검색</td><td>넣은 글자가 들어간 매장만 목록에 보입니다.</td></tr>
+    <tr><td>순서재부여</td><td>지금 목록 순서대로 순서 번호를 10, 20, 30 … 으로 다시 매깁니다. <span class="btn">저장</span>을 눌러야 반영됩니다.</td></tr>
+    <tr><td>연동 설정</td><td>프로모션·모바일 조회·태블릿·하이오더·직원 출퇴근·실시간 테이블 현황을 쓸지 체크합니다. QR 오더를 쓰는 매장은 여기서 QR 오더 사용을 켜고 토큰을 발급합니다.</td></tr>
+    <tr><td>재고관리</td><td>재고관리를 쓸지, 어떤 방식(매장수신 · CubeCenter 정산 · 서버재고 매장송신)으로 할지 고릅니다.</td></tr>
+    <tr><td>선불 / 외상</td><td>선불카드 방식·충전 방식·마일리지 적립율, 매장별 외상관리를 정합니다.</td></tr>
+    <tr><td>다운로드 설정</td><td>포스가 받아 갈 자료마다 <b>수신안함 · 본사 · 매장</b>을 고릅니다. 위쪽 <b>전체 일괄 설정</b> 버튼으로 한꺼번에 바꿀 수 있습니다.</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li><span class="btn">삭제</span>: 저장하기 전 새 매장은 바로 지워집니다. 저장된 매장은 '[매장ID] 매장명 삭제하시겠습니까?' 를 확인한 뒤 <b>완전히 지워집니다</b>. 매출이 있는 매장은 지우지 말고 매장폐점일을 넣으세요.</li>
+    <li>위쪽 브랜드나 매장을 바꾸면 목록을 다시 불러옵니다. 저장하지 않은 내용은 사라집니다.</li>
+    <li>QR 토큰을 회수하면 그 매장의 QR 주문 연동이 1분쯤 뒤부터 멈춥니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

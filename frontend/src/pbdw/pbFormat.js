@@ -157,4 +157,18 @@ export const pbFormat = (v, fmt, type = '') => {
   return s;
 };
 
+/** [CCSFG 2026-11-12] PB 글자 칸 editmask — '#'·'!'·'^'·'a'·'x' 자리에 값 글자를 차례로, 나머지는 그대로 ('090000' + '##:##:##' → '09:00:00').
+ *  값이 마스크 자리보다 짧으면 있는 데까지만. 사용: PbReport cellText (예: 시간대 등록 d_shop_tm_cret 시작·종료 시간) */
+export const pbEditMask = (v, mask) => {
+  const s = v == null ? '' : String(v).trim();
+  if (!s) return '';
+  const lits = [...String(mask)].filter((ch) => !'#!^ax'.includes(ch));
+  if (lits.some((ch) => s.includes(ch))) return s;   // 이미 꾸민 값(예: 주민번호 '900101-1******')은 그대로
+  let i = 0; let out = '';
+  for (const ch of String(mask)) {
+    if ('#!^ax'.includes(ch)) { if (i >= s.length) break; out += s[i++]; } else if (i < s.length) out += ch;
+  }
+  return out + s.slice(i);
+};
+
 export default pbFormat;

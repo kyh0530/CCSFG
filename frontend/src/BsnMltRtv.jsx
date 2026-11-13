@@ -1,56 +1,43 @@
 /**
- * 식권 조회 (BsnMltRtv.jsx)
- * PB w_bsn_mlt_rtv 변환
+ * BsnMltRtv – 식권 사용 현황 (영업분석 > 식권 사용 현황)
+ * PB 원본: w_bsn_mlt_rtv (ccBussiness_Etc.pbl)
+ * API: backend/etcRtv/bsn_mlt_rtv_router.py (/api/bsn-mlt/list · /vcr-list · /term-month) · 양식 배치 /api/pbdw/specs
  *
- * 3탭 구조:
- *   Tab1: 식권사용내역(상세) - 상품별, 매장별 소계
- *   Tab2: 식권사용현황 - 건별, 매장별 소계
- *   Tab3: 월별 크로스탭 (천원 단위)
+ * 탭1 '식권사용내역(상세)' d_bsn_mlt_gd_term · 탭2 '식권사용내역(집계)' d_bsn_mlt_term
+ *   — [CCSFG 2026-11-13] PB 양식 그대로(PbReport: 칸·매장별 합계·전체 합계). 예전엔 상품을 한 칸에 묶고 상품명·단가·수량·금액 칸이 없었음.
+ *   식권 고르기(PB dw_ts): 조회 뒤 거름 — 탭1 vcr_id · 탭2 bsn_crg_vcr_id (PB ue_filter)
+ * 탭3 '월 내역 합계' d_bsn_mlt_term_month (교차표, 천원 단위) — 월 선택(PB em_month), 서버 자료를 여기서 일자별로 펼침
+ * PB '내역' 탭은 PB 에서도 숨긴 탭이라 옮기지 않음. 조회는 선택된 탭만, 본사만 검사, 0건이면 PB f_msg(204).
+ * 기간: 처음 이번 달 1일 ~ 오늘, 목록 '사용자 선택·오늘·어제·이번달·지난달'(PB ddlb_term 그대로)
  */
-import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import PageToolbar from './PageToolbar';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DateRangePicker from './DateRangePicker';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import MonthPicker from './MonthPicker';
-import { useAbort } from './fetchUtils';
-import { numFmt } from './formatUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
+import PbReport from './pbdw/PbReport';
+import { pbTermPresets, firstOfMonth, todayStr } from './pbTerm';
 
 const MENU_ID = 'bsn_mlt_rtv';
-
-/* ── 탭1 컬럼: 식권사용내역(상세) - 거래 단위 그룹핑 ── */
-const TAB1_COLUMNS = [
-  { key: 'bsn_dt',        label: '일자',     width: 100, align: 'center', format: (v) => v ? String(v).substring(0, 10) : '' },
-  { key: 'bg_odr_dt',     label: '시간',     width: 70,  align: 'center', format: (v) => v ? String(v).substring(11, 16) : '' },
-  { key: 'shop_nm',       label: '매장명',    width: 130 },
-  { key: 'bsn_no',        label: '주문번호',  width: 80,  align: 'center' },
-  { key: 'gd_list',       label: '상품내역',  width: 320 },
-  { key: 'bc_amt',        label: '식권금액',   width: 90,  type: 'num' },
-  { key: 'vcr_nm',        label: '명칭',      width: 90 },
-  { key: 'memo',          label: '내역',      width: 250 },
-];
-
-/* ── 탭2 컬럼: 식권사용현황 - SRD d_bsn_mlt_term x좌표 순 ── */
-const TAB2_COLUMNS = [
-  { key: 'bsn_dt',        label: '일자',     width: 100, align: 'center', format: (v) => v ? String(v).substring(0, 10) : '' },
-  { key: 'shop_nm',       label: '매장명',    width: 160 },
-  { key: 'vcr_nm',        label: '식권명',    width: 180 },
-  { key: 'bc_amt',        label: '금액',      width: 160, type: 'num' },
-  { key: 'memo',          label: '내역',      width: 400 },
-];
+const PRESETS = pbTermPresets(['user', 'today', 'yesterday', 'monthA', 'lastMonthA']);
+const DW = { gd_term: 'd_bsn_mlt_gd_term', term: 'd_bsn_mlt_term' };
+const VCR_KEY = { gd_term: 'vcr_id', term: 'bsn_crg_vcr_id' };   // PB ue_filter 칸
 
 const TABS = [
   { id: 'gd_term',    label: '식권사용내역(상세)' },
-  { id: 'term',       label: '식권사용현황' },
-  { id: 'term_month', label: '월별 현황' },
+  { id: 'term',       label: '식권사용내역(집계)' },   // PB 탭 이름 (2026-11-13)
+  { id: 'term_month', label: '월 내역 합계' },
 ];
 
 const BsnMltRtv = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
 
   const [alertMsg, setAlertMsg] = useState('');
-  const showMsg = (msg) => setAlertMsg(msg);
+  const [alertType, setAlertType] = useState('info');
+  const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
   /* ── 상태 ── */
   const [filters, setFilters] = useState({
@@ -59,15 +46,29 @@ const BsnMltRtv = ({ user, onClose }) => {
     b_id:    user?.b_id || '',
     shop_id: user?.shop_id || 'ALL',
   });
-  const [dates, setDates] = useState(getDefaultDates());
+  const [dates, setDates] = useState(() => ({ fromDate: firstOfMonth(), toDate: todayStr() }));
+  const [specs, setSpecs] = useState({});
+  const [vcrList, setVcrList] = useState([]);
+  const [vcrId, setVcrId] = useState('');   // PB dw_ts — 비면 전체
   const [activeTab, setActiveTab] = useState('gd_term');
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
 
-  // 각 탭 데이터
-  const [tab1Data, setTab1Data] = useState([]);
-  const [tab2Data, setTab2Data] = useState([]);
+  // 각 탭 데이터 (탭1·2 = PB 양식 응답 {dw, args, rows})
+  const [rep1, setRep1] = useState({});
   const [tab3Data, setTab3Data] = useState([]);
+
+  useEffect(() => {
+    apiFetchRaw('/api/pbdw/specs', { dws: Object.values(DW).join(',') }).then((d) => d && setSpecs(d))
+      .catch((e) => showMsg('화면 구성 오류: ' + (e?.message || e), 'error'));
+  }, []);
+  // PB dw_shop itemchanged → dw_ts.ue_retrieve (식권 목록)
+  useEffect(() => {
+    if (!filters.h_id) return;
+    apiFetchRaw('/api/bsn-mlt/vcr-list', { h_id: filters.h_id, s_id: filters.s_id || '', shop_id: filters.shop_id || 'ALL' })
+      .then((d) => { setVcrList(Array.isArray(d) ? d : []); setVcrId(''); })
+      .catch(() => setVcrList([]));
+  }, [filters.h_id, filters.s_id, filters.shop_id]);
 
   // 탭3 월 선택
   const [monthValue, setMonthValue] = useState(() => {
@@ -99,97 +100,34 @@ const BsnMltRtv = ({ user, onClose }) => {
         shop_id: filters.shop_id, fm_dt: fm, to_dt: to,
       };
 
-      let apiPath;
-      if (activeTab === 'gd_term') apiPath = '/api/bsn-mlt/gd-term';
-      else if (activeTab === 'term') apiPath = '/api/bsn-mlt/term';
-      else apiPath = '/api/bsn-mlt/term-month';
-
-      const data = await apiFetch(apiPath, params);
-      if (!data) return;
-
-      if (activeTab === 'gd_term') setTab1Data(data);
-      else if (activeTab === 'term') setTab2Data(data);
-      else setTab3Data(data);
-
-      setSearched(true);
-      if (data.length === 0) showMsg('조회 결과가 없습니다.');
+      if (activeTab === 'term_month') {
+        const data = await apiFetch('/api/bsn-mlt/term-month', params);
+        if (!data) return;
+        setTab3Data(data);
+        setSearched(true);
+        if (data.length === 0) showMsg('조회된 자료가 없습니다.');   // PB f_msg(204)
+      } else {
+        const data = await apiFetch('/api/bsn-mlt/list', { ...params, kind: activeTab });
+        if (!data) return;
+        setRep1((p) => ({ ...p, [activeTab]: data }));
+        setSearched(true);
+        if (!data.rows?.length) showMsg('조회된 자료가 없습니다.');   // PB f_msg(204)
+      }
     } catch (e) {
-      showMsg('조회 오류: ' + e.message);
+      showMsg('조회 오류: ' + e.message, 'error');
     } finally {
       setLoading(false);
     }
   };
 
-  /* ── 탭1: 거래(bsn_no) 단위로 상품 그룹핑 ── */
-  const groupByTransaction = useCallback((rawData) => {
-    if (!rawData || rawData.length === 0) return [];
-    const groupMap = new Map();
-    rawData.forEach(row => {
-      const key = `${row.bsn_dt}|${row.shop_id}|${row.bsn_no}`;
-      if (!groupMap.has(key)) {
-        groupMap.set(key, {
-          bsn_dt: row.bsn_dt, bg_odr_dt: row.bg_odr_dt, shop_id: row.shop_id,
-          shop_nm: row.shop_nm, bsn_no: row.bsn_no, vcr_nm: row.vcr_nm,
-          memo: row.memo, s_nm: row.s_nm, bc_amt: Number(row.bc_amt) || 0, _goods: [],
-        });
-      }
-      const g = groupMap.get(key);
-      const qty = Number(row.bg_qty) || 0;
-      const amt = Number(row.bg_amt) || 0;
-      g._goods.push({ gd_nm: row.gd_nm || '(상품명없음)', qty, amt });
-    });
-    // 상품내역을 리스트 문자열로 변환
-    for (const g of groupMap.values()) {
-      g.gd_list = g._goods.map(item =>
-        `${item.gd_nm} x${item.qty} = ${numFmt(item.amt)}`
-      ).join(' / ');
-      delete g._goods;
-    }
-    return [...groupMap.values()];
-  }, []);
-
-  /* ── 탭1,2: 매장별 소계행 삽입 ── */
-  const buildSubtotalData = useCallback((rawData, amtKeys) => {
-    if (!rawData || rawData.length === 0) return [];
-
-    const result = [];
-    let currentShop = null;
-    let groupRows = [];
-
-    const flushGroup = () => {
-      if (groupRows.length === 0) return;
-      result.push(...groupRows);
-      // 소계행
-      const sub = { _isSubtotal: true };
-      sub.shop_nm = `[ ${groupRows[0].shop_nm || ''} ] 소계`;
-      amtKeys.forEach(k => {
-        sub[k] = groupRows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
-      });
-      result.push(sub);
-      groupRows = [];
-    };
-
-    rawData.forEach(row => {
-      if (row.shop_id !== currentShop) {
-        flushGroup();
-        currentShop = row.shop_id;
-      }
-      groupRows.push(row);
-    });
-    flushGroup();
-
-    return result;
-  }, []);
-
-  const tab1Display = useMemo(() =>
-    buildSubtotalData(groupByTransaction(tab1Data), ['bc_amt']),
-    [tab1Data, groupByTransaction, buildSubtotalData]
-  );
-
-  const tab2Display = useMemo(() =>
-    buildSubtotalData(tab2Data, ['bc_amt']),
-    [tab2Data, buildSubtotalData]
-  );
+  /* ── 탭1·2: 식권 고르기 (PB ue_filter, 조회 뒤 거름) ── */
+  const repView = useMemo(() => {
+    const r = rep1[activeTab];
+    if (!r) return null;
+    if (!vcrId) return r;
+    const k = VCR_KEY[activeTab];
+    return { ...r, rows: (r.rows || []).filter((x) => String(x[k] ?? '').trim() === vcrId) };
+  }, [rep1, activeTab, vcrId]);
 
   /* ── 탭3: 크로스탭 변환 (일별 피벗) ── */
   const { tab3Columns, tab3Display } = useMemo(() => {
@@ -275,30 +213,13 @@ const BsnMltRtv = ({ user, onClose }) => {
   const renderGrid = () => {
     const emptyMsg = searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.';
 
-    if (activeTab === 'gd_term') {
+    if (activeTab !== 'term_month') {
       return (
-        <DataGrid
-          menuId={MENU_ID} gridId="dw_1"
-          columns={TAB1_COLUMNS}
-          data={tab1Display}
-          showFooter
-          excelName="식권사용내역_상세"
-          emptyMessage={emptyMsg}
-          rowClassName={subtotalRowClass}
-        />
-      );
-    }
-    if (activeTab === 'term') {
-      return (
-        <DataGrid
-          menuId={MENU_ID} gridId="dw_2"
-          columns={TAB2_COLUMNS}
-          data={tab2Display}
-          showFooter
-          excelName="식권사용현황"
-          emptyMessage={emptyMsg}
-          rowClassName={subtotalRowClass}
-        />
+        <div style={{ height: '100%', overflow: 'auto', padding: 8 }}>
+          <PbReport specs={specs} data={repView}
+            emptyText={emptyMsg}
+            excelName={`식권사용현황_${TABS.find((x) => x.id === activeTab)?.label}`} />
+        </div>
       );
     }
     // term_month
@@ -331,9 +252,20 @@ const BsnMltRtv = ({ user, onClose }) => {
             toDate={dates.toDate}
             onChange={setDates}
             label="기간"
+            presets={PRESETS}
           />
         ) : (
           <MonthPicker value={monthValue} onChange={setMonthValue} label="월 선택" />
+        )}
+        {activeTab !== 'term_month' && (
+          <>
+            <span className="filter-label">식권</span>
+            <select value={vcrId} onChange={(e) => setVcrId(e.target.value)}
+              style={{ height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', minWidth: 120 }}>
+              <option value="">전체</option>
+              {vcrList.map((v) => <option key={v.vcr_id} value={v.vcr_id}>{v.vcr_nm || v.vcr_id}</option>)}
+            </select>
+          </>
         )}
       </PageToolbar>
 
@@ -365,7 +297,7 @@ const BsnMltRtv = ({ user, onClose }) => {
       </div>
 
       <LoadingOverlay show={loading} />
-      <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />
+      <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );
 };

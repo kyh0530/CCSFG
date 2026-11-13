@@ -50,7 +50,7 @@
 | ◐ | 37 | 수도광열비 분석 | `w_main_expense_rtv` | ccBussiness_Etc | C | 중 | **현황·매장별 통합 조회·수도광열비 등록 완료·확인 대기** (MainExpenseRtv.jsx·MainExpenseReg.jsx, `/api/main-expense`). 등록 = S-22~ (2026-10-23). 순번: PB 음수 규칙 유지 — webCC 입출금 등록(expense_entry_cret_db, 9001부터)과 채번 방식이 달라 공통화 보류(사용자 판단) |
 | ◐ | 40 | 통장거래 현황 | `w_shop_bankbook_rtv` | ccBussiness_Etc | C | 중 | **조회 2탭 + 거래 고치기·매장별 통장 등록·계정분류 창 완료·확인 대기** (ShopBankbookRtv.jsx·BankbookMinorPop.jsx, `/api/shop-bankbook`). 저장 = S-28~ (2026-10-23). 인덱스 IX_BANK_ENTRY_ANUM_DT 실행 요청 |
 | ◐ | 41 | 카드승인 입금 현황 | `w_card_loan_compare` | ccBussiness_Etc | C | 중 | **일자별 비교 내역 완료·확인 대기** (CardLoanCompare.jsx, `/api/card-loan`). 카드사 입금 = ERP 연결 서버 SH_KRP — CC1 에서 7303 오류(연결 서버 점검 필요, 사용자 결정: PB 그대로) |
-| ◐ | 42 | 기안 관리 | `w_department_entry_cret` | ccBussiness_Etc | C | 상 | **1단계(조회·기안 분석)·2단계(기안 요청, S-98)·3단계(기안 확정, S-99) 완료(2026-11-06)** (DepartmentEntryCret.jsx, `/api/department-entry`). 남음: 고정비 등록(저장), 조회 탭 계산서/증빙/송금리스트·인쇄·첨부파일(FTP) · 기안 요청 줄의 첨부파일·계산서번호 팝업 |
+| ◐ | 42 | 기안 관리 | `w_department_entry_cret` | ccBussiness_Etc | C | 상 | **1단계(조회·기안 분석)·2단계(기안 요청, S-98)·3단계(기안 확정, S-99) 완료(2026-11-06) · 4단계 고정비 등록(S-102~104)·5단계 조회 탭 계산서/증빙/송금리스트·인쇄·일괄 다운로드·첨부(S-105) 완료(2026-11-10)** (DepartmentEntryCret.jsx, `/api/department-entry`). 기안 요청·확정 탭 줄의 첨부파일·계산서번호도 같이 완료. 남음: 없음(사용자 확인 대기) |
 | ☐ | 43 | 전자계산서 관리 | `w_etax_cret` | ccBussiness_Etc | C | 상 | **유지(2026-10-21 사용자 결정)** — 외부 연동 방식은 개발 때 확인 |
 | ☐ | 45 | UNIERP I/F | `w_if_unierp` | ccBussiness_Etc | C | 상 | ERP 연동 — **유지(2026-10-21 사용자 결정, 지침 §15)** |
 | ☐ | 46 | DUZON I/F | `w_if_duzon` | ccBussiness_Etc | C | 상 | ERP 연동 — **유지(2026-10-21 사용자 결정, 지침 §15)** |
@@ -154,6 +154,10 @@
 
 | 상태 | 과제 | 내용 |
 |---|---|---|
+| ◐ | A 분류(webCC 화면) PB 대조 | **① 7개 완료(2026-11-13) · ② 탭·체크 이름 PB 로(2026-11-13)** · 1차 판정(2026-11-10) — `docs/ccsfg-compare-a.md`(도구 `docs/tools/pb_compare_a.py`). 다시 만들 것 7개(순서): ~~인건비 분석~~(2026-11-10 완료) · ~~근태 기초정보 등록~~(2026-11-12 완료, S-107) · ~~시간대 등록~~(2026-11-12 완료, S-108) · ~~SMS~~(2026-11-12 완료 — 환경등록·즐겨찾기 문자, S-109) · ~~카카오페이 현황~~(2026-11-12 완료 — 주문취소·봉사료 양식은 PB 에서도 숨긴 탭) · ~~상품 추가기능 등록~~(2026-11-12 완료 — 조리·옵션 탭은 PB 숨긴 탭) · ~~포스 관리~~(2026-11-13 완료 — PB 칸 + 나머지 접어 두기). 나머지는 칸·버튼 살펴보기 |
+| ☑ | 매장별 상품 현황 전체 비교형 보기 | 2026-11-13 완료 — 상품 히스토리 조회 PB 기본 '전체 비교형'(교차표) 추가 (웹은 리스트형만 있었음) |
+| ☑ | A 대조 ② 조회 표 PB 양식 전환 | `docs/ccsfg-compare-a2.md` — ~~상품권 사용 현황~~(2026-11-13 완료), ~~식권 사용 현황~~(2026-11-13 완료), ~~선불카드 현황~~(2026-11-13 칸 PB 맞춤 — webCC 기능 있어 PbGrid 전환 안 함), ~~카카오톡 상품권 현황~~(2026-11-13 칸 PB 맞춤), ~~CC 사용자 권한 화면 보안 탭~~(2026-11-13 완료, S-110): 칸 구성이 PB 와 달라 PbGrid 로 |
+| ◐ | 첨부파일 공용 창 넓히기 | PB w_if_ftp_cret 을 쓰는 화면 중 웹에 있는 기안 관리(DEPARTMENT_ENTRY)·일용직 관리(SUSER_ARBEIT, 기능관리자만·첨부 수에 따라 live_yn)·매장 등록(SHOP)·매장별 입출금 분석(EXPENSE_ENTRY) 에 붙이기 — `if_ftp_db.KINDS` 에 종류 한 줄 + 화면에 `IfFtpDialog` (2026-11-09 입출금 내역 등록, 2026-11-10 기안 관리 DEPARTMENT_FIXED·DEPARTMENT_ENTRY·매장 등록 SHOP·일용직 SUSER_ARBEIT·SUSER_WORK·매장별 입출금 분석 EXPENSE_ENTRY 완료 — S-106) |
 | ☐ | 엑셀 날짜 변환 공용화 | 같은 `excelDate`(엑셀 일자 → YYYY-MM-DD)가 BsnInfoReg·CustomerCret·GiftCouponCret·MainExpenseReg·PrepaidCardRtv·SttBsnMst 에 각각 복사돼 있음 → 그 화면을 고칠 때 `frontend/src/excelImport.js` 로 합친다 (2026-11-06 기안 요청 개발 중 확인) |
 | ◐ | 보안그룹별 파일(엑셀) 저장 차단 | **완료·확인 대기 (2026-11-05, S-96)** — `fileSavePerm.js` + `/api/menu/file-save`, 계정·화면·메인 3단계. 남은 일: 계정의 파일 저장 권한(cc_user.file_save_yn)·보안그룹 '메인화면 파일저장'(security.sct_mdi_file_save_yn)을 웹에서 고치는 칸은 아직 없음(PB 에서 설정한 값은 그대로 적용). 원래 내용: | PB 는 `SECURITY_DISPLAY.sctd_file_save_yn='N'` 이면 화면의 파일 저장을 막는다(`wf_check_permission`, 키 = `m` + 화면 윈도우명). 웹 DataGrid 의 [엑셀 전환]에는 아직 없음 → 공통 부품에 적용 필요 (2026-10-14 매뉴얼 작성 중 확인) |
 | ☐ | 성능: STT_SVC_CRG 인덱스 | 봉사료 지급 등록 조회가 기본 키(AUTO_PK)만 있는 STT_SVC_CRG 를 전체 훑음(PB 동일). 인덱스 (H_ID, S_ID, SHOP_ID, SSC_MM) 추가 권장 — DDL 이라 사용자 실행 (2026-10-14 실행 계획 확인) |

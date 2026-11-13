@@ -2,7 +2,12 @@
  * SmsSend.jsx – SMS 발송 (PB w_sms_cret 포팅)
  *
  *   탭1 SMS 발송   : 본문 작성 + 대상(고객조회 팝업/수동번호/엑셀) → SureM 발송
- *   탭2 발송내역   : 원격 suredata_log 조회
+ *                    + [CCSFG 2026-11-12] PB 즐겨찾기 문자 9칸(d_sms_form_all_rtv, 더블클릭 → 문자 메시지, [저장])
+ *   탭2 발송 내역 조회 : 원격 suredata_log 조회
+ *   탭3 SMS 환경등록 : [CCSFG 2026-11-12, PB tabpage_4 d_sms_cret 그대로] 매장코드·ID·Password → [검증] → 발신자 전화번호·
+ *                    문자 발송 매장명 → [저장] (센터 DB SMS_ENV, 로그인 계정별). 발송·내역은 이 환경등록을 먼저 쓴다.
+ *                    (예전 webCC '매장계정 로그인'(cc_user 저장)은 PB 에 없어 이 탭으로 바꿈 — API crm/sms_env_db.py)
+ *   PB 의 '즐겨찾기 등록' 탭(고객 목록)은 PB 에서도 숨긴 탭이라 옮기지 않음. 특수문자·기타문자는 PB 글자판.
  *
  * · SMS/LMS 자동분류(본문 80byte: non-ASCII 2 / ASCII 1). ≤80 SMS / >80 LMS
  * · 광고문구(무료거부) 자동삽입 · 금일 발송번호 제외 · 예약 발송
@@ -23,6 +28,7 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { numFmt, fmtW } from './formatUtils';
 import { apiFetchRaw } from './fetchUtils';
 import { smsErrText } from './smsErrCode';
+import { limitBytes, ByteHint } from './inputLimit';
 import * as XLSX from 'xlsx';
 
 const MENU_ID = 'm_customer_sms';
@@ -108,6 +114,13 @@ const SUMM_COLS = [
   { key: 'cost', label: '비용', width: 100, type: 'num' },
 ];
 
+// SMS 환경등록 칸 한도(바이트) = sys.columns SMS_ENV varchar — 서버 sms_env_db.ENV_BYTES 와 같게
+const ENV_MAX = { sms_shop_id: 10, sms_id: 20, sms_pw: 20, shop_tel_nb: 20, shop_ab_nm: 50 };
+const ENV_EMPTY = { sms_shop_id: '', sms_id: '', sms_pw: '', sms_use_yn: 'Y', sms_trd_id: 'SUREM', shop_tel_nb: '', shop_ab_nm: '', sms_reject_nb: '', has_pw: false };
+// 즐겨찾기 문자 한도 = SMS_FORM smf_nm varchar(200) · smf_msg varchar(400)
+const FORM_NM_MAX = 200;
+const FORM_MSG_MAX = 400;
+
 const SmsSend = ({ user, onClose }) => {
   const ctrlRef = useRef(null);
   useEffect(() => () => { ctrlRef.current?.abort(); }, []);
@@ -148,65 +161,139 @@ const SmsSend = ({ user, onClose }) => {
   const [histCanUnmask, setHistCanUnmask] = useState(false);
   const [selTelKey, setSelTelKey] = useState(null);      // 수신번호 전체를 보여줄 선택 행(telKey)
 
-  // 매장 SMS 계정(SMS_SHOP)
-  const [smsShop, setSmsShop] = useState(null);     // 로그인된 매장 계정 dict|null
-  // remember=내 WebCC 로그인 계정(cc_user.SMS_ID/PW)에 저장 → 다음 접속에도 자동 적용(기본 저장)
-  const [acctForm, setAcctForm] = useState({ sms_id: '', sms_pw: '', remember: true });
+  // 발송 매장 SMS 계정(SMS_SHOP) — 서버가 SMS 환경등록(PB) → cc_user → 세션 매장 순으로 정해 /config 로 내려줌
+  const [smsShop, setSmsShop] = useState(null);
+
+  // SMS 환경등록 탭 (PB d_sms_cret)
+  const [envForm, setEnvForm] = useState(ENV_EMPTY);
+  const [envChk, setEnvChk] = useState(null);      // [검증] 결과(단가·금액) — null 이면 검증 안 함 (PB test_yn 'N')
+  const setE = (k, v) => {
+    setEnvForm((p) => ({ ...p, [k]: ENV_MAX[k] ? limitBytes(v, ENV_MAX[k]) : v }));
+    if (['sms_shop_id', 'sms_id', 'sms_pw'].includes(k)) setEnvChk(null);   // 계정이 바뀌면 다시 검증
+  };
+
+  // 즐겨찾기 문자 (PB dw_fmsg) — 환경등록이 있어야 씀
+  const [forms, setForms] = useState([]);
+  const [formsMsg, setFormsMsg] = useState('');
 
   // ── 설정 프리필 ──
-  useEffect(() => {
-    if (!filters.h_id || !filters.s_id) return;
+  const loadConfig = useCallback(() => {
+    if (!filters.h_id || !filters.s_id) return undefined;
     let alive = true;
     apiFetchRaw('/api/sms-send/config', { h_id: filters.h_id, s_id: filters.s_id })
       .then((d) => {
         if (!alive || !d) return;
         setCfg(d);
-        if (d.shop) setSmsShop((prev) => prev || d.shop);   // WebCC 접속 ID의 매장 SMS 계정 자동 사용(수동 로그인 시 그게 우선)
+        setSmsShop(d.shop || null);
         setCompose((p) => ({
           ...p,
           sender: p.sender || d.sender_tel || '',
-          rejectNb: p.rejectNb || d.reject_nb || '',
+          rejectNb: d.env ? (d.reject_nb || '') : (p.rejectNb || d.reject_nb || ''),
         }));
       })
       .catch(() => {});
     return () => { alive = false; };
   }, [filters.h_id, filters.s_id]);
+  useEffect(() => loadConfig(), [loadConfig]);
 
-  // ── 매장 계정 로그인/잔액 (SMS_SHOP) ──
-  // 로그인 성공 시: 백엔드가 세션에 즉시 반영 + save=true면 cc_user.SMS_ID/PW 에 저장(다음 접속 자동).
-  const doShopLogin = useCallback(async (idArg, pwArg, save, silent) => {
-    const sms_id = (idArg ?? acctForm.sms_id).trim();
-    const sms_pw = (pwArg ?? acctForm.sms_pw);
-    if (!sms_id) { if (!silent) showMsg('전송 ID를 입력하세요.', 'warning'); return; }
-    const doSave = save ?? acctForm.remember;
-    setLoading(true);
-    try {
-      const d = await apiFetchRaw('/api/sms-send/shop-login', null,
-        { method: 'POST', body: JSON.stringify({ sms_id, sms_pw, save: doSave }) });
-      if (!d) return;
-      setSmsShop(d);
-      if (!silent) showMsg(
-        d.saved ? `매장 로그인: ${d.shop_nm || d.shop_id} · 내 로그인 계정에 저장됨`
-                : `매장 로그인: ${d.shop_nm || d.shop_id}`, 'success');
-    } catch (e) {
-      if (!silent) showMsg('로그인 실패: ' + e.message, 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [acctForm]);
-  const doShopLogout = () => {
-    setSmsShop(null);
-    setAcctForm({ sms_id: '', sms_pw: '', remember: true });
-  };
   const refreshBalance = useCallback(async () => {
     if (!smsShop) return;
     try {
-      const d = await apiFetchRaw('/api/sms-send/shop-balance', { p_id: smsShop.p_id, shop_id: smsShop.shop_id });
+      const d = await apiFetchRaw('/api/sms-send/shop-balance', { h_id: filters.h_id });
       if (d) setSmsShop((prev) => (prev ? { ...prev, ...d } : prev));
     } catch { /* noop */ }
-  }, [smsShop]);
+  }, [smsShop, filters.h_id]);
 
-  // (자동 로그인은 별도 불필요 — /config 가 세션(cc_user.SMS_ID/PW)의 매장 계정을 d.shop 으로 내려줘 자동 적용)
+  // ── 즐겨찾기 문자 (PB ue_retrieve tabpage_1: 없으면 '자주쓰는 문자 1~9') ──
+  const loadForms = useCallback(async () => {
+    try {
+      const d = await apiFetchRaw('/api/sms-send/forms');
+      setForms((d?.rows || []).map((r) => ({ ...r, _uid: ++uidRef.current })));
+      setFormsMsg('');
+    } catch (e) {
+      setForms([]);
+      setFormsMsg(e.message || 'SMS 환경등록을 먼저 진행하세요.');
+    }
+  }, []);
+  useEffect(() => { loadForms(); }, [loadForms]);
+  const setForm = (uid, k, v) => setForms((prev) => prev.map((r) => (r._uid === uid
+    ? { ...r, [k]: limitBytes(v, k === 'smf_nm' ? FORM_NM_MAX : FORM_MSG_MAX), _dirty: true } : r)));
+  const pickForm = (r) => {   // PB doubleclicked: 문자 메시지를 즐겨찾기 내용으로
+    const apply = () => setC('msg', r.smf_msg || '');
+    if (compose.msg && r.smf_msg) {
+      setConfirmDlg({ show: true, message: '문자 발송 내용을 바꾸시겠습니까?',
+        onOk: () => { setConfirmDlg((p) => ({ ...p, show: false })); apply(); } });
+    } else if (r.smf_msg) apply();
+  };
+  const saveForms = () => {
+    if (!forms.some((r) => r._dirty)) { showMsg('변경된 즐겨찾기 문자가 없습니다.', 'warning'); return; }
+    const rows = forms.filter((r) => r._dirty || r._new);   // PB: 처음 저장 때는 9칸 모두 INSERT
+    setConfirmDlg({
+      show: true, message: '즐겨찾기 문자 내역을 저장 하시겠습니까?',
+      onOk: async () => {
+        setConfirmDlg((p) => ({ ...p, show: false }));
+        setLoading(true);
+        try {
+          await apiFetchRaw('/api/sms-send/forms/save', null, { method: 'POST', body: JSON.stringify({ rows }) });
+          showMsg('저장이 완료되었습니다.', 'success');
+          loadForms();
+        } catch (e) {
+          showMsg('저장 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  };
+
+  // ── SMS 환경등록 (PB ue_get_sms_info · ue_sms_check · ue_save) ──
+  const loadEnv = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await apiFetchRaw('/api/sms-send/env');
+      setEnvForm(d?.env ? { ...ENV_EMPTY, ...d.env, sms_pw: '' } : ENV_EMPTY);
+      setEnvChk(null);
+    } catch (e) {
+      showMsg('조회 오류: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { if (tab === 'env') loadEnv(); }, [tab, loadEnv]);
+  const envBody = () => ({ sms_shop_id: envForm.sms_shop_id.trim(), sms_id: envForm.sms_id.trim(), sms_pw: envForm.sms_pw,
+    sms_use_yn: envForm.sms_use_yn, shop_tel_nb: envForm.shop_tel_nb.trim(), shop_ab_nm: envForm.shop_ab_nm.trim() });
+  const doVerify = async () => {
+    setLoading(true);
+    try {
+      const d = await apiFetchRaw('/api/sms-send/env/verify', null, { method: 'POST', body: JSON.stringify(envBody()) });
+      if (!d) return;
+      setEnvChk(d);
+      setEnvForm((p) => ({ ...p, sms_reject_nb: d.sms_reject_nb || p.sms_reject_nb }));
+      showMsg('정상적으로 검증 되었습니다', 'success');
+    } catch (e) {
+      setEnvChk(null);
+      showMsg(e.message, 'warning');
+    } finally {
+      setLoading(false);
+    }
+  };
+  const doSaveEnv = async () => {
+    if (!envChk) { showMsg('저장하려면 검증작업을 먼저 진행 하세요.', 'warning'); return; }
+    if (!envForm.shop_tel_nb.trim()) { showMsg('저장하려면 발신자 전화번호를 반드시 입력하세요.', 'warning'); return; }
+    setLoading(true);
+    try {
+      const d = await apiFetchRaw('/api/sms-send/env/save', null, { method: 'POST', body: JSON.stringify(envBody()) });
+      if (!d) return;
+      showMsg('저장되었습니다.', 'success');
+      loadEnv();
+      loadConfig();
+      loadForms();
+    } catch (e) {
+      showMsg('저장 오류: ' + e.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // 최종 본문(광고 wrap 반영) — 카운터/분류는 이 값 기준(백엔드와 일치)
   const finalPreview = useMemo(
@@ -328,7 +415,6 @@ const SmsSend = ({ user, onClose }) => {
         reserve_dt: compose.reserveDt,
         exclude_today_yn: compose.excludeTodayYn ? 'Y' : 'N',
         consent_only_yn: compose.consentOnlyYn ? 'Y' : 'N',
-        sms_shop: smsShop ? { p_id: smsShop.p_id, shop_id: smsShop.shop_id } : {},
       };
       const d = await apiFetchRaw('/api/sms-send/send',
         { h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL' },
@@ -416,14 +502,18 @@ const SmsSend = ({ user, onClose }) => {
     return [...map.values()].sort((a, b) => (a.sms_dt < b.sms_dt ? 1 : a.sms_dt > b.sms_dt ? -1 : 0));
   }, [histRows]);
 
-  const onButton = useCallback((action) => {
+  const onButton = (action) => {
     if (action === 'search' && tab === 'history') loadHistory();
+    if (action === 'search' && tab === 'env') loadEnv();
+    if (action === 'save' && tab === 'env') doSaveEnv();
     if (action === 'close') onClose?.();
-  }, [tab, loadHistory, onClose]);
+  };
 
   const buttons = tab === 'history'
     ? { new: false, search: true, delete: false, save: false, close: true }
-    : { new: false, search: false, delete: false, save: false, close: true };
+    : tab === 'env'
+      ? { new: false, search: true, delete: false, save: true, close: true }
+      : { new: false, search: false, delete: false, save: false, close: true };
 
   const nowMinDt = () => {
     const d = new Date(Date.now() + 60000);
@@ -441,7 +531,7 @@ const SmsSend = ({ user, onClose }) => {
 
       {/* 탭 헤더 */}
       <div className="tab-header">
-        {[['send', 'SMS 발송'], ['history', '발송내역'], ['account', smsShop ? `매장계정 (${smsShop.shop_nm || smsShop.shop_id})` : '매장계정']].map(([k, lb]) => (
+        {[['send', 'SMS 발송'], ['history', '발송 내역 조회'], ['env', 'SMS 환경등록']].map(([k, lb]) => (
           <button key={k} type="button" className={`tab-btn ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{lb}</button>
         ))}
       </div>
@@ -459,7 +549,7 @@ const SmsSend = ({ user, onClose }) => {
                 {smsShop ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                     <b>{smsShop.shop_tel_nb || '(발신번호 없음)'}</b>
-                    <span style={st.acctBadge}>매장계정 · {smsShop.shop_nm || smsShop.shop_id}</span>
+                    <span style={st.acctBadge}>{smsShop.env ? 'SMS 환경등록' : '매장계정'} · {smsShop.shop_ab_nm || smsShop.shop_nm || smsShop.shop_id}</span>
                   </div>
                 ) : (
                   <ClearableInput value={compose.sender} onChange={(e) => setC('sender', e.target.value)} onClear={() => setC('sender', '')}
@@ -493,7 +583,12 @@ const SmsSend = ({ user, onClose }) => {
                 <input type="checkbox" checked={compose.adYn} onChange={(e) => setC('adYn', e.target.checked)} />
                 광고 문구 포함 <span style={{ color: '#9ca3af', fontSize: 11 }}>(광고)…무료거부{'{번호}'} 자동삽입</span>
               </label>
-              {compose.adYn && (
+              {compose.adYn && smsShop?.env && (
+                <div style={{ marginLeft: 22, fontSize: 12, color: '#374151' }}>
+                  무료거부 번호 <b>{compose.rejectNb || '(없음 — SMS 환경등록에서 검증하세요)'}</b>
+                </div>
+              )}
+              {compose.adYn && !smsShop?.env && (
                 <div style={{ marginLeft: 22 }}>
                   <ClearableInput value={compose.rejectNb} onChange={(e) => setC('rejectNb', e.target.value)} onClear={() => setC('rejectNb', '')}
                     placeholder="무료거부 번호 (필수)" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 200 }} />
@@ -524,6 +619,28 @@ const SmsSend = ({ user, onClose }) => {
               <button type="button" onClick={askSend} style={st.sendBtn}>
                 📨 SMS 발송 ({numFmt(cart.length)}건)
               </button>
+            </div>
+
+            {/* 가운데: 즐겨찾기 문자 (PB dw_fmsg) */}
+            <div style={{ width: 300, minWidth: 260, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderLeft: '1px solid #e5e7eb', paddingLeft: 10 }}>
+              <div style={{ ...st.sect, justifyContent: 'space-between' }}>
+                <span>즐겨찾기 문자 <span style={{ fontWeight: 400, fontSize: 11, color: '#9ca3af', marginLeft: 4 }}>(더블클릭 시 발송 메시지를 바꿉니다.)</span></span>
+                {forms.length > 0 && <button type="button" onClick={saveForms} style={st.ghostBtn}>저장</button>}
+              </div>
+              <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                {formsMsg && <div style={{ ...st.dryBanner, marginTop: 4 }}>{formsMsg}</div>}
+                {forms.map((r) => (
+                  <div key={r._uid} style={st.formCard}>
+                    <input type="text" value={r.smf_nm} onChange={(e) => setForm(r._uid, 'smf_nm', e.target.value)}
+                      style={{ ...INPUT_STYLE, width: '100%', boxSizing: 'border-box', fontWeight: 600, border: '1px solid #e5e7eb' }} />
+                    <textarea value={r.smf_msg} onChange={(e) => setForm(r._uid, 'smf_msg', e.target.value)}
+                      onDoubleClick={() => pickForm(r)} title="더블클릭 → 문자 메시지로"
+                      placeholder="자주 쓰는 문자를 적어 두세요" className="placeholder-faint"
+                      style={{ width: '100%', height: 58, resize: 'vertical', fontSize: 12, lineHeight: 1.4, padding: '4px 6px', border: '1px solid #e5e7eb', borderRadius: 3, boxSizing: 'border-box', fontFamily: 'inherit', marginTop: 4 }} />
+                    <ByteHint value={r.smf_msg} max={FORM_MSG_MAX} />
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* 우: 발송 대상 */}
@@ -590,60 +707,61 @@ const SmsSend = ({ user, onClose }) => {
           </div>
         )}
 
-        {tab === 'account' && (
+        {tab === 'env' && (
           <div style={{ display: 'flex', justifyContent: 'center', height: '100%', overflow: 'auto', padding: '18px' }}>
-            {!smsShop ? (
-              <div style={st.loginCard}>
-                <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 4 }}>🔐 매장 SMS 계정 로그인</div>
-                <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 14 }}>SMS 전송 ID/비밀번호로 로그인하면 단가·잔액이 표시되고, 이 계정이 <b>내 WebCC 로그인 계정</b>에 저장되어 [SMS 발송]·[고객쿠폰]이 이 매장 계정으로 발송됩니다.</div>
-                {!cfg.surem_enabled && <div style={{ ...st.dryBanner, marginBottom: 12 }}>⚠ SMS DB 미설정 시 로그인/잔액 조회가 되지 않습니다.</div>}
-                <label style={st.field}><span style={st.fieldLb}>전송 ID</span>
-                  <ClearableInput value={acctForm.sms_id} onChange={(e) => setAcctForm((p) => ({ ...p, sms_id: e.target.value }))} onClear={() => setAcctForm((p) => ({ ...p, sms_id: '' }))}
-                    onKeyDown={(e) => { if (e.key === 'Enter') doShopLogin(undefined, undefined, acctForm.remember); }}
-                    placeholder="SMS 전송 ID" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 220 }} />
-                </label>
-                <label style={st.field}><span style={st.fieldLb}>비밀번호</span>
-                  <input type="password" value={acctForm.sms_pw} onChange={(e) => setAcctForm((p) => ({ ...p, sms_pw: e.target.value }))}
-                    onKeyDown={(e) => { if (e.key === 'Enter') doShopLogin(undefined, undefined, acctForm.remember); }}
-                    placeholder="비밀번호" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 220 }} />
-                </label>
-                <label style={{ ...st.chk, margin: '8px 0 14px' }}>
-                  <input type="checkbox" checked={acctForm.remember} onChange={(e) => setAcctForm((p) => ({ ...p, remember: e.target.checked }))} />
-                  내 로그인 계정에 저장 <span style={{ color: '#9ca3af', fontSize: 11 }}>(다음 접속에도 자동 적용)</span>
-                </label>
-                <button type="button" onClick={() => doShopLogin(undefined, undefined, acctForm.remember)} style={{ ...st.sendBtn, width: '100%', marginTop: 0 }}>로그인</button>
+            <div style={st.acctCard}>
+              <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 12 }}>SMS 환경설정</div>
+              {!cfg.surem_enabled && <div style={{ ...st.dryBanner, marginBottom: 12 }}>⚠ SMS 서버가 설정되지 않아 [검증]이 되지 않습니다.</div>}
+              <div style={st.envRow}>
+                <span style={st.envLb}>매장코드</span>
+                <div><input type="text" value={envForm.sms_shop_id} onChange={(e) => setE('sms_shop_id', e.target.value)} style={{ ...INPUT_STYLE, width: 180 }} />
+                  <ByteHint value={envForm.sms_shop_id} max={ENV_MAX.sms_shop_id} /></div>
+                <span style={{ ...st.envLb, width: 'auto', marginLeft: 16 }}>업체</span>
+                <span style={{ fontSize: 12, paddingTop: 5 }}>{envForm.sms_trd_id || 'SUREM'}</span>
+                <label style={{ ...st.chk, marginLeft: 16, paddingTop: 5 }}><input type="radio" checked={envForm.sms_use_yn !== 'N'} onChange={() => setE('sms_use_yn', 'Y')} />사용</label>
+                <label style={{ ...st.chk, paddingTop: 5 }}><input type="radio" checked={envForm.sms_use_yn === 'N'} onChange={() => setE('sms_use_yn', 'N')} />사용안함</label>
               </div>
-            ) : (
-              <div style={st.acctCard}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 17, fontWeight: 800 }}>{smsShop.shop_nm || smsShop.shop_id}</div>
-                  <span style={{ fontSize: 11, color: '#6b7280' }}>매장코드 {smsShop.shop_id} · 발신 {smsShop.shop_tel_nb || '-'}</span>
-                  <div style={{ flex: 1 }} />
-                  <button type="button" onClick={refreshBalance} style={st.ghostBtn}>잔액 새로고침</button>
-                  <button type="button" onClick={doShopLogout} style={st.ghostBtn}>로그아웃</button>
-                </div>
-                <div style={st.balGrid}>
-                  {/* 가용 잔액만 표시 — 충전/사용 누적·손실은 '많이 썼다'는 부담감만 주어 제외 */}
-                  <div style={st.balCard}>
-                    <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>가용 잔액</div>
-                    <div style={{ fontSize: 22, fontWeight: 800, color: '#059669', letterSpacing: -0.5 }}>{fmtW(smsShop.avb)}</div>
+              <div style={st.envRow}>
+                <span style={st.envLb}>ID | Password</span>
+                <div><input type="text" value={envForm.sms_id} onChange={(e) => setE('sms_id', e.target.value)} style={{ ...INPUT_STYLE, width: 180 }} />
+                  <ByteHint value={envForm.sms_id} max={ENV_MAX.sms_id} /></div>
+                <div><input type="password" value={envForm.sms_pw} onChange={(e) => setE('sms_pw', e.target.value)} autoComplete="new-password"
+                  placeholder={envForm.has_pw ? '저장된 비밀번호 사용' : ''} className="placeholder-faint" style={{ ...INPUT_STYLE, width: 180 }} />
+                  <ByteHint value={envForm.sms_pw} max={ENV_MAX.sms_pw} /></div>
+                <button type="button" onClick={doVerify} style={st.primaryBtn}>검증</button>
+                {envChk && <span style={{ ...st.acctBadge, marginTop: 4 }}>검증됨</span>}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 16px', margin: '14px 0' }}>
+                <div><div style={st.envTop}>발신자 전화번호</div>
+                  <input type="text" value={envForm.shop_tel_nb} onChange={(e) => setE('shop_tel_nb', e.target.value)} style={{ ...INPUT_STYLE, width: '100%', boxSizing: 'border-box' }} />
+                  <ByteHint value={envForm.shop_tel_nb} max={ENV_MAX.shop_tel_nb} /></div>
+                <div><div style={st.envTop}>문자 발송 매장명</div>
+                  <input type="text" value={envForm.shop_ab_nm} onChange={(e) => setE('shop_ab_nm', e.target.value)} style={{ ...INPUT_STYLE, width: '100%', boxSizing: 'border-box' }} />
+                  <ByteHint value={envForm.shop_ab_nm} max={ENV_MAX.shop_ab_nm} /></div>
+                <div><div style={st.envTop}>수신 거부 전화번호</div>
+                  <div style={st.envVal}>{envForm.sms_reject_nb || '-'}</div></div>
+              </div>
+              <div style={st.ucGrid3}>
+                {[['SMS단가', 's_sms_uc'], ['LMS단가', 's_lms_uc'], ['MMS단가', 's_mms_uc']].map(([lb, k]) => (
+                  <div key={k} style={st.ucCard}>
+                    <div style={{ fontSize: 11, color: '#9ca3af' }}>{lb}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{envChk ? `${numFmt(envChk[k])}원` : '-'}</div>
                   </div>
-                </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#374151', margin: '16px 0 6px' }}>단가(비용)</div>
-                <div style={st.ucGrid}>
-                  {[['SMS', smsShop.s_sms_uc], ['LMS', smsShop.s_lms_uc], ['MMS', smsShop.s_mms_uc], ['알림톡', smsShop.s_kakao_uc], ['친구톡', smsShop.s_kakao_mkt_uc]].map(([lb, v]) => (
-                    <div key={lb} style={st.ucCard}>
-                      <div style={{ fontSize: 11, color: '#9ca3af' }}>{lb}</div>
-                      <div style={{ fontSize: 14, fontWeight: 700 }}>{numFmt(v)}원</div>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 14, lineHeight: 1.5 }}>
-                  이 계정으로 로그인한 상태에서 [SMS 발송]·[고객쿠폰] 발송 시 발신번호·귀속·잔액이 <b>이 매장 기준</b>으로 적용됩니다.
-                  {smsShop.saved && ' · 내 로그인 계정에 저장되어 다음 접속에도 자동 적용됩니다.'}
-                </div>
+                ))}
               </div>
-            )}
+              <div style={{ ...st.ucGrid, gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 10 }}>
+                {[['사용가능금액', 'avb'], ['구매 합계', 'acc'], ['반송 합계', 'loss'], ['사용 합계', 'use_amt']].map(([lb, k], i) => (
+                  <div key={k} style={{ ...st.ucCard, position: 'relative' }}>
+                    {i > 0 && <span style={st.ucOp}>{['=', '+', '-'][i - 1]}</span>}
+                    <div style={{ fontSize: 11, color: '#9ca3af' }}>{lb}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: k === 'avb' ? '#059669' : undefined }}>{envChk ? fmtW(envChk[k]) : '-'}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 14, lineHeight: 1.5 }}>
+                [검증]을 눌러 SMS 서버의 매장코드·ID·Password 를 확인한 뒤 [저장]합니다. 저장하면 [SMS 발송]·[발송 내역 조회]가 이 매장코드·발신번호로 동작합니다.
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -674,13 +792,19 @@ const st = {
   dryBanner: { background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 6, padding: '8px 10px', fontSize: 11.5, lineHeight: 1.4 },
   acctBadge: { fontSize: 11, color: '#059669', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 999, padding: '2px 8px' },
   balBox: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#374151', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, padding: '6px 10px', flexWrap: 'wrap' },
-  loginCard: { width: 340, background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '22px 22px 20px', boxShadow: '0 1px 3px rgba(0,0,0,.06)', height: 'fit-content', marginTop: 10 },
   acctCard: { width: 'min(720px, 96%)', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,.06)', height: 'fit-content' },
   field: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 },
   fieldLb: { width: 60, fontSize: 12, color: '#374151', fontWeight: 600 },
   balGrid: { display: 'grid', gridTemplateColumns: 'minmax(180px, 300px)', gap: 10 },
   balCard: { background: '#fff', border: '1px solid rgba(0,0,0,.06)', borderRadius: 10, padding: '12px 14px', boxShadow: '0 1px 2px rgba(0,0,0,.04)' },
   ucGrid: { display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 },
+  ucGrid3: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
+  ucOp: { position: 'absolute', left: -8, top: '50%', transform: 'translate(-50%, -50%)', fontSize: 13, fontWeight: 700, color: '#6b7280' },
+  envRow: { display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 8, flexWrap: 'wrap' },
+  envLb: { width: 100, fontSize: 12, color: '#374151', fontWeight: 600, paddingTop: 5 },
+  envTop: { fontSize: 12, color: '#374151', fontWeight: 600, marginBottom: 3 },
+  envVal: { height: 26, lineHeight: '26px', fontSize: 12, padding: '0 6px', background: '#f3f4f6', borderRadius: 3 },
+  formCard: { background: '#f9fafb', border: '1px solid #eef1f5', borderRadius: 6, padding: 6 },
   ucCard: { background: '#f9fafb', border: '1px solid #eef1f5', borderRadius: 8, padding: '8px 10px', textAlign: 'center' },
 };
 

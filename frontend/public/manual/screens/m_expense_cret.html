@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>입출금 계정 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/ExpenseCret.jsx · 예전 화면 w_expense_cret + w_expense_minor_cret (한 화면) · 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 입출금관리</p>
+  <h1 class="title">입출금 계정 등록</h1>
+  <p class="title-sub">메뉴 위치: 입출금관리 › 입출금 계정 등록 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>입출금관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>입출금 내역에 쓸 계정(예: 식자재, 공과금)과 분류를 만들 때</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li>브랜드를 꼭 골라야 합니다.</li>
+    <li>매장을 <b>전체</b>로 두면 브랜드 공통 계정, 매장을 고르면 그 매장 전용 계정입니다. 매장 전용 계정이 하나라도 있으면 그 매장은 자기 계정만 씁니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li><span class="btn go">조회</span>를 누릅니다. 왼쪽은 <b>분류</b>, 오른쪽은 <b>계정</b>입니다. <b>전체 · 사용 · 미사용</b>으로 거를 수 있습니다.</li>
+    <li><span class="btn">+ 추가</span> 또는 <span class="btn">신규</span>으로 줄을 더하고 분류명 · 계정명을 넣습니다. 계정은 분류를 꼭 골라야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+    <li>처음 쓸 때는 <span class="btn">기본마스터 불러오기</span>로 기본 계정을 한 번에 가져온 뒤 저장할 수 있습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>손익 구분</td><td>매출원가 · 판관비 · 영업외수익 · 영업외비용 · 손익 제외</td></tr>
+    <tr><td>기본 입출금</td><td>지출인지 입금인지(내역을 넣을 때 바꿀 수 있습니다)</td></tr>
+    <tr><td>손익계산서</td><td>손익계산서에 넣을지</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>내역에서 이미 쓴 계정은 지우면 <b>미사용</b>으로 바뀝니다. 시스템 계정은 지울 수 없습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

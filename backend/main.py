@@ -4,6 +4,7 @@ import time
 
 from menu_router import router as menu_router # 메뉴 관련 API 라우터 등록
 from common_router import router as common_router  # 공통 API 라우터 (그리드 설정 등)
+from if_ftp_router import router as if_ftp_router  # [CCSFG] 첨부파일 공용 (PB w_if_ftp_cret)
 from common_db import get_center_conn_str, get_conn  # 센터 DB 연결 문자열
 from common_db import shutdown_pool
 
@@ -66,6 +67,7 @@ app = FastAPI(title="WebCC API", version="1.0.0", lifespan=lifespan)
 app.include_router(weather_router) #날씨
 app.include_router(menu_router) # 메뉴 관련 API 라우터 등록
 app.include_router(common_router)  # 공통 API 라우터
+app.include_router(if_ftp_router)  # [CCSFG] 첨부파일 공용
 app.include_router(common_shop_router)
 app.include_router(dashboard_router_inst)  # 대시보드 API 라우터
 app.include_router(dashboard_partner_router_inst)  # 파트너 대시보드 API 라우터
@@ -150,8 +152,8 @@ async def _restrict_suser_attend_session(request: Request, call_next):
 SESSION_COOKIE_NAME = "ccsfg_session"   # [CCSFG] webCC 와 같은 도메인·PC 에서 세션이 섞이지 않도록
 
 # 세션 무활동 만료 시간(초) — 롤링 방식: 요청이 들어올 때마다 갱신
-# PC/모바일 공통 1시간. 환경변수 WEBCC_SESSION_TIMEOUT_SEC 로 조정 가능.
-SESSION_TIMEOUT_SEC = int((os.getenv("WEBCC_SESSION_TIMEOUT_SEC", "3600") or "3600").strip() or "3600")
+# PC/모바일 공통 30분 (2026-11-10 사용자 결정 — 개인정보 화면이 있어 1시간 → 30분). 환경변수 WEBCC_SESSION_TIMEOUT_SEC 로 조정 가능.
+SESSION_TIMEOUT_SEC = int((os.getenv("WEBCC_SESSION_TIMEOUT_SEC", "1800") or "1800").strip() or "1800")
 
 # NOTE: 최소 동작용(개발/전환 초기) 임시 세션 저장소입니다.
 # 서버 재시작 시 세션이 사라집니다. 추후 DB/Redis/SSO 등으로 교체하세요.

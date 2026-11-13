@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>식권 사용 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnMltRtv.jsx (API backend/etcRtv/bsn_mlt_rtv_*) · 예전 화면 w_bsn_mlt_rtv
+     양식 d_bsn_mlt_gd_term · d_bsn_mlt_term · d_bsn_mlt_term_month. 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">식권 사용 현황</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 식권 사용 현황 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>식권으로 계산한 주문의 상품 · 수량 · 금액을 볼 때 (<b>식권사용내역(상세)</b>)</li>
+    <li>식권으로 받은 금액을 주문별로 볼 때 (<b>식권사용내역(집계)</b>)</li>
+    <li>한 달 동안 매장별 · 날짜별 식권 금액을 한눈에 볼 때 (<b>월 내역 합계</b>)</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.</li>
+    <li>상세 · 집계 탭은 <b>기간</b>을 고릅니다. 처음에는 이번 달 1일부터 오늘까지입니다. 월 내역 합계 탭은 <b>월 선택</b>에서 달을 고릅니다.</li>
+    <li>보고 싶은 탭을 누르고 <span class="btn go">조회</span>를 누릅니다. 누른 탭만 조회됩니다.</li>
+    <li>한 가지 식권만 보려면 <b>식권</b>에서 고릅니다. 조회한 뒤에 골라도 바로 걸러집니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>상품명 · 수량 · 단가 · 금액</td><td>식권으로 계산한 주문에 들어 있던 상품 (상세 탭)</td></tr>
+    <tr><td>명칭 · 식권명</td><td>받은 식권의 이름</td></tr>
+    <tr><td>내역</td><td>계산할 때 적은 메모. 없으면 '내역없음'</td></tr>
+    <tr><td>매장별 합계 · 전체 합계</td><td>매장마다, 그리고 맨 아래 전체를 더한 금액</td></tr>
+    <tr><td>월 내역 합계의 숫자</td><td>그날 받은 식권 금액. 단위는 천 원입니다 (예: 15 = 15,000원)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>조회한 자료가 없으면 '조회된 자료가 없습니다.' 가 나옵니다.</li>
+    <li>표에서 오른쪽 버튼을 누르면 엑셀로 받거나 인쇄할 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

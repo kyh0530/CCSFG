@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from common_db import get_db
 from master_data.goods_vrf_db import (
     fetch_goods_vrf, fetch_goods_minor_vrf, fetch_goods_hist_vrf,
-    fetch_goods_vrf_xtab, fetch_goods_minor_vrf_xtab,
+    fetch_goods_vrf_xtab, fetch_goods_minor_vrf_xtab, fetch_goods_hist_xtab,
 )
 
 router = APIRouter(prefix="/api/goods-vrf", tags=["매장별 등록상품 조회"])
@@ -108,5 +108,25 @@ def get_goods_hist_vrf(
     _get_username(request)
     try:
         return fetch_goods_hist_vrf(conn, h_id, s_id, shop_id, live_yn, fm_dt, to_dt, gd_nm)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"변경이력 조회 오류: {e}") from e
+
+
+@router.get("/hist-xtab")
+def get_goods_hist_xtab(
+    request: Request,
+    h_id:    str = Query(..., description="본사 ID"),
+    s_id:    str = Query(..., description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    live_yn: str = Query("A",   description="사용여부 (A=전체, Y=사용, N=중지)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    gd_nm:   str = Query("",    description="상품명 검색어"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    """[CCSFG 2026-11-13] 상품 히스토리 조회 '전체 비교형'(PB 기본) — d_vrf_goods_hist_rtv 교차표"""
+    _get_username(request)
+    try:
+        return fetch_goods_hist_xtab(conn, h_id, s_id, shop_id, live_yn, fm_dt, to_dt, gd_nm)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"변경이력 조회 오류: {e}") from e

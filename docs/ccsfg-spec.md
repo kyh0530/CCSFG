@@ -126,7 +126,7 @@
 | 101 | 입출금관리 | 일자별 분석 | `w_expense_entry_day` | ccexpense | **C** | — | 중 | webCC는 손익계산서·추이로 재설계 → 참고만 |
 | 102 | 입출금관리 | 매장별 입출금 분석 | `w_expense_entry_shop_rtv` | ccexpense | **C** | — | 중 | 〃 |
 | 103 | 입출금관리 | 계정/일자별 분석 | `w_expense_entry` | ccexpense | **C** | — | 중 | 〃 |
-| 104 | 입출금관리 | 입출금 내역 등록 | `w_expense_entry_cret` | ccexpense | **A** | `ExpenseEntryCret` | 중 |  |
+| 104 | 입출금관리 | 입출금 내역 등록 | `w_expense_entry_cret` | ccexpense | **A** | `ExpenseEntryCret` | 중 | 2026-11-09 PB 그대로 다시 만듦(공급가·부가세 자동 계산만 webCC) — API `/api/expense-entry-pb` |
 | 107 | 입출금관리 | 입출금 계정 등록 | `w_expense_cret` | ccexpense | **A** | `ExpenseCret` | 하 |  |
 | 108 | 입출금관리 | 입출금 분류 등록 | `w_expense_minor_cret` | ccexpense | **A** | `ExpenseCret` | 하 | 계정 화면 안에 분류 포함 |
 | 110 | 근태관리 | 전체 근태현황 | `w_suw_rtv_term_all` | ccsuser_work | **B** | `SuserWorkSum` | 중 | webCC 근태는 모바일 출퇴근 기준으로 재설계 → PB와 같은 SUSER_WORK 테이블인지 확인 |
@@ -255,6 +255,7 @@ SELECT h_id, s_id, s_nm, ISNULL(S_GOODS_ST, 'S') AS s_goods_st
   3. 코드 안 `CC1` 고정 분기 점검 (PB 원본 `gs_cc_id <> 'CC1'` → 매장 정보 조회 등, `main.py`의 규칙 계정 센터 매핑)
   4. 새 서버의 Windows 코드페이지 확인 → 한글 인코딩(§4 문자 인코딩)
   5. 이전 후 CC1에 남은 `SYS_MENU H_ID='CCSFG'` 행은 해가 없음. 정리는 선택
+  6. **조회 성능 인덱스 `db_scripts/ccsfg_perf_index.sql` (2026-11-12 기준 9개) — 결정(2026-11-12 사용자): 운영 중인 CC1 에는 만들지 않고, 이관 때 새 서버에 복원한 뒤 매장이 새 서버를 쓰기 시작하기 전에 실행한다.** 재실행 안전 · 파일 맨 아래 '확인' SELECT 로 9개 확인. 새 서버가 Standard 판이면 `ONLINE = ON, ` 을 지우고 실행(쓰는 사람이 없을 때라 잠금 문제 없음)
 - CCSFG에서 DB를 바꾸는 작업은 모두 `db_scripts/`에 재실행 안전한 스크립트로 남긴다.
 
 ## 5. 메뉴 구성

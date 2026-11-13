@@ -1,236 +1,35 @@
 """
-상품권 조회 - DB 함수
-화면명: BsnVoucherRtv (기타관리 - 상품권 조회)
+상품권 사용 현황 - DB 함수  (영업분석 > 상품권 사용 현황)
+화면: frontend/src/BsnVoucherRtv.jsx · 라우터: BsnVoucherRtv_router.py
+PB 원본: w_bsn_voucher_rtv (ccBussiness_Etc.pbl) — 인자 (h, s, shop, fm_dt, to_dt) 모두 같음
+  탭1 '매장별 회수 내역'      d_bsn_mst_vcr_rtv      (BSN_MST + BSN_CRG 상품권 결제)
+  탭2 '매장별 회수 합계'      d_bsn_mst_vcr_sum_rtv  — PB 에서 visible=false → 옮기지 않음
+  탭3 '매장별 발행 합계'      d_bsn_voucher_sum_rtv  (BSN_VOUCHER)
+  탭4 '매장별 세부 발행 내역' d_bsn_voucher_rtv      (BSN_VOUCHER_VCR)
+  PB: 브랜드 검사 없음(비우면 본사 전 브랜드), 0건이면 f_msg(204)
+[CCSFG 2026-11-13] PB 양식 SQL 그대로(pbdw) + PbGrid 로 전환 (예전: 손으로 옮긴 SQL + DataGrid, 칸 구성이 PB 와 달랐음 —
+  회수 내역에 후불·현/영·봉사료·포인트 없음, 발행 합계·세부 발행 내역 칸 다름). 예전 파일: 이 저장소 git 이력.
+
+DB 부하 (CLAUDE.md §22): PB 의 매장 CASE 를 브랜드 매장 목록 IN 으로(seek_shops), 브랜드가 비면 브랜드별로 나눠 조회
+  (brand_ids_for_seek) → 원장 (H, S, SHOP, BSN_DT) 키로 찾음. 결과는 PB 와 같음.
 """
 import pyodbc
-from common_db import build_shop_seek_filter  # [CCSFG 2026-10-22] 매장 ALL → 브랜드 매장 IN
-from decimal import Decimal
+
+from common_db import brand_ids_for_seek, shop_ids_for_seek
+from pbdw import pbdw_db
+
+DW = {"collect": "d_bsn_mst_vcr_rtv", "issueSum": "d_bsn_voucher_sum_rtv", "issueDtl": "d_bsn_voucher_rtv"}
 
 
-def _row_to_dict(columns, row):
-    """행을 딕셔너리로 변환 (datetime → isoformat, Decimal → int/float)"""
-    d = {}
-    for col, val in zip(columns, row):
-        if val is None:
-            d[col] = val
-        elif hasattr(val, 'isoformat'):
-            d[col] = val.isoformat()
-        elif isinstance(val, Decimal):
-            d[col] = int(val) if val == int(val) else float(val)
-        elif isinstance(val, str):
-            d[col] = val.strip()
-        else:
-            d[col] = val
-    return d
-
-
-def _rows_to_list(cur):
-    """커서 결과를 딕셔너리 리스트로 변환"""
-    columns = [desc[0] for desc in cur.description]
-    rows = cur.fetchall()
-    return [_row_to_dict(columns, row) for row in rows]
-
-
-# ─────────────────────────────────────────────
-# 탭1: 매장별 회수 내역 (d_bsn_mst_vcr_rtv)
-# ─────────────────────────────────────────────
-def fetch_voucher_collect_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
-    """상품권 매장별 회수 내역 조회 (매출 건당 1행, 상품권 정보는 FOR XML PATH로 합침)"""
-    cur = conn.cursor()
-
-    s_id_cond = "AND m.s_id = ?" if s_id else ""
-    shop_cond, shop_p = build_shop_seek_filter(conn, h_id, s_id, shop_id, "m.shop_id")   # [CCSFG 2026-10-22 성능] 매장 ALL → 브랜드 매장 IN
-
-    sql = f"""
-        SELECT m.shop_id,
-               m.bsn_dt,
-               m.bsn_no,
-               m.stb_id,
-               m.b_crg_dt,
-               m.b_st,
-               m.b_amt,
-               m.b_ccl_amt,
-               m.b_gd_dst_amt,
-               m.b_dst_amt,
-               m.b_real_amt,
-               m.b_env_amt,
-               m.b_svc_crg_amt,
-               m.b_rcb_amt,
-               m.b_cash_amt,
-               m.b_crt_amt,
-               m.b_vcr_amt,
-               m.b_tick_amt,
-               m.b_pnt_amt,
-               m.b_pnt_bsn_amt,
-               m.b_oln_amt,
-               m.b_rcv_amt,
-               m.b_smh_amt,
-               m.b_cash_rct_yn,
-               m.b_cash_rct_amt,
-               m.b_vst_cnt,
-               m.b_etc_amt,
-               m.live_yn,
-               s.shop_nm AS shop_shop_nm,
-               STUFF((SELECT ', ' + ISNULL(v2.vcr_nm, CAST(c2.vcr_id AS NVARCHAR(50)))
-                      FROM bsn_crg c2 WITH(NOLOCK)
-                      LEFT JOIN voucher v2 WITH(NOLOCK)
-                        ON c2.h_id = v2.h_id AND c2.s_id = v2.s_id
-                       AND c2.vcr_id = v2.vcr_id AND v2.shop_id = 'ALL'
-                      WHERE c2.h_id = m.h_id AND c2.s_id = m.s_id
-                        AND c2.shop_id = m.shop_id AND c2.bsn_dt = m.bsn_dt
-                        AND c2.bsn_no = m.bsn_no AND c2.live_yn = 'Y' AND c2.bc_st = 'G'
-                      FOR XML PATH('')), 1, 2, '') AS vcr_nm,
-               STUFF((SELECT ', ' + c2.bc_drt_nb
-                      FROM bsn_crg c2 WITH(NOLOCK)
-                      WHERE c2.h_id = m.h_id AND c2.s_id = m.s_id
-                        AND c2.shop_id = m.shop_id AND c2.bsn_dt = m.bsn_dt
-                        AND c2.bsn_no = m.bsn_no AND c2.live_yn = 'Y' AND c2.bc_st = 'G'
-                      FOR XML PATH('')), 1, 2, '') AS bsn_crg_bc_drt_nb,
-               (SELECT SUM(c2.bc_qty)
-                      FROM bsn_crg c2 WITH(NOLOCK)
-                      WHERE c2.h_id = m.h_id AND c2.s_id = m.s_id
-                        AND c2.shop_id = m.shop_id AND c2.bsn_dt = m.bsn_dt
-                        AND c2.bsn_no = m.bsn_no AND c2.live_yn = 'Y' AND c2.bc_st = 'G'
-               ) AS bsn_crg_bc_qty,
-               STUFF((SELECT ' / ' + CAST(CAST(c2.bc_uc AS INT) AS NVARCHAR(20))
-                      FROM bsn_crg c2 WITH(NOLOCK)
-                      WHERE c2.h_id = m.h_id AND c2.s_id = m.s_id
-                        AND c2.shop_id = m.shop_id AND c2.bsn_dt = m.bsn_dt
-                        AND c2.bsn_no = m.bsn_no AND c2.live_yn = 'Y' AND c2.bc_st = 'G'
-                      FOR XML PATH('')), 1, 3, '') AS bsn_crg_bc_uc
-        FROM bsn_mst m WITH(NOLOCK)
-        JOIN shop s WITH(NOLOCK)
-            ON m.h_id = s.h_id AND m.s_id = s.s_id
-           AND m.shop_id = s.shop_id AND s.live_yn = 'Y'
-        WHERE m.h_id = ?
-          {s_id_cond}
-          {shop_cond}
-          AND m.bsn_dt BETWEEN ? AND ?
-          AND m.b_vcr_amt <> 0
-          AND m.live_yn = 'Y'
-          AND EXISTS (SELECT 1 FROM bsn_crg c WITH(NOLOCK)
-                      WHERE c.h_id = m.h_id AND c.s_id = m.s_id
-                        AND c.shop_id = m.shop_id AND c.bsn_dt = m.bsn_dt
-                        AND c.bsn_no = m.bsn_no AND c.live_yn = 'Y' AND c.bc_st = 'G')
-        ORDER BY s.s_id, s.sort_no, s.shop_nm, m.bsn_dt, m.bsn_no
-    """
-    params = [h_id]
-    if s_id:
-        params.append(s_id)
-    params.extend(shop_p)
-    params.extend([fm_dt, to_dt])
-
-    cur.execute(sql, params)
-    return _rows_to_list(cur)
-
-
-# ─────────────────────────────────────────────
-# 탭3: 매장별 발행 합계 (VOUCHER_SERIAL 기반)
-# ─────────────────────────────────────────────
-def fetch_voucher_issue_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
-    """상품권 매장별 발행 합계 조회 (VOUCHER_SERIAL 기준)"""
-    cur = conn.cursor()
-
-    s_id_cond = "AND VS.s_id = ?" if s_id else ""
-    shop_cond = "AND VS.shop_id = ?" if shop_id and shop_id != 'ALL' else ""
-
-    sql = f"""
-        SELECT VS.h_id,
-               VS.s_id,
-               VS.shop_id,
-               shop.shop_nm       AS shop_shop_nm,
-               VS.vcr_id,
-               V.vcr_nm           AS voucher_vcr_nm,
-               V.vcr_amt          AS voucher_vcr_amt,
-               COUNT(*)           AS vcrs_cnt,
-               SUM(CASE WHEN ISNULL(VS.bsn_use_yn, 'C') = 'Y' THEN 1 ELSE 0 END) AS used_cnt,
-               SUM(CASE WHEN ISNULL(VS.bsn_use_yn, 'C') <> 'Y' THEN 1 ELSE 0 END) AS unused_cnt
-        FROM voucher_serial VS WITH(NOLOCK)
-        JOIN shop WITH(NOLOCK)
-            ON VS.h_id = shop.h_id
-           AND VS.s_id = shop.s_id
-           AND VS.shop_id = shop.shop_id
-        JOIN voucher V WITH(NOLOCK)
-            ON VS.h_id = V.h_id
-           AND VS.s_id = V.s_id
-           AND VS.vcr_id = V.vcr_id
-           AND V.shop_id = 'ALL'
-        WHERE VS.h_id = ?
-          {s_id_cond}
-          {shop_cond}
-          AND CAST(VS.cret_dt AS date) BETWEEN ? AND ?
-        GROUP BY VS.h_id, VS.s_id, VS.shop_id,
-                 shop.s_id, shop.sort_no, shop.shop_nm,
-                 VS.vcr_id, V.vcr_nm, V.vcr_amt
-        ORDER BY shop.s_id, shop.sort_no, shop.shop_nm, VS.vcr_id
-    """
-    params = [h_id]
-    if s_id:
-        params.append(s_id)
-    if shop_id and shop_id != 'ALL':
-        params.append(shop_id)
-    params.extend([fm_dt, to_dt])
-
-    cur.execute(sql, params)
-    return _rows_to_list(cur)
-
-
-# ─────────────────────────────────────────────
-# 탭4: 매장별 세부 발행 내역 (VOUCHER_SERIAL 기반)
-# ─────────────────────────────────────────────
-def fetch_voucher_issue_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str):
-    """상품권 매장별 세부 발행 내역 조회 (VOUCHER_SERIAL 기준)"""
-    cur = conn.cursor()
-
-    s_id_cond = "AND VS.s_id = ?" if s_id else ""
-    shop_cond = "AND VS.shop_id = ?" if shop_id and shop_id != 'ALL' else ""
-
-    sql = f"""
-        SELECT VS.h_id,
-               VS.s_id,
-               VS.shop_id,
-               shop.shop_nm           AS shop_shop_nm,
-               VS.vcr_id,
-               V.vcr_nm               AS voucher_vcr_nm,
-               V.vcr_amt              AS voucher_vcr_amt,
-               VS.vcrs_no,
-               VS.vcrs_fm_dt,
-               VS.vcrs_to_dt,
-               ISNULL(VS.bsn_use_yn, 'C') AS bsn_use_yn,
-               VS.bsn_use_dt,
-               VS.bsn_shop_id,
-               VS.bsn_dt,
-               VS.bsn_no,
-               VS.live_yn,
-               VS.memo,
-               VS.info,
-               VS.cret_usrid,
-               VS.cret_dt,
-               VS.mod_usrid,
-               VS.mod_dt,
-               VS.vcr_fm_shop_id
-        FROM voucher_serial VS WITH(NOLOCK)
-        JOIN shop WITH(NOLOCK)
-            ON VS.h_id = shop.h_id
-           AND VS.s_id = shop.s_id
-           AND VS.shop_id = shop.shop_id
-        LEFT JOIN voucher V WITH(NOLOCK)
-            ON VS.h_id = V.h_id
-           AND VS.s_id = V.s_id
-           AND VS.vcr_id = V.vcr_id
-           AND V.shop_id = 'ALL'
-        WHERE VS.h_id = ?
-          {s_id_cond}
-          {shop_cond}
-          AND CAST(VS.cret_dt AS date) BETWEEN ? AND ?
-        ORDER BY VS.s_id, shop.sort_no, shop.shop_nm, VS.cret_dt, VS.vcrs_no
-    """
-    params = [h_id]
-    if s_id:
-        params.append(s_id)
-    if shop_id and shop_id != 'ALL':
-        params.append(shop_id)
-    params.extend([fm_dt, to_dt])
-
-    cur.execute(sql, params)
-    return _rows_to_list(cur)
+def fetch(conn: pyodbc.Connection, kind: str, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str) -> dict:
+    """kind: collect | issueSum | issueDtl → {dw, args, rows} (PbGrid 가 PB sort·합계 그대로 그림)"""
+    dw = DW[kind]
+    rows = []
+    for sid in brand_ids_for_seek(conn, h_id, s_id):
+        ids = shop_ids_for_seek(conn, h_id, sid, shop_id)
+        if not ids:
+            continue
+        args = {"h_id": h_id, "s_id": sid, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt}
+        rows += pbdw_db.retrieve(conn, dw, args, seek_shops=ids)
+    return {"dw": dw, "args": {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt},
+            "rows": rows, "nested": {}}

@@ -67,7 +67,7 @@ const GOODS_COLUMNS = [
   { key: 'gd_ea_cut_yn',    label: '수량커팅',        width: 70,  align: 'center', type: 'checkbox' },
   { key: 'gd_nm_mod_yn',    label: '품명팝업',        width: 70,  align: 'center', type: 'checkbox' },
   { key: 'gd_qty_mod_yn',   label: '수량팝업',        width: 70,  align: 'center', type: 'checkbox' },
-  { key: 'gd_uc_input_yn',  label: '단가팝업(싯가)',        width: 86,  align: 'center', type: 'checkbox' },
+  { key: 'gd_uc_input_yn',  label: '단가팝업',        width: 86,  align: 'center', type: 'checkbox' },
   { key: 'gd_st',           label: '사용방식',        width: 80,  align: 'center', type: 'select', editable: true, options: [
     { value: 'N', label: '정상' }, { value: 'M', label: '메시지' }, { value: 'E', label: '환경금' },
     { value: 'S', label: '봉사료' }, { value: 'B', label: '화면메시지' },
@@ -75,8 +75,8 @@ const GOODS_COLUMNS = [
   { key: 'gd_uc_mod_yn',    label: '단가 수정',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_dst_yn',       label: '할인 수정',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_pnt_yn',       label: '포인트 적립안함',     width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_pnt_crg_yn',   label: '포인트 결제',     width: 75,  align: 'center', type: 'checkbox' },
-  { key: 'gd_pnt',          label: '포인트 점수',     width: 70,  type: 'num', editable: true, noSum: true },
+  { key: 'gd_pnt_crg_yn',   label: '고객포인트 결제',     width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pnt',          label: '고객포인트 점수',     width: 70,  type: 'num', editable: true, noSum: true },
   { key: 'gd_evt_prt_yn',   label: '영수증 이벤트',    width: 80,  align: 'center', type: 'checkbox' },
   { key: 'gd_prt_nm',       label: '상품 인쇄 명칭',   width: 120, editable: true },
   { key: 'gd_env_crg_st',   label: '환경부담금 유형',  width: 90, align: 'center', type: 'select', editable: true, options: [
@@ -85,7 +85,7 @@ const GOODS_COLUMNS = [
   ] },
   { key: 'gd_env_crg_dval', label: '환경부담금 금액',  width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gdspt_id',        label: '상품 유형',       width: 100, type: 'select', editable: true, _dddw: true },
-  { key: 'gd_pgr_yn',       label: '진동벨 사용',     width: 75,  align: 'center', type: 'checkbox' },
+  { key: 'gd_pgr_yn',       label: '호출기 사용',     width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_kds_yn',       label: 'KDS 출력',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_opt_st',       label: '옵션 사용',       width: 75,  align: 'center', type: 'checkbox' },
   { key: 'gd_opt_yn',       label: '옵션 하위',       width: 75,  align: 'center', type: 'checkbox' },
@@ -95,10 +95,10 @@ const GOODS_COLUMNS = [
   { key: 'gd_tax_per',      label: 'VAT 비율',       width: 70,  type: 'num', editable: true, noSum: true },
   { key: 'gd_ref_id',       label: '참조 ID',        width: 100, editable: true },
   { key: 'if_id',           label: '연동 ID',        width: 100, editable: true },
-  { key: 'memo',            label: 'Memo(상품설명)',   width: 200, editable: true },
+  { key: 'memo',            label: 'Memo',   width: 200, editable: true },
   { key: 'gd_bsn_min_qty',  label: '최소 주문수량',    width: 80,  type: 'num', editable: true, noSum: true },
   { key: 'gd_bsn_first_qty',label: '최초 주문수량',    width: 80,  type: 'num', editable: true, noSum: true },
-  { key: 'tablet_use_yn',   label: '태블릿/QR 연동',  width: 95,  align: 'center', type: 'checkbox' },
+  { key: 'tablet_use_yn',   label: '태블릿 연동',  width: 95,  align: 'center', type: 'checkbox' },
   { key: 'trd_id',          label: '거래처ID',        width: 100, editable: true },
   { key: 'gd_eng_nm',       label: '상품명(영어)',     width: 130, editable: true },
   { key: 'gd_chn_nm',       label: '상품명(중국어)',    width: 130, editable: true },
@@ -624,9 +624,9 @@ const GoodsCret = ({ user, onClose }) => {
         <div style={{ width: 1, height: 18, background: '#ccc', margin: '0 4px' }} />
 
         <div className="toolbar-radio-group">
-          <label><input type="radio" name="liveFilter" value="all" checked={liveFilter === 'all'} onChange={() => { setSavedSnapshot(null); setLiveFilter('all'); }} /><span>전체</span></label>
-          <label><input type="radio" name="liveFilter" value="Y" checked={liveFilter === 'Y'} onChange={() => { setSavedSnapshot(null); setLiveFilter('Y'); }} /><span>사용</span></label>
-          <label><input type="radio" name="liveFilter" value="N" checked={liveFilter === 'N'} onChange={() => { setSavedSnapshot(null); setLiveFilter('N'); }} /><span>미사용</span></label>
+          <label><input type="radio" name="liveFilter" value="all" checked={liveFilter === 'all'} onChange={() => { setSavedSnapshot(null); setLiveFilter('all'); }} /><span>전체 상품 조회</span></label>
+          <label><input type="radio" name="liveFilter" value="Y" checked={liveFilter === 'Y'} onChange={() => { setSavedSnapshot(null); setLiveFilter('Y'); }} /><span>사용 상품 조회</span></label>
+          <label><input type="radio" name="liveFilter" value="N" checked={liveFilter === 'N'} onChange={() => { setSavedSnapshot(null); setLiveFilter('N'); }} /><span>중지 상품 조회</span></label>
         </div>
 
       </div>

@@ -117,7 +117,7 @@ export default function SuserMinorCret({ user, onClose }) {
       setData(prev => prev.filter(r => r._uid !== target._uid));
       setSelectedIdx(-1);
     } else {
-      showMsg('기존 데이터는 삭제할 수 없습니다.\n활성 여부(live_yn)를 \'N\'으로 설정하세요.', 'warning');
+      showMsg('저장된 분류는 삭제할 수 없습니다.\n더 쓰지 않으면 \'사용\' 체크를 풀고 저장하세요.', 'warning');
     }
   }, [selectedIdx, data]);
 

@@ -1,10 +1,10 @@
 {
- "generated": "2026-11-09 02:08",
+ "generated": "2026-11-13 03:55",
  "counts": {
   "total": 184,
   "ok": 115,
   "phase1": 117,
-  "pages": 67
+  "pages": 112
  },
  "menus": [
   {
@@ -48,7 +48,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bm_bg_bc_bd_day.html"
   },
   {
    "id": "m_stt_bsn_mst",
@@ -59,7 +59,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_stt_bsn_mst.html"
   },
   {
    "id": "m_stt_bsn_gd",
@@ -92,7 +92,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_mst_month.html"
   },
   {
    "id": "m_bsn_mst_term",
@@ -103,7 +103,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_mst_term.html"
   },
   {
    "id": "m_stt_bsn_tm",
@@ -114,7 +114,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_stt_bsn_tm.html"
   },
   {
    "id": "m_bsn_mst_stbmr",
@@ -136,7 +136,7 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_ccl_term_analysis.html"
   },
   {
    "id": "m_bsn_dst_term",
@@ -147,7 +147,7 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_dst_term.html"
   },
   {
    "id": "m_bsn_svc_crg_term_rtv",
@@ -169,7 +169,7 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_stt_bsn_crg_card.html"
   },
   {
    "id": "m_stt_bsn_crg",
@@ -256,7 +256,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_all_graph_rtv.html"
   },
   {
    "id": "m_bsn_mst_custom_bill_rtv",
@@ -289,7 +289,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_voucher_rtv.html"
   },
   {
    "id": "m_bsn_gd_mng_rtv",
@@ -311,7 +311,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_mlt_rtv.html"
   },
   {
    "id": "m_prepaid_card_rtv",
@@ -322,7 +322,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_prepaid_card_rtv.html"
   },
   {
    "id": "m_bsn_rct_event_rtv",
@@ -333,7 +333,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_bsn_rct_event_rtv.html"
   },
   {
    "id": "m_kakao_bsn_crg_rtv",
@@ -344,7 +344,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_kakao_bsn_crg_rtv.html"
   },
   {
    "id": "m_kakao_pay_bsn_crg_rtv",
@@ -355,7 +355,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_kakao_pay_bsn_crg_rtv.html"
   },
   {
    "id": "m_customer_style_rtv",
@@ -453,7 +453,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suser_salary_rtv.html"
   },
   {
    "id": "m_shop_money_rtv",
@@ -1099,7 +1099,7 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_customer_cret.html"
   },
   {
    "id": "m_customer_tick_rtv",
@@ -1121,7 +1121,7 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_customer_minor_cret.html"
   },
   {
    "id": "m_customer_shop_pnt_rtv",
@@ -1165,7 +1165,7 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_sms.html"
   },
   {
    "id": "m_eps_mng",
@@ -1208,7 +1208,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_expense_entry_cret.html"
   },
   {
    "id": "m_expense_entry",
@@ -1241,7 +1241,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_expense_cret.html"
   },
   {
    "id": "m_repair_entry_cret",
@@ -1263,7 +1263,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_expense_minor_cret.html"
   },
   {
    "id": "m_repair_goods_cret",
@@ -1295,7 +1295,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suw_rtv_term_all.html"
   },
   {
    "id": "m_suw_rtv_term",
@@ -1306,7 +1306,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suw_rtv_term.html"
   },
   {
    "id": "m_suw_rtv_day",
@@ -1317,7 +1317,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suw_rtv_day.html"
   },
   {
    "id": "m_suw_expense_cret",
@@ -1372,7 +1372,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suws_cret.html"
   },
   {
    "id": "m_stock",
@@ -1677,7 +1677,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_good_cret.html"
   },
   {
    "id": "m_goods_rename_cret",
@@ -1699,7 +1699,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_pos_printer_gd_cret.html"
   },
   {
    "id": "m_goods_kind_cret",
@@ -1710,7 +1710,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_goods_kind_cret.html"
   },
   {
    "id": "m_goods_vrf",
@@ -1721,7 +1721,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_goods_vrf.html"
   },
   {
    "id": "m_posplu구성",
@@ -1754,7 +1754,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_15.html"
   },
   {
    "id": "m_unit_cret",
@@ -1797,7 +1797,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_shpo_cret.html"
   },
   {
    "id": "m_매장정보조회",
@@ -1819,7 +1819,7 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_hsb_cret.html"
   },
   {
    "id": "m_shoppt_cret",
@@ -1852,7 +1852,7 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_pos_cret.html"
   },
   {
    "id": "m_직원현황",
@@ -1874,7 +1874,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suser_cret.html"
   },
   {
    "id": "m_suser_minor_cret",
@@ -1885,7 +1885,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_suser_minor_cret.html"
   },
   {
    "id": "m_shop_sv_cret",
@@ -1939,7 +1939,7 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_shop_tm_minor_cret.html"
   },
   {
    "id": "m_van_cret",
@@ -2005,7 +2005,7 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_print_form_cret.html"
   },
   {
    "id": "m_63",
@@ -2038,7 +2038,7 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_stable_minor_cret.html"
   },
   {
    "id": "m_customer_style_cret",
@@ -2060,7 +2060,7 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_discount_cret.html"
   },
   {
    "id": "m_discount_minor_cret",
@@ -2071,7 +2071,7 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_discount_minor_cret.html"
   },
   {
    "id": "m_voucher_cret",
@@ -2082,7 +2082,7 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_voucher_cret.html"
   },
   {
    "id": "m_del_pps_cret",
@@ -2093,7 +2093,7 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_del_pps_cret.html"
   },
   {
    "id": "m_customer_merge_cret",
@@ -2126,7 +2126,7 @@
    "grp": 6,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_env_cret.html"
   },
   {
    "id": "m_sct_dp_cret",
@@ -2137,7 +2137,7 @@
    "grp": 6,
    "phase": "1",
    "ok": true,
-   "page": ""
+   "page": "screens/m_sct_dp_cret.html"
   },
   {
    "id": "m_bsn_close",

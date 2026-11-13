@@ -29,6 +29,7 @@ http {
             alias  E:/CCSFG/frontend/dist/;
             index  index.html;
             try_files $uri $uri/ /ccsfg/index.html;
+            add_header Cache-Control "no-cache";   # 시작 파일(index.html)은 매번 확인 — 배포 뒤 Ctrl+F5 없이 새 화면 (2026-11-09)
         }
         location /ccsfg/assets/ {
             alias  E:/CCSFG/frontend/dist/assets/;
@@ -76,6 +77,7 @@ http {
             alias  E:/CCSFG/frontend/dist/;
             index  index.html;
             try_files $uri $uri/ /ccsfg/index.html;
+            add_header Cache-Control "no-cache";   # 시작 파일(index.html)은 매번 확인 — 배포 뒤 Ctrl+F5 없이 새 화면 (2026-11-09)
         }
         location /ccsfg/assets/ {
             alias  E:/CCSFG/frontend/dist/assets/;

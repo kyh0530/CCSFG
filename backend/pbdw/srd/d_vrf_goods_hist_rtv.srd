@@ -1,0 +1,120 @@
+$PBExportHeader$d_vrf_goods_hist_rtv.srd
+release 12;
+datawindow(units=0 timer_interval=0 color=1073741824 brushmode=0 transparency=0 gradient.angle=0 gradient.color=8421504 gradient.focus=0 gradient.repetition.count=0 gradient.repetition.length=100 gradient.repetition.mode=0 gradient.scale=100 gradient.spread=100 gradient.transparency=0 picture.blur=0 picture.clip.bottom=0 picture.clip.left=0 picture.clip.right=0 picture.clip.top=0 picture.mode=0 picture.scale.x=100 picture.scale.y=100 picture.transparency=0 processing=4 HTMLDW=no print.printername="" print.documentname="" print.orientation = 0 print.margin.left = 110 print.margin.right = 110 print.margin.top = 96 print.margin.bottom = 96 print.paper.source = 0 print.paper.size = 0 print.canusedefaultprinter=yes print.prompt=no print.buttons=no print.preview.buttons=no print.cliptext=no print.overrideprintjob=no print.collate=yes print.background=no print.preview.background=no print.preview.outline=yes hidegrayline=no showbackcoloronxp=no picture.file=""  crosstab.dynamic = yes grid.lines=0 grid.columnmove=no selected.mouse=no )
+header[1](height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+header[2](height=100 color="15793151" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+header[3](height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+summary(height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+footer(height=0 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+detail(height=88 color="536870912" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+table(column=(type=char(20) updatewhereclause=yes name=gd_id dbname="gd_id" )
+ column=(type=datetime updatewhereclause=yes name=gh_dt dbname="gh_dt" )
+ column=(type=char(20) updatewhereclause=yes name=gh_nm dbname="gh_nm" )
+ column=(type=char(20) updatewhereclause=yes name=gh_uc dbname="gh_uc" )
+ retrieve="  SELECT 'A' AS FLAG,
+         '-본사' as shop_nm,
+         goods_hist.gd_id,   
+         convert(datetime,convert(date,goods_hist.gh_dt)) as GH_DT,   
+         goods_hist.gh_bf_nm + '[' + convert(varchar(10), cast(goods_hist.gh_bf_uc as numeric(10))) + ']'as gh_nm,
+         goods_hist.gh_nm + '[' + convert(varchar(10), cast(goods_hist.gh_uc as numeric(10))) + ']'as gh_uc
+    FROM goods_hist with(nolock), goods with(nolock)
+  WHERE goods_hist.h_id = goods.h_id
+      AND goods_hist.s_id = goods.s_id
+      AND goods_hist.shop_id = goods.shop_id
+      AND goods_hist.gd_id = goods.gd_id
+
+      AND goods_hist.h_id = :h_id
+      AND goods_hist.s_id = :s_id 
+      AND goods_hist.shop_id = 'ALL'
+      AND convert(datetime, (convert(date,GH_DT) )) between :fm_dt AND :to_dt
+      AND (gh_bf_nm like '%' + :gd_nm + '%'
+             OR gh_nm like '%' + :gd_nm + '%')
+
+UNION ALL
+SELECT 'B' AS FLAG,
+         isnull(shop.shop_nm, '본사') as shop_nm,
+         goods_hist.gd_id,   
+         convert(datetime,convert(date,goods_hist.gh_dt)) as GH_DT,   
+         goods_hist.gh_bf_nm + '[' + convert(varchar(10), cast(goods_hist.gh_bf_uc as numeric(10))) + ']'as gh_nm,
+         goods_hist.gh_nm + '[' + convert(varchar(10), cast(goods_hist.gh_uc as numeric(10))) + ']'as gh_uc
+    FROM goods_hist with(nolock), shop with(nolock), goods with(nolock)
+  WHERE goods_hist.h_id = shop.h_id
+      AND goods_hist.s_id = shop.s_id
+      AND goods_hist.shop_id = shop.shop_id
+
+      AND goods_hist.h_id = goods.h_id
+      AND goods_hist.s_id = goods.s_id
+      AND goods_hist.shop_id = goods.shop_id
+      AND goods_hist.gd_id = goods.gd_id
+
+      AND shop.h_id = :h_id
+      AND shop.s_id = :s_id
+      AND shop.shop_id <> 'ALL' 
+      AND shop.shop_id = case when :shop_id = 'ALL' then shop.shop_id else :shop_id end
+      AND convert(datetime, (convert(date,GH_DT) )) between :fm_dt AND :to_dt
+      AND (gh_bf_nm like '%' + :gd_nm + '%'
+             OR gh_nm like '%' + :gd_nm + '%')
+      AND goods.live_yn = CASE WHEN :live_yn = 'A' Then goods.live_yn ELSE :live_yn END
+
+UNION ALL
+SELECT 'C' AS FLAG,
+         isnull(shop.shop_nm, '-본사') as shop_nm,
+         goods.gd_id,   
+         convert(datetime,convert(date,goods.CRET_DT)) as GH_DT,   
+         '신규상품' as gh_nm,
+         goods.GD_NM + '[' + convert(varchar(10), cast(goods.GD_UC as numeric(10))) + ']'as gh_uc
+    FROM goods with(nolock), shop with(nolock)
+  WHERE goods.h_id = shop.h_id
+      AND goods.s_id = shop.s_id
+      AND goods.shop_id = shop.shop_id      
+      AND shop.h_id = :h_id
+      AND shop.s_id = :s_id
+     AND shop.shop_id <> 'ALL' 
+      AND shop.shop_id = case when :shop_id = 'ALL' then shop.shop_id else :shop_id end
+      AND convert(datetime, (convert(date,goods.CRET_DT) )) between :fm_dt AND :to_dt
+      AND 	gd_bsn_yn = 'Y'
+      AND (GD_NM like '%' + :gd_nm + '%'
+             OR GD_NM like '%' + :gd_nm + '%')
+      AND goods.live_yn = CASE WHEN :live_yn = 'A' Then goods.live_yn ELSE :live_yn END
+
+UNION ALL
+SELECT 'D' AS FLAG,
+         '-본사' as shop_nm,
+         goods.gd_id,   
+         convert(datetime,convert(date,goods.CRET_DT)) as GH_DT,   
+         '신규상품' as gh_nm,
+         goods.GD_NM + '[' + convert(varchar(10), cast(goods.GD_UC as numeric(10))) + ']'as gh_uc
+    FROM goods with(nolock)
+  WHERE goods.h_id = :h_id
+      AND goods.s_id = :s_id
+      AND goods.shop_id = 'ALL'
+      AND convert(datetime, (convert(date,goods.CRET_DT) )) between :fm_dt AND :to_dt
+      AND 	gd_bsn_yn = 'Y'
+      AND (GD_NM like '%' + :gd_nm + '%'
+             OR GD_NM like '%' + :gd_nm + '%')
+      AND goods.live_yn = CASE WHEN :live_yn = 'A' Then goods.live_yn ELSE :live_yn END
+
+" arguments=(("h_id", string),("s_id", string),("shop_id", string),("live_yn", string),("fm_dt", datetime),("to_dt", datetime),("gd_nm", string))  sort="gd_id A gh_dt A " )
+text(band=header[1] alignment="0" text="Shop Nm" border="0" color="0" x="357" y="4" height="60" width="425" html.valueishtml="0"  name=t_1 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[2] alignment="2" text="@shop_nm" border="0" color="0" x="791" y="20" height="60" width="1399" html.valueishtml="0"  name=t_2 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="상품ID" border="0" color="0" x="9" y="16" height="60" width="338" html.valueishtml="0"  name=gd_id_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="변경일" border="0" color="0" x="357" y="16" height="60" width="425" html.valueishtml="0"  name=gh_dt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="변경전" border="0" color="0" x="791" y="16" height="60" width="695" html.valueishtml="0"  name=gh_nm_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+text(band=header[3] alignment="2" text="변경후" border="0" color="0" x="1495" y="16" height="60" width="690" html.valueishtml="0"  name=gh_uc_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=1 alignment="0" tabsequence=32766 border="0" color="33554432" x="9" y="12" height="68" width="338" format="[general]" html.valueishtml="0"  name=gd_id visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=2 alignment="2" tabsequence=32766 border="0" color="33554432" x="357" y="12" height="68" width="425" format="[shortdate]" html.valueishtml="0"  name=gh_dt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=3 alignment="0" tabsequence=32766 border="0" color="33554432~tif (gd_nm ='신규상품' , rgb(0,0,255), 0)" x="791" y="12" height="68" width="695" format="[general]" html.valueishtml="0"  name=gh_nm visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes crosstab.repeat=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="15793151" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=4 alignment="0" tabsequence=32766 border="0" color="33554432" x="1495" y="12" height="68" width="690" format="[general]" html.valueishtml="0"  name=gh_uc visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no edit.autohscroll=yes crosstab.repeat=yes  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+line(band=footer x1="517" y1="224" x2="654" y2="224"  name=l_1 visible="1" pen.style="0" pen.width="5" pen.color="33554432"  background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" )
+ crosstab(band = foreground  crosstabonly = yes 
+ columns = "shop_nm" rows = "gd_id, gh_dt" values = "gh_nm, gh_uc" sourcenames = "flag, shop_nm, gd_id, gh_dt, gh_nm, gh_uc")
+sparse(names="gd_id")htmltable(border="0" cellpadding="1" cellspacing="1" )
+htmlgen(clientevents="1" clientvalidation="1" clientcomputedfields="1" clientformatting="0" clientscriptable="0" generatejavascript="1" encodeselflinkargs="1" netscapelayers="0" pagingmethod=0 generatedddwframes="1" )
+xhtmlgen() cssgen(sessionspecific="0" )
+xmlgen(inline="0" )
+xsltgen()
+jsgen()
+export.xml(headgroups="1" includewhitespace="0" metadatatype=0 savemetadata=0 )
+import.xml()
+export.pdf(method=0 distill.custompostscript="0" xslfop.print="0" )
+export.xhtml()

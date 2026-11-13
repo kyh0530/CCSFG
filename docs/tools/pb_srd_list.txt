@@ -1,4 +1,5 @@
 # sync_pb_srd.py 가 복사할 최상위 DataWindow 이름 (하위 양식·dddw 는 자동)
+--help
 d_bank_entry_compare_day
 d_bank_entry_compare_dtl
 d_bank_entry_compare_shop
@@ -27,12 +28,15 @@ d_bsn_gd_pcost_wd_rtv
 d_bsn_goods_bom_rtv_bom
 d_bsn_goods_bom_rtv_gd
 d_bsn_mlt_gd_term
+d_bsn_mlt_term
+d_bsn_mlt_term_month
 d_bsn_mst_custom_bill_rtv
 d_bsn_mst_etc_rtv
 d_bsn_mst_month
 d_bsn_mst_shop_tm_term
 d_bsn_mst_shop_tm_term_day
 d_bsn_mst_term_avg_rpt_prt_shinhwa
+d_bsn_mst_vcr_rtv
 d_bsn_svc_crg_term_rtv
 d_bsn_target_bm_grid
 d_bsn_target_bm_grid1
@@ -44,6 +48,8 @@ d_bsn_target_repair_rtv1
 d_bsn_target_rtv
 d_bsn_target_rtv1
 d_bsn_target_rtv2
+d_bsn_voucher_rtv
+d_bsn_voucher_sum_rtv
 d_card_info_cret
 d_card_loan_day
 d_cardreader_cret
@@ -52,7 +58,11 @@ d_cc_user_dddw_rtv
 d_common_cret
 d_common_cret_asset
 d_common_pattern_cret
+d_common_pattern_suser_dddw_list
+d_common_pattern_suser_dddw_rtv
+d_common_suser_env_cret
 d_common_suser_except_cret
+d_common_suser_style_cret
 d_commonmj_dddw_rtv
 d_component_cret
 d_component_img_main
@@ -87,6 +97,7 @@ d_department_entry_cfm_cret
 d_department_entry_cret
 d_department_entry_cret_expense
 d_department_entry_excel_form
+d_department_entry_fixed_cret
 d_department_entry_prt
 d_department_entry_prt_grp
 d_department_entry_prt_grp_all
@@ -97,14 +108,19 @@ d_department_etax_rtv
 d_department_fixed_cret
 d_department_month_rtv
 d_dst_bm_rtv
+d_etax_excel_cret
+d_expense_entry_cret
 d_expense_entry_day
 d_expense_entry_day_sum
 d_expense_entry_day_sum_shop_rtv
 d_expense_entry_id
 d_expense_entry_id_shop_rtv
+d_expense_entry_import_excel
 d_expense_entry_shop_dtl_amt_rtv
 d_expense_entry_shop_dtl_rtv
 d_expense_entry_shop_dtl_rtv_print
+d_expense_minor_dddw_rtv
+d_expense_rtv
 d_form_ak
 d_form_bjg
 d_form_busan_art
@@ -138,8 +154,11 @@ d_goods_rst_cret_mst_list
 d_goods_rst_excel_cret_dtl
 d_goods_special_minor_cret
 d_hq_so_goods_term_rtv
+d_if_ftp_cret
 d_ifd_extra_salary_cret
 d_kakao_bsn_crg
+d_kakao_pay_bsn_crg
+d_kakao_pay_bsn_crg_shop_sum
 d_main_expense_dddw_list
 d_main_expense_entry_cret
 d_main_expense_hq_rtv
@@ -165,6 +184,9 @@ d_shop_money_rtv_type2
 d_shop_pf_rtv
 d_shop_select_rtv
 d_shop_sv_cret
+d_shop_tm_cret
+d_shop_tm_minor_cret
+d_shop_tm_minor_dddw_list
 d_shopbook_entry_cret_pop
 d_shopbook_minor_cret_pop
 d_shoppt_cret
@@ -184,11 +206,15 @@ d_sua_work_dps_cret
 d_sua_work_excel_cret
 d_sua_work_shop_sum_rtv
 d_suser_dtl_rtv
+d_suser_env_cret
+d_suser_env_cret_clone
 d_suser_minor_dddw_list
 d_suser_salary_cret
 d_suser_salary_day_rtv
 d_suser_salary_excel_form
 d_suser_salary_main
+d_suser_salary_rtv
+d_suser_salary_rtv_all_ff
 d_suw_cret
 d_suw_day_cret
 d_suw_day_cret_new
@@ -196,6 +222,7 @@ d_suw_expense_entry_day
 d_suw_move_rtv
 d_suw_style_rtv
 d_suws_cnt_rtv_cross
+d_suws_cret
 d_sv_visit_entry_rtv
 d_trader_cret
 d_trader_dddw_list_hq
@@ -203,3 +230,5 @@ d_trader_dddw_list_sorder
 d_trader_dddw_rtv
 d_unit_cret
 d_van_cret
+d_voucher_dddw_rtv
+d_vrf_goods_hist_rtv

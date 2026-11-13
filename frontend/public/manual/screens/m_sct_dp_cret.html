@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CC 사용자 권한 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SctDpCret.jsx (API backend/sct_dp_cret_*) · 예전 화면 w_sct_dp_cret
+     양식 d_sct_dp_cret · d_sct_dp_sub_cret · d_security_cret. 표 SECURITY · SECURITY_DISPLAY. 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 기본환경관리</p>
+  <h1 class="title">CC 사용자 권한 등록</h1>
+  <p class="title-sub">메뉴 위치: 기본환경관리 › CC 사용자 권한 등록 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>기본환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>계정 권한(보안 그룹)마다 보여 줄 메뉴와 숨길 메뉴를 정할 때 (<b>화면 보안 등록</b>)</li>
+    <li>화면에서 엑셀로 저장하는 것을 막을 때 (<b>화면 보안 등록</b>의 파일저장)</li>
+    <li>보안 그룹을 만들거나 이름을 고칠 때 (<b>화면 보안 그룹 등록</b>)</li>
+  </ul>
+  </div>
+
+  <div class="box warn"><b>알고 시작하세요</b>
+  <ul>
+    <li><b>관리자 · 대리점 · 본사</b> 계정만 쓸 수 있습니다.</li>
+    <li>본사만 고르면 됩니다. 보안 그룹은 본사 단위입니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 보안 그룹 만들기</h2>
+  <ol>
+    <li><b>화면 보안 그룹 등록</b> 탭에서 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>ID</b>와 <b>보안 그룹 명칭</b>을 넣습니다. 둘 다 꼭 넣어야 합니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 메뉴 숨기기</h2>
+  <ol>
+    <li><b>화면 보안 등록</b> 탭에서 <b>보안 그룹</b>을 고릅니다. 메뉴가 나옵니다.</li>
+    <li>왼쪽 표는 대메뉴입니다. 대메뉴의 <b>사용</b>을 풀면 그 묶음 전체가 숨겨집니다.</li>
+    <li>왼쪽에서 대메뉴를 누르면 오른쪽에 그 안의 화면이 나옵니다. 화면의 <b>사용</b>을 풀면 그 화면만 숨겨집니다.</li>
+    <li>엑셀 저장을 막으려면 오른쪽 표의 <b>파일저장</b>을 풉니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다. 그 보안 그룹 계정이 다시 로그인하면 바뀐 메뉴가 보입니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>사용</td><td>체크 = 보임, 해제 = 숨김</td></tr>
+    <tr><td>파일저장</td><td>체크 = 엑셀 저장 가능, 해제 = 막음</td></tr>
+    <tr><td>메인화면 파일저장</td><td>보안 그룹 탭의 칸. 해제하면 메인 화면에서 엑셀 저장을 막습니다</td></tr>
+    <tr><td>PC 메뉴 · 모바일 메뉴</td><td>컴퓨터 화면 메뉴와 휴대폰 화면 메뉴를 따로 정합니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>보안 그룹을 삭제하면 그 그룹에 정해 둔 메뉴 숨김도 함께 지워집니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

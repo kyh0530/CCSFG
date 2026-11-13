@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품권 사용 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BsnVoucherRtv.jsx (API backend/etcRtv/BsnVoucherRtv_*) · 예전 화면 w_bsn_voucher_rtv
+     양식 d_bsn_mst_vcr_rtv · d_bsn_voucher_sum_rtv · d_bsn_voucher_rtv. 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">상품권 사용 현황</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 상품권 사용 현황 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>손님이 상품권으로 낸 영수증을 매장별로 볼 때 (<b>매장별 회수 내역</b>)</li>
+    <li>매장에서 판 상품권을 종류별로 합쳐 볼 때 (<b>매장별 발행 합계</b>)</li>
+    <li>판 상품권 한 장 한 장의 번호와 회수 여부를 볼 때 (<b>매장별 세부 발행 내역</b>)</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일부터 오늘까지입니다. 목록에서 오늘 · 어제 · 이번달 · 지난달을 고를 수도 있습니다.</li>
+    <li>보고 싶은 탭을 누르고 <span class="btn go">조회</span>를 누릅니다. 누른 탭만 조회됩니다.</li>
+    <li>엑셀로 받으려면 <span class="btn">엑셀</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법 — 매장별 회수 내역</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>일자 · 판매No · 결제 시간</td><td>상품권을 받은 영수증</td></tr>
+    <tr><td>총 결제 금액</td><td>그 영수증의 결제 금액</td></tr>
+    <tr><td>현금 · 카드 · 상품권 · 후불 · 포인트</td><td>어떤 방법으로 얼마씩 냈는지</td></tr>
+    <tr><td>상품권명 · 수량 · 권종금액 · 상품권 번호</td><td>받은 상품권의 종류 · 장수 · 한 장 금액 · 번호</td></tr>
+  </table>
+
+  <h2>화면 보는 법 — 매장별 발행 합계</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>판매 수량 · 판매 총액</td><td>판 장수와 금액</td></tr>
+    <tr><td>현금 결제 · 카드 결제 · 기타 결제</td><td>상품권 값을 어떻게 받았는지</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>조회한 자료가 없으면 '조회된 자료가 없습니다.' 가 나옵니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

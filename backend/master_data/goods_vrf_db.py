@@ -342,3 +342,34 @@ def fetch_goods_hist_vrf(conn: pyodbc.Connection, h_id: str, s_id: str,
         h_id, s_id, fm_dt, to_dt, gd_nm, live_yn, live_yn,
     )))
     return _rows_to_dicts(cur)
+
+
+# ── [CCSFG 2026-11-13] 탭3 '전체 비교형' (PB 기본 보기) — d_vrf_goods_hist_rtv 교차표 ──
+#   PB: crosstab columns = shop_nm, rows = gd_id·gh_dt, values = gh_nm(변경전)·gh_uc(변경후), sort gd_id A gh_dt A
+#   SQL 은 SRD 원본 그대로(pbdw) — 본사(ALL)·매장 변경 이력 + 그 기간 신규상품(gd_bsn_yn='Y'). 교차표라 by_name 으로 받아 여기서 펼친다(§23).
+#   같은 칸에 여러 건이면 ' / ' 로 잇는다 (PB 교차표는 글자 값 한 개만 보임).
+DW_HIST_XTAB = "d_vrf_goods_hist_rtv"
+
+
+def fetch_goods_hist_xtab(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, live_yn: str,
+                          fm_dt: str, to_dt: str, gd_nm: str) -> dict:
+    from pbdw import pbdw_db
+    args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id or "ALL", "live_yn": live_yn or "A",
+            "fm_dt": fm_dt, "to_dt": to_dt, "gd_nm": gd_nm or ""}
+    src = pbdw_db.retrieve(conn, DW_HIST_XTAB, args, by_name=True)
+    shops = sorted({str(r.get("shop_nm") or "").strip() for r in src})
+    idx = {s: i for i, s in enumerate(shops)}
+    rows = {}
+    for r in src:
+        dt = r.get("gh_dt")
+        dt = dt.isoformat()[:10] if hasattr(dt, "isoformat") else str(dt or "")[:10]
+        gid = str(r.get("gd_id") or "").strip()
+        row = rows.setdefault((gid, dt), {"gd_id": gid, "gh_dt": dt})
+        i = idx[str(r.get("shop_nm") or "").strip()]
+        for col, k in (("gh_nm", "bf"), ("gh_uc", "af")):
+            v = str(r.get(col) or "").strip()
+            if v:
+                key = f"s{i}_{k}"
+                row[key] = f"{row[key]} / {v}" if row.get(key) else v
+    out = sorted(rows.values(), key=lambda x: (x["gd_id"], x["gh_dt"]))
+    return {"shops": shops, "rows": out}

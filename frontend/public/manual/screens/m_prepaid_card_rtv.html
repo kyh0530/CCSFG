@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>선불카드 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/PrepaidCardRtv.jsx (API backend/etcRtv/PrepaidCardRtv_*) · 예전 화면 w_prepaid_card_rtv
+     양식 d_bsn_mst_etc_rtv · d_prepaid_card_entry_save_rtv · d_prepaid_card_entry_save_sum_rtv · d_prepaid_card_rtv · d_prepaid_shop_cret. 2026-11-13 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">선불카드 현황</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 선불카드 현황 · 최종 수정 2026-11-13</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>선불카드로 계산한 영수증을 볼 때 (<b>사용 세부 내역</b>)</li>
+    <li>선불카드에 충전(적립)한 내역을 볼 때 (<b>적립 세부 내역</b>)</li>
+    <li>날짜 · 매장별로 사용 · 적립 금액을 합쳐 볼 때 (<b>매장별 합계</b>)</li>
+    <li>카드마다 쌓인 금액과 남은 금액을 볼 때 (<b>카드 발행 현황</b>)</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.</li>
+    <li><b>기간</b>을 고르고, 보고 싶은 탭을 누른 뒤 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li>카드 한 장만 보려면 <b>PP카드 검색</b>에 카드번호를 넣습니다.</li>
+    <li>적립 세부 내역은 <b>승인여부</b>(전체 · 승인 · 미승인), <b>결제수단</b>(현금 · 카드 · 온라인), <b>시간대</b>로 거를 수 있습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법 — 사용 세부 내역</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>판매No · 결제No</td><td>영수증 번호와 그 영수증 안의 결제 순번</td></tr>
+    <tr><td>PP카드 번호 · PP카드금액</td><td>쓴 선불카드와 카드로 낸 금액</td></tr>
+    <tr><td>총 결제 금액 · 카드 · 현금 · 상품권 · 후불 · 포인트</td><td>그 영수증을 어떻게 나눠 냈는지</td></tr>
+    <tr><td>현/영</td><td>현금영수증을 발행했는지</td></tr>
+    <tr><td>봉사료 · 객수</td><td>그 영수증의 봉사료와 손님 수</td></tr>
+  </table>
+
+  <h2>화면 보는 법 — 적립 세부 내역 · 카드 발행 현황</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>적립금액 · 적립일시</td><td>충전한 금액과 시각</td></tr>
+    <tr><td>유효금액</td><td>그 충전 뒤 카드에 남은 금액</td></tr>
+    <tr><td>적립누적액 · 사용누적액 · 가용누적액</td><td>카드에 지금까지 충전한 금액 · 쓴 금액 · 남은 금액</td></tr>
+    <tr><td>취소</td><td>체크되어 있으면 취소된 충전입니다</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>카드 발행 현황에서 <b>전체 조회</b>를 체크하면 기간과 상관없이 모든 카드가 나옵니다.</li>
+    <li><b>매장별 환경 설정</b> 탭은 선불카드 관리 권한이 있는 계정에만 보입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

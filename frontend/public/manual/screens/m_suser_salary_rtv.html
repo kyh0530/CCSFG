@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>인건비 분석 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/SuserSalaryRtv.jsx (API backend/suser_work/suser_salary_pb_*) · 예전 화면 w_suser_salary_rtv
+     양식 d_suser_salary_rtv(인건비 내역, 서버가 chg_dayname 계산) · d_suser_salary_rtv_all_ff(전체 인건비). 2026-11-10 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">인건비 분석</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 인건비 분석 · 최종 수정 2026-11-10</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>한 매장의 날짜별 매출액·인건비·인건비율·운용인원·고객수를 한눈에 볼 때</li>
+    <li>여러 매장의 한 달 인건비율과 목표를 나란히 비교할 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 인건비 내역 (한 매장)</h2>
+  <ol>
+    <li>위쪽 <b>인건비 내역</b> 탭을 고릅니다.</li>
+    <li>브랜드와 <b>매장</b>을 고릅니다. 둘 다 꼭 골라야 합니다.</li>
+    <li>기간을 고릅니다. 시작일과 끝일은 <b>같은 달</b>이어야 합니다. 처음에는 이번 달 1일 ~ 어제로 되어 있습니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 날짜마다 칸이 하나씩 생깁니다. 칸 제목은 '월/일'과 요일입니다(일요일 빨강, 토요일 파랑).</li>
+    <li>위쪽 <b>매출액 · 인건비율 · 인건비 · 운용인원 · 접객현황 · 효율성</b> 체크를 끄면 그 묶음 줄이 숨겨집니다.</li>
+  </ol>
+
+  <h2>화면 보는 법 — 인건비 내역</h2>
+  <table>
+    <tr><th style="width:170px">줄</th><th>뜻</th></tr>
+    <tr><td>매출액</td><td>실적 · 일목표 · 달성률</td></tr>
+    <tr><td>인건비</td><td>인건비 · 잡급 · 주차대행료 · 합계 (합계 = 세 줄을 더한 값)</td></tr>
+    <tr><td>인건비율 일일</td><td>= 그날 인건비 합계 ÷ 그날 매출액 × 100. 예: 매출 100만 원, 인건비 26만 원 → 26%</td></tr>
+    <tr><td>인건비율 누적</td><td>= 기간 첫날부터 그날까지 인건비 합계 ÷ 매출액 합계 × 100</td></tr>
+    <tr><td>인건비율 목표차이</td><td>= 누적 − 목표</td></tr>
+    <tr><td>운용인원</td><td>홀 · 주방 · 합계 · T/O(정원)</td></tr>
+    <tr><td>접객현황</td><td>고객수 · 객단가(= 매출 ÷ 고객수) · 빌수 · 빌단가(= 매출 ÷ 빌수)</td></tr>
+    <tr><td>효율성</td><td>좌석당·테이블당·평당 일매출과 회전율, 직원당 일매출·인건비</td></tr>
+    <tr><td>합계 칸(맨 오른쪽)</td><td>매출액·목표·T/O·인건비 줄은 날짜를 더한 값, 나머지 줄은 날짜 수로 나눈 평균입니다. 인건비율은 기간 전체 인건비 ÷ 매출액입니다.</td></tr>
+  </table>
+
+  <h2>따라 하기 — 전체 인건비 (여러 매장)</h2>
+  <ol>
+    <li>위쪽 <b>전체 인건비</b> 탭을 고릅니다.</li>
+    <li>기간(같은 달)을 고르고 <span class="btn go">조회</span>를 누릅니다. 위쪽에서 브랜드나 매장을 고르면 그 브랜드·매장만 나옵니다.</li>
+    <li><b>브랜드 검색</b>·<b>매장명 검색</b> 칸에 글자를 넣으면 그 글자가 들어간 줄만 보입니다. 쉼표로 여러 개를 넣을 수 있습니다. 예: 한식, 중식</li>
+  </ol>
+  <ul>
+    <li>금액은 <b>만 원</b> 단위입니다.</li>
+    <li>표 위에서 오른쪽 버튼 → <b>엑셀 전환</b>·<b>인쇄</b>를 할 수 있습니다.</li>
+  </ul>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>보기만 하는 화면입니다. 신규·저장·삭제는 없습니다.</li>
+    <li>매장 계정은 내 매장만 볼 수 있습니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

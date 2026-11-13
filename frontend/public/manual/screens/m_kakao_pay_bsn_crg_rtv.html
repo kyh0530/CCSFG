@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카카오페이 현황 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/KakaoBsnCrgRtv.jsx (API backend/etcRtv/KakaoBsnCrgRtv_*) · 예전 화면 w_kakao_pay_bsn_crg_rtv
+     양식 d_kakao_pay_bsn_crg_shop_sum · d_kakao_pay_bsn_crg. 2026-11-12 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 영업분석</p>
+  <h1 class="title">카카오페이 현황</h1>
+  <p class="title-sub">메뉴 위치: 영업분석 › 카카오페이 현황 · 최종 수정 2026-11-12</p>
+  <div class="rule"><span>영업분석</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>기간 동안 카카오페이로 결제·취소된 금액과 건수를 매장별로 볼 때 (<b>매장별 합계</b>)</li>
+    <li>카카오페이 결제 한 건 한 건(승인 일자·카드 번호·승인번호)을 볼 때 (<b>세부내역</b>)</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다. 비워 두면 본사의 모든 브랜드·매장이 나옵니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘 · 어제 · 이번달 · 지난달을 고를 수도 있습니다.</li>
+    <li>보고 싶은 탭을 누르고 <span class="btn go">조회</span>를 누릅니다. 조회는 지금 보고 있는 탭만 합니다.</li>
+    <li><b>세부내역</b> 탭에서는 위쪽 <b>전체 · 승인 · 취소</b>를 골라 그 줄만 볼 수 있습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법 — 매장별 합계</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>카카오페이 합계 · 건수</td><td>승인과 취소를 모두 더한 금액과 건수</td></tr>
+    <tr><td>카카오페이 승인합계 · 승인건수</td><td>승인된 결제만</td></tr>
+    <tr><td>카카오페이 취소합계 · 취소건수</td><td>취소된 결제만</td></tr>
+  </table>
+
+  <h2>화면 보는 법 — 세부내역</h2>
+  <table>
+    <tr><th style="width:190px">칸</th><th>뜻</th></tr>
+    <tr><td>일자 · 판매번호</td><td>그 결제가 들어간 영업일과 판매 번호</td></tr>
+    <tr><td>상태</td><td>L = 승인, C = 취소. 승인이 아니면 상태 글자가 빨간색입니다</td></tr>
+    <tr><td>실 승인일자</td><td>카카오페이에서 실제로 승인된 날짜와 시각</td></tr>
+    <tr><td>카드 번호</td><td>가운데 자리는 *로 가려서 보입니다</td></tr>
+    <tr><td>맨 아래 줄</td><td>줄 수, 결제 금액 합계, 승인합계, 취소합계</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>표에서 오른쪽 버튼을 누르거나 위쪽 <span class="btn">엑셀</span>을 누르면 엑셀로 저장합니다. 세부내역은 지금 거른 줄만 저장합니다.</li>
+    <li>조회한 자료가 없으면 '조회된 자료가 없습니다.' 가 나옵니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

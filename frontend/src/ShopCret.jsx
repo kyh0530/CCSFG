@@ -13,6 +13,7 @@ import AlertDialog from './AlertDialog';
 import InfoTip from './InfoTip';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import ClearableInput from './ClearableInput';
+import IfFtpDialog from './IfFtpDialog';
 
 const MENU_ID = 'm_shop_cret';
 
@@ -131,6 +132,8 @@ export default function ShopCret({ user, onClose }) {
   const [alertType, setAlertType] = useState('info');
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
+  // 첨부파일 (PB w_shop_cret dw_1 cal_iff_no → w_if_ftp_cret, 종류 SHOP) [CCSFG 2026-11-10]
+  const [ftpShow, setFtpShow] = useState(false);
 
   /* ── 선택 행 ── */
   const selected = useMemo(() => {
@@ -731,6 +734,13 @@ export default function ShopCret({ user, onClose }) {
                   <span>본사 {selected.h_id || '-'}</span>
                   <span>브랜드 {selected.s_id || '-'}</span>
                   <span>파트너ID {selected.p_id || '-'}</span>
+                  <span style={{ flex: 1 }} />
+                  <button type="button" className="toolbar-btn" style={{ fontSize: 11, padding: '1px 8px' }}
+                    title="계약서·사업자등록증 등 매장 파일 (최대 5개)"
+                    onClick={() => {
+                      if (selected._isNew) { showMsg('내역 저장 후 파일 등록이 가능합니다. \n파일 등록을 하려면 내역을 먼저 저장하세요.', 'warning'); return; }   // PB 문구
+                      setFtpShow(true);
+                    }}>📎 첨부파일 {Number(selected.iff_no || 0) ? 'O' : '-'}</button>
                 </div>
 
                 {/* ─── 기본 정보 ─── */}
@@ -1158,6 +1168,12 @@ export default function ShopCret({ user, onClose }) {
         onConfirm={confirmDlg.onOk}
         onCancel={() => setConfirmDlg(prev => ({ ...prev, show: false }))}
       />
+      <IfFtpDialog show={ftpShow && !!selected} kind="SHOP" title={selected ? `매장 ${selected.shop_nm || selected.shop_id}` : ''}
+        target={selected ? { h_id: selected.h_id || filters.h_id, s_id: selected.s_id, shop_id: selected.shop_id } : null}
+        onClose={(changed, inf) => {   // PB: 다시 조회 → 웹은 그 매장 첨부 표시만 (고치던 내용 보존)
+          setFtpShow(false);
+          if (changed && selected) setData((prev) => prev.map((r) => (r._uid === selected._uid ? { ...r, iff_no: inf?.iff_no || 0 } : r)));
+        }} />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
 
       <style>{`

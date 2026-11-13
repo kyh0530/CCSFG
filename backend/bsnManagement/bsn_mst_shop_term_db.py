@@ -33,6 +33,24 @@ def _rows_to_list(cur):
 # ──────────────────────────────────────────────
 # 탭1: 매장별 매출(기간)  –  d_bsn_mst_shop_term
 # ──────────────────────────────────────────────
+
+def _ledger_seek(conn: pyodbc.Connection, h_id: str, s_id: str, alias: str = "sbm"):
+    """[CCSFG 2026-11-12 조회 최적화] STT_BSN_MST 키(H, S, SHOP, BSN_DT) 로 바로 찾게 — 브랜드·매장을 목록(IN)으로
+    PB 식 'S_ID = CASE WHEN ISNULL(?, '') = '' THEN S_ID ELSE ? END' 는 값을 인자로 보내면 본사까지만 찾고 브랜드·매장·날짜를 한 줄씩 거른다
+    (docs/perf-audit.md HALF-SEEK). 매장 표에 있는 브랜드·매장만 넣으므로 결과는 같다(뒤에서 shop 과 다시 연결)."""
+    cur = conn.cursor()
+    if s_id:
+        cur.execute("SELECT s_id, shop_id FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ?", h_id, s_id)
+    else:
+        cur.execute("SELECT s_id, shop_id FROM shop WITH(NOLOCK) WHERE h_id = ?", h_id)
+    rows = cur.fetchall()
+    if not rows:
+        return " AND 1 = 0", []
+    brands = sorted({str(r[0]) for r in rows})
+    shops = sorted({str(r[1]) for r in rows})
+    q = lambda xs: ", ".join("?" * len(xs))   # noqa: E731
+    return f" AND {alias}.s_id IN ({q(brands)}) AND {alias}.shop_id IN ({q(shops)})", brands + shops
+
 def fetch_shop_term(conn: pyodbc.Connection,
                     h_id: str, s_id: str, b_id: str, shop_id: str,
                     fm_dt: str, to_dt: str) -> list:
@@ -181,15 +199,15 @@ def fetch_brand_term(conn: pyodbc.Connection,
        AND sbm.h_id   = SBD.h_id
        AND sbm.s_id   = SBD.s_id
        AND shop.live_yn = 'Y'
-       AND sbm.h_id = ?
-       AND sbm.s_id = CASE WHEN ISNULL(?, '') = '' THEN sbm.s_id ELSE ? END
+       AND sbm.h_id = ? /*SEEK*/
        AND ISNULL(shop.B_ID, '') = CASE WHEN ISNULL(?, '') = '' THEN ISNULL(shop.B_ID, '') ELSE ? END
        AND sbm.bsn_dt BETWEEN ? AND ?
      GROUP BY SBD.s_nm, SBD.sort_no, sbm.s_id
      ORDER BY SBD.sort_no, SBD.s_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, b_id, b_id, fm_dt, to_dt))
+    seek, sp = _ledger_seek(conn, h_id, s_id)
+    cur.execute(sql.replace("/*SEEK*/", seek), (h_id, *sp, b_id, b_id, fm_dt, to_dt))
     return _rows_to_list(cur)
 
 
@@ -244,12 +262,13 @@ def fetch_shop_daily(conn: pyodbc.Connection,
        AND sbc.sbc_kd_st = 'D'
        AND shop.live_yn  = 'Y'
        AND shop.h_id = ?
-       AND sbm.s_id  = CASE WHEN ISNULL(?, '') = '' THEN sbm.s_id ELSE ? END
+       AND sbm.h_id = shop.h_id /*SEEK*/
        AND sbm.bsn_dt = ?
      ORDER BY SBD.sort_no, SBD.s_nm
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, fm_dt))
+    seek, sp = _ledger_seek(conn, h_id, s_id)
+    cur.execute(sql.replace("/*SEEK*/", seek), (h_id, *sp, fm_dt))
     return _rows_to_list(cur)
 
 
@@ -320,15 +339,15 @@ def fetch_daily_sum(conn: pyodbc.Connection,
        AND shop.h_id   = SBD.h_id
        AND shop.s_id   = SBD.s_id
        AND shop.live_yn = 'Y'
-       AND shop.h_id = ?
-       AND shop.s_id = CASE WHEN ISNULL(?, '') = '' THEN shop.s_id ELSE ? END
+       AND shop.h_id = ? /*SEEK*/
        AND ISNULL(shop.memo, '') LIKE ?
        AND sbm.bsn_dt BETWEEN ? AND ?
      GROUP BY sbm.bsn_dt
      ORDER BY sbm.bsn_dt
     """
     cur = conn.cursor()
-    cur.execute(sql, (h_id, s_id, s_id, memo, fm_dt, to_dt))
+    seek, sp = _ledger_seek(conn, h_id, s_id)
+    cur.execute(sql.replace("/*SEEK*/", seek), (h_id, *sp, memo, fm_dt, to_dt))
     return _rows_to_list(cur)
 
 

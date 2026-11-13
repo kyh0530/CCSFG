@@ -2,6 +2,9 @@
    [CCSFG 2026-10-22] 조회 성능 — 인덱스 추가 (사용자 직접 실행, 재실행 안전)
    근거: docs/perf-audit.md (docs/tools/perfaudit.py — 실행 계획 전수 조사)
 
+   ★ 실행 시점 (2026-11-12 사용자 결정): 운영 중인 CC1 에는 실행하지 않는다 — 12월 DB 이관 때 새 서버에 복원한 뒤,
+     매장이 새 서버를 쓰기 시작하기 전에 실행 (docs/ccsfg-spec.md §4-1 6번)
+
    실행: SSMS → 센터 DB(CUBECENTER, 지금은 CC1) 새 쿼리 창 → 이 파일 전체 실행 (F5)
    시간: 인덱스마다 수 분 걸릴 수 있음. ONLINE = ON 이라 만드는 동안에도 조회·저장은 막히지 않는다
          (SQL Server 2008 Enterprise 기능 — Standard 면 'ONLINE = ON' 을 지우고 영업 시간 밖에 실행)
@@ -82,8 +85,32 @@ BEGIN
 END
 ELSE PRINT 'IX_SUSER_SALARY_DT 이미 있음';
 
+/* 8) [2026-11-12] 근태 — 파견 근무(다른 매장으로 나간 근무) 찾기: 인건비 관리(/api/suser-salary-analysis/tab, PB d_suser_salary_main)
+      기본 키가 (본사, 브랜드, 매장, 직원, 일자, 번호) 인데 '파견 간 매장(SUW_SHOP_ID)·기간' 으로 찾아 브랜드 근태 500만 줄 범위를 훑는다.
+      원래 매장이 어디든 찾아야 해서 SQL 로는 못 좁힌다 */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.SUSER_WORK') AND name = 'IX_SUSER_WORK_SUW_SHOP')
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_SUSER_WORK_SUW_SHOP ON dbo.SUSER_WORK (H_ID, SUW_SHOP_ID, SUW_DT)
+        INCLUDE (S_ID, SHOP_ID, SUSER_ID, SUWS_ID)
+        WITH (ONLINE = ON, SORT_IN_TEMPDB = ON);
+    PRINT 'IX_SUSER_WORK_SUW_SHOP 만들었습니다';
+END
+ELSE PRINT 'IX_SUSER_WORK_SUW_SHOP 이미 있음';
+
+/* 9) [2026-11-12] 수발주 정산 — 마감 관리 > 수발주 정산 계산(/api/bsn-close/sode/compute)
+      기본 키가 (본사, 브랜드, 매장, 정산ID, 업체) 인데 정산ID 로 본사 전체(브랜드·매장 모두)를 모아야 해서 본사 정산 10만 줄을 훑는다.
+      정산 행은 화면에 따라 'ALL' 행과 매장별 행이 섞여 있어(PB w_sorder_deposit_settle) SQL 로는 못 좁힌다 */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.SORDER_DEPOSIT_SETTLE') AND name = 'IX_SODE_SETTLE_ID')
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_SODE_SETTLE_ID ON dbo.SORDER_DEPOSIT_SETTLE (H_ID, SODE_ID)
+        INCLUDE (TRD_ID, SODE_ST, SODE_AMT, LIVE_YN)
+        WITH (ONLINE = ON, SORT_IN_TEMPDB = ON);
+    PRINT 'IX_SODE_SETTLE_ID 만들었습니다';
+END
+ELSE PRINT 'IX_SODE_SETTLE_ID 이미 있음';
+
 /* 확인 (읽기만) */
 SELECT t.name AS 테이블, i.name AS 인덱스, i.type_desc
   FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id
  WHERE i.name IN ('IX_CUSTOMER_SHOP', 'IX_CUSTOMER_FM_DT', 'IX_STT_SVC_CRG_SHOP_MM', 'IX_SUSER_IF_ID', 'IX_BANK_ENTRY_ANUM_DT',
-                  'IX_BSN_CS_TICK_CS', 'IX_SUSER_SALARY_DT');
+                  'IX_BSN_CS_TICK_CS', 'IX_SUSER_SALARY_DT', 'IX_SUSER_WORK_SUW_SHOP', 'IX_SODE_SETTLE_ID');
