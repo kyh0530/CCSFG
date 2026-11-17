@@ -27,6 +27,7 @@ import re
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime
@@ -42,6 +43,7 @@ _real_connect = pyodbc.connect
 WRITE = re.compile(r"^\s*(insert|update|delete|merge|exec|execute|truncate|drop|alter|create)\b", re.I)
 CUR_ROUTE = {"v": ""}
 LOG = []          # {route, sql, xml|err}
+HTTP_ERR = []     # [2026-11-16 통합 점검] 서버 오류(500 등)로 끝난 GET — (경로, 상태, 내용 앞부분)
 
 
 def _decl(v):
@@ -101,13 +103,18 @@ class AuditCursor:
             self.real.execute("SET SHOWPLAN_XML OFF")
         rec["xml"] = xml
         LOG.append(rec)
-        if not WRITE.match(sql) and re.match(r"^\s*(select|with|set\s+datefirst)", sql, re.I):
+        # [2026-11-16] 앞에 주석(/* */ · --)이나 ';WITH' 가 있어도 조회문으로 본다 — 전에는 칸 정보가 없어 화면 코드가 'NoneType' 으로 멈춰 뒤 SQL 을 못 봤다
+        head = re.sub(r"^(?:\s+|--[^\n]*\n|/\*.*?\*/|;)*", "", sql, flags=re.S)
+        if not WRITE.match(head) and re.match(r"(select|with|set\s+datefirst|declare)\b", head, re.I):
             try:
                 self.real.execute("SET FMTONLY ON")
                 self.real.execute(sql, params) if params else self.real.execute(sql)
                 self.description = self.real.description
-            except Exception:  # noqa: BLE001
+                while self.description is None and self.real.nextset():   # DECLARE·SET 다음의 SELECT 결과
+                    self.description = self.real.description
+            except Exception as e:  # noqa: BLE001
                 self.description = None
+                rec["fmt_err"] = str(e)[:300]
             finally:
                 try:
                     self.real.execute("SET FMTONLY OFF")
@@ -251,6 +258,7 @@ def analyze(xml, rows, idx):
 # ── 서버 띄우고 GET 전부 호출 ──────────────────────────────────
 # 기본값이 있는 선택 인자 중 값마다 다른 SQL 을 타는 것 (라디오·구분) — 경로: {인자: [값…]}
 VARIANTS = {
+    "/api/if-erp/list": {"kind": ["unierp1", "unierp2", "unierp3", "duzon1", "duzon2"]},
     "/api/bsn-target/target": {"kind": ["bsn", "res", "emp", "exp"]},
     "/api/bsn-target/repair": {"kind": ["sum", "prev"]},
     "/api/shop-money/flow": {"kind": ["day", "sum"]},
@@ -365,8 +373,15 @@ def run(filter_re):
         req = urllib.request.Request("http://127.0.0.1:8198" + CUR_ROUTE["v"], headers={"Cookie": cookie})
         try:
             urllib.request.urlopen(req, timeout=60).read()
-        except Exception:  # noqa: BLE001
-            pass
+        except urllib.error.HTTPError as he:
+            if he.code >= 500:
+                try:
+                    body = he.read().decode("utf-8", "replace")[:300]
+                except Exception:  # noqa: BLE001
+                    body = ""
+                HTTP_ERR.append((CUR_ROUTE["v"], he.code, body))
+        except Exception as ex:  # noqa: BLE001
+            HTTP_ERR.append((CUR_ROUTE["v"], 0, str(ex)[:300]))
         if i % 25 == 0:
             print(f"  {i}/{len(calls)} SQL {len(LOG)}", flush=True)
     srv.should_exit = True
@@ -401,8 +416,19 @@ def report():
         acc = "<br>".join(f"{a['verdict']} {a['table']}({a['rows']:,}) [{','.join(a['seek_keys'][:4])}]" for a in e["bad"][:4])
         lines.append(f"| {k} | {e['bad'][0]['verdict']} | {acc} | {e['cost']:.2f} | {'<br>'.join(sorted(e['routes'])[:3])} | `{e['sql'][:90].replace('|', '/')}` |")
     lines += ["", f"문제 없는 SQL: {sum(1 for e in items if not e['bad'])}개"]
+    # [2026-11-16 통합 점검] 컴파일 실패 SQL · 서버 오류 GET 도 보고 (전에는 기록만 하고 버렸다)
+    errs = {}
+    for rec in LOG:
+        if rec.get("err") or rec.get("fmt_err"):
+            errs.setdefault(" ".join(rec["sql"].split())[:160], (rec["route"], rec.get("err") or "[칸 정보] " + rec["fmt_err"]))
+    lines += ["", f"## SQL 컴파일 실패 — {len(errs)}건", ""]
+    for s_, (rt, er) in errs.items():
+        lines.append(f"- `{rt.split('?')[0]}` — {er[:200].replace(chr(10), ' ')} — `{s_[:120].replace('|', '/')}`")
+    lines += ["", f"## 서버 오류로 끝난 GET — {len(HTTP_ERR)}건", ""]
+    for rt, code, body in HTTP_ERR:
+        lines.append(f"- {code} `{rt[:160]}` — {body[:200].replace(chr(10), ' ')}")
     open(r"E:/PROJECTS/CCSFG/docs/perf-audit.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
-    print("문제 SQL", k, "/ 전체", len(items))
+    print("문제 SQL", k, "/ 전체", len(items), "· 컴파일 실패", len(errs), "· 서버 오류 GET", len(HTTP_ERR))
 
 
 if __name__ == "__main__":

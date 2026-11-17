@@ -19,7 +19,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import ToggleSwitch from './ToggleSwitch';
 import { useAbort } from './fetchUtils';
-import ClearableInput from './ClearableInput';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { isCcUser as isCcAccount } from './ccUser';
 
 const MENU_ID = 'm_hsb_cret';
@@ -552,9 +552,9 @@ export default function HsbCret({ user, onClose }) {
                 value={hqFilter}
                 onChange={e => setHqFilter(e.target.value.toUpperCase())}
                 onClear={() => setHqFilter('')}
-                className="toolbar-date placeholder-faint"
+                className="placeholder-faint"
                 placeholder="ID / 명칭 검색"
-                style={{ width: 150 }}
+                style={{ ...INPUT_STYLE, width: 150 }}
               />
             </>
           )}

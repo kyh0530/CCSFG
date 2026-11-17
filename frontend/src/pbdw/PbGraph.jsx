@@ -56,7 +56,12 @@ const PbGraph = ({ o, rows, width, height, symbols = {} }) => {
   });
   let div = Number(o['values.majordivisions']) || 5;
   let yMin = lo; let yMax = hi || 1;
-  if (String(o['values.autoscale']) === '0' && o['values.maximumvalue'] !== undefined && Number(o['values.maximumvalue']) > Number(o['values.minimumvalue'] || 0)) {
+  // [2026-11-16 화면 점검] 고정 최대값보다 값이 훨씬 크면(예: 최대 900 에 1,234만) 눈금을 한 칸씩 늘리는 반복이 수십만 번 돌아
+  // 화면이 멈췄다 → 더할 눈금이 20칸을 넘으면 고정 축 대신 자동 눈금으로
+  const fixMax0 = Number(o['values.maximumvalue']);
+  const fixStep0 = (fixMax0 - Number(o['values.minimumvalue'] || 0)) / div;
+  const fixOk = !(fixStep0 > 0) || hi <= fixMax0 || (hi - fixMax0) / fixStep0 <= 20;
+  if (fixOk && String(o['values.autoscale']) === '0' && o['values.maximumvalue'] !== undefined && Number(o['values.maximumvalue']) > Number(o['values.minimumvalue'] || 0)) {
     yMin = Math.min(Number(o['values.minimumvalue'] || 0), lo);
     const fixMax = Number(o['values.maximumvalue']);
     const step = (fixMax - Number(o['values.minimumvalue'] || 0)) / div;

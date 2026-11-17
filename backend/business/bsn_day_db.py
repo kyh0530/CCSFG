@@ -165,7 +165,7 @@ def fetch_dtl_goods(
         bsn_gd.DST_PER,
         bsn_gd.BG_DST_AMT,
         bsn_gd.BG_DST_YN,
-        -- [CCSFG 2026-10-29 고객 요청] 상품 줄 고객ID 가 비면 영수증(bsn_mst) 고객ID — POS 는 고객을 영수증에 저장
+        -- [CCSFG 2026-10-29 고객 요청] 상품 줄 고객ID 가 비면 영수증(bsn_mst) 고객ID - POS 는 고객을 영수증에 저장
         CASE WHEN bsn_gd.CS_ID IS NOT NULL AND bsn_gd.CS_ID <> '' THEN bsn_gd.CS_ID ELSE bsn_mst.cs_id END AS cs_id,
         bsn_gd.BG_ORD_SORT_NO,
         bsn_gd.MEMO,

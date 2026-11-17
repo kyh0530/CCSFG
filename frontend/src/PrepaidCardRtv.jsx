@@ -13,6 +13,7 @@
  */
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
+import { excelDateStrict } from './excelImport';
 import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates, SingleDatePicker } from './DateRangePicker';
 import DataGrid from './DataGrid';
@@ -250,26 +251,6 @@ const todayStr = () => {
 };
 
 /* 엑셀 날짜값 정규화 → YYYY-MM-DD (Date객체 / 엑셀 일련번호 / 문자열 모두 처리, 못 읽으면 '') */
-const normalizeDate = (v) => {
-  if (v === '' || v === null || v === undefined) return '';
-  // ① Date 객체 (XLSX cellDates:true) — 로컬 연/월/일 사용 (타임존 하루 밀림 방지)
-  if (v instanceof Date) {
-    if (isNaN(v.getTime())) return '';
-    return `${v.getFullYear()}-${pad2(v.getMonth() + 1)}-${pad2(v.getDate())}`;
-  }
-  // ② 엑셀 날짜 일련번호 (cellDates 미적용 시)
-  if (typeof v === 'number' && isFinite(v)) {
-    const o = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(v) : null;
-    return (o && o.y) ? `${o.y}-${pad2(o.m)}-${pad2(o.d)}` : '';
-  }
-  // ③ 문자열: 'YYYYMMDD' / 'YYYY-MM-DD' / 'YYYY.MM.DD' / 'YYYY/MM/DD'
-  const s = String(v).trim();
-  if (!s) return '';
-  const digits = s.replace(/[^0-9]/g, '');
-  if (digits.length === 8) return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
-  const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
-  return m ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` : '';
-};
 
 /* 엑셀 헤더 → 등록 필드 매핑 (별칭 사전 + 날짜 키워드 자동 인식) */
 const resolveCretField = (header) => {
@@ -737,7 +718,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
             shop_id: String(r.shop_id || '').trim(),
             ppc_no: String(r.ppc_no || '').trim(),
             // 엑셀 값 그대로 (못 읽으면 빈값 — 오늘로 자동 채우지 않음). 빈값은 저장 시 서버가 오늘로 처리
-            ppc_cret_dt: normalizeDate(r.ppc_cret_dt),
+            ppc_cret_dt: excelDateStrict(r.ppc_cret_dt),
             live_yn: String(r.live_yn || 'Y').trim().toUpperCase().startsWith('N') ? 'N' : 'Y',
           };
           numKeys.forEach(k => {

@@ -67,7 +67,11 @@ const ClearableInput = forwardRef(function ClearableInput(
 ) {
   const hasValue = value !== '' && value !== null && value !== undefined;
 
+  // [2026-11-16 화면 점검] style 을 안 준 곳(29곳)은 브라우저 기본 입력칸(큰 글씨·다른 높이)으로 보였다 →
+  // 따로 CSS 클래스를 쓰지 않는 칸은 표준 INPUT_STYLE 을 바탕으로 깔고 화면이 준 style 이 그 위에 덮는다
+  const plainCls = !className || className.trim() === 'placeholder-faint';
   const mergedInputStyle = {
+    ...(plainCls ? INPUT_STYLE : null),
     ...style,
     paddingRight: hasValue ? 22 : (style?.paddingRight ?? 6),
   };

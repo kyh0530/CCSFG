@@ -6,7 +6,7 @@ import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
 import { numFmt } from './formatUtils';
-import ClearableInput from './ClearableInput';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 /**
  * BmBgBcBdDay – 일 매출 통합 현황
@@ -422,7 +422,7 @@ const BmBgBcBdDay = ({ user, onClose, initParams }) => {
               <ClearableInput placeholder="POS 검색" className="placeholder-faint"
                 value={posSearch}
                 onChange={e => setPosSearch(e.target.value)} onClear={() => setPosSearch('')}
-                style={{ width: 110 }} />
+                style={{ ...INPUT_STYLE, width: 110 }} />
             </div>
           </PageToolbar>
         </div>

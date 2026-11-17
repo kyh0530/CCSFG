@@ -35,7 +35,7 @@ def fetch_codes(conn: pyodbc.Connection, h_id: str) -> dict:
     traders = [{"trd_id": r[0] or "", "trd_nm": r[1] or "", "trd_biz_no": r[2] or ""} for r in cur.fetchall()]
     # PB d_cc_user_dddw_list(h_id, 'N') — 업체 계정(trd_id 있음) 제외
     cur.execute("""SELECT ccu_id, ISNULL(ccu_nm, '없음') FROM cc_user WITH(NOLOCK)
-                    WHERE h_id = ? AND ISNULL(live_yn, 'Y') = 'Y' AND ISNULL(trd_id, '') = ''
+                    WHERE h_id = ? AND ISNULL(live_yn, 'Y') = 'Y' AND (trd_id IS NULL OR trd_id = '')
                     ORDER BY ccu_nm, ccu_id""", h_id)
     users = [{"ccu_id": r[0] or "", "ccu_nm": r[1] or ""} for r in cur.fetchall()]
     return {"depts": depts, "traders": traders, "users": users}

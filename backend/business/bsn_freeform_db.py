@@ -315,7 +315,7 @@ def _art_title(conn, rep: dict, form_id: str, h_id: str, s_id: str, fm_dt: str):
         SELECT TOP 1 ISNULL(sb_user_memo_1, ''), ISNULL(sb_user_memo_2, ''), ISNULL(sb_user_memo_3, ''),
                      ISNULL(sb_user_memo_4, ''), ISNULL(sb_user_memo_5, '')
           FROM stt_bsn_mst WITH(NOLOCK)
-         WHERE h_id = ? AND s_id = ? AND ISNULL(sb_user_memo_1, '') <> '' AND bsn_dt < ?
+         WHERE h_id = ? AND s_id = ? AND (sb_user_memo_1 IS NOT NULL AND sb_user_memo_1 <> '') AND bsn_dt < ?
          ORDER BY bsn_dt DESC""", h_id, s_id, _dt(fm_dt))
     r = _one(cur)
     if not r or r[0] == "":

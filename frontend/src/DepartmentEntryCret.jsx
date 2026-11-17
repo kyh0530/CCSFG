@@ -201,7 +201,7 @@ const DepartmentEntryCret = ({ user, onClose }) => {
     if (!filters.h_id) return undefined;
     const ctrl = new AbortController();
     apiFetchRaw('/api/department-entry/codes', { h_id: filters.h_id }, { signal: ctrl.signal })
-      .then((d) => d && setCodes(d))
+      .then((d) => d && setCodes({ depts: d.depts || [], traders: d.traders || [], users: d.users || [] }))   // 모양이 다르게 와도 화면이 멈추지 않게
       .catch((e) => { if (e?.name !== 'AbortError') showMsg('목록 조회 오류: ' + (e?.message || e), 'error'); });
     return () => ctrl.abort();
   }, [filters.h_id]);

@@ -7,7 +7,80 @@
 ---
 
 
+## 2026-11-16
+
+### [2026-11-16.07] [CCSFG] 화면 글자 넘침·모양 전체 점검·수정
+- **파일**: `frontend/src/pbdw/PbReport.jsx`(한 줄 칸 글자 맞춤 `textWidth`), `frontend/src/pbdw/PbGraph.jsx`(고정 축 눈금 상한), `frontend/src/page-common.css`(`.toolbar-left`·`.toolbar-right`·`.tbtn` 신설), `frontend/src/ClearableInput.jsx`(표준 입력칸 기본), `frontend/src/BmBgBcBdDay.jsx`·`HsbCret.jsx`(검색칸 표준 모양), `frontend/src/DepartmentEntryCret.jsx`(코드 목록 기본값)
+- **내용**: 사용자 지시 '디자인 중 글씨의 칸이 넘치거나 그런 것들도 다 수정'. 점검 방법: 개발 PC 에서 임시 하네스 페이지(가짜 사용자 · 모든 API 빈 자료 — 로그인·DB 요청 없음)를 Edge headless 로 열어, 쓸 수 있는 메뉴 118개 화면(1,600·1,366px)과 PB 양식 280개(그럴듯한 가짜 값 3줄 — 매장명·12,345,678·날짜·코드)의 글자마다 실제 그려진 영역이 칸 밖으로 나가거나 잘리는지 재고 화면을 캡처해 눈으로도 확인. 점검 뒤 임시 파일 삭제.
+  - ① **PB 양식 금액 끝자리 잘림**: 칸보다 긴 숫자가 오른쪽으로 넘쳐 잘려 '12,345,678' 이 '12,345,67'·'12,345,' 로 보였음(예: 매장별 실적보고 88칸) → 한 줄 칸은 글자 폭을 계산해(캔버스, 캐시) 칸에 맞게 가로로만 줄임(최대 60%), 더 넘치면 잘리되 마우스를 올리면 전체. 모든 PB 양식에 적용(공용 PbReport). 다시 재니 가로 잘림 0(드롭다운 목록 안 6px 숨은 칸 제외).
+  - ② **영업 목표 분석 그래프 화면 멈춤**: PB 그래프 고정 최대값(900)보다 값이 훨씬 크면 눈금을 한 칸씩 늘리는 반복이 수십만 번 돌아 화면이 멈췄음 → 더할 눈금이 20칸을 넘으면 자동 눈금.
+  - ③ **툴바 버튼 위치**: 1,366px 화면에서 조건이 많은 화면(기간별·시간대별·할인 분석, 육류빌·이익률·상품권·식권 등)의 5개 버튼(신규~닫기)이 아래 줄 왼쪽으로 밀려났음 → 왼쪽 조건 영역이 남는 폭을 차지하고 그 안에서 줄바꿈(지침 §5 '버튼은 1열 오른쪽 끝').
+  - ④ **화면 안 작은 버튼 모양**: 33개 화면 81곳이 정의 없는 `className="tbtn"` 을 써서 브라우저 기본 버튼(큰 글씨·회색 테두리)으로 보였음 → `.tbtn` 을 툴바 버튼과 같은 모양으로 정의.
+  - ⑤ **입력칸 기본 모양**: `ClearableInput` 에 style 을 안 준 29곳이 기본 입력칸(다른 높이·큰 안내 글자)으로 보였음 → 따로 클래스가 없는 칸은 표준 INPUT_STYLE 을 바탕으로. 일 매출 통합 현황 'POS 검색'·본사 등록 '검색' 칸도 표준으로.
+  - ⑥ 기안 관리: 코드 목록 응답 모양이 다르면 화면 전체가 빈 화면으로 멈추던 것 → 빈 목록 기본값.
+  - 그대로 둠: 큰 제목·숫자가 칸보다 3~4px 높게 보이는 16곳(지침 §24 — 세로는 글자 위·아래가 잘리지 않게 일부러 보이게 둠).
+
+### [2026-11-16.06] [CCSFG] 통합 테스트 — 버그 6건 수정 · 점검 도구 보강
+- **파일**: `backend/master_data/goods_cret_db.py`(`_PREV_ENC`), `backend/business/bsn_day_db.py`·`bsn_dst_term_db.py`·`backend/shop_cfg/cfg_accdt_db.py`(SQL 안 '—'), `backend/analysis/day_of_week_rtv_db.py`, `backend/master_data/shop_cret_db.py`(`fetch_shoppt_list`), `backend/business/etax_cret_db.py`·`frontend/src/EtaxCret.jsx`, `docs/tools/perfaudit.py`·`lockaudit.py`
+- **내용**: 사용자 지시 '통합 테스트 한번 더 해주고 수정할게 있으면 반영'. 운영 DB 쓰기 없이: 백엔드 466개 모듈 컴파일·불러오기, 화면 운영 빌드(npm run build), 전체 조회 점검(GET 958 호출), 이번 세션 저장 점검(writecheck 16묶음 87함수 — 막는 경로 전부 안내 문구로 멈춤), 전자계산서 매칭 시험 17건, 잠금 정적 점검.
+  - ① **연결 인코딩 오염(운영 영향 큼)**: 상품 등록·상품 분류 등록·AI 번역이 연결 인코딩을 잠시 바꾼 뒤 webCC 의 '실행 드라이브 H: 면 cp949, 아니면 utf-8' 규칙으로 '복원' → E:(개발)·D:(운영)에서는 utf-8 로 바뀐 풀 연결이 다른 화면에 다시 쓰여 한글 조회 실패·깨짐(저장이면 한글이 깨진 채 저장될 수 있음). `_PREV_ENC = common_db._db_encoding()`(연결과 같은 규칙, 확인 cp949). 이것 때문에 전체 점검에서 한글 든 SQL 32개가 실행 계획을 못 받고 있었음.
+  - ② **SQL 안의 '—'(cp949 에 없는 글자)**: 서버는 SQL 글자를 cp949 로 보내 그 조회가 통째로 실패 — 일 매출 상세 현황 상품 탭(10-29 추가한 SQL 주석)·할인 분석 매장별 탭·매장 POS 설정 매장 목록. '-' 로 바꿈. `lockaudit.py` N6 점검 추가(지금 0건).
+  - ③ **요일 분석 조회 500**: `apply_shop_seek_sql(…, *params)` 인자 개수 오류(10-21부터) → 목록 그대로 넘김. 또 PB 식 브랜드 CASE 로 원장(STT_BSN_MST 87만 줄)을 본사 키로만 찾던 것 → 브랜드 있으면 같음 조건(결과 같음, 점검 Seek).
+  - ④ **매장 등록 '매장유형' 목록이 늘 빈 칸**: CC1 에 없는 webCC 테이블 이름(shoppt) → 매장 유형 등록이 쓰는 SHOP_PATTERN(FMTONLY 확인).
+  - ⑤ **전자계산서 계산서 등록 저장**: 표에서 몇 칸만 고쳐도 엑셀 칸 전부를 화면 값으로 다시 써서 날짜의 시각이 잘리고, 결제유형·증빙종류가 빈 예전 계산서는 '값 오류' 로 저장 안 됨 → 엑셀등록이 고친 줄(_excel)만 엑셀 칸 전부, 표에서 고친 줄은 고칠 수 있는 칸(등록 매장명·사업자번호·승인번호·품목·사용)만, 코드 검사는 값이 있을 때만. writecheck 3경우 추가, 테스트 시트 S-118. 거르기 No 칸 숫자 안내가 두 번 뜨던 것 한 번으로.
+  - ⑥ **점검 도구 맹점**: perfaudit 가 SQL 컴파일 실패·API 서버 오류(500)를 기록만 하고 보고하지 않았음 → `docs/perf-audit.md` 끝에 두 목록. 앞에 주석·';WITH' 가 붙은 조회문도 칸 정보를 받게(전에는 화면 코드가 'NoneType' 으로 멈춰 뒤 SQL 을 못 봄).
+  - 그대로 둠: CCSFG 메뉴에 없는 webCC 화면(매장 손익 시뮬레이션·매출 포지셔닝·로스 감사·점검 리포트·장바구니 분석 — CC1 에 표가 없거나 드라이버가 인자 형식을 지원 안 함), 카드승인 입금(연결 서버 SH_KRP 는 개발 PC 에서 연결 안 됨 — 환경), 상품 이미지 내려받기 550(예시 파일 없음).
+
+### [2026-11-16.05] [CCSFG] 쿼리 속도·잠금(LOCK) 전체 점검·개선
+- **파일**: `docs/tools/lockaudit.py`(신규 — 정적 점검 도구)·`docs/lock-audit.md`(결과)·`docs/tools/pk_cache.json`(기본 키 카탈로그), `backend/common_db.py`(풀 연결 `SET LOCK_TIMEOUT`·`DEADLOCK_PRIORITY LOW`, `_lock_timeout_ms`), `backend/pbdw/pbdw_db.py`(retrieve READ UNCOMMITTED), `frontend/src/errorText.js`(1222 안내), `backend/stock/giftset_stock_cret_db.py`, `backend/suser_work/suser_env_cret_db.py`·`suser_salary_cret_db.py`, WHERE 의 ISNULL 비교 10곳(`business/department_entry_db.py`·`bsn_freeform_db.py`, `etcRtv/PrepaidCardRtv_db.py`, `expense/expense_entry_rtv_db.py`, `shop_cfg/cfg_accdt_db.py`·`cfg_store.py`), `db_scripts/ccsfg_perf_index.sql`(10번), `backend/.env.example`, 매뉴얼 `index.html` 3.6·6장, `CLAUDE.md` §22
+- **내용**: 사용자 지시 '쿼리에 대한 속도 및 LOCK 에 대해 전체적으로 검수 및 개선'.
+  - 속도: `perfaudit.py` 전체(GET 958 호출·SQL 524) 다시 — SCAN 0, HALF-SEEK 19(11-12 와 같은 항목, 사유는 11-12.03 · 인덱스 권장 1~9 는 12월 이관 때). 오늘 새 화면(UNIERP·DUZON·전자계산서) 문제 0.
+  - 잠금 정적 점검 도구 `lockaudit.py`: 백엔드 SQL 1,472개 + PB 양식 SQL 279개를 읽어 NOLOCK 빠진 읽기·WHERE 의 ISNULL(칸,'') 비교·#임시 테이블·SELECT *·기본 키 앞/중간 칸이 빠진 UPDATE/DELETE(잠금 확대 위험)·일부러 잠그는 읽기(UPDLOCK 채번 5곳)를 찾음. 결과: NOLOCK 빠진 읽기 0(오탐 정리 — 주석·CTE·UPDLOCK 채번), ISNULL 0(WHERE 10곳 고침, CASE 안은 인덱스와 무관해 그대로), #임시 0, SELECT * 0(4곳 고침).
+  - 고침 ① PB 양식 SQL 에 NOLOCK 이 빠진 테이블 8개 양식(예: UNIERP 매출현황의 GOODS 120만 줄) → `pbdw_db.retrieve` 가 그 조회만 READ UNCOMMITTED(= 모든 테이블 NOLOCK)로 실행하고 원래 수준으로 되돌림(확인: 조회 뒤 격리 수준 2=READ COMMITTED).
+  - 고침 ② 웹 연결 잠금 대기: 지금까지는 POS·PB 가 잡은 잠금을 쿼리 제한(120초)까지 기다리며 그동안 자기가 잡은 잠금을 쥐고 다른 요청을 줄 세웠음 → 풀 연결에 `SET LOCK_TIMEOUT 10000`(10초, `.env WEBCC_DB_LOCK_TIMEOUT_MS`) + `SET DEADLOCK_PRIORITY LOW`(교착 때 웹이 물러나 매장 POS 보호). 넘으면 1222 → 화면 '같은 자료를 다른 곳에서 처리하고 있습니다'(errorText.js). 저장은 rollback 이라 바뀐 것 없음.
+  - 고침 ③ 선물세트 물류상품 연결 UPDATE goods: 기본 키의 매장 칸 없이 (본사·브랜드·상품) 으로 고쳐 브랜드 상품 전체를 잠그며 훑던 것 → 그 상품이 있는 매장을 NOLOCK 으로 찾고 기본 키로만 UPDATE(결과 같음, writecheck Clustered Index Seek).
+  - 고침 ④ WHERE 의 `ISNULL(칸,'') = ''`/`<> ''` 10곳 → `(칸 IS NULL OR 칸 = '')`/`(칸 IS NOT NULL AND 칸 <> '')` (뜻 같음, 지침 §10). ⑤ 급여체계 설정 SELECT * → 칸 이름(sys.columns, FMTONLY 31·42칸 확인), 급여 정산 쪽에 똑같이 복사돼 있던 조회 함수는 설정 쪽을 부르게 합침(절대금지 5).
+  - 그대로 둠: 재고 수불 '그날 줄 표시' UPDATE 7곳(STOCK_BOOK 키가 상품→일자 순이라 매장 장부를 훑음, 매장당 평균 약 2천 줄·잠금은 그날 줄만) → 인덱스 권장 10) IX_STOCK_BOOK_SHOP_DT(12월 이관 때). 작은 표(2천 줄 이하) UPDATE 21곳. PB 양식 SQL 의 ISNULL 비교 27곳(PB 원본 그대로).
+  - 함께: 이번 세션 파이썬 고침에서 줄바꿈(LF/CRLF)이 바뀐 파일 18개를 커밋 때 줄바꿈으로 되돌림(내용 변경 없음).
+
+### [2026-11-16.04] [CCSFG] 전자계산서 관리 화면 (PB w_etax_cret, 1차 #43)
+- **파일**: `backend/business/etax_cret_db.py`·`etax_cret_router.py`(신규, `/api/etax-cret/list·settle·match-save·excel·reg-save·reg-delete`)·`business/__init__.py`, `frontend/src/EtaxCret.jsx`(신규)·`Mdi.jsx`(PAGE_MAP `m_etax_cret`), `backend/pbdw/srd/d_etax_match_dept.srd`·`d_etax_match_dept_sum.srd`·`d_etax_excel.srd`(신규)·`srd_bundle.py`, 매뉴얼 `screens/m_etax_cret.html`·`index.html`
+- **내용**: PB 보이는 탭 둘 — ① 매칭 등록: [매칭정산](보이는 계산서 ↔ 그달 계산서 발행 기안: 사용 중지 업체 해제 → 지운 전표번호 풀기 → 1대1 귀속부서 → 1대1 매장정보 → 다대1 귀속부서 → 다대1 매장정보, PB ue_settle 순서·조건 그대로)·[도움말]·'총 N건 중 M건 매칭(%)', 매칭정산 뒤에만 [저장](ETAX_ENTRY 고친 줄 + DEPARTMENT_ENTRY.etax_no). ② 계산서 등록(입출금 관리자만): [엑셀등록](d_etax_excel 칸 순서, 그달만·사업자번호/사업장명 필수·면세 F/과세 V·계산서 C/세금 T, 승인번호 같으면 고침·매칭된 줄 건너뜀)·[엑셀형식 다운로드]·처리건수, [저장](새 줄 번호 = 본사 최대+1), [삭제](사용 해제 줄은 전표번호 없을 때만 DELETE, 사용 줄은 사용 해제), 사용 칸 두 번 눌러 끝까지. 위쪽 거르기 8칸(! 제외)·매칭검색·사용여부(처음 사용) PB ue_filter_all 그대로.
+  - PB 와 다르게 한 것(개발 이력): 다대1 매장정보 단계가 앞 단계 그룹 번호를 같이 써서 이미 붙은 기안을 다른 계산서로 다시 붙이던 것 바로잡음, 짝짓는 칸이 빈 기안은 건너뜀(PB 는 정산이 멈춤), 엑셀등록 확인 문구에서 '실행중인 엑셀 종료' 안내 뺌, 매장 고르기 거르기 뺌(계산서는 매장 'ALL' — PB 는 매장을 고르면 표가 빔), 다른 고침이 있으면 삭제 전 먼저 저장하게 막음, 'No는 슛자만' 오타 바로잡음. 서버가 저장 때 본사·그달·기안 계산서 번호를 다시 확인.
+  - 점검: pbdw_check 2개 양식 컬럼 일치·Seek, perfaudit `etax-cret/list` 문제 SQL 0/1, writecheck UPDATE/INSERT/DELETE ETAX_ENTRY·UPDATE DEPARTMENT_ENTRY 키 Seek + 막는 경로 5개(길이·다른 달·숫자·전표번호 있는 줄 삭제), 매칭 로직 DB 없는 시험 17개 통과. 테스트 시트 S-114~S-117.
+
+### [2026-11-16.03] [CCSFG] UNIERP I/F · DUZON I/F 화면 (PB w_if_unierp · w_if_duzon, 1차 #45·#46)
+- **파일**: `backend/business/if_erp_db.py`·`if_erp_router.py`(신규, `GET /api/if-erp/list?kind=`)·`business/__init__.py`, `frontend/src/IfErpRtv.jsx`(공용)·`IfUnierpRtv.jsx`·`IfDuzonRtv.jsx`·`Mdi.jsx`(PAGE_MAP `m_if_unierp`·`m_if_duzon`), `backend/pbdw/srd/d_unierp_if_no1~3.srd`·`d_duzon_if_no1.srd`·`d_duzon_if_no2_j153.srd`·`srd_bundle.py`, `docs/tools/perfaudit.py`(VARIANTS), 매뉴얼 `screens/m_if_unierp.html`·`m_if_duzon.html`·`index.html`
+- **내용**: PB 그대로 조회 전용 탭 화면 — UNIERP 매출현황(결제)·근태관리·영업일보, DUZON 출고현황(헤더)·출고현황(디테일). PB 양식을 PbGrid 로 그대로, 본사만 필수, 기간 7일 전~오늘·PB 기간 목록, 선택 탭만 조회, 엑셀.
+  - PB 와 다르게 한 것(개발 이력): PB UNIERP 탭3 조회가 dw_1 을 다시 조회하는 오타(영업일보 표가 늘 빔) → 웹은 영업일보 양식을 조회. 브랜드 비면 브랜드별로 나눠 조회, 매장 CASE 가 공용 모양인 양식(DUZON 디테일)은 매장 목록 IN.
+  - 점검: pbdw_check 5개 양식 컬럼 일치·Seek, perfaudit `if-erp/list` 문제 SQL 0/6.
+
+### [2026-11-16.02] [CCSFG] 매장별 입출금 분석 — 매장별 세부 내역 저장·[통장매칭 정산] (PB ue_save tabpage_3·pb_6) — 2단계 끝
+- **파일**: `backend/expense/expense_entry_rtv_db.py`(`save_dtl`·`bankbook_match`), `backend/expense/expense_entry_rtv_router.py`(`POST /shop/dtl-save`·`/shop/bankbook-match`), `frontend/src/ExpenseEntryShopRtv.jsx`, `backend/pbdw/srd/d_bank_entry_cret.srd`(대조용 신규)·`srd_bundle.py`, `frontend/public/manual/screens/m_expense_entry_shop_rtv.html`·`index.html`
+- **내용**: ① 저장 — PB 입력 칸(tabsequence) 그대로 PbGrid 입력: 통장·결제예정일(CFM 승인 줄은 PB protect 대로 잠김)·CFM·증빙여부·전자문서번호·통장 일련번호·은행명·계좌번호·예금주 → 고친 줄 UPDATE EXPENSE_ENTRY + mod. 결제예정일·CFM 두 번 누르면 그 줄부터 끝까지 같은 값(입출금 관리자만, 결제예정일은 승인 줄 건너뜀, PB doubleclicked 문구).
+  - ② 통장매칭 정산 — PB 그대로: '결제예정' 체크·시작=끝 하루 필수(PB 문구), 그날 통장 거래(입출금 대상) 중 같은 매장·같은 출금액·안 쓴 거래 → 없으면 거래 상대 이름 = 예금주·같은 금액 거래를 짝지어 EXPENSE_ENTRY be_no·epse_bankbook_yn 'Y', BANK_ENTRY be_finish_yn 'Y'·be_finish_id 'EXPENSE_ENTRY'. 건수 확인('총 N건 의 자료가 매칭 되었습니다…') 후 저장. 이미 매칭된 줄은 건드리지 않음.
+  - PB 와 다르게 한 것(개발 이력): 두 번째 짝짓기에도 '안 쓴 거래' 조건(PB 는 없어 한 거래가 두 줄에 붙을 수 있음), 서버가 줄 키로 다시 읽어 짝지음, 저장 안 한 고침이 있으면 먼저 저장하라고 막음(PB 는 '반드시 저장 후' 안내만), PB 통장 거래 SQL 의 SHOP_BANKBOOK_ENTRY 조인(표시용 분류명 — pbdw_check 에서 전체 훑음)은 매칭에 안 써서 뺌. 통장 일련번호 숫자·글자 길이 확인.
+  - 점검: writecheck(조회는 가짜 값) UPDATE EXPENSE_ENTRY·BANK_ENTRY 키 Seek, 통장 거래 조회 BANK_ENTRY·SHOP·SHOP_BANKBOOK Seek, 막는 경로 4개. 테스트 시트 S-113.
+
+### [2026-11-16.01] [CCSFG] 매장별 입출금 분석 — 매장별 세부 내역 [전표생성] (PB pb_1 · wf_dpte_bill_cret) · 줄 키 응답 누락 수정
+- **파일**: `backend/expense/expense_entry_rtv_db.py`(`create_dpte_bills`, `_SHOP_EXTRA` 에 expense_entry_h_id·shop_id), `backend/expense/expense_entry_rtv_router.py`(`POST /api/expense-entry-rtv/shop/dpte-bill`), `frontend/src/ExpenseEntryShopRtv.jsx`, `frontend/public/manual/screens/m_expense_entry_shop_rtv.html`·`index.html`
+- **내용**: PB 그대로 — 부서 선택(PB dw_dpt) + CFM '승인' 으로 거른 상태에서, 화면에 보이는 줄 중 기안전표번호 없는 줄마다 DEPARTMENT_ENTRY(키 h·dpte_dt·dpte_no) 1건: 기안일 = 결제예정 시작일(dp_1), 번호 = 그날 MAX+1, s_id 'ALL'·매장·부서·dpte_st 'E'·dpte_cret_st 'E'·명칭/세부명칭 = 계정명·내용 = 메모·금액 = 출금액·확정일/계산서일 = 결제예정일·사업자번호·은행/계좌/예금주/업체·memo = 기안문서번호·sort_no 1, 그 줄 EXPENSE_ENTRY.dpte_bill_no = YYYYMMDD+번호 3자리. PB 문구('조회된 자료가 없습니다.'·'…(CFM = 승인)'·'…부서선택을 해야합니다.'·확인 문구·'기안 전표 생성 자료가 없습니다.'), [전표생성 주의사항] 안내 그대로.
+  - PB 와 다르게 한 것(개발 이력): 화면 줄 키로 서버가 다시 읽어 만듦·승인 아닌 줄/번호 있는 줄 건너뜀·UPDATE 에 '번호 없음' 조건(두 번 만들기 방지)·글자 길이 확인·줄마다 계정 범위 확인. PB 안내의 '사업자번호 없으면 불가'는 PB 코드에서 검사하지 않음 → 웹도 막지 않음.
+  - 고침: 매장별 세부 내역 응답에 expense_entry_h_id·expense_entry_shop_id 가 빠져 있어 첨부파일 창(2026-11-10)이 본사·매장 키 없이 열렸음 → 응답에 넣음.
+  - 점검: writecheck(조회 2개는 가짜 값) SELECT EXPENSE_ENTRY·EXPENSE·DEPARTMENT_ENTRY Seek, INSERT DEPARTMENT_ENTRY, UPDATE EXPENSE_ENTRY Seek, 막는 경로 3개. 테스트 시트 S-112.
+
 ## 2026-11-13
+
+### [2026-11-13.17] [CCSFG] 직원 현황 — '직원 권한설정' 탭 (PB d_suser_open_emp_cret, 저장)
+- **파일**: `backend/business/suser_dtl_rtv_db.py`(`fetch_open`·`save_open`), `backend/business/suser_dtl_rtv_router.py`(`/open`·`/open/save`), `frontend/src/SuserDtlRtv.jsx`, `frontend/src/pbdw/PbReport.jsx`(PbGrid 입력 칸 `password` 옵션), `backend/pbdw/srd/d_suser_open_emp_cret.srd`(신규)·`srd_bundle.py`, `frontend/public/manual/screens/m_직원현황.html`·`index.html`
+- **내용**: PB w_suser_dtl_rtv 탭2 그대로 — 조회 (h, s, shop, 'Y'), 직원 분류 목록 d_suser_minor_dddw_list (h, s, SHOP.DN_SUSER='S' 면 매장 아니면 'ALL', 'B'), 라디오 전체 조회·개점 가능 직원(직원 분류 있음)·일반 직원(PB ue_filter), 입력 칸 사번·직원 분류·POS관리자·비밀번호·근무중(PB tabsequence), 저장 = 고친 줄 UPDATE SUSER (키 h·s·shop·suser_id)+mod, 매장 'ALL' 이면 '매장을 선택하세요.'(PB 401), 본사·브랜드 필수(PB 403·402). 권한 PB open 대로 관리자 A·대리점 P·매장운영 관리자(shop_admin_yn)+CC 계정(서버 403).
+  - PB 와 다르게 한 것(개발 이력): 비밀번호(PB 도 가려 보임)를 화면에 보내지 않고 새로 넣은 줄만 바꿈, 글자 길이 확인(check_varchar_bytes), 다른 매장 직원이면 거절.
+  - 점검: pbdw_check 칸 수 OK·Seek, writecheck UPDATE SUSER Seek·막는 경로 2개, FMTONLY 조회 함수 OK. 테스트 시트 S-111.
+
+### [2026-11-13.16] [CCSFG] 엑셀 날짜 변환 공용화 · CC 사용자 등록 '파일 저장 권한' (백로그 남은 일)
+- **파일**: `frontend/src/excelImport.js`(`excelDateStrict` 추가), `BsnInfoReg.jsx`·`MainExpenseReg.jsx`(→ `excelDate`), `CustomerCret.jsx`·`GiftCouponCret.jsx`·`PrepaidCardRtv.jsx`·`sttBsnMst.jsx`(→ `excelDateStrict`), `backend/shop_mng_db.py`, `frontend/src/CcUserCretRtv.jsx`, `frontend/public/manual/screens/m_env_cret.html`·`index.html`
+- **내용**: ① 6개 화면에 복사돼 있던 엑셀 날짜 변환을 `excelImport.js` 로 합침. 화면별 차이가 있어 둘로: `excelDate`(못 읽으면 글자 그대로 — BsnInfoReg·MainExpenseReg·기안 관리, 예전과 같음) / `excelDateStrict`(실제 있는 날짜만, 못 읽으면 '' — 예전 CustomerCret normalizeDate). 바뀐 점: 고객쿠폰·선불카드·마감 매출 엑셀 등록도 '2026-13-45' 같은 없는 날짜를 '' 로(예전엔 그대로 보내 DB 날짜 변환 오류), 마감 매출은 7자리 숫자 같은 애매한 값도 ''. node 로 8가지 입력 확인.
+  - ② PB d_cc_user_cret_list·_dtl 의 '파일 저장 권한'(cc_user.file_save_yn, 해제 = 그 계정 모든 화면 엑셀 저장 막음 — fileSavePerm 이 이미 읽고 있었음)을 목록 칸·상세 체크로 추가, 조회·추가·수정에 반영(새 계정 기본 Y). writecheck INSERT·UPDATE CC_USER 키 Seek.
 
 ### [2026-11-13.15] [CCSFG] 배포 묶음 ccsfg_20261113_125534 (매뉴얼 31페이지·안내 문구 포함)
 - **파일**: `release/ccsfg_20261113_125534.zip`(make_release — 파일 839개, .srd 0·.env 없음)

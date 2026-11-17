@@ -982,6 +982,10 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
   - 세 곳 모두 **원장류·SHOP 테이블만** 바꾼다(`common_db._SEEK_TABLES`). 기초 정보·고객 표는 브랜드 공통 행을 `shop_id='ALL'` 로 두므로 바꾸면 그 행이 빠진다. 브랜드가 비면 바꾸지 않는다.
 - ❌ `if shop_id != 'ALL': where += 'AND shop_id = ?'`(ALL 이면 조건 없음) / `build_shop_filter` 를 원장에 쓰기 → 브랜드 전 기간을 훑는다.
 - SQL 로 못 고치는 것은 인덱스 SQL 을 `db_scripts/ccsfg_perf_index.sql` 에 모아 사용자에게 실행을 요청한다(절대금지 0 — AI 는 실행하지 않음).
+- perfaudit 결과 끝에 **SQL 컴파일 실패·서버 오류(500) GET** 목록이 나온다(2026-11-16) — 새 화면 뒤 0건인지 본다(개발 PC 에서 안 되는 연결 서버 SH_KRP·CCSFG 메뉴에 없는 webCC 화면은 예외)
+- 연결 인코딩을 잠시 바꾸는 코드는 반드시 `common_db._db_encoding()` 으로 되돌린다(goods_cret_db `_PREV_ENC`). SQL 문자열(주석 포함)에 cp949 에 없는 글자(— 등) 금지 — lockaudit N6
+- **잠금 정적 점검 `docs/tools/lockaudit.py`** (2026-11-16 사용자 지시 '속도 및 LOCK 전체 검수') — 백엔드 SQL 문자열과 PB 양식 SQL 을 읽어 NOLOCK 빠진 읽기·WHERE 의 ISNULL(칸,'')·#임시·SELECT *·기본 키 앞/중간 칸이 빠진 UPDATE/DELETE 를 `docs/lock-audit.md` 로. 새 저장 화면을 만들면 돌려 N1·N2·N4·W1 이 늘지 않았는지 본다(`--no-catalog` = 저장된 기본 키 목록 사용)
+- 잠금 공통 설정(손대지 않는다): 풀 연결 `SET LOCK_TIMEOUT`(`.env WEBCC_DB_LOCK_TIMEOUT_MS`, 기본 10초)·`DEADLOCK_PRIORITY LOW`(common_db `ConnectionPool._create_conn`), PB 양식 조회는 READ UNCOMMITTED(`pbdw_db.retrieve`). 저장 UPDATE/DELETE 는 기본 키로 — 키 칸이 빠지면 NOLOCK 으로 키를 먼저 찾고 키로 고친다(예: giftset_stock_cret_db 물류상품 연결)
 - 실측: 개발 서버 `.env WEBCC_SQL_TIMING=Y` 면 1초 넘는 GET 의 SQL·시간이 `backend/logs/sql_timing.jsonl` 에 남는다(sql_view.py, 운영은 꺼짐).
 
 ---
@@ -1034,6 +1038,8 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
 ### 확인 방법 (완료 보고에 적는다)
 - 출력물이 있는 화면은 **인쇄 창과 같은 HTML 을 고배율(2~3배)로 캡처**해 머리줄·제목·표 글자가 잘리지 않는지 본다. 데이터가 없으면 가짜 행으로 그린다(§23 렌더링 확인 방법).
 - 공용 렌더러: `frontend/src/pbdw/PbReport.jsx`(PB 양식)·`pbPrint.js`(인쇄 창)는 이미 위 규칙 적용 — 새 양식은 이것을 쓴다.
+- **한 줄 칸에 다 안 들어가는 글자**(2026-11-16): PbReport 가 칸에 맞게 가로로 줄인다(최대 60%, 넘으면 title). 금액 끝자리가 잘려 다른 값으로 보이면 안 된다 — 새 렌더러도 같은 규칙
+- 화면 안 작은 버튼은 `className="tbtn"`(page-common.css), 검색·입력칸은 `ClearableInput`(클래스가 없으면 INPUT_STYLE 이 기본). 새 화면에서 브라우저 기본 모양 버튼·입력칸이 보이면 이 둘을 쓴다
 - **표 모양(선)이 깨지지 않게**: PB 는 밴드 밖을 그리지 않는다 → PbReport 는 선을 밴드 높이 안으로 자르고 밴드 밖 가로선은 그리지 않는다(2026-10-21, 합계 줄 아래로 세로선이 삐져나오던 것). 새 양식 확인 캡처에서 표 아래·옆으로 선이 튀어나오지 않는지 본다.
 - **합계 줄 테두리**(2026-10-23): PB footer 는 페이지 하단에 따로 그려지지만 웹은 표 바로 아래에 이어진다 → PbReport 가 detail 의 바깥 세로선을 표 테두리로 보고 소계·합계·footer 밴드의 빠진 테두리와 마지막 아래선을 채운다(`tableFrame`·`frameItems`). 두 단 표처럼 한쪽만 쓰는 밴드는 건드리지 않는다.
 - 표(PbGrid)의 가로: PB 칸 너비는 최소값, 글자가 넘치면 칸을 넓힌다(상한 PB×2·240px, 넘으면 … + 마우스 올리면 전체). 일시 `[shortdate] [time]` 처럼 PB 너비보다 긴 값이 잘리지 않게 (2026-10-16).

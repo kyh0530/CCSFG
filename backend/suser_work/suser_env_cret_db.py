@@ -9,6 +9,10 @@ from decimal import Decimal
 
 import pyodbc
 
+# [CCSFG 2026-11-16] SELECT * 대신 칸 이름 (sys.columns 2026-11-16 확인 — 테이블에 칸을 더하면 여기에도)
+SUSER_ENV_COLS = "H_ID, S_ID, B_ID, SHOP_ID, SUE_WT_TRD_YN, SUE_WK_ST, SUE_SUSER_ID_CRET_ST, SUE_SUSER_ID_CRET_BS, SUE_WK_AMT_FM_DT, SUE_WK_AMT_TO_DT, SUE_WK_T_IN_ST, SUE_WK_T_OUT_ST, SUE_WK_D_IN_ST, SUE_WK_D_OUT_ST, SUE_WK_W_IN_ST, SUE_WK_W_OUT_ST, SUE_WK_M_IN_ST, SUE_WK_M_OUT_ST, SUE_WK_W_AMT_STT_ST, SUE_WK_AMT_STT_ST, SUE_WK_AMT_CHG_BS, LIVE_YN, IF_ID, MEMO, INFO, SORT_NO, CRET_USRID, CRET_DT, MOD_USRID, MOD_DT, SUE_REST_ST"
+SUSER_SALARY_ENV_COLS = "H_ID, S_ID, SHOP_ID, SUE_WK_TRD_DIR, SUE_MONTH_TO_HR, SUE_WHDAY_USE_YN, SUE_WHDAY_BASE_HR, SUE_OT_USE_YN, SUE_OT_RATE, SUE_OT_DAY_MM, SUE_OT_WEEK_MM, SUE_NIGHT_USE_YN, SUE_NIGHT_RATE, SUE_NIGHT_FM_TM, SUE_NIGHT_TO_TM, SUE_HDAY_USE_YN, SUE_HDAY_RATE, SUE_HDAY_OT_RATE, SUE_ANNUAL_USE_YN, SUE_ANNUAL_BASE_DAY, SUE_ANNUAL_PAY_YN, SUE_MEAL_AMT, SUE_TRNSP_AMT, SUE_INS_NP_YN, SUE_INS_NP_RATE, SUE_INS_HI_YN, SUE_INS_HI_RATE, SUE_INS_LTC_RATE, SUE_INS_EI_YN, SUE_INS_EI_RATE, SUE_INS_WC_YN, SUE_INS_WC_RATE, SUE_TAX_USE_YN, LIVE_YN, IF_ID, MEMO, INFO, SORT_NO, CRET_USRID, CRET_DT, MOD_USRID, MOD_DT"
+
 
 def _row_to_dict(cur, row):
     """커서 description으로 row → dict 변환"""
@@ -33,16 +37,16 @@ def fetch_suser_env(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str)
     cur = conn.cursor()
 
     # 1) 기존 SUSER_ENV (정산기간, 출퇴근 인정기준)
-    cur.execute("""
-        SELECT *
+    cur.execute(f"""
+        SELECT {SUSER_ENV_COLS}
           FROM SUSER_ENV WITH(NOLOCK)
          WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
     """, (h_id, s_id, shop_id))
     env_data = _row_to_dict(cur, cur.fetchone())
 
     # 2) 신규 SUSER_SALARY_ENV (한국 노동법 설정)
-    cur.execute("""
-        SELECT *
+    cur.execute(f"""
+        SELECT {SUSER_SALARY_ENV_COLS}
           FROM SUSER_SALARY_ENV WITH(NOLOCK)
          WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
     """, (h_id, s_id, shop_id))

@@ -1,0 +1,750 @@
+$PBExportHeader$d_unierp_if_no1.srd
+$PBExportComments$영업일보 IF
+release 12;
+datawindow(units=0 timer_interval=0 color=16777215 brushmode=0 transparency=0 gradient.angle=0 gradient.color=8421504 gradient.focus=0 gradient.repetition.count=0 gradient.repetition.length=100 gradient.repetition.mode=0 gradient.scale=100 gradient.spread=100 gradient.transparency=0 picture.blur=0 picture.clip.bottom=0 picture.clip.left=0 picture.clip.right=0 picture.clip.top=0 picture.mode=0 picture.scale.x=100 picture.scale.y=100 picture.transparency=0 processing=1 HTMLDW=no print.printername="" print.documentname="" print.orientation = 0 print.margin.left = 110 print.margin.right = 110 print.margin.top = 96 print.margin.bottom = 96 print.paper.source = 0 print.paper.size = 0 print.canusedefaultprinter=yes print.prompt=no print.buttons=no print.preview.buttons=no print.cliptext=no print.overrideprintjob=no print.collate=yes print.background=no print.preview.background=no print.preview.outline=yes hidegrayline=no showbackcoloronxp=no picture.file="" grid.lines=0 selected.mouse=no )
+header(height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+summary(height=0 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="2" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+footer(height=100 color="32432080" transparency="0" gradient.color="31903156" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+detail(height=88 color="536870912~tif( mod(getrow(), 2) = 0, rgb(240, 240, 240), rgb(255, 255, 255))" transparency="0" gradient.color="8421504" gradient.transparency="0" gradient.angle="0" brushmode="0" gradient.repetition.mode="0" gradient.repetition.count="0" gradient.repetition.length="100" gradient.focus="0" gradient.scale="100" gradient.spread="100" )
+table(column=(type=datetime updatewhereclause=yes name=stt_bsn_mst_bsn_dt dbname="stt_bsn_mst.bsn_dt" )
+ column=(type=char(20) updatewhereclause=yes name=shop_if_id dbname="shop.if_id" )
+ column=(type=char(50) updatewhereclause=yes name=shop_shop_nm dbname="shop.shop_nm" )
+ column=(type=char(55) updatewhereclause=yes name=pk_no dbname="pk_no" )
+ column=(type=char(2) updatewhereclause=yes name=pay_type dbname="pay_type" )
+ column=(type=char(50) updatewhereclause=yes name=pay_type_nm dbname="pay_type_nm" )
+ column=(type=char(2) updatewhereclause=yes name=pay_meth dbname="pay_meth" )
+ column=(type=decimal(2) updatewhereclause=yes name=bsn_amt dbname="bsn_amt" )
+ column=(type=char(1) updatewhereclause=yes name=vat_inc_flag dbname="vat_inc_flag" values="별도	1/포함	2/면세	3/" )
+ column=(type=long updatewhereclause=yes name=compute_0010 dbname="compute_0010" )
+ column=(type=long updatewhereclause=yes name=compute_0011 dbname="compute_0011" )
+ column=(type=char(1) updatewhereclause=yes name=vat_type dbname="vat_type" values="일반세금계산서	A/현금영수증	P/신용카드	L/특정매출	Q/" )
+ column=(type=long updatewhereclause=yes name=compute_0013 dbname="compute_0013" )
+ column=(type=char(1) updatewhereclause=yes name=cs_bill_flag dbname="cs_bill_flag" )
+ column=(type=char(20) updatewhereclause=yes name=compute_0015 dbname="compute_0015" )
+ column=(type=long updatewhereclause=yes name=compute_0016 dbname="compute_0016" )
+ column=(type=long updatewhereclause=yes name=compute_0017 dbname="compute_0017" )
+ column=(type=long updatewhereclause=yes name=compute_0018 dbname="compute_0018" )
+ column=(type=long updatewhereclause=yes name=compute_0019 dbname="compute_0019" )
+ column=(type=long updatewhereclause=yes name=compute_0020 dbname="compute_0020" )
+ column=(type=long updatewhereclause=yes name=compute_0021 dbname="compute_0021" )
+ column=(type=char(1) updatewhereclause=yes name=compute_0022 dbname="compute_0022" )
+ column=(type=long updatewhereclause=yes name=compute_0023 dbname="compute_0023" )
+ column=(type=long updatewhereclause=yes name=compute_0024 dbname="compute_0024" )
+ column=(type=long updatewhereclause=yes name=compute_0025 dbname="compute_0025" )
+ column=(type=long updatewhereclause=yes name=compute_0026 dbname="compute_0026" )
+ column=(type=long updatewhereclause=yes name=compute_0027 dbname="compute_0027" )
+ retrieve="
+		SELECT STT_BSN_MST.BSN_DT,
+			   SHOP.IF_ID,
+			   SHOP.shop_nm,
+			   '02' + CONVERT(VARCHAR(8), STT_BSN_MST.BSN_DT, 112) + SHOP.IF_ID + '02' + 'XXXX' + '2' + 'Q' + 'N' as PK_NO,
+			   --PAY_TYPE + TRANS_DATE + BRANCH_CD + PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+			   '02' as PAY_TYPE,				--@PAY_TYPE
+			   '일반현금'	AS PAY_TYPE_NM,		--@PAY_TYPE_NM
+			   '02' AS PAY_METH,				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+			   SB_CASH_AMT - SB_CASH_RCT_AMT AS BSN_AMT ,		--@AMOUNT
+			   '2' AS VAT_INC_FLAG,					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+			   0,					--@NET_AMT
+			   0,					--@VAT_AMT
+			   'Q' as VAT_TYPE, 					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+			   NULL,				--@VAT_RATE
+			   'N' as CS_BILL_FLAG,					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+			   NULL,				--@CARD_CO_CD 카드사코드
+			   NULL,				--@BP_CD
+			   NULL,				--@HQ_BRANCH_CD
+			   NULL,				--@BANK_CD				   
+			   NULL,				--@BANK_ACCT_NO				   
+			   NULL,				--@REPORT_BIZ_AREA_CD				   
+			   NULL,				--@REMARK				   
+			   'N',					--@CLOSE_FLAG
+			   NULL,				--@GL_NO
+			   NULL,				--@GL_NO_H
+			   NULL,				--@CHAIN_NO
+			   NULL,				--@HQ_REF_NO
+			   NULL
+		  FROM STT_BSN_MST WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+		    ON STT_BSN_MST.H_ID = SHOP.H_ID
+		   AND STT_BSN_MST.S_ID = SHOP.S_ID
+		   AND STT_BSN_MST.SHOP_ID = SHOP.SHOP_ID 
+		 WHERE SHOP.H_ID = :h_id
+		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+		   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+		   AND STT_BSN_MST.BSN_DT between :fm_dt and :to_dt
+		   AND (SB_CASH_AMT <> 0 OR  SB_CASH_RCT_AMT <> 0)
+UNION ALL
+		SELECT STT_BSN_CRG.BSN_DT,
+			   SHOP.IF_ID,
+			   SHOP.shop_nm,
+			   '01' + CONVERT(VARCHAR(8), STT_BSN_CRG.BSN_DT, 112) + SHOP.IF_ID + '01' + ISNULL(CARD_INFO.IF_ID, 'XXXX') + '2' + 'L' + 'N' as PK_NO,
+			   --PAY_TYPE + TRANS_DATE + BRANCH_CD + PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+			   '01' as crg_st,
+			   ISNULL(CARD_NM, '매입사 미지정')	as acq_nm,		
+			   '01' as crg_st_2,
+			   SUM(SBC_REAL_AMT) as bsn_amt,
+			   '2',
+			   0,
+			   0,
+			   'L', 
+			   NULL,
+			   'N',
+			   ISNULL(CARD_INFO.IF_ID, 'XXXX'),				--CARD_CO_CD 카드사 코드
+			   NULL,
+			   NULL,
+			   NULL,
+			   NULL,
+			   NULL,
+			   NULL,
+			   'N',											--CLOSG_FLAG
+			   NULL,
+			   NULL,
+			   NULL,
+			   NULL,	   
+			   NULL	   
+		  FROM STT_BSN_CRG WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+			ON STT_BSN_CRG.H_ID = SHOP.H_ID
+		   AND STT_BSN_CRG.S_ID = SHOP.S_ID
+		   AND STT_BSN_CRG.SHOP_ID = SHOP.SHOP_ID 
+			   LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+					ON STT_BSN_CRG.SBC_VAN_NM =  card_info.van_id
+				   AND STT_BSN_CRG.ISU_ID     = card_info.ISU_ID
+		 WHERE SHOP.H_ID = :h_id
+		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+		   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+		   AND STT_BSN_CRG.BSN_DT between :fm_dt and :to_dt
+		   AND STT_BSN_CRG.SBC_ST = 'SDB'
+		   GROUP BY STT_BSN_CRG.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM, ISNULL(CARD_INFO.IF_ID, 'XXXX'), ISNULL(CARD_NM, '매입사 미지정')
+
+UNION ALL
+
+			SELECT STT_BSN_MST.BSN_DT,
+				   SHOP.IF_ID,
+				   SHOP.shop_nm,
+				   '02' + CONVERT(VARCHAR(8), STT_BSN_MST.BSN_DT, 112) + SHOP.IF_ID + '02'      + 'XXXX'     + '2'          + 'P'      + 'Y',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '02',				--@PAY_TYPE
+				   '현금'	,		--@PAY_TYPE_NM
+				   '02',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SB_CASH_RCT_AMT,		--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'P',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'Y',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM STT_BSN_MST WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON STT_BSN_MST.H_ID = SHOP.H_ID
+			   AND STT_BSN_MST.S_ID = SHOP.S_ID
+			   AND STT_BSN_MST.SHOP_ID = SHOP.SHOP_ID 
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND STT_BSN_MST.BSN_DT between :fm_dt and :to_dt
+			   AND SB_CASH_RCT_AMT <> 0
+
+UNION ALL
+
+			SELECT STT_BSN_MST.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '03' + CONVERT(VARCHAR(8), STT_BSN_MST.BSN_DT, 112) + SHOP.IF_ID + '03'      + 'XXXX'     + '2'          + 'Q'      + 'N',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '03',				--@PAY_TYPE
+				   '상품권'	,		--@PAY_TYPE_NM
+				   '03',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SB_VCR_AMT,		--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM STT_BSN_MST WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON STT_BSN_MST.H_ID = SHOP.H_ID
+			   AND STT_BSN_MST.S_ID = SHOP.S_ID
+			   AND STT_BSN_MST.SHOP_ID = SHOP.SHOP_ID 
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND STT_BSN_MST.BSN_DT between :fm_dt and :to_dt
+			   AND SB_VCR_AMT <> 0
+
+UNION ALL
+
+			SELECT BSN_CS_TICK.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '04' + CONVERT(VARCHAR(8), BSN_CS_TICK.BSN_DT, 112) + SHOP.IF_ID + '04'      + 'XXXX'     + '2'          + 'Q'      + 'N',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '04',				--@PAY_TYPE
+				   '선수금결제'	,		--@PAY_TYPE_NM
+				   '04',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(BCT_PRE_AMT),	--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM BSN_CS_TICK WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON BSN_CS_TICK.H_ID = SHOP.H_ID
+			   AND BSN_CS_TICK.S_ID = SHOP.S_ID
+			   AND BSN_CS_TICK.SHOP_ID = SHOP.SHOP_ID 
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND BSN_CS_TICK.BSN_DT between :fm_dt and :to_dt
+			   AND BSN_CS_TICK.BCT_ST = 'O'
+			   AND BSN_CS_TICK.LIVE_YN = 'Y'
+			   AND BSN_CS_TICK.BCT_CRG_ST <> 'T'
+			   AND BCT_PRE_AMT <> 0
+			   GROUP BY BSN_CS_TICK.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM
+			   
+UNION ALL
+
+			SELECT BSN_CS_TICK.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '05' + CONVERT(VARCHAR(8), BSN_CS_TICK.BSN_DT, 112) + SHOP.IF_ID + '05'      + 'XXXX'     + '2'          + 'Q'      + 'N',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '05',				--@PAY_TYPE
+				   '외상결제',			--@PAY_TYPE_NM
+				   '05',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(BCT_DEF_AMT),	--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM BSN_CS_TICK WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON BSN_CS_TICK.H_ID = SHOP.H_ID
+			   AND BSN_CS_TICK.S_ID = SHOP.S_ID
+			   AND BSN_CS_TICK.SHOP_ID = SHOP.SHOP_ID 
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND BSN_CS_TICK.BSN_DT between :fm_dt and :to_dt
+			   AND BSN_CS_TICK.BCT_ST = 'O'
+			   AND BSN_CS_TICK.LIVE_YN = 'Y'
+			   AND BCT_DEF_AMT <> 0
+			   GROUP BY BSN_CS_TICK.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM
+
+UNION ALL
+
+			SELECT BSN_CS_TICK.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '06' + CONVERT(VARCHAR(8), BSN_CS_TICK.BSN_DT, 112) + SHOP.IF_ID 
+				   + CASE BSN_CS_TICK.BCT_CRG_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END			     
+				   + ISNULL(CARD_INFO.IF_ID, '')     + '2'          + BSN_CS_TICK.BCT_CRG_ST      + 'N',
+				   --PAY_TYPE + TRANS_DATE + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '06',				--@PAY_TYPE
+				   '선수금입금',		--@PAY_TYPE_NM
+				   CASE BSN_CS_TICK.BCT_CRG_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END,	
+										--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(BCT_PRE_AMT),	--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   CASE BSN_CS_TICK.BCT_CRG_ST 
+						WHEN 'D' THEN 'L' ELSE 'Q' END,	
+										--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   ISNULL(CARD_INFO.IF_ID, ''),					--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM BSN_CS_TICK WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON BSN_CS_TICK.H_ID = SHOP.H_ID
+			   AND BSN_CS_TICK.S_ID = SHOP.S_ID
+			   AND BSN_CS_TICK.SHOP_ID = SHOP.SHOP_ID 
+				   LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+						ON BSN_CS_TICK.VAN_ID =  card_info.van_id
+					   AND BSN_CS_TICK.BCT_ACQ_ID     = card_info.ISU_ID
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND BSN_CS_TICK.BSN_DT between :fm_dt and :to_dt
+			   AND BSN_CS_TICK.BCT_ST = 'I'
+			   AND BSN_CS_TICK.LIVE_YN = 'Y'
+			   AND BSN_CS_TICK.BCT_CRG_ST <> 'T'
+			   AND BCT_PRE_AMT <> 0
+			   GROUP BY BSN_CS_TICK.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM, BSN_CS_TICK.BCT_CRG_ST, ISNULL(CARD_INFO.IF_ID, '')
+
+UNION ALL
+
+			SELECT BSN_CS_TICK.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '07' + CONVERT(VARCHAR(8), BSN_CS_TICK.BSN_DT, 112) + SHOP.IF_ID 
+				   + CASE BSN_CS_TICK.BCT_CRG_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END			     
+				   + ISNULL(CARD_INFO.IF_ID, '')     + '2'          + BSN_CS_TICK.BCT_CRG_ST      + 'N',
+				   --PAY_TYPE + TRANS_DATE + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '07',				--@PAY_TYPE
+				   '외상입금',		--@PAY_TYPE_NM
+				   CASE BSN_CS_TICK.BCT_CRG_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END,	
+										--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(BCT_DEF_AMT),	--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   CASE BSN_CS_TICK.BCT_CRG_ST 
+						WHEN 'D' THEN 'L' ELSE 'Q' END,	
+										--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   ISNULL(CARD_INFO.IF_ID, ''),					--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM BSN_CS_TICK WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON BSN_CS_TICK.H_ID = SHOP.H_ID
+			   AND BSN_CS_TICK.S_ID = SHOP.S_ID
+			   AND BSN_CS_TICK.SHOP_ID = SHOP.SHOP_ID 
+				   LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+						ON BSN_CS_TICK.VAN_ID =  card_info.van_id
+					   AND BSN_CS_TICK.BCT_ACQ_ID     = card_info.ISU_ID
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND BSN_CS_TICK.BSN_DT between :fm_dt and :to_dt
+			   AND BSN_CS_TICK.BCT_ST = 'I'
+			   AND BSN_CS_TICK.LIVE_YN = 'Y'
+			   AND BCT_DEF_AMT <> 0
+			   GROUP BY BSN_CS_TICK.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM, BSN_CS_TICK.BCT_CRG_ST, ISNULL(CARD_INFO.IF_ID, '')
+
+UNION ALL
+
+			SELECT BSN_ETC_CRG.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '08' + CONVERT(VARCHAR(8), BSN_ETC_CRG.BSN_DT, 112) + SHOP.IF_ID 
+				   + CASE BSN_ETC_CRG.BEC_CRG_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END			     
+				   + ISNULL(CARD_INFO.IF_ID, '')     + '2'          + BSN_ETC_CRG.BEC_CRG_ST     + 'N',
+				   --PAY_TYPE + TRANS_DATE + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '08',				--@PAY_TYPE
+				   '상품권판매',		--@PAY_TYPE_NM
+				   CASE BSN_ETC_CRG.BEC_CRG_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END,	
+										--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(BEC_AMT),	--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   CASE BSN_ETC_CRG.BEC_CRG_ST 
+						WHEN 'D' THEN 'L' ELSE 'Q' END,	
+										--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   ISNULL(CARD_INFO.IF_ID, ''),					--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM BSN_ETC_CRG WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON BSN_ETC_CRG.H_ID = SHOP.H_ID
+			   AND BSN_ETC_CRG.S_ID = SHOP.S_ID
+			   AND BSN_ETC_CRG.SHOP_ID = SHOP.SHOP_ID 
+				   LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+						ON BSN_ETC_CRG.BEC_APV_VAN =  card_info.van_id
+					   AND BSN_ETC_CRG.ACQ_ID     = card_info.ISU_ID
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND BSN_ETC_CRG.BSN_DT between :fm_dt and :to_dt
+--			   AND BSN_ETC_CRG.BEC_ST = 'C'
+			   AND BSN_ETC_CRG.LIVE_YN = 'Y'
+			   AND BEC_AMT <> 0
+			   GROUP BY BSN_ETC_CRG.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM, BSN_ETC_CRG.BEC_CRG_ST, ISNULL(CARD_INFO.IF_ID, '')
+
+UNION ALL
+
+			SELECT STT_BSN_GD.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '10' + CONVERT(VARCHAR(8), STT_BSN_GD.BSN_DT, 112) + SHOP.IF_ID + '10'      + 'XXXX'     + '2'          + 'Q'      + 'N',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '10',				--@PAY_TYPE
+				   '상품봉사료'	,		--@PAY_TYPE_NM
+				   '10',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(SBG_REAL_AMT),		--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM STT_BSN_GD WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON STT_BSN_GD.H_ID = SHOP.H_ID
+			   AND STT_BSN_GD.S_ID = SHOP.S_ID
+			   AND STT_BSN_GD.SHOP_ID = SHOP.SHOP_ID 
+			  JOIN GOODS
+			    ON STT_BSN_GD.H_ID = GOODS.H_ID
+			   AND STT_BSN_GD.S_ID = GOODS.S_ID
+			   AND STT_BSN_GD.GD_ID = GOODS.GD_ID
+			   AND GOODS.SHOP_ID = 'ALL'
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND STT_BSN_GD.BSN_DT between :fm_dt and :to_dt
+			   AND STT_BSN_GD.LIVE_YN = 'Y'
+			   AND GD_REF_ID = 'SVC_CRG'
+   			   AND SBG_REAL_AMT <> 0
+			   GROUP BY STT_BSN_GD.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM
+
+UNION ALL
+
+			SELECT STT_BSN_MST.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '11' + CONVERT(VARCHAR(8), STT_BSN_MST.BSN_DT, 112) + SHOP.IF_ID + '11'      + 'XXXX'     + '3'          + 'Q'      + 'N',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '11',				--@PAY_TYPE
+				   '일반봉사료'	,		--@PAY_TYPE_NM
+				   '11',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SB_SVC_CRG_AMT,		--@AMOUNT
+				   '3',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM STT_BSN_MST WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON STT_BSN_MST.H_ID = SHOP.H_ID
+			   AND STT_BSN_MST.S_ID = SHOP.S_ID
+			   AND STT_BSN_MST.SHOP_ID = SHOP.SHOP_ID 
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND STT_BSN_MST.BSN_DT between :fm_dt and :to_dt
+			   AND SB_SVC_CRG_AMT <> 0
+
+UNION ALL
+
+			SELECT STT_BSN_MST.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '12' + CONVERT(VARCHAR(8), STT_BSN_MST.BSN_DT, 112) + SHOP.IF_ID + '12'      + 'XXXX'     + '2'          + 'Q'      + 'N',
+				   --PAY_TYPE + TRANS_DATE                             + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '12',				--@PAY_TYPE
+				   '직원식사'	,		--@PAY_TYPE_NM
+				   '12',				--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SB_MLT_AMT,		--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   NULL,				--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM STT_BSN_MST WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+				ON STT_BSN_MST.H_ID = SHOP.H_ID
+			   AND STT_BSN_MST.S_ID = SHOP.S_ID
+			   AND STT_BSN_MST.SHOP_ID = SHOP.SHOP_ID 
+			 WHERE SHOP.H_ID = :h_id
+      		   AND SHOP.S_ID = CASE isnull(:s_id, '') WHEN '' THEN SHOP.s_id ELSE isnull(:s_id, '') END
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND STT_BSN_MST.BSN_DT between :fm_dt and :to_dt
+			   AND SB_MLT_AMT <> 0
+
+UNION ALL
+
+			SELECT PREPAID_CARD_ENTRY.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '13' + CONVERT(VARCHAR(8), PREPAID_CARD_ENTRY.BSN_DT, 112) + SHOP.IF_ID 
+				   + CASE PREPAID_CARD_ENTRY.BC_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END			     
+				   + ISNULL(CARD_INFO.IF_ID, '')     + '2'          + PREPAID_CARD_ENTRY.BC_ST     + 'N',
+				   --PAY_TYPE + TRANS_DATE + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '13',				--@PAY_TYPE
+				   '선불카드충전',		--@PAY_TYPE_NM
+				   CASE PREPAID_CARD_ENTRY.BC_ST 
+						WHEN 'C' THEN '02'
+						WHEN 'O' THEN '09'
+						WHEN 'D' THEN '01' ELSE '02' END,	
+										--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인)
+				   SUM(PPCE_AMT),	--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   CASE PREPAID_CARD_ENTRY.BC_ST 
+						WHEN 'D' THEN 'L' ELSE 'Q' END,	
+										--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   ISNULL(CARD_INFO.IF_ID, ''),					--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM PREPAID_CARD_ENTRY WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+						ON PREPAID_CARD_ENTRY.H_ID = SHOP.H_ID
+					   AND PREPAID_CARD_ENTRY.SHOP_ID = SHOP.SHOP_ID 
+						   LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+								ON PREPAID_CARD_ENTRY.van_id =  card_info.van_id
+							   AND PREPAID_CARD_ENTRY.ACQ_ID     = card_info.ISU_ID
+			 WHERE SHOP.H_ID = :h_id
+			   AND PREPAID_CARD_ENTRY.S_ID = 'ALL'
+			   AND PREPAID_CARD_ENTRY.BSN_DT between :fm_dt and :to_dt
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND PREPAID_CARD_ENTRY.LIVE_YN = 'Y'
+			   AND PREPAID_CARD_ENTRY.PPCE_ST = 'S'
+			   AND PPCE_AMT <> 0
+			   GROUP BY PREPAID_CARD_ENTRY.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM, PREPAID_CARD_ENTRY.BC_ST, ISNULL(CARD_INFO.IF_ID, '')
+
+UNION ALL
+
+			SELECT PREPAID_CARD_ENTRY.BSN_DT,
+				   SHOP.IF_ID,
+			   SHOP.shop_nm,
+				   '14' + CONVERT(VARCHAR(8), PREPAID_CARD_ENTRY.BSN_DT, 112) + SHOP.IF_ID + '2'     + 'N',
+				   --PAY_TYPE + TRANS_DATE + BRANCH_CD  +  PAY_METH + CARD_CO_CD + VAT_INC_FLAG + VAT_TYPE + CS_BILL_FLAG
+				   '14',				--@PAY_TYPE
+				   '선불카드사용',		--@PAY_TYPE_NM
+				   '14',					--@PAY_METH 결제방법(01.카드 02.현금 03.상품권 04.선수금결제 05.외상결제 06.선수금입금 07.외상입금 08.상품권판매 09.온라인 10.선불카드)
+				   SUM(PPCE_AMT),		--@AMOUNT
+				   '2',					--@VAT_INC_FLAG VAT포함여부(1-별도,2-포함,3-면세)
+				   0,					--@NET_AMT
+				   0,					--@VAT_AMT
+				   'Q',					--@VAT_TYPE VAT유형(A-일반세금계산서, P-현금영수증, L-신용카드, Q-특정매출분)
+				   NULL,				--@VAT_RATE
+				   'N',					--@CS_BILL_FLAG 현금영수증여부(Y/N)
+				   ISNULL(CARD_INFO.IF_ID, ''),					--@CARD_CO_CD 카드사코드
+				   NULL,				--@BP_CD
+				   NULL,				--@HQ_BRANCH_CD
+				   NULL,				--@BANK_CD				   
+				   NULL,				--@BANK_ACCT_NO				   
+				   NULL,				--@REPORT_BIZ_AREA_CD				   
+				   NULL,				--@REMARK				   
+				   'N',					--@CLOSE_FLAG
+				   NULL,				--@GL_NO
+				   NULL,				--@GL_NO_H
+				   NULL,				--@CHAIN_NO
+				   NULL,				--@HQ_REF_NO
+				   NULL
+			  FROM PREPAID_CARD_ENTRY WITH(NOLOCK) JOIN SHOP WITH(NOLOCK)
+						ON PREPAID_CARD_ENTRY.H_ID = SHOP.H_ID
+					   AND PREPAID_CARD_ENTRY.SHOP_ID = SHOP.SHOP_ID 
+						   LEFT OUTER JOIN CARD_INFO WITH(NOLOCK)
+								ON PREPAID_CARD_ENTRY.van_id =  card_info.van_id
+							   AND PREPAID_CARD_ENTRY.ACQ_ID     = card_info.ISU_ID
+			 WHERE PREPAID_CARD_ENTRY.H_ID = :h_id
+			   AND PREPAID_CARD_ENTRY.S_ID = 'ALL'
+			   AND PREPAID_CARD_ENTRY.BSN_DT  between :fm_dt and :to_dt
+			   AND SHOP.SHOP_ID = CASE isnull(:shop_id, 'ALL') WHEN 'ALL' THEN isnull(SHOP.shop_id, '') ELSE :shop_id END
+			   AND PREPAID_CARD_ENTRY.LIVE_YN = 'Y'
+			   AND PREPAID_CARD_ENTRY.PPCE_ST = 'U'
+			   AND PPCE_AMT <> 0
+			   GROUP BY PREPAID_CARD_ENTRY.BSN_DT, SHOP.IF_ID, SHOP.SHOP_NM, PREPAID_CARD_ENTRY.BC_ST, ISNULL(CARD_INFO.IF_ID, '')" arguments=(("h_id", string),("s_id", string),("shop_id", string),("fm_dt", datetime),("to_dt", datetime))  sort="shop_if_id A shop_shop_nm A stt_bsn_mst_bsn_dt A pay_type A pay_meth A " )
+text(band=header alignment="2" text="ERP_ID" border="0" color="33554432" x="9" y="20" height="60" width="320" html.valueishtml="0"  name=shop_if_id_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0021" border="0" color="33554432" x="26011" y="20" height="60" width="347" html.valueishtml="0"  name=compute_0021_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0022" border="0" color="33554432" x="23877" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0022_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0023" border="0" color="33554432" x="21742" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0023_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0024" border="0" color="33554432" x="19607" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0024_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0025" border="0" color="33554432" x="17472" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0025_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0026" border="0" color="33554432" x="15337" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0026_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="판매일자" border="0" color="33554432" x="338" y="16" height="60" width="507" html.valueishtml="0"  name=stt_bsn_mst_bsn_dt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="결제구분" border="0" color="33554432" x="1554" y="20" height="60" width="325" html.valueishtml="0"  name=pay_type_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="결제구분명" border="0" color="33554432" x="1888" y="20" height="60" width="677" html.valueishtml="0"  name=pay_type_nm_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="결제방법" border="0" color="33554432" x="2574" y="20" height="60" width="306" html.valueishtml="0"  name=pay_meth_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="매출금액" border="0" color="33554432" x="3109" y="20" height="60" width="503" html.valueishtml="0"  name=bsn_amt_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="VAT" border="0" color="33554432" x="3621" y="20" height="60" width="215" html.valueishtml="0"  name=vat_inc_flag_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="부가세유형" border="0" color="33554432" x="3845" y="20" height="60" width="503" html.valueishtml="0"  name=vat_type_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="현/영" border="0" color="33554432" x="2889" y="20" height="60" width="210" html.valueishtml="0"  name=cs_bill_flag_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0010" border="0" color="33554432" x="26368" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0010_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0016" border="0" color="33554432" x="30638" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0016_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0017" border="0" color="33554432" x="32773" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0017_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0018" border="0" color="33554432" x="34907" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0018_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0019" border="0" color="33554432" x="13202" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0019_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0020" border="0" color="33554432" x="11067" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0020_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Compute 0015" border="0" color="33554432" x="28503" y="20" height="60" width="2126" html.valueishtml="0"  name=compute_0015_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="매장명" border="0" color="33554432" x="855" y="16" height="60" width="690" html.valueishtml="0"  name=shop_shop_nm_t visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="2" text="Pk No" border="0" color="33554432" x="9801" y="20" height="60" width="1257" html.valueishtml="0"  name=pk_no_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="0" text="Compute 0011" border="0" color="33554432" x="4357" y="4" height="60" width="1806" html.valueishtml="0"  name=compute_0011_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="0" text="Compute 0013" border="0" color="33554432" x="6171" y="4" height="60" width="1806" html.valueishtml="0"  name=compute_0013_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+text(band=header alignment="0" text="Compute 0027" border="0" color="33554432" x="7986" y="4" height="60" width="1806" html.valueishtml="0"  name=compute_0027_t visible="0"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="2" background.color="1073741824" background.transparency="0" background.gradient.color="0" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="0" background.gradient.focus="0" background.gradient.scale="0" background.gradient.spread="0" tooltip.backcolor="0" tooltip.delay.initial="0" tooltip.delay.visible="0" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="0" tooltip.transparency="0" transparency="0" )
+column(band=detail id=2 alignment="2" tabsequence=32766 border="0" color="33554432" x="9" y="12" height="56" width="320" format="[general]" html.valueishtml="0"  name=shop_if_id visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=21 alignment="0" tabsequence=32766 border="0" color="33554432" x="26011" y="12" height="56" width="347" format="[general]" html.valueishtml="0"  name=compute_0021 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=22 alignment="0" tabsequence=32766 border="0" color="33554432" x="23877" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0022 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=23 alignment="0" tabsequence=32766 border="0" color="33554432" x="21742" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0023 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=24 alignment="0" tabsequence=32766 border="0" color="33554432" x="19607" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0024 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=25 alignment="0" tabsequence=32766 border="0" color="33554432" x="17472" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0025 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=26 alignment="0" tabsequence=32766 border="0" color="33554432" x="15337" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0026 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=1 alignment="2" tabsequence=32766 border="0" color="33554432" x="338" y="12" height="56" width="507" format="[shortdate] " html.valueishtml="0"  name=stt_bsn_mst_bsn_dt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=5 alignment="0" tabsequence=32766 border="0" color="33554432" x="1554" y="12" height="56" width="325" format="[general]" html.valueishtml="0"  name=pay_type visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=6 alignment="0" tabsequence=32766 border="0" color="33554432" x="1888" y="12" height="56" width="677" format="[general]" html.valueishtml="0"  name=pay_type_nm visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=7 alignment="2" tabsequence=32766 border="0" color="33554432" x="2574" y="8" height="56" width="306" format="[general]" html.valueishtml="0"  name=pay_meth visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=8 alignment="1" tabsequence=32766 border="0" color="33554432" x="3109" y="12" height="56" width="503" format="#,###,###,###" html.valueishtml="0"  name=bsn_amt visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=9 alignment="2" tabsequence=32766 border="0" color="33554432" x="3621" y="12" height="56" width="215" format="[general]" html.valueishtml="0"  name=vat_inc_flag visible="1" ddlb.limit=0 ddlb.allowedit=no ddlb.case=any  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=12 alignment="0" tabsequence=32766 border="0" color="33554432" x="3845" y="12" height="56" width="503" format="[general]" html.valueishtml="0"  name=vat_type visible="1" ddlb.limit=0 ddlb.allowedit=no ddlb.case=any  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=14 alignment="2" tabsequence=32766 border="0" color="33554432" x="2889" y="12" height="56" width="210" format="[general]" html.valueishtml="0"  name=cs_bill_flag visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=10 alignment="0" tabsequence=32766 border="0" color="33554432" x="26368" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0010 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=16 alignment="0" tabsequence=32766 border="0" color="33554432" x="30638" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0016 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=17 alignment="0" tabsequence=32766 border="0" color="33554432" x="32773" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0017 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=18 alignment="0" tabsequence=32766 border="0" color="33554432" x="34907" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0018 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=19 alignment="0" tabsequence=32766 border="0" color="33554432" x="13202" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0019 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=20 alignment="0" tabsequence=32766 border="0" color="33554432" x="11067" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0020 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=15 alignment="0" tabsequence=32766 border="0" color="33554432" x="28503" y="12" height="56" width="2126" format="[general]" html.valueishtml="0"  name=compute_0015 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=3 alignment="0" tabsequence=32766 border="0" color="33554432" x="855" y="12" height="56" width="690" format="[general]" html.valueishtml="0"  name=shop_shop_nm visible="1" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=4 alignment="0" tabsequence=32766 border="0" color="33554432" x="9801" y="12" height="56" width="1257" format="[general]" html.valueishtml="0"  name=pk_no visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=11 alignment="0" tabsequence=32766 border="0" color="33554432" x="4357" y="12" height="56" width="1806" format="[general]" html.valueishtml="0"  name=compute_0011 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=13 alignment="0" tabsequence=32766 border="0" color="33554432" x="6171" y="12" height="56" width="1806" format="[general]" html.valueishtml="0"  name=compute_0013 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+column(band=detail id=27 alignment="0" tabsequence=32766 border="0" color="33554432" x="7986" y="12" height="56" width="1806" format="[general]" html.valueishtml="0"  name=compute_0027 visible="0" edit.limit=0 edit.case=any edit.focusrectangle=no edit.autoselect=no  font.face="맑은 고딕" font.height="-9" font.weight="400"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="2" expression="rowcount() + ' 건'"border="0" color="33554432" x="338" y="20" height="56" width="507" format="[GENERAL]" html.valueishtml="0"  name=compute_1 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+compute(band=footer alignment="1" expression="sum(bsn_amt for all)"border="0" color="33554432" x="3109" y="20" height="56" width="503" format="#,###,###,###" html.valueishtml="0"  name=compute_2 visible="1"  font.face="맑은 고딕" font.height="-9" font.weight="700"  font.family="3" font.pitch="2" font.charset="129" background.mode="1" background.color="536870912" background.transparency="0" background.gradient.color="8421504" background.gradient.transparency="0" background.gradient.angle="0" background.brushmode="0" background.gradient.repetition.mode="0" background.gradient.repetition.count="0" background.gradient.repetition.length="100" background.gradient.focus="0" background.gradient.scale="100" background.gradient.spread="100" tooltip.backcolor="134217752" tooltip.delay.initial="0" tooltip.delay.visible="32000" tooltip.enabled="0" tooltip.hasclosebutton="0" tooltip.icon="0" tooltip.isbubble="0" tooltip.maxwidth="0" tooltip.textcolor="134217751" tooltip.transparency="0" transparency="0" )
+htmltable(border="1" )
+htmlgen(clientevents="1" clientvalidation="1" clientcomputedfields="1" clientformatting="0" clientscriptable="0" generatejavascript="1" encodeselflinkargs="1" netscapelayers="0" pagingmethod=0 generatedddwframes="1" )
+xhtmlgen() cssgen(sessionspecific="0" )
+xmlgen(inline="0" )
+xsltgen()
+jsgen()
+export.xml(headgroups="1" includewhitespace="0" metadatatype=0 savemetadata=0 )
+import.xml()
+export.pdf(method=0 distill.custompostscript="0" xslfop.print="0" )
+export.xhtml()
+ 

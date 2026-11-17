@@ -148,10 +148,12 @@ def fetch_shop_list(conn: pyodbc.Connection, h_id: str, s_id: str, b_id: str,
 
 
 def fetch_shoppt_list(conn: pyodbc.Connection, h_id: str):
-    """매장포인트 유형 목록 (드롭다운용)"""
+    """매장 유형 목록 (드롭다운용)
+    [CCSFG 2026-11-16 통합 점검] webCC 테이블 이름 shoppt 가 남아 있어 CC1 에 없는 표라 늘 실패(목록이 빈 채로 보임)
+    → 매장 유형 등록(shoppt_cret_db, PB d_shoppt_cret)이 쓰는 SHOP_PATTERN 으로"""
     sql = """
     SELECT shoppt_id, shoppt_nm
-      FROM shoppt WITH(NOLOCK)
+      FROM shop_pattern WITH(NOLOCK)
      WHERE h_id = ?
        AND live_yn = 'Y'
      ORDER BY sort_no

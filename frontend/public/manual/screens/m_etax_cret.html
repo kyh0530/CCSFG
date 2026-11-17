@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전자계산서 관리 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/EtaxCret.jsx (API backend/business/etax_cret_*) · 예전 화면 w_etax_cret
+     양식 d_etax_excel_cret · d_etax_match_dept · 엑셀 양식 d_etax_excel. 2026-11-16 작성 -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 경영관리</p>
+  <h1 class="title">전자계산서 관리</h1>
+  <p class="title-sub">메뉴 위치: 경영관리 › 전자계산서 관리 · 최종 수정 2026-11-16</p>
+  <div class="rule"><span>경영관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>홈택스에서 받은 한 달 치 전자계산서를 올릴 때 (<b>계산서 등록</b> 탭)</li>
+    <li>올린 계산서를 기안 관리의 기안과 짝지을 때 (<b>매칭 등록</b> 탭)</li>
+    <li>어떤 계산서가 아직 기안과 짝지어지지 않았는지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기 — 계산서 올리기 (계산서 등록 탭)</h2>
+  <ol>
+    <li>이 탭은 <b>입출금 관리자</b>만 열 수 있습니다.</li>
+    <li>본사와 <b>작성일자(월)</b>를 고릅니다. 고른 달의 계산서만 올릴 수 있습니다.</li>
+    <li>처음이면 <span class="btn">엑셀형식 다운로드</span>로 빈 양식을 받습니다. 홈택스 자료를 양식의 칸 순서대로 붙여 넣습니다. 첫 줄(제목줄)은 읽지 않습니다.</li>
+    <li><span class="btn">엑셀등록</span>을 누르고 파일을 고릅니다. 표에 올라온 줄과 <b>처리건수</b>를 확인합니다.</li>
+    <li><span class="btn go">저장</span>을 누릅니다.</li>
+  </ol>
+
+  <h2>따라 하기 — 기안과 짝짓기 (매칭 등록 탭)</h2>
+  <ol>
+    <li>본사와 <b>작성일자(월)</b>를 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">매칭정산</span>을 누릅니다. 화면에 보이는 계산서를 그달 기안과 짝지어 <b>기안 전표번호</b>와 <b>기안 건수</b>를 채웁니다.</li>
+    <li>표 위에 '총 ○건 중 ○건 매칭(○%)' 이 나옵니다. 결과를 확인합니다.</li>
+    <li><span class="btn go">저장</span>을 누릅니다. 매칭정산을 하지 않으면 저장되지 않습니다.</li>
+  </ol>
+
+  <h2>어떻게 짝짓나요</h2>
+  <table>
+    <tr><th style="width:170px">순서</th><th>조건</th></tr>
+    <tr><td>1. 한 장 = 기안 하나</td><td>계산서 작성일자 = 기안의 계산서 발행일, 등록 매장명 = 매장의 전자계산서 매장명(없으면 매장 정보), 사업자번호 같음, 합계 = 기안 결제금액</td></tr>
+    <tr><td>2. 한 장 = 기안 여러 개</td><td>아직 짝이 없는 기안 중 매장 · 업체 · 계산서 발행일이 같은 것을 더한 금액 = 계산서 합계</td></tr>
+  </table>
+  <p>본사 거래처 등록에서 <b>계산서 사용</b>을 끈 업체의 계산서는 매칭정산 때 사용 해제됩니다. 자세한 조건은 <span class="btn">도움말</span>을 누르면 나옵니다.</p>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>계산서 번호</td><td>계산서마다 붙는 번호 (위쪽 No 칸으로 찾을 수 있습니다)</td></tr>
+    <tr><td>기안 전표번호 · 기안 건수</td><td>짝지어진 기안 번호(여러 개면 마지막 것)와 몇 개의 기안과 짝지어졌는지</td></tr>
+    <tr><td>사업장명 · 등록 매장명</td><td>국세청에 등록된 이름과 우리 매장 이름</td></tr>
+    <tr><td>공급가액 · 부가세 · 합계</td><td>계산서 금액 (합계 = 공급가액 + 부가세)</td></tr>
+    <tr><td>사용</td><td>체크가 빠지면 쓰지 않는 계산서입니다</td></tr>
+  </table>
+
+  <h2>고르는 칸</h2>
+  <ul>
+    <li>No · 승인번호 · 사업장명(국세청) · 품목 · 합계금액 · 공급자명 · 분개 유형 · 사업자번호에 글자를 넣으면 그 글자가 든 줄만 보입니다. 맨 앞에 <b>!</b> 를 넣으면 그 글자가 <b>없는</b> 줄만 보입니다.</li>
+    <li><b>매칭검색</b>: 전체 · 매칭(짝지어진 것) · 미매칭. <b>사용여부</b>: 처음에는 '사용' 만 보입니다.</li>
+    <li>매칭정산은 <b>지금 보이는 줄</b>만 합니다.</li>
+  </ul>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>표에서 기안 전표번호 · 등록 매장명 · 사업자번호 · 승인번호 · 품목 · 사용을 고칠 수 있습니다. 전표번호를 지우고 매칭정산을 하면 다시 짝짓습니다.</li>
+    <li>엑셀등록 때 승인번호가 같은 계산서가 이미 있으면 그 줄을 고칩니다. 기안과 짝지어진 계산서는 고치지 않습니다.</li>
+    <li>계산서를 지우려면 <b>계산서 등록</b> 탭에서 사용 체크를 빼고 저장한 뒤, 그 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 기안과 짝지어진 계산서는 지울 수 없습니다. 사용 중인 줄에서 삭제를 누르면 사용 해제만 됩니다.</li>
+    <li>계산서 등록 탭에서 사용 칸을 두 번 누르면 그 줄부터 끝까지 같은 값으로 바꿀 수 있습니다.</li>
+    <li>매장은 고르지 않아도 됩니다. 계산서는 본사 단위로 관리합니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

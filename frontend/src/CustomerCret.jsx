@@ -22,6 +22,7 @@ import CustomerSelectDialog from './CustomerSelectDialog';
 import { apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import * as XLSX from 'xlsx';
+import { excelDateStrict } from './excelImport';
 import { isCcUser } from './ccUser';
 
 const MENU_ID = 'm_customer_cret';
@@ -254,29 +255,6 @@ const toSex = (v) => {
 };
 const onlyDigits = (v) => String(v ?? '').replace(/[^0-9]/g, '');
 const toNum = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
-const _pad2 = (n) => String(n).padStart(2, '0');
-/* 실제 있는 날짜만 YYYY-MM-DD 로. 2026-13-45 같은 값은 '' 처리
- * (그대로 보내면 SQL 날짜 변환 오류로 1,000건 청크 전체가 저장 실패) */
-const _ymd = (y, m, d) => {
-  const Y = Number(y), M = Number(m), D = Number(d);
-  const dt = new Date(Y, M - 1, D);
-  return (Y >= 1900 && dt.getFullYear() === Y && dt.getMonth() === M - 1 && dt.getDate() === D)
-    ? `${Y}-${_pad2(M)}-${_pad2(D)}` : '';
-};
-/* 엑셀 날짜값 → YYYY-MM-DD (Date객체/일련번호/문자열, 못 읽으면 '') */
-const normalizeDate = (v) => {
-  if (v === '' || v === null || v === undefined) return '';
-  if (v instanceof Date) return isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${_pad2(v.getMonth() + 1)}-${_pad2(v.getDate())}`;
-  if (typeof v === 'number' && isFinite(v)) {
-    const o = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(v) : null;
-    return (o && o.y) ? _ymd(o.y, o.m, o.d) : '';
-  }
-  const s = String(v).trim(); if (!s) return '';
-  const d = s.replace(/[^0-9]/g, '');
-  if (d.length === 8) return _ymd(d.slice(0, 4), d.slice(4, 6), d.slice(6, 8));
-  const m = s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
-  return m ? _ymd(m[1], m[2], m[3]) : '';
-};
 
 const CustomerCret = ({ user, onClose }) => {
   // 원본(언마스킹) 열람·편집 권한: 전체관리자(A)/본사(H)/파트너(P)/매장관리자
@@ -608,8 +586,8 @@ const CustomerCret = ({ user, onClose }) => {
             cs_avb_pnt: toNum(o.cs_avb_pnt),
             cs_bsn_amt: toNum(o.cs_bsn_amt),
             cs_vst_cnt: toNum(o.cs_vst_cnt),
-            cs_vst_dt: keep(excelRow, '최종방문일', o.cs_vst_dt, normalizeDate(o.cs_vst_dt), '빈칸'),
-            cs_bsn_fm_dt: keep(excelRow, '가입일자', o.cs_bsn_fm_dt, normalizeDate(o.cs_bsn_fm_dt), '빈칸(등록한 날)'),
+            cs_vst_dt: keep(excelRow, '최종방문일', o.cs_vst_dt, excelDateStrict(o.cs_vst_dt), '빈칸'),
+            cs_bsn_fm_dt: keep(excelRow, '가입일자', o.cs_bsn_fm_dt, excelDateStrict(o.cs_bsn_fm_dt), '빈칸(등록한 날)'),
             cs_note: String(o.cs_note || '').trim(),
             memo: String(o.memo || '').trim(),
             live_yn: keep(excelRow, ynLabel.live_yn, o.live_yn, readYN(o.live_yn), 'Y') ?? 'Y',

@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
+import { excelDateStrict } from './excelImport';
 import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
@@ -208,18 +209,6 @@ const DTM_KEYS = new Set(['CRET_DT', 'SB_DT', 'SB_FM_DT', 'SB_TO_DT']);
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
-/* 엑셀 셀 값 → 'YYYY-MM-DD' */
-const toDateStr = (v) => {
-  if (v === null || v === undefined || v === '') return '';
-  if (v instanceof Date) return `${v.getFullYear()}-${pad2(v.getMonth() + 1)}-${pad2(v.getDate())}`;
-  if (typeof v === 'number') {
-    const d = XLSX.SSF?.parse_date_code?.(v);
-    return d ? `${d.y}-${pad2(d.m)}-${pad2(d.d)}` : '';
-  }
-  const s = String(v).trim().replace(/[.\/]/g, '-');
-  const m = s.match(/(\d{4})-?(\d{1,2})-?(\d{1,2})/);
-  return m ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` : '';
-};
 
 /* 엑셀 셀 값 → 'YYYY-MM-DD HH:MM:SS' (시간 없으면 00:00:00) */
 const toDateTimeStr = (v) => {
@@ -233,7 +222,7 @@ const toDateTimeStr = (v) => {
     if (!d) return '';
     return `${d.y}-${pad2(d.m)}-${pad2(d.d)} ${pad2(d.H)}:${pad2(d.M)}:${pad2(Math.floor(d.S))}`;
   }
-  const day = toDateStr(v);
+  const day = excelDateStrict(v);
   if (!day) return '';
   const t = String(v).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   return t ? `${day} ${pad2(t[1])}:${t[2]}:${t[3] || '00'}` : `${day} 00:00:00`;
@@ -506,7 +495,7 @@ const SttBsnMst = ({ user = {}, onClose }) => {
             const key = HEADER_MAP[h] || HEADER_MAP_NOSPACE[h.replace(/\s+/g, '')];
             if (!key) continue;
             if (key === 'SHOP_ID') out[key] = String(val ?? '').trim();
-            else if (key === 'BSN_DT') out[key] = toDateStr(val);
+            else if (key === 'BSN_DT') out[key] = excelDateStrict(val);
             else if (DTM_KEYS.has(key)) out[key] = toDateTimeStr(val);
             else if (NUM_KEYS.has(key)) out[key] = toNum(val);
             else out[key] = String(val ?? '').trim();

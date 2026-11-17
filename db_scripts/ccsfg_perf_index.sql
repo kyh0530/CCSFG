@@ -109,8 +109,20 @@ BEGIN
 END
 ELSE PRINT 'IX_SODE_SETTLE_ID 이미 있음';
 
+/* 10) [2026-11-16 잠금 점검] 재고 수불 — 입고·조정·일 마감 저장 때 '그날 줄 표시' UPDATE (stock_helper_db 등 7곳, docs/lock-audit.md W1)
+       기본 키가 (본사, 브랜드, 매장, 상품, 일자) 라 상품 없이 '그 매장 그날' 줄을 찾으면 그 매장의 재고 장부 전체를 잠그며 훑는다.
+       지금은 매장당 평균 약 2천 줄이라 짧지만 장부가 쌓일수록 길어진다. SQL(재고 계산 공용 로직)은 PB 그대로 두고 인덱스로 */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.STOCK_BOOK') AND name = 'IX_STOCK_BOOK_SHOP_DT')
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_STOCK_BOOK_SHOP_DT ON dbo.STOCK_BOOK (H_ID, S_ID, SHOP_ID, STK_DT)
+        WITH (ONLINE = ON, SORT_IN_TEMPDB = ON);
+    PRINT 'IX_STOCK_BOOK_SHOP_DT 만들었습니다';
+END
+ELSE PRINT 'IX_STOCK_BOOK_SHOP_DT 이미 있음';
+
 /* 확인 (읽기만) */
 SELECT t.name AS 테이블, i.name AS 인덱스, i.type_desc
   FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id
  WHERE i.name IN ('IX_CUSTOMER_SHOP', 'IX_CUSTOMER_FM_DT', 'IX_STT_SVC_CRG_SHOP_MM', 'IX_SUSER_IF_ID', 'IX_BANK_ENTRY_ANUM_DT',
-                  'IX_BSN_CS_TICK_CS', 'IX_SUSER_SALARY_DT', 'IX_SUSER_WORK_SUW_SHOP', 'IX_SODE_SETTLE_ID');
+                  'IX_BSN_CS_TICK_CS', 'IX_SUSER_SALARY_DT', 'IX_SUSER_WORK_SUW_SHOP', 'IX_SODE_SETTLE_ID',
+                  'IX_STOCK_BOOK_SHOP_DT');

@@ -167,9 +167,18 @@ def save(conn: pyodbc.Connection, h_id: str, user_id: str, sets: list, deletes: 
             if not gid:
                 continue
             stk = _txt("물류상품ID", r.get("stk_gd_id"), 10)
-            cur.execute("UPDATE goods SET gd_stk_gd_id = ?, mod_usrid = ?, mod_dt = GETDATE(), stk_st = ? WHERE h_id = ? AND s_id = ? AND gd_id = ?",
-                        stk, user_id, "W" if stk else "N", h_id, sid, gid)
-            if not cur.rowcount or cur.rowcount < 1:
+            # [2026-11-16 잠금 점검] PB 는 (본사, 브랜드, 상품) 으로 UPDATE → 기본 키(본사·브랜드·매장·상품) 의 매장이 빠져
+            # 브랜드 상품 전체를 잠그며 훑음. 결과 같게: 그 상품이 있는 매장을 잠금 없이 먼저 찾고 기본 키로만 UPDATE
+            cur.execute("SELECT shop_id FROM goods WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND gd_id = ?", h_id, sid, gid)
+            shops = [x[0] for x in cur.fetchall()]
+            n_upd = 0
+            for i in range(0, len(shops), 500):
+                part = shops[i:i + 500]
+                cur.execute(f"UPDATE goods SET gd_stk_gd_id = ?, mod_usrid = ?, mod_dt = GETDATE(), stk_st = ? "
+                            f"WHERE h_id = ? AND s_id = ? AND shop_id IN ({', '.join('?' * len(part))}) AND gd_id = ?",
+                            stk, user_id, "W" if stk else "N", h_id, sid, *part, gid)
+                n_upd += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+            if n_upd < 1:
                 raise ValueError(f"상품 정보를 찾을 수 없어 갱신하지 못했습니다.\n\n상품 : {gid}\n매장 : ALL ({h_id}/{sid})")   # PB 문구
             lnk += 1
         conn.commit()

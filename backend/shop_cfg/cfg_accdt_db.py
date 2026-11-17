@@ -55,9 +55,9 @@ _SNAP_JOIN = """
 """
 
 # 인증 등록에 소속이 없으면 매장이 올린 값으로 판정한다 (? 에 h_id 를 2번 바인딩)
-_HQ_SCOPE_SQL = "(s.H_ID = ? OR (ISNULL(s.H_ID, '') = '' AND snap.H_ID = ?))"
+_HQ_SCOPE_SQL = "(s.H_ID = ? OR ((s.H_ID IS NULL OR s.H_ID = '') AND snap.H_ID = ?))"
 # 브랜드도 같은 규칙 (? 에 s_id 를 2번 바인딩)
-_BRAND_SCOPE_SQL = "(s.S_ID = ? OR (ISNULL(s.S_ID, '') = '' AND snap.S_ID = ?))"
+_BRAND_SCOPE_SQL = "(s.S_ID = ? OR ((s.S_ID IS NULL OR s.S_ID = '') AND snap.S_ID = ?))"
 # 인증 DB 의 매장 키는 사업자번호(SHOP.SHOP_ID). 구분자를 빼고 숫자만 비교한다
 # (master_data/accdt_snapshot_db._find_accdt_candidates 와 같은 비교).
 _BIZ_SCOPE_SQL = "REPLACE(REPLACE(REPLACE(ISNULL(s.SHOP_ID, ''), '-', ''), ' ', ''), '.', '') = ?"
@@ -285,7 +285,7 @@ def fetch_shop_list(conn: pyodbc.Connection, scope: dict,
                s.H_ID             AS h_id,
                s.S_ID             AS s_id,
                snap.H_ID          AS snap_h_id,
-               -- 매장 POS 가 설정(매장본)을 올렸는지 — 가져오기 원본 후보 판정용
+               -- 매장 POS 가 설정(매장본)을 올렸는지 - 가져오기 원본 후보 판정용
                CASE WHEN snap.SHOP_ACCDT_ID IS NULL THEN 'N' ELSE 'Y' END AS has_snap,
                s.SHOP_KIOSK_YN    AS kiosk_yn,
                s.TABLET_YN        AS tablet_yn,
@@ -334,7 +334,7 @@ def count_unassigned(conn: pyodbc.Connection, biz_no: str = "", shop_nm: str = "
         return 0
 
     where = ["s.SHOP_ACCDT_ID IS NOT NULL AND s.SHOP_ACCDT_ID <> ''",
-             "ISNULL(s.H_ID, '') = ''", "ISNULL(snap.H_ID, '') = ''"]
+             "(s.H_ID IS NULL OR s.H_ID = '')", "(snap.H_ID IS NULL OR snap.H_ID = '')"]
     params: list = []
 
     if include_stopped != "Y":

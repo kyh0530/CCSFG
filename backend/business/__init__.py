@@ -43,6 +43,8 @@ from business.main_expense_rtv_router import router as main_expense_rtv_router #
 from business.shop_money_rtv_router import router as shop_money_rtv_router #[CCSFG] 시재금 현황
 from business.shop_bankbook_rtv_router import router as shop_bankbook_rtv_router #[CCSFG] 통장거래 현황
 from business.suser_dtl_rtv_router import router as suser_dtl_rtv_router #[CCSFG] 직원 현황
+from business.if_erp_router import router as if_erp_router #[CCSFG 2026-11-16] UNIERP·DUZON I/F
+from business.etax_cret_router import router as etax_cret_router #[CCSFG 2026-11-16] 전자계산서 관리
 from business.card_loan_compare_router import router as card_loan_compare_router #[CCSFG] 카드승인 입금 현황
 from business.bsn_close_suw_router import router as bsn_close_suw_router #[CCSFG] 근태 마감 관리
 from business.bsn_close_router import router as bsn_close_router #[CCSFG] 등록 마감 관리
@@ -91,4 +93,6 @@ routers = [bsn_day_router,
            customer_pnt_rtv_router,
            bsn_gd_pcost_cret_router,
            bsn_mst_term_avg_rpt_router, bsn_target_cret_router, main_expense_rtv_router, shop_money_rtv_router, shop_bankbook_rtv_router, suser_dtl_rtv_router, card_loan_compare_router, bsn_close_suw_router, bsn_close_router, customer_pnt_check_router, customer_merge_router, department_entry_router,
+                     if_erp_router,
+                     etax_cret_router,
           ]

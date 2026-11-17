@@ -73,6 +73,7 @@ def fetch_cc_user_list(
                cc_user.mod_usrid,
                cc_user.mod_dt,
                isnull(cc_user.ccu_rtv_st, '') AS ccu_rtv_st,
+               isnull(cc_user.file_save_yn, 'Y') AS file_save_yn,   -- [CCSFG 2026-11-13] PB '파일 저장 권한'
                isnull(ccu_so_odr_yn, 'N') AS ccu_so_odr_yn,
                isnull(ccu_so_rcv_yn, 'N') AS ccu_so_rcv_yn,
                isnull(ccu_bbs_write_yn, 'N') AS ccu_bbs_write_yn,
@@ -202,7 +203,7 @@ def save_cc_user(
                         stock_admin_yn, shop_asset_yn,
                         ccu_bbs_write_yn, ccu_mobile_rtv_yn,
                         ccu_storeaudit_yn, ccu_goods_cret_yn, ccu_stable_rtv_yn,
-                        ccu_rtv_st,
+                        ccu_rtv_st, file_save_yn,
                         cret_usrid, cret_dt
                     ) VALUES (
                         ?, ?, ?, ?, ?, ?, ?, ?,
@@ -214,7 +215,7 @@ def save_cc_user(
                         ?, ?,
                         ?, ?,
                         ?, ?, ?,
-                        ?,
+                        ?, ?,
                         ?, GETDATE()
                     )
                 """, (
@@ -235,6 +236,7 @@ def save_cc_user(
                     row.get("ccu_storeaudit_yn", "N"), row.get("ccu_goods_cret_yn", "N"),
                     row.get("ccu_stable_rtv_yn", "N"),
                     row.get("ccu_rtv_st", ""),
+                    "N" if row.get("file_save_yn") == "N" else "Y",
                     login_user,
                 ))
 
@@ -253,7 +255,7 @@ def save_cc_user(
                         ccu_bbs_write_yn = ?, ccu_mobile_rtv_yn = ?,
                         ccu_storeaudit_yn = ?, ccu_goods_cret_yn = ?,
                         ccu_stable_rtv_yn = ?,
-                        ccu_rtv_st = ?,
+                        ccu_rtv_st = ?, file_save_yn = ?,
                         mod_usrid = ?, mod_dt = GETDATE()
                     WHERE ccu_id = ?
                 """, (
@@ -275,6 +277,7 @@ def save_cc_user(
                     row.get("ccu_storeaudit_yn", "N"), row.get("ccu_goods_cret_yn", "N"),
                     row.get("ccu_stable_rtv_yn", "N"),
                     row.get("ccu_rtv_st", ""),
+                    "N" if row.get("file_save_yn") == "N" else "Y",
                     login_user, ccu_id,
                 ))
 

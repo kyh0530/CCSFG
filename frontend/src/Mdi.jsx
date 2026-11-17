@@ -103,6 +103,9 @@ const CcUserCretRtv = lazy(() => import('./CcUserCretRtv'));
 /*기타 조회*/
 const PrepaidCardRtv = lazy(() => import('./PrepaidCardRtv'));
 const BsnVoucherRtv = lazy(() => import('./BsnVoucherRtv'));
+const IfUnierpRtv = lazy(() => import('./IfUnierpRtv'));   // [CCSFG 2026-11-16] PB w_if_unierp
+const IfDuzonRtv = lazy(() => import('./IfDuzonRtv'));     // [CCSFG 2026-11-16] PB w_if_duzon
+const EtaxCret = lazy(() => import('./EtaxCret'));         // [CCSFG 2026-11-16] PB w_etax_cret
 const BsnMltRtv = lazy(() => import('./BsnMltRtv'));
 const BsnRctEventRtv = lazy(() => import('./BsnRctEventRtv'));
 const KakaoBsnCrgRtv = lazy(() => import('./KakaoBsnCrgRtv'));
@@ -303,6 +306,9 @@ const PAGE_MAP = {
   m_promo_effect: PromoEffectAnalysis,
   m_prepaid_card_rtv: PrepaidCardRtv,
   m_bsn_voucher_rtv: BsnVoucherRtv,
+  m_if_unierp: IfUnierpRtv,
+  m_if_duzon: IfDuzonRtv,
+  m_etax_cret: EtaxCret,
   m_bsn_mlt_rtv: BsnMltRtv,
   m_bsn_rct_event_rtv: BsnRctEventRtv,
   m_kakao_bsn_crg_rtv: KakaoGiftRtv,

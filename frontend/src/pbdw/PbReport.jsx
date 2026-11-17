@@ -361,7 +361,39 @@ const ObjView = ({ m, it, r, grid, onObjectClick, clickable, sparseHide, bandH }
     ...(grid ? { borderRight: '1px solid #c8c8c8', borderBottom: '1px solid #c8c8c8' } : {}),
     cursor: isClick ? 'pointer' : 'inherit',
   };
+  // [2026-11-16 화면 점검] 한 줄 칸에 글자가 다 안 들어가면 가로로 잘려 금액 끝자리가 사라졌다(12,345,678 → 12,345,67).
+  // 칸에 맞게 글자를 가로로만 줄인다(최대 60%까지). 그래도 넘치면 잘리되 마우스를 올리면 전체(title).
+  if (!multiLine && txt) {
+    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize}px ${style.fontFamily}`;
+    const bw = (border.border || border.borderLeft ? 1 : 0) + (border.border || border.borderRight ? 1 : 0) + (grid ? 1 : 0);
+    const avail = w - 2 - bw;
+    const tw = textWidth(String(txt), font);
+    if (avail > 4 && tw > avail + 0.5) {
+      const k = Math.max(0.6, avail / tw);
+      return (
+        <div style={style} title={tw * 0.6 > avail ? String(txt) : undefined}>
+          <span style={{ display: 'inline-block', transform: `scaleX(${k})`, transformOrigin: '0 50%' }}>{txt}</span>
+        </div>
+      );
+    }
+  }
   return <div style={style}>{txt}</div>;
+};
+
+/* 글자 폭 (캔버스로 계산·캐시) — 위 칸 맞춤에서 씀. DOM 을 읽지 않아 큰 양식에서도 가볍다 */
+let _cv = null;
+const _tw = new Map();
+const textWidth = (txt, font) => {
+  const key = `${font}|${txt}`;
+  let v = _tw.get(key);
+  if (v === undefined) {
+    if (!_cv) _cv = document.createElement('canvas').getContext('2d');
+    _cv.font = font;
+    v = _cv.measureText(txt).width;
+    if (_tw.size > 20000) _tw.clear();
+    _tw.set(key, v);
+  }
+  return v;
 };
 
 /* ───────── 표 바깥 테두리 보정 (2026-10-23) ─────────
@@ -476,7 +508,7 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
  *  - 그룹 머리줄(header.N 밴드)은 그룹이 바뀌는 줄 앞에, 꼬리줄(trailer.N, 소계)은 그룹 마지막 줄 뒤에 한 줄로 (detail 의 흰 글자 칸은 빈칸 — PB 가 그룹 줄에만 보이게 한 값)
  *  - filter: 줄 거르기 함수(PB SetFilter) / noSum: 자동 합계에서 뺄 detail 객체 이름 (§26, 단위가 섞인 수량·반복 값 등)
  *  - rowAction: { label, onClick(row) } — PB detail 밴드의 버튼(예: [내역보기])을 맨 오른쪽 칸 버튼으로 (사용: CustomerShopTickRtv)
- *  - edit: { cols: { 칸이름: { num?, maxBytes?, options?[{value,label}], check?(true 또는 {on, off}), date?, time?, when?(row) } }, onChange(row, 칸이름, 값) } — PB 에서 입력 가능한(tabsequence) 칸을 입력 칸으로.
+ *  - edit: { cols: { 칸이름: { num?, maxBytes?, options?[{value,label}], check?(true 또는 {on, off}), date?, time?, when?(row), password?(가려 입력 — PB edit.password, 2026-11-13 직원 권한설정) } }, onChange(row, 칸이름, 값) } — PB 에서 입력 가능한(tabsequence) 칸을 입력 칸으로.
  *          화면이 data.rows 를 새 값으로 바꾸면 PB 계산식(이익·이익률 등)이 다시 계산된다 (2026-10-23, 사용: BsnGdPcostCret)
  *          onDblClick(row, 칸이름): 목록·체크·날짜·시각 칸 더블클릭 (글자 칸은 cols 에 dbl: true 인 칸만 — 2026-11-06 DepartmentEntryCret) — PB doubleclicked '이 줄부터 끝까지 같은 값' (2026-10-27, 사용: SuserSalaryAnalysis)
  *  - onRowClick(row) · selected(row) → 줄 고르기·강조 (PB GetRow) — 엑셀로 내보낼 때는 edit·선택 모두 빠짐
@@ -594,7 +626,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                 return (
                   <td key={i} style={{ ...td, padding: '1px 2px', minWidth: PX_X(c.width), maxWidth: maxW(c), background: '#fffdf2' }}
                     onDoubleClick={ec.dbl && edit.onDblClick ? () => edit.onDblClick(row, ek) : undefined}>
-                    <input key={`${k}:${v ?? ''}`} defaultValue={v ?? ''} inputMode={ec.num ? 'decimal' : 'text'}
+                    <input key={`${k}:${v ?? ''}`} defaultValue={v ?? ''} inputMode={ec.num ? 'decimal' : 'text'} type={ec.password ? 'password' : 'text'} autoComplete={ec.password ? 'new-password' : undefined}
                       title={ec.maxBytes ? `${limitText(ec.maxBytes)} 입력할 수 있습니다` : undefined}
                       onClick={(e) => e.stopPropagation()} onFocus={() => onRowClick?.(row)} onBlur={commit}
                       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}

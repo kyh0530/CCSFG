@@ -10,11 +10,11 @@ PB 원본: w_expense_entry_day(일자별 분석) · w_expense_entry(계정/일�
 import re
 
 import pyodbc
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 
 from common_db import get_db
 from expense.expense_auth import check_scope, get_session
-from expense.expense_entry_rtv_db import DW, SHOP_DW, fetch, fetch_shop, fetch_suw_day
+from expense.expense_entry_rtv_db import DW, SHOP_DW, bankbook_match, create_dpte_bills, fetch, fetch_shop, fetch_suw_day, save_dtl
 
 router = APIRouter(prefix="/api/expense-entry-rtv", tags=["입출금 분석"])
 _DT = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -98,3 +98,60 @@ def get_suw_day(request: Request, h_id: str = Query(...), s_id: str = Query(""),
         return fetch_suw_day(conn, h_id, s_id, shop_id or "ALL", fm_dt, to_dt, live_yn)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
+
+
+@router.post("/shop/dpte-bill")
+def post_dpte_bill(request: Request, body: dict = Body(...), conn: pyodbc.Connection = Depends(get_db)):
+    """[CCSFG 2026-11-13] 매장별 세부 내역 [전표생성] — PB pb_1 · wf_dpte_bill_cret (DB: expense_entry_rtv_db.create_dpte_bills)
+    body: {h_id, dpt_id, cret_dt(결제예정 시작일), keys:[{s_id, shop_id, bsn_dt, eps_no}] — 화면에 보이는 줄}"""
+    session = get_session(request)
+    h_id, dpt_id, cret_dt = str(body.get("h_id") or ""), str(body.get("dpt_id") or ""), str(body.get("cret_dt") or "")
+    keys = list(body.get("keys") or [])
+    if not h_id:
+        raise HTTPException(status_code=400, detail="본사를 선택하세요.")
+    if not _DT.fullmatch(cret_dt):
+        raise HTTPException(status_code=400, detail="결제예정 시작일 형식 오류 (YYYY-MM-DD)")
+    for s, shop in {(str(k.get("s_id") or ""), str(k.get("shop_id") or "")) for k in keys}:
+        check_scope(session, h_id, s, shop or "ALL")
+    try:
+        return create_dpte_bills(conn, h_id, dpt_id, cret_dt, keys, session.get("username", ""))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"전표생성 오류: {e}") from e
+
+
+@router.post("/shop/dtl-save")
+def post_dtl_save(request: Request, body: dict = Body(...), conn: pyodbc.Connection = Depends(get_db)):
+    """[CCSFG 2026-11-16] 매장별 세부 내역 저장 (PB ue_save tabpage_3) — body {h_id, rows:[{s_id, shop_id, bsn_dt, eps_no, 저장 칸…}]}"""
+    session = get_session(request)
+    h_id, rows = str(body.get("h_id") or ""), list(body.get("rows") or [])
+    if not h_id:
+        raise HTTPException(status_code=400, detail="본사를 선택하세요.")
+    for s, shop in {(str(k.get("s_id") or ""), str(k.get("shop_id") or "")) for k in rows}:
+        check_scope(session, h_id, s, shop or "ALL")
+    try:
+        return save_dtl(conn, h_id, rows, session.get("username", ""))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"저장 오류: {e}") from e
+
+
+@router.post("/shop/bankbook-match")
+def post_bankbook_match(request: Request, body: dict = Body(...), conn: pyodbc.Connection = Depends(get_db)):
+    """[CCSFG 2026-11-16] 매장별 세부 내역 [통장매칭 정산] (PB pb_6) — body {h_id, cfm_dt, keys, apply(false=건수만)}"""
+    session = get_session(request)
+    h_id, cfm_dt, keys = str(body.get("h_id") or ""), str(body.get("cfm_dt") or ""), list(body.get("keys") or [])
+    if not h_id:
+        raise HTTPException(status_code=400, detail="본사를 선택하세요.")
+    if not _DT.fullmatch(cfm_dt):
+        raise HTTPException(status_code=400, detail="입금 정산을 하려면 결제예정일을 선택하세요.")   # PB 문구
+    for s, shop in {(str(k.get("s_id") or ""), str(k.get("shop_id") or "")) for k in keys}:
+        check_scope(session, h_id, s, shop or "ALL")
+    try:
+        return bankbook_match(conn, h_id, cfm_dt, keys, bool(body.get("apply")), session.get("username", ""))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"통장매칭 오류: {e}") from e

@@ -48,6 +48,8 @@ def fetch_dow_summary(conn: pyodbc.Connection,
     }
     """
     bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="m")
+    # [2026-11-16 통합 점검] PB 식 브랜드 CASE 는 값 바인딩 때 본사 키로만 찾아 원장 전체를 훑음 → 브랜드 있으면 같음 조건(결과 같음)
+    sid_sql, sid_params = ("AND m.s_id = ?", [s_id]) if (s_id or "").strip() else ("", [])
     sql = f"""
         ;WITH base AS (
             SELECT
@@ -62,7 +64,7 @@ def fetch_dow_summary(conn: pyodbc.Connection,
             LEFT JOIN sys_holiday h WITH(NOLOCK)
                 ON h.holiday_date = m.bsn_dt
             WHERE m.h_id    = ?
-              AND m.s_id    = CASE ISNULL(?, '') WHEN '' THEN m.s_id ELSE ? END
+              {sid_sql}
               {bid_sql}
               AND m.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN m.shop_id ELSE ? END
               AND m.bsn_dt BETWEEN ? AND ?
@@ -130,13 +132,13 @@ def fetch_dow_summary(conn: pyodbc.Connection,
     """
     params = [
         h_id,
-        s_id, s_id,
+        *sid_params,
         *bid_params,
         shop_id, shop_id,
         fm_dt, to_dt,
     ]
     cur = conn.cursor()
-    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, *params))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))   # [2026-11-16 통합 점검] *params 는 인자 개수 오류(500)였음
     rows = _to_dicts(cur)
 
     # 요일별 / 공휴일 분리
@@ -200,6 +202,8 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
     반환: [ { week_no, dow, dow_nm, day_amt, is_holiday, holiday_nm }, ... ]
     """
     bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="m")
+    # [2026-11-16 통합 점검] PB 식 브랜드 CASE 는 값 바인딩 때 본사 키로만 찾아 원장 전체를 훑음 → 브랜드 있으면 같음 조건(결과 같음)
+    sid_sql, sid_params = ("AND m.s_id = ?", [s_id]) if (s_id or "").strip() else ("", [])
     sql = f"""
         SELECT
             DATEPART(week, m.bsn_dt) - DATEPART(week, ?) + 1  AS week_no,
@@ -218,7 +222,7 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
         LEFT JOIN sys_holiday h WITH(NOLOCK)
             ON h.holiday_date = m.bsn_dt
         WHERE m.h_id    = ?
-          AND m.s_id    = CASE ISNULL(?, '') WHEN '' THEN m.s_id ELSE ? END
+          {sid_sql}
           {bid_sql}
           AND m.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN m.shop_id ELSE ? END
           AND m.bsn_dt BETWEEN ? AND ?
@@ -235,14 +239,14 @@ def fetch_dow_heatmap(conn: pyodbc.Connection,
     params = [
         fm_dt,                    # DATEPART(week, ?) 기준
         h_id,
-        s_id, s_id,
+        *sid_params,
         *bid_params,
         shop_id, shop_id,
         fm_dt, to_dt,
         fm_dt,                    # GROUP BY의 DATEPART(week, ?)
     ]
     cur = conn.cursor()
-    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, *params))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))   # [2026-11-16 통합 점검] *params 는 인자 개수 오류(500)였음
     return _to_dicts(cur)
 
 
@@ -259,6 +263,8 @@ def fetch_dow_customer(conn: pyodbc.Connection,
     월~일 + 공휴일 순서
     """
     bid_sql, bid_params = build_bid_filter(b_id, via_shop_of="m")
+    # [2026-11-16 통합 점검] PB 식 브랜드 CASE 는 값 바인딩 때 본사 키로만 찾아 원장 전체를 훑음 → 브랜드 있으면 같음 조건(결과 같음)
+    sid_sql, sid_params = ("AND m.s_id = ?", [s_id]) if (s_id or "").strip() else ("", [])
     sql = f"""
         ;WITH base AS (
             SELECT
@@ -273,7 +279,7 @@ def fetch_dow_customer(conn: pyodbc.Connection,
             LEFT JOIN sys_holiday h WITH(NOLOCK)
                 ON h.holiday_date = m.bsn_dt
             WHERE m.h_id    = ?
-              AND m.s_id    = CASE ISNULL(?, '') WHEN '' THEN m.s_id ELSE ? END
+              {sid_sql}
               {bid_sql}
               AND m.shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN m.shop_id ELSE ? END
               AND m.bsn_dt BETWEEN ? AND ?
@@ -319,13 +325,13 @@ def fetch_dow_customer(conn: pyodbc.Connection,
     """
     params = [
         h_id,
-        s_id, s_id,
+        *sid_params,
         *bid_params,
         shop_id, shop_id,
         fm_dt, to_dt,
     ]
     cur = conn.cursor()
-    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, *params))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))   # [2026-11-16 통합 점검] *params 는 인자 개수 오류(500)였음
     rows = _to_dicts(cur)
 
     # 파이썬에서 정렬 (월=2→0, 화=3→1, ... 일=1→6, 공휴일=99→9)

@@ -4,6 +4,8 @@ from decimal import Decimal
 
 import pyodbc
 
+from suser_work.suser_env_cret_db import fetch_suser_env as _fetch_env
+
 
 def _row_to_dict(cur, row):
     """커서 description으로 row → dict 변환"""
@@ -21,24 +23,9 @@ def _row_to_dict(cur, row):
 
 
 def fetch_suser_env(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """매장 급여체계 설정 조회 (급여 계산용). SUSER_ENV + SUSER_SALARY_ENV 병합."""
-    cur = conn.cursor()
-
-    # 기존 SUSER_ENV
-    cur.execute("""
-        SELECT * FROM SUSER_ENV WITH(NOLOCK)
-         WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
-    """, (h_id, s_id, shop_id))
-    env_data = _row_to_dict(cur, cur.fetchone())
-
-    # 신규 SUSER_SALARY_ENV
-    cur.execute("""
-        SELECT * FROM SUSER_SALARY_ENV WITH(NOLOCK)
-         WHERE H_ID = ? AND S_ID = ? AND SHOP_ID = ?
-    """, (h_id, s_id, shop_id))
-    sal_data = _row_to_dict(cur, cur.fetchone())
-
-    return {**env_data, **sal_data}
+    """매장 급여체계 설정 조회 (급여 계산용). SUSER_ENV + SUSER_SALARY_ENV 병합.
+    [CCSFG 2026-11-16] 같은 SQL 이 suser_env_cret_db 에 따로 있던 것을 합침(CLAUDE.md 절대금지 5) — 그쪽을 부른다"""
+    return _fetch_env(conn, h_id, s_id, shop_id)
 
 
 def fetch_staff_with_schedule(conn: pyodbc.Connection, h_id: str, s_id: str,

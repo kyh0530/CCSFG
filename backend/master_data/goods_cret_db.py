@@ -6,9 +6,13 @@ import os
 import pyodbc
 from decimal import Decimal
 
+from common_db import _db_encoding
 
-# common_db.py의 기본 SQL_CHAR 인코딩 (저장 후 복원용)
-_PREV_ENC = 'cp949' if os.path.abspath(__file__).replace('\\', '/')[:2].lower() == 'h:' else 'utf-8'
+
+# common_db.py 의 연결 기본 인코딩 (일시 변경 뒤 복원용)
+# [CCSFG 2026-11-16 통합 점검] webCC 의 '실행 드라이브 H: 면 cp949, 아니면 utf-8' 규칙이 남아 E:·D: 에서는 utf-8 로 '복원'했다
+#   → 상품 등록·상품 분류·AI 번역을 쓴 풀 연결이 utf-8 로 바뀌어 그 뒤 다른 화면의 한글이 깨지거나 조회가 실패. 연결과 같은 규칙으로
+_PREV_ENC = _db_encoding()
 
 
 def _exec_nvarchar_safe(cur, sql, params):

@@ -99,7 +99,7 @@ def fetch_dst_term_shop(
                       AND BSN_MST.SHOP_ID = CASE WHEN ? = 'ALL'
                                                   THEN BSN_MST.SHOP_ID ELSE ? END
                       AND BSN_MST.BSN_DT BETWEEN ? AND ?
-                      /* [CCSFG 2026-10-26 성능] 할인 표에도 같은 매장·기간 — 조인 키와 같은 값이라 결과 같음, BSN_DST (매장, 일자) Seek */
+                      /* [CCSFG 2026-10-26 성능] 할인 표에도 같은 매장·기간 - 조인 키와 같은 값이라 결과 같음, BSN_DST (매장, 일자) Seek */
                       AND BSN_DST.H_ID = ? AND BSN_DST.S_ID = ?
                       AND BSN_DST.SHOP_ID = CASE WHEN ? = 'ALL'
                                                  THEN BSN_DST.SHOP_ID ELSE ? END

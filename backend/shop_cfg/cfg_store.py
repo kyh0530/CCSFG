@@ -575,7 +575,7 @@ def _fill_blank_meta(cur, shop: dict, kind: str, src_st: str) -> None:
         "   SET H_ID = CASE WHEN ISNULL(H_ID, '') = '' THEN ? ELSE H_ID END, "
         "       S_ID = CASE WHEN ISNULL(S_ID, '') = '' THEN ? ELSE S_ID END "
         " WHERE SHOP_ACCDT_ID = ? AND BACKUP_KIND = ? AND SRC_ST = ? "
-        "   AND (ISNULL(H_ID, '') = '' OR ISNULL(S_ID, '') = '')",
+        "   AND ((H_ID IS NULL OR H_ID = '') OR (S_ID IS NULL OR S_ID = ''))",
         (h_id, s_id, shop["accdt_id"], kind, src_st),
     )
 

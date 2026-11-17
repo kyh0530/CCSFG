@@ -346,7 +346,7 @@ def fetch_prepaid_entry_sum(conn: pyodbc.Connection, h_id: str, s_id: str, shop_
               AND pce.shop_id = CASE ? WHEN 'ALL' THEN pce.shop_id ELSE ? END
               AND pce.bsn_dt BETWEEN ? AND ?
               AND ISNULL(pce.live_yn, 'Y') = 'Y'
-              AND ISNULL(pce.ppce_ccl_st, '') = ''
+              AND (pce.ppce_ccl_st IS NULL OR pce.ppce_ccl_st = '')
         ) AS PPC
         GROUP BY PPC.shop_nm, PPC.bsn_dt
         ORDER BY PPC.shop_nm, PPC.bsn_dt

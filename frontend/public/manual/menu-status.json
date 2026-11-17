@@ -1,10 +1,10 @@
 {
- "generated": "2026-11-13 03:55",
+ "generated": "2026-11-17 01:14",
  "counts": {
   "total": 184,
-  "ok": 115,
+  "ok": 118,
   "phase1": 117,
-  "pages": 112
+  "pages": 115
  },
  "menus": [
   {
@@ -507,8 +507,8 @@
    "sort": 3100,
    "grp": 2,
    "phase": "1",
-   "ok": false,
-   "page": ""
+   "ok": true,
+   "page": "screens/m_etax_cret.html"
   },
   {
    "id": "m_shop_lease_cret",
@@ -529,8 +529,8 @@
    "sort": 3120,
    "grp": 2,
    "phase": "1",
-   "ok": false,
-   "page": ""
+   "ok": true,
+   "page": "screens/m_if_unierp.html"
   },
   {
    "id": "m_if_duzon",
@@ -540,8 +540,8 @@
    "sort": 3130,
    "grp": 2,
    "phase": "1",
-   "ok": false,
-   "page": ""
+   "ok": true,
+   "page": "screens/m_if_duzon.html"
   },
   {
    "id": "m_new_trader_goods_hq_cret_iii",

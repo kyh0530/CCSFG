@@ -481,7 +481,19 @@ class ConnectionPool:
         self._lock = threading.Lock()
 
     def _create_conn(self) -> pyodbc.Connection:
-        return get_conn(self._conn_str, self._timeout)
+        conn = get_conn(self._conn_str, self._timeout)
+        # [CCSFG 2026-11-16 잠금 점검] 웹 연결의 잠금 대기 상한·교착 우선순위 (세션 설정 — 연결이 살아 있는 동안 유지)
+        #  - LOCK_TIMEOUT: 다른 곳(POS·PB)이 잡은 잠금을 기다리는 최대 시간. 없으면 쿼리 제한(120초)까지 기다리며
+        #    그동안 이미 잡은 잠금을 쥔 채 뒤 요청을 줄 세운다 → 넘으면 1222 오류(화면: '다른 곳에서 처리하고 있습니다')
+        #  - DEADLOCK_PRIORITY LOW: 교착이 나면 웹 쪽이 물러난다(매장 POS·기존 프로그램 작업 보호)
+        try:
+            cur = conn.cursor()
+            cur.execute(f"SET LOCK_TIMEOUT {_lock_timeout_ms()}")
+            cur.execute("SET DEADLOCK_PRIORITY LOW")
+            cur.close()
+        except Exception as e:   # 설정 실패가 연결을 막지 않게
+            logger.warning(f"[db] 잠금 설정 실패 (계속 진행): {e}")
+        return conn
 
     def _is_alive(self, conn: pyodbc.Connection) -> bool:
         try:
@@ -572,6 +584,14 @@ _pools_lock = threading.Lock()
 
 POOL_MAX_SIZE = int(os.getenv("WEBCC_DB_POOL_SIZE", "8"))
 QUERY_TIMEOUT = int(os.getenv("WEBCC_DB_QUERY_TIMEOUT", "120"))  # 쿼리 실행 최대 초 (기본 2분)
+
+
+def _lock_timeout_ms() -> int:
+    """[CCSFG 2026-11-16] 잠금 대기 상한(밀리초) — .env WEBCC_DB_LOCK_TIMEOUT_MS (기본 10000 = 10초, -1 = 무제한). 새 연결을 만들 때 읽는다"""
+    try:
+        return int(os.getenv("WEBCC_DB_LOCK_TIMEOUT_MS", "10000"))
+    except ValueError:
+        return 10000
 
 
 def _get_pool(cc_id: str = "") -> ConnectionPool:

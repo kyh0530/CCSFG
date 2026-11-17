@@ -81,6 +81,7 @@ const LIST_COLS = [
   { key: 'stock_admin_yn',   label: '재고관리', width: 55,  align: 'center', format: fmtYN },
   { key: 'shop_asset_yn',    label: '매장시설', width: 55,  align: 'center', format: fmtYN },
   { key: 'ccu_mobile_rtv_yn',label: '모바일조회', width: 65, align: 'center', format: fmtYN },
+  { key: 'file_save_yn',     label: '파일 저장', width: 60, align: 'center', format: fmtYN },   // PB d_cc_user_cret_list
   { key: 's_id',         label: '브랜드ID',    width: 65 },
   { key: 'shop_id',      label: '매장ID',      width: 65 },
   { key: 'b_id',         label: '지사ID',      width: 65 },
@@ -282,7 +283,7 @@ const CcUserCretRtv = ({ user, onClose }) => {
       ccu_so_odr_yn: 'N', ccu_so_rcv_yn: 'N',
       stock_admin_yn: 'N', shop_asset_yn: 'N',
       ccu_bbs_write_yn: 'N', ccu_mobile_rtv_yn: 'Y',
-      ccu_storeaudit_yn: 'N', ccu_goods_cret_yn: 'N', ccu_stable_rtv_yn: 'N',
+      ccu_storeaudit_yn: 'N', ccu_goods_cret_yn: 'N', ccu_stable_rtv_yn: 'N', file_save_yn: 'Y',
     };
     setNewRows(prev => [...prev, newRow]);
     setTimeout(() => setSelectedIdx(displayData.length), 50);
@@ -814,6 +815,8 @@ const DetailPanel = ({ row, dptList, sctList, ccuStOptions, brandOpts, branchOpt
           ['shop_admin_yn',    '매장운영 관리자',     '※ 매장 정보 송수신, 개점담당 설정을 할 수 있습니다.'],
           ['stock_admin_yn',   '재고관리 관리자',     '※ 재고관리 마스터 등록을 할 수 있습니다.'],
           ['shop_asset_yn',    '매장시설 관리자',     '※ 구매 | 수선 작업 알림톡(문자)을 수신 합니다.'],
+          // [CCSFG 2026-11-13] PB d_cc_user_cret_dtl '파일 저장 권한' (cc_user.file_save_yn, 해제 = 모든 화면 엑셀 저장 막음 — fileSavePerm)
+          ['file_save_yn',     '파일 저장 권한',      '※조회 화면 마우스 우클릭 파일저장을 할 수 있습니다.'],
         ].map(([key, label, desc]) => (
           <div key={key} style={{ marginBottom: 4 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

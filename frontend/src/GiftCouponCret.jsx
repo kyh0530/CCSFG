@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
+import { excelDateStrict } from './excelImport';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
@@ -29,29 +30,9 @@ const todayStr = () => new Date().toISOString().slice(0, 10);
    묶고 묶음 사이에서만 줄바꿈되게 한다. */
 const TB_ROW = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 16px', flex: '1 1 auto', minWidth: 0 };
 const TB_GROUP = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 };
-const pad2 = (n) => String(n).padStart(2, '0');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /* 엑셀 셀값 → 'YYYY-MM-DD'. 못 읽으면 '' (PrepaidCardRtv.jsx 와 같은 규칙) */
-const normalizeDate = (v) => {
-  if (v === '' || v === null || v === undefined) return '';
-  // Date 객체 (XLSX cellDates:true) — 로컬 연/월/일 사용 (타임존 하루 밀림 방지)
-  if (v instanceof Date) {
-    if (isNaN(v.getTime())) return '';
-    return `${v.getFullYear()}-${pad2(v.getMonth() + 1)}-${pad2(v.getDate())}`;
-  }
-  // 엑셀 날짜 일련번호
-  if (typeof v === 'number' && isFinite(v)) {
-    const o = XLSX.SSF && XLSX.SSF.parse_date_code ? XLSX.SSF.parse_date_code(v) : null;
-    return (o && o.y) ? `${o.y}-${pad2(o.m)}-${pad2(o.d)}` : '';
-  }
-  const str = String(v).trim();
-  if (!str) return '';
-  const digits = str.replace(/[^0-9]/g, '');
-  if (digits.length === 8) return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
-  const m = str.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
-  return m ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` : '';
-};
 
 /* ── 탭1: 권종 컬럼 ── */
 const MASTER_COLS = [
@@ -517,8 +498,8 @@ export default function GiftCouponCret({ user, onClose }) {
             dstc_no: no,
             dst_amt: readAmt(out.dst_amt),
             // 사용기간은 선택 입력. 비우면 상단 기본값 → 권종 기간 순으로 적용된다.
-            dstc_avb_fm_dt: normalizeDate(out.dstc_avb_fm_dt),
-            dstc_avb_to_dt: normalizeDate(out.dstc_avb_to_dt),
+            dstc_avb_fm_dt: excelDateStrict(out.dstc_avb_fm_dt),
+            dstc_avb_to_dt: excelDateStrict(out.dstc_avb_to_dt),
             _readErr: err,
           });
           if (mapped.length > MAX_ROWS) break;
@@ -710,7 +691,7 @@ export default function GiftCouponCret({ user, onClose }) {
       if (key === 'dst_amt') return readAmt(v);
       if (key === 'dstc_avb_fm_dt' || key === 'dstc_avb_to_dt') {
         // 정규화에 실패하면 입력한 값을 그대로 남겨 검증에서 사유가 보이게 한다
-        return normalizeDate(v) || String(v ?? '').trim();
+        return excelDateStrict(v) || String(v ?? '').trim();
       }
       return v;
     };

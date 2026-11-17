@@ -11,6 +11,7 @@
  */
 import React, { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
+import { excelDate } from './excelImport';
 import DataGrid from './DataGrid';
 import ConfirmDialog from './ConfirmDialog';
 import { apiFetchRaw } from './fetchUtils';
@@ -23,15 +24,6 @@ const EDIT_KEYS = ['eps_id', 'memo', 'epse_crg_st', 'epse_real_amt', 'epse_trd_n
 const EXCEL_HEAD = ['매장ID', '일자', '계정명', '업체명', '금액', '은행명', '계좌번호', '예금주', '메모(내역)'];
 
 const dt = (v) => (v ? String(v).replace('T', ' ').slice(0, 19) : '');
-const pad = (n) => String(n).padStart(2, '0');
-/** 엑셀 일자 칸: 날짜 일련번호·Date·'2026-10-01'·'20261001' 모두 'YYYY-MM-DD' 로 */
-const excelDate = (v) => {
-  if (v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
-  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${pad(d.m)}-${pad(d.d)}` : String(v); }
-  const s = String(v ?? '').trim();
-  if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}`;
-  return s.replace(/[./]/g, '-').slice(0, 10);
-};
 const str = (v) => { const s = String(v ?? '').trim(); return s === '' ? null : s; };
 
 const MainExpenseReg = forwardRef(({ filters, dates, showMsg, setLoading }, ref) => {

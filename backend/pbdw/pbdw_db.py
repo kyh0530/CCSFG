@@ -171,14 +171,23 @@ def retrieve(conn: pyodbc.Connection, dw: str, args: dict, seek_shops: list = No
     q, order = prepare(sql, list(types))
     params = [_conv_arg(args.get(nm), types.get(nm, "string")) for nm in order]
     cur = conn.cursor()
-    cur.execute(q, params)
-    if by_name and cur.description is None:
-        return []
-    cols = [d[0].lower() for d in cur.description] if by_name else [c["name"] for c in spec["columns"]]
-    rows = []
-    for r in cur.fetchall():
-        rows.append({cols[i] if i < len(cols) else f"col{i + 1}": _conv_val(v) for i, v in enumerate(r)})
-    return rows
+    # [CCSFG 2026-11-16 잠금 점검] PB 원본 SQL 에는 WITH(NOLOCK) 이 빠진 테이블이 있다(예: d_unierp_if_no1 의 GOODS — docs/lock-audit.md).
+    # PB SQL 은 그대로 두고 이 조회만 READ UNCOMMITTED(= 모든 테이블 NOLOCK 과 같음)로 실행한 뒤 원래 수준으로 되돌린다.
+    cur.execute("SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED")
+    try:
+        cur.execute(q, params)
+        if by_name and cur.description is None:
+            return []
+        cols = [d[0].lower() for d in cur.description] if by_name else [c["name"] for c in spec["columns"]]
+        rows = []
+        for r in cur.fetchall():
+            rows.append({cols[i] if i < len(cols) else f"col{i + 1}": _conv_val(v) for i, v in enumerate(r)})
+        return rows
+    finally:
+        try:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        except Exception:   # 연결이 끊긴 경우 — 풀이 다음에 새 연결로 바꾼다
+            pass
 
 
 def build_report(conn: pyodbc.Connection, dw: str, args: dict, _cache=None, nested_dw: dict = None) -> dict:
