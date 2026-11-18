@@ -19,3 +19,7 @@ export const sqlViewHeaders = () => (ctx.cc && ctx.screen ? { 'X-Screen-Id': enc
 
 export const SQL_VIEW_EVENT = 'ccsfg:sql-view';
 export const openSqlView = () => { try { window.dispatchEvent(new CustomEvent(SQL_VIEW_EVENT)); } catch { /* 무시 */ } };
+
+/** [2026-11-18] 화면 안내서 그림 저장 — 메뉴(DataGrid·PbReport·Mdi 공통)에서 부르면 Mdi 가 지금 화면을 '<메뉴ID>.png' 로 저장 (screenCapture.captureManualShot) */
+export const MANUAL_SHOT_EVENT = 'ccsfg:manual-shot';
+export const openManualShot = () => { try { window.dispatchEvent(new CustomEvent(MANUAL_SHOT_EVENT)); } catch { /* 무시 */ } };

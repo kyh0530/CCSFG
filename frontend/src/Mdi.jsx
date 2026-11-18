@@ -5,7 +5,8 @@ import PrefShopBar from './PrefShopBar';
 import { loadPrefShop, savePrefShop } from './prefShop';
 import { CCSFG_MENU_ALIAS, CCSFG_ICON_ALIAS, CCSFG_UNUSED_MENUS } from './ccsfgMenuMap';
 import { isCcUser, isCcOwner as isCcOwnerUser } from './ccUser';
-import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView } from './sqlView';
+import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView, MANUAL_SHOT_EVENT, openManualShot } from './sqlView';
+import { captureManualShot } from './screenCapture';
 import SqlViewDialog from './SqlViewDialog';
 import AlertDialog from './AlertDialog';
 import { setFileSavePerm, setFileSaveScreen, FILE_SAVE_DENIED_EVENT } from './fileSavePerm';
@@ -185,6 +186,8 @@ const ShopInfoRtv = lazy(() => import('./ShopInfoRtv'));  // [CCSFG] 매장 정�
 const CommoncdCret = lazy(() => import('./CommoncdCret'));  // [CCSFG] 공통코드 등록 (PB w_commoncd_cret)
 const VanCret = lazy(() => import('./VanCret'));  // [CCSFG] VAN 등록 (PB w_van_cret)
 const CardInfoCret = lazy(() => import('./CardInfoCret'));  // [CCSFG] 카드사 등록 (PB w_card_info_cret)
+const PrinterCret = lazy(() => import('./PrinterCret'));  // [CCSFG] 프린터 장치 등록 (PB w_printer_cret)
+const CardreaderCret = lazy(() => import('./CardreaderCret'));  // [CCSFG] MSR 장치 등록 (PB w_cardreader_cret)
 const CustomerStyleCret = lazy(() => import('./CustomerStyleCret'));  // [CCSFG] 방문객 유형 등록 (PB w_customer_style_cret)
 const BsnCloseSuw = lazy(() => import('./BsnCloseSuw'));  // [CCSFG] 근태 마감 관리 (PB w_bsn_close_suw)
 const PosPrinterCret = lazy(() => import('./PosPrinterCret'));  // [CCSFG] 포스 프린터 관리 (PB w_pos_printer_cret)
@@ -386,6 +389,8 @@ const PAGE_MAP = {
   m_commoncd_mng: CommoncdCret, // [CCSFG] 공통코드 등록
   m_van_cret: VanCret, // [CCSFG] VAN 등록
   m_card_info_cret: CardInfoCret, // [CCSFG] 카드사 등록
+  m_prt_cret: PrinterCret, // [CCSFG] 프린터 장치 등록 (2026-11-18 브랜드·매장 골라 저장)
+  m_cardreader_cret: CardreaderCret, // [CCSFG] MSR 장치 등록
   m_customer_style_cret: CustomerStyleCret, // [CCSFG] 방문객 유형 등록
   m_bsn_close_suw: BsnCloseSuw, // [CCSFG] 근태 마감 관리
   m_bsn_close: BsnClose, // [CCSFG] 등록 마감 관리
@@ -494,6 +499,7 @@ const defaultIcon = (
 /* 사이드바 하단 사용자 매뉴얼 링크 */
 // [CCSFG] 사용자 매뉴얼은 CCSFG 사이트 안에 함께 배포 (frontend/public/manual, 규칙 CLAUDE.md §21)
 const MANUAL_URL = `${import.meta.env.BASE_URL}manual/index.html`;
+const QUICK_MANUAL_URL = `${import.meta.env.BASE_URL}manual/quick.html`;   // [2026-11-18] 화면 안내서(화면 그림 + 짧은 설명) — 두 번째 매뉴얼
 const manualIcon = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
@@ -589,6 +595,20 @@ const MDI = ({ user, onLogout }) => {
     window.addEventListener(SQL_VIEW_EVENT, onOpen);
     document.addEventListener('contextmenu', onCtx);
     return () => { window.removeEventListener(SQL_VIEW_EVENT, onOpen); document.removeEventListener('contextmenu', onCtx); };
+  }, [ccSql]);
+  // [2026-11-18] 화면 안내서 그림 저장 — 지금 화면을 '<메뉴ID>.png' 로 (메뉴가 닫힌 뒤 찍도록 잠깐 기다림) → frontend/public/manual/shots/ 에 넣는다
+  const activeIdRef = useRef(activeTabId);
+  activeIdRef.current = activeTabId;
+  useEffect(() => {
+    if (!ccSql) return undefined;
+    const onShot = () => setTimeout(() => {
+      captureManualShot(activeIdRef.current)
+        .then(({ fileName }) => setFileSaveMsg(`'${fileName}' 를 저장했습니다.
+이 파일을 frontend/public/manual/shots/ 폴더에 넣으면 화면 안내서에 그림이 나옵니다.`))
+        .catch((e) => setFileSaveMsg(`그림 저장 실패: ${e.message}`));
+    }, 200);
+    window.addEventListener(MANUAL_SHOT_EVENT, onShot);
+    return () => window.removeEventListener(MANUAL_SHOT_EVENT, onShot);
   }, [ccSql]);
   // 대시보드 "기본 매장" (대리점·admin 전용) — 새로 여는 화면의 브랜드·매장 초기값으로 사용
   const [prefShop, setPrefShop] = useState(() => loadPrefShop(user));
@@ -905,6 +925,18 @@ const MDI = ({ user, onLogout }) => {
               {!sidebarCollapsed && <span className="menu-label">매뉴얼</span>}
             </div>
           </a>
+          <a
+            href={QUICK_MANUAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`menu-parent sidebar-manual-link${sidebarCollapsed ? ' collapsed-parent' : ''}`}
+            title="화면 안내서 — 화면 그림과 짧은 설명 (새 창)"
+          >
+            <div className="menu-parent-left">
+              <span className="menu-icon">{manualIcon}</span>
+              {!sidebarCollapsed && <span className="menu-label">화면 안내서</span>}
+            </div>
+          </a>
         </div>
       </aside>
 
@@ -1054,6 +1086,7 @@ const MDI = ({ user, onLogout }) => {
           <div className="context-menu-overlay" onClick={() => setSqlMenu(null)} onContextMenu={(e) => { e.preventDefault(); setSqlMenu(null); }} />
           <div className="context-menu" style={{ left: sqlMenu.x, top: sqlMenu.y }}>
             <div className="context-menu-item" onClick={openSqlView}>🧾 SQL 보기</div>
+            <div className="context-menu-item" onClick={() => { setSqlMenu(null); openManualShot(); }}>🖼 안내서 그림 저장</div>
           </div>
         </>
       )}

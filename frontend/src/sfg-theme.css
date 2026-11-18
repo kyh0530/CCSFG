@@ -182,3 +182,36 @@ html .data-grid thead th.sortable:hover { background: #EFE8DB; }
 html .data-grid tfoot td,
 html .data-grid-footer .data-grid tfoot td { background: #F6F1E7; border-top: 1px solid var(--sfg-gold); color: #12301A; }
 html .tab-btn.active { border-bottom-color: var(--sfg-gold); }
+
+/* ── 시인성 보강 (2026-11-17 사용자 지시 '디자인을 좀 더 시인성 있게') ──
+   · 나눔스퀘어 12px 은 획이 가늘어 표 글자가 흐리게 보였다 → 표 본문 12.5px·진한 글자, 머리줄 굵게
+   · 표 줄 구분선이 거의 안 보였다(#f0f1f4) → 한 단계 진하게 + 홀수 줄 옅은 줄무늬(DataGrid 가 tr.odd 를 단다)
+   · 선택 줄·마우스 줄이 바탕과 구분이 잘 안 됐다 → 녹색을 한 단계 진하게 + 선택 줄 왼쪽 녹색 표시
+   · 메뉴·탭·조건 이름의 회색 글자를 진하게 (흰 바탕 대비)
+   줄무늬는 :where() 로 우선순위 0 — 화면이 rowClassName·인라인으로 준 줄 색(소계·취소 등)이 항상 이긴다 */
+html .data-grid { font-size: 12.5px; color: #1F1D1A; }
+html .data-grid thead th { font-size: 12px; font-weight: 700; color: #2B2925; border-bottom: 2px solid var(--sfg-gold); border-right: 1px solid #E6DFD2; }
+html .data-grid tbody td { border-bottom: 1px solid #E9E5DE; border-right: 1px solid #F0EDE7; }
+:where(.data-grid tbody tr.odd) { background: #FAF8F4; }
+html .data-grid tbody tr:hover,
+html .cross-tab tbody tr:hover { background: #EAF2EC; }
+html .data-grid tbody tr.selected { background: #D9E8DC; }
+html .data-grid tbody tr.selected > td:first-child { box-shadow: inset 3px 0 0 var(--sfg-primary); }
+html .no-row-select .data-grid tbody tr.selected > td:first-child { box-shadow: none; }
+html .data-grid tbody tr.odd:not(.subtotal-row):not(.selected):not(:hover) td.frozen-col { background: #FAF8F4; }
+html .data-grid tbody tr:hover td.frozen-col { background: #EAF2EC; }
+html .data-grid tbody tr.selected td.frozen-col { background: #D9E8DC; }
+html .data-grid thead th.frozen-col { background: #F6F1E7; }
+html .data-grid tfoot td,
+html .data-grid-footer .data-grid tfoot td { font-size: 12.5px; font-weight: 800; }
+html .data-grid-footer .data-grid tfoot td.frozen-col { background: #F6F1E7; }
+html .grid-empty { color: #57534C; font-size: 13px; }
+
+html .filter-label { color: #2F2C28; font-weight: 700; }
+html .filter-select { color: #1A1A1A; border-color: #C9C3B9; }
+html .toolbar-btn { font-size: 12px; color: #26231F; }
+
+html .menu-item { color: #4A4640; font-size: 12.5px; }
+html .menu-item.not-ready { opacity: 0.6; }
+html .tab-item { color: #4F4A43; }
+html .tab-item.active { color: var(--sfg-primary); }

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCSFG 화면 안내서</title>
+<link rel="icon" href="../favicon.ico?v=3">
+<link rel="stylesheet" href="manual.css">
+<!--
+  CCSFG 화면 안내서 — 화면 그림 + 짧은 설명 (2026-11-18 사용자 지시: 두 번째 매뉴얼, '간략 매뉴얼'에서 이름 변경,
+  화면과 설명이 한 장에 같이 — 왼쪽 화면 그림 · 오른쪽 설명 · 아래 참고)
+  · 화면마다 한 장: 위치(대메뉴 › 화면) · 제목 · [자세히 보기] / 왼쪽 그림 / 오른쪽 '이럴 때 씁니다' 한 줄 + 따라 하기(최대 5줄) + 참고
+  · 설명은 menu-status.json 의 desc·steps — scripts/gen-manual-menu.mjs 가 screens/<메뉴ID>.html 에서 빌드 때 뽑는다
+  · 그림은 shots/<메뉴ID>.png — 주인 계정(CC·CCSFG·CUBE) 화면 오른쪽 버튼 [🖼 안내서 그림 저장] 으로 받은 파일을 넣는다. 없으면 '그림 준비 중'
+  · 자세한 설명은 index.html (전체 매뉴얼). 공통 동작이 바뀌면 맨 위 상자도 같이 고친다 (CLAUDE.md §21)
+-->
+<style>
+  .q-common { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 6px; }
+  .q-common div { background: #fff; border: 1px solid var(--line); padding: 10px 12px; font-size: 12.5px; line-height: 1.6; }
+  .q-common b { display: block; color: var(--green); margin-bottom: 2px; }
+
+  /* 화면 한 장 (왼쪽 그림 · 오른쪽 설명) */
+  .q-slide { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 22px 26px 24px; margin: 0 0 22px; scroll-margin-top: 12px; }
+  .q-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  .q-path { font-size: 13px; color: var(--muted); }
+  .q-head h3 { margin: 4px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .q-head h3::before { display: none; }
+  .q-more { flex-shrink: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 700; text-decoration: none; color: var(--green); background: var(--ivory); }
+  .q-more:hover { border-color: var(--gold-d); }
+  .q-body { display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; align-items: stretch; }
+  .q-shot { border: 1px solid #cfd4dc; box-shadow: 0 2px 8px rgba(0,0,0,.08); background: #f7f7f8; display: flex; align-items: center; justify-content: center; min-height: 260px; }
+  .q-shot a { display: block; line-height: 0; }
+  .q-shot img { max-width: 100%; height: auto; display: block; }
+  .q-shot .none { color: #9aa1ac; font-size: 13px; text-align: center; line-height: 1.7; padding: 20px; }
+  .q-desc { background: #f4f5f9; border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .q-desc .lead { margin: 0; font-size: 15px; line-height: 1.6; color: #333; }
+  .q-step b { display: block; font-size: 15px; color: var(--text); }
+  .q-step span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+  .q-ref { margin-top: auto; background: #e8ecf5; border-radius: 8px; padding: 12px 16px; display: flex; gap: 18px; align-items: center; font-size: 13px; }
+  .q-ref b { flex-shrink: 0; }
+  .q-slide.hide, h2.hide { display: none; }
+  @media (max-width: 1000px) { .q-common { grid-template-columns: 1fr 1fr; } .q-body { grid-template-columns: 1fr; } }
+  @media print { nav.side { display: none; } .q-slide { break-inside: avoid; page-break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="side">
+  <div class="brand"><b>SFG</b><span>CUBE-CENTER 화면 안내서</span></div>
+  <div class="search"><input id="q" type="search" placeholder="화면 이름 찾기" autocomplete="off"></div>
+  <ul id="toc"><li><a class="sec" href="#common">공통 사용법</a></li></ul>
+</nav>
+
+<main>
+  <h1 class="title">CCSFG 화면 안내서</h1>
+  <p class="title-sub">화면 그림과 함께 짧게 · <span id="gen"></span> · <a href="index.html">자세한 매뉴얼 보기 →</a></p>
+  <div class="rule"><span>SCREEN GUIDE</span><i></i></div>
+
+  <h2 id="common">공통 사용법</h2>
+  <div class="q-common">
+    <div><b>열기</b>왼쪽 큰 메뉴 → 작은 메뉴를 누르면 화면이 열립니다. 🔒 는 아직 못 씁니다.</div>
+    <div><b>보기</b>브랜드 → 매장 → 기간을 고르고 <span class="btn go">조회</span>.</div>
+    <div><b>저장·지우기</b>칸을 고치고 <span class="btn">저장</span>. 줄을 고르고 <span class="btn">삭제</span>.</div>
+    <div><b>엑셀·인쇄</b>표 위에서 오른쪽 버튼 → <b style="display:inline">엑셀 전환</b> / 인쇄.</div>
+  </div>
+  <p class="meta">30분 동안 쓰지 않으면 저절로 로그아웃됩니다. 문제가 생기면 안내 창의 [📷 화면 캡처]를 관리자에게 보내 주세요.</p>
+
+  <div id="screens"><p class="meta">화면 정보를 불러오는 중…</p></div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web · 그림을 누르면 크게 보입니다.</footer>
+</main>
+</div>
+
+<script>
+/* 화면마다 한 장 — 쓸 수 있는 메뉴만 (menu-status.json: 빌드 때 생성, desc·steps·shot 은 화면 페이지·shots 폴더에서) */
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NO_SHOT = '<div class="none">화면 그림 준비 중<br>메뉴에서 이 화면을 열어 보세요.</div>';
+/* 따라 하기 한 줄 → 굵은 머리(첫 마침 앞) + 흐린 설명 — '브랜드와 매장을 고르고 [조회]를 누릅니다. 표에 …' */
+const step = (s, i) => {
+  const m = String(s).match(/^(.+?[.。])\s+(.+)$/);
+  return `<div class="q-step"><b>${i + 1}. ${esc(m ? m[1] : s)}</b>${m ? `<span>${esc(m[2])}</span>` : ''}</div>`;
+};
+fetch('menu-status.json', { cache: 'no-store' }).then(r => r.json()).then(d => {
+  const hiddenTop = new Set(d.menus.filter(m => m.top && m.envNote).map(m => m.id));
+  const ok = d.menus.filter(m => !m.top && m.ok && !m.unused && !hiddenTop.has(m.parent));
+  const shots = ok.filter(m => m.shot).length;
+  document.getElementById('gen').textContent = `쓸 수 있는 화면 ${ok.length}개 (그림 ${shots}개) · ${d.generated} 기준`;
+  let html = '', toc = '';
+  for (const t of d.menus.filter(m => m.top && !m.envNote)) {   // 본사 설정상 나오지 않는 대메뉴(재고관리 등)는 뺌
+    const kids = ok.filter(k => k.parent === t.id);
+    if (!kids.length) continue;
+    toc += `<li><a class="sub" href="#m-${esc(t.id)}">${esc(t.nm)} <span class="meta">${kids.length}</span></a></li>`;
+    html += `<h2 id="m-${esc(t.id)}">${esc(t.nm)}</h2><div class="q-list">`;
+    for (const k of kids) {
+      const shot = k.shot
+        ? `<a href="${esc(k.shot)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(k.shot)}" alt="${esc(k.nm)} 화면" onerror="this.parentNode.outerHTML=NO_SHOT"></a>`
+        : NO_SHOT;
+      const steps = (k.steps || []).map(step).join('') || '<div class="q-step"><b>1. 위쪽 칸을 고르고 [조회]를 누릅니다.</b></div>';
+      html += `<section class="q-slide" id="s-${esc(k.id)}" data-nm="${esc(k.nm)}">`
+        + `<div class="q-head"><div><div class="q-path">CCSFG · ${esc(t.nm)} › ${esc(k.nm)}</div><h3>${esc(k.nm)}</h3></div>`
+        + (k.page ? `<a class="q-more" href="${esc(k.page)}">자세히 보기</a>` : '') + '</div>'
+        + `<div class="q-body"><div class="q-shot">${shot}</div><div class="q-desc">`
+        + (k.desc ? `<p class="lead">${esc(k.desc)}</p>` : '')
+        + steps
+        + `<div class="q-ref"><b>참고</b><span>${k.page ? `칸 뜻·주의할 점은 <a href="${esc(k.page)}">자세한 설명</a>에 있습니다.` : '위치: 왼쪽 메뉴 ' + esc(t.nm) + ' › ' + esc(k.nm)}</span></div>`
+        + '</div></div></section>';
+    }
+    html += '</div>';
+  }
+  document.getElementById('screens').innerHTML = html;
+  document.getElementById('toc').insertAdjacentHTML('beforeend', toc);
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}).catch(() => {
+  document.getElementById('screens').innerHTML = '<p class="meta">화면 정보를 불러오지 못했습니다.</p>';
+});
+
+/* 화면 이름 찾기 — 화면 장과 대메뉴 제목을 거름 */
+document.getElementById('q').addEventListener('input', (e) => {
+  const k = e.target.value.trim();
+  document.querySelectorAll('.q-slide').forEach(c => c.classList.toggle('hide', !!k && !c.dataset.nm.includes(k)));
+  document.querySelectorAll('#screens h2').forEach(h => {
+    const box = h.nextElementSibling;
+    h.classList.toggle('hide', !!k && !box.querySelector('.q-slide:not(.hide)'));
+    box.style.display = h.classList.contains('hide') ? 'none' : '';
+  });
+});
+</script>
+</body>
+</html>

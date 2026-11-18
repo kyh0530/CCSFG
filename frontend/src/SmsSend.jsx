@@ -646,7 +646,7 @@ const SmsSend = ({ user, onClose }) => {
             {/* 우: 발송 대상 */}
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                <button type="button" onClick={() => setCustDlg(true)} style={st.primaryBtn}>＋ 고객 추가</button>
+                <button type="button" onClick={() => setCustDlg(true)} style={st.primaryBtn}>고객검색</button>{/* [2026-11-18 PB 대조] PB cb_2 '고객검색' (w_customer_sms_rtv) */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <ClearableInput value={manualTel} onChange={(e) => setManualTel(e.target.value)} onClear={() => setManualTel('')}
                     onKeyDown={(e) => { if (e.key === 'Enter') onAddManual(); }}
@@ -666,7 +666,7 @@ const SmsSend = ({ user, onClose }) => {
               <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
                 <DataGrid excelMask menuId={MENU_ID} gridId="dw_cart" columns={CART_COLS} data={cart}
                   onRowDblClick={removeRow} excelName="발송대상"
-                  emptyMessage="발송 대상이 없습니다. [＋ 고객 추가]·직접입력·엑셀로 추가하세요." />
+                  emptyMessage="발송 대상이 없습니다. [고객검색]·직접입력·엑셀로 추가하세요." />
               </div>
             </div>
           </div>

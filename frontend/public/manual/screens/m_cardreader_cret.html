@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MSR 장치 등록 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/CardreaderCret.jsx (틀 SysMasterCret.jsx) · 예전 화면 w_cardreader_cret (d_cardreader_cret) · 표 CARDREADER -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 기본환경관리</p>
+  <h1 class="title">MSR 장치 등록</h1>
+  <p class="title-sub">메뉴 위치: 기본환경관리 › MSR 장치 등록 · 최종 수정 2026-11-18</p>
+  <div class="rule"><span>기본환경관리</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>매장 포스에 붙은 카드 리더기(MSR)의 연결 방식·읽는 범위를 적어 둘 때</li>
+    <li>본사에서 같이 쓰는 목록입니다. 매장마다 따로 고르지 않습니다.</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>화면을 열면 목록이 바로 나옵니다. 다시 보려면 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">신규</span>로 줄을 더합니다. 연결방식 Keyboard, 줄바꿈 체크, 대기시간 1.5 가 미리 들어갑니다.</li>
+    <li>카드리더기 명칭과 필요한 값을 넣고 <span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다. 확인하면 바로 지워집니다.</li>
+  </ol>
+  <p>'전체조회'를 끄면 사용 중인 것만 봅니다. '세부내역'을 켜면 연동 Id·Memo·Info·등록/수정 칸이 보입니다.</p>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:150px">칸</th><th>뜻</th></tr>
+    <tr><td>ID</td><td>리더기 번호. 비워 두면 저장할 때 A00001 처럼 자동으로 붙습니다.</td></tr>
+    <tr><td>카드리더기 명칭</td><td>리더기 이름. 꼭 넣어야 합니다.</td></tr>
+    <tr><td>제조사 · 연결방식 · track Val</td><td>목록에서 고릅니다 (기본/IBM · Keyboard/Serial · 2 Track/1,2,3 Track).</td></tr>
+    <tr><td>시작값 · 마지막값</td><td>카드에서 읽을 범위</td></tr>
+    <tr><td>대기시간</td><td>초 단위 숫자. 소수 한 자리까지 (예: 1.5)</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>매장 계정으로 열어도 본사 전체 목록이 보입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -182,7 +182,7 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 | 구분 | 주요 공통 모듈 |
 |---|---|
 | 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · [CCSFG] `if_ftp_db.py`+`if_ftp_router.py`(첨부파일 공용 — PB w_if_ftp_cret, FTP·IF_FTP, 종류는 `KINDS` 에 추가) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) |
-| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기) |
+| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기), [CCSFG] `PbListOptions.jsx`(PB 등록 화면 [전체조회]·[세부내역] 체크 + `hideDetail`·`filterLive`) |
 | 모바일 `mobile-frontend/src/` | `fetchUtils.js`, `formatUtils.js`·`mobileUtils.js`, `MobileToolbar.jsx`, `VirtualList.jsx`, `AlertDialog.jsx`·`ConfirmDialog.jsx` |
 
 - 공용 파일 상단 주석에 **용도와 사용 화면**을 적는다 (`PanelFold.jsx`·`goodsSaveUtils.js` 형식). 공용 파일을 고칠 때는 사용처를 grep 으로 모두 찾아 영향 범위를 확인한다.
@@ -921,6 +921,8 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
   → `npm run dev`·`npm run build` 때 자동 실행(predev·prebuild). 화면을 `PAGE_MAP`(PB 메뉴ID)에 등록하면 다음 빌드에 "사용 가능"이 된다.
   → 개발 서버는 `npx vite` 가 아니라 **`npm run dev`** 로 띄운다(그래야 생성이 돈다). 수동: `node scripts/gen-manual-menu.mjs`
 
+  → **화면 안내서** `public/manual/quick.html`(2026-11-18, 왼쪽 메뉴 [화면 안내서] — 화면마다 왼쪽 그림·오른쪽 설명 한 장)도 같은 json 의 `desc`·`steps`(화면 페이지 '이럴 때 씁니다' 첫 줄·첫 '따라 하기' 앞 5줄)로 저절로 채워진다. 화면 페이지는 이 형식(`<div class="box note"><b>이럴 때 씁니다</b>…<li>`, `<h2>따라 하기…</h2><ol>`)을 지킨다. 공통 사용법(로그인·조회·엑셀 등)이 바뀌면 quick.html 맨 위 상자도 같이 고친다. 그림은 `public/manual/shots/<메뉴ID>.png`(있으면 json `shot`) — 주인 계정 화면 오른쪽 버튼 [🖼 안내서 그림 저장]으로 받아 넣는다(`screenCapture.captureManualShot`). 화면 모양이 크게 바뀌면 그림도 다시 찍는다 — 한꺼번에: `node docs/tools/manual_shots.mjs <임시폴더> [메뉴ID,…]`(로컬 CCSFG 로그인·한식사업부 서현궁·[조회]만)
+
 ### 직접 써야 하는 것
 | 작업 | 매뉴얼에 할 일 |
 |---|---|
@@ -986,6 +988,7 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
 - 연결 인코딩을 잠시 바꾸는 코드는 반드시 `common_db._db_encoding()` 으로 되돌린다(goods_cret_db `_PREV_ENC`). SQL 문자열(주석 포함)에 cp949 에 없는 글자(— 등) 금지 — lockaudit N6
 - **잠금 정적 점검 `docs/tools/lockaudit.py`** (2026-11-16 사용자 지시 '속도 및 LOCK 전체 검수') — 백엔드 SQL 문자열과 PB 양식 SQL 을 읽어 NOLOCK 빠진 읽기·WHERE 의 ISNULL(칸,'')·#임시·SELECT *·기본 키 앞/중간 칸이 빠진 UPDATE/DELETE 를 `docs/lock-audit.md` 로. 새 저장 화면을 만들면 돌려 N1·N2·N4·W1 이 늘지 않았는지 본다(`--no-catalog` = 저장된 기본 키 목록 사용)
 - 잠금 공통 설정(손대지 않는다): 풀 연결 `SET LOCK_TIMEOUT`(`.env WEBCC_DB_LOCK_TIMEOUT_MS`, 기본 10초)·`DEADLOCK_PRIORITY LOW`(common_db `ConnectionPool._create_conn`), PB 양식 조회는 READ UNCOMMITTED(`pbdw_db.retrieve`). 저장 UPDATE/DELETE 는 기본 키로 — 키 칸이 빠지면 NOLOCK 으로 키를 먼저 찾고 키로 고친다(예: giftset_stock_cret_db 물류상품 연결)
+- 본사·브랜드 단위 원장 집계(매장 조건 없음)는 `common_db.build_hq_shop_seek_filter` + `OPTION (RECOMPILE)` (2026-11-17 대시보드). IN 목록만 붙이면 인자 바인딩 때 매장 범위만 찾고 영업일은 거른다. perfaudit 점검 세션엔 본사가 없어 세션 본사를 쓰는 API(대시보드 등)는 빠진다 → 따로 계획 확인
 - 실측: 개발 서버 `.env WEBCC_SQL_TIMING=Y` 면 1초 넘는 GET 의 SQL·시간이 `backend/logs/sql_timing.jsonl` 에 남는다(sql_view.py, 운영은 꺼짐).
 
 ---
@@ -1101,7 +1104,8 @@ AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 
 - 저장(INSERT/UPDATE/DELETE) SQL 은 보이지 않게 한다 — 판별(`_is_select`)을 넓히지 않는다.
 - 아이디 CC·CCSFG 가 아닌 계정은 연결을 감싸지 않는다(기록·헤더 없음). 기록 실패가 조회를 막으면 안 된다(예외 무시).
 - `get_pool_conn`(스레드 작업·AI)은 기록하지 않는다. 그런 화면은 [SQL 보기]에 나오지 않는다.
-- **주인 계정은 `CC_OWNER_IDS` 목록으로만 판별한다** (2026-10-21 사용자 지시): `CC` = 기존 DB 서버의 master, `CCSFG` = 신규 DB 서버용 master — SQL 보기·개발 이력·DDL 관리·QR 발행 권한 같음. 백엔드 `common_db.CC_OWNER_IDS` · 프론트 `ccUser.CC_OWNER_IDS` 를 같이 고친다.
+- **주인 계정은 `CC_OWNER_IDS` 목록으로만 판별한다** (2026-10-21 사용자 지시): `CC` = 기존 DB 서버의 master, `CCSFG` = 신규 DB 서버용 master — SQL 보기·개발 이력·DDL 관리·QR 발행 권한 같음.
+  - `CUBE`(2026-11-18 사용자 지시): 일반 CC 사용자(CC_USER)로 로그인해도 주인 기능은 CCSFG 와 같음 — `CC_OWNER_USER_IDS`(백엔드·프론트 같이). 주인 기능만 열고 CC 계정의 전 본사 범위는 주지 않는다 백엔드 `common_db.CC_OWNER_IDS` · 프론트 `ccUser.CC_OWNER_IDS` 를 같이 고친다.
   - CCSFG 로그인: 소스에서 마스터 ID 로 항상 포함(`main._master_ids`), 비밀번호 = `WEBCC_MASTER_PASSWORD`.
   - CCSFG 접속 DB: `.env` `WEBCC_CCSFG_CC_ID`(비우면 CC1) — `main._resolve_cc_id_for_rule_account`·`auth_db._map_special_cc_id`. 신규 DB 서버 전환 때는 이 값과 `WEBCC_CENTER_DB_CONN_STR_<ID>` 만 바꾼다.
 

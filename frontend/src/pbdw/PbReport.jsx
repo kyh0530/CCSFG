@@ -23,7 +23,7 @@ import { isNonSumCol, isNonSumExpr } from '../sumRule';
 import PbGraph from './PbGraph';
 import { printReport, reportToExcel, htmlTableToExcel } from './pbPrint';
 import { maskRowsForExport } from '../excelMask';
-import { sqlViewOn, openSqlView } from '../sqlView';
+import { sqlViewOn, openSqlView, openManualShot } from '../sqlView';
 import AlertDialog from '../AlertDialog';
 import { autoExcelName } from '../excelName';
 import { limitBytes, limitText } from '../inputLimit';
@@ -758,6 +758,7 @@ const CtxMenu = ({ ctx, items }) => (
             <>
               <div className="context-menu-divider" />
               <div className="context-menu-item" onClick={() => { ctx.setMenu(null); openSqlView(); }}>🧾 SQL 보기</div>
+              <div className="context-menu-item" onClick={() => { ctx.setMenu(null); openManualShot(); }}>🖼 안내서 그림 저장</div>
             </>
           )}
         </div>

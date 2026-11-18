@@ -206,13 +206,18 @@ def is_cc_user(session) -> bool:
 # [CCSFG 2026-10-21] 주인(master) 계정 아이디 — CC = 기존 DB 서버의 master, CCSFG = 신규 DB 서버용 master (권한 같음).
 # 로그인(main._auth_rule_based 마스터 ID)·접속 DB(main._resolve_cc_id_for_rule_account, auth_db._map_special_cc_id)도 이 목록을 쓴다.
 # 프론트 목록: frontend/src/ccUser.js CC_OWNER_IDS — 바꾸면 양쪽을 같이 고친다.
-CC_OWNER_IDS = ("CC", "CCSFG")
+CC_OWNER_IDS = ("CC", "CCSFG", "CUBE")
+# [CCSFG 2026-11-18 사용자 지시] CUBE 는 규칙 계정이 아니라 일반 CC 사용자(CC_USER)로 로그인하지만 주인 기능(SQL 보기·개발 이력 등)은 CCSFG 와 같게.
+#   CC 계정 종류가 아니어도 주인으로 보는 아이디 — 주인 기능만 열고, CC 계정의 전 본사 범위는 주지 않는다(데이터 범위는 그 계정 권한 그대로)
+CC_OWNER_USER_IDS = ("CUBE",)
 
 
 def is_cc_owner(session) -> bool:
-    """CC 계정 중 아이디가 정확히 CC_OWNER_IDS('CC'·'CCSFG') 인 세션 (대소문자 무시). 사용: dev_history_router.py (개발 이력), sql_view.py (SQL 보기)
+    """아이디가 정확히 CC_OWNER_IDS('CC'·'CCSFG'·'CUBE') 인 주인 세션 (대소문자 무시) — CC·CCSFG 는 CC 계정 종류여야 하고,
+    CC_OWNER_USER_IDS(CUBE) 는 일반 CC 사용자 로그인도 인정. 사용: dev_history_router.py (개발 이력), sql_view.py (SQL 보기), 고객 통합·고객포인트 검증
     프론트 공통: frontend/src/ccUser.js isCcOwner() — Mdi 의 DDL 관리·QR 발행 버튼·[개발 이력]·[SQL 보기]"""
-    return is_cc_user(session) and str((session or {}).get("username", "")).strip().upper() in CC_OWNER_IDS
+    uname = str((session or {}).get("username", "")).strip().upper()
+    return uname in CC_OWNER_IDS and (is_cc_user(session) or uname in CC_OWNER_USER_IDS)
 
 
 def is_epse_admin(session) -> bool:
@@ -260,6 +265,38 @@ def shop_ids_for_seek(conn, h_id: str, s_id: str, shop_id_str) -> list:
     cur = conn.cursor()
     cur.execute("SELECT shop_id FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ?", h_id, s_id)
     return [r[0] for r in cur.fetchall()]
+
+
+def build_hq_shop_seek_filter(conn, h_id: str, s_id: str, alias: str = ""):
+    """
+    [CCSFG 2026-11-17] 본사·브랜드 단위 원장 집계(대시보드 등)용 범위 조건 → (SQL 조각, 인자)
+    원장 PK (H_ID, S_ID, SHOP_ID, BSN_DT) 에 매장 조건이 없으면 본사(브랜드)의 전 매장·전 기간을 훑고 날짜를 거른다(HALF-SEEK).
+    SHOP 목록(PK seek)으로 브랜드·매장 IN 을 붙여 매장별 영업일 탐색이 되게 한다.
+      - 브랜드 있음: "AND {alias}s_id = ? AND {alias}shop_id IN (그 브랜드 매장)"
+      - 브랜드 없음: "AND {alias}s_id IN (본사 브랜드) AND {alias}shop_id IN (본사 매장)" — SHOP 에 없는 매장 ID 의 원장 행만 빠짐
+      - 매장이 너무 많으면(인자 2,100개 한도) 매장 조건 없이 (예전과 같음)
+    사용: dashboard_db.py (본사 대시보드 요약·순위·월별·비교·결제수단·전일 대비)
+    """
+    a = alias
+    cur = conn.cursor()
+    if s_id:
+        cur.execute("SELECT shop_id FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ?", h_id, s_id)
+        shops = [r[0] for r in cur.fetchall()]
+        if not shops:
+            return f"AND {a}s_id = ? AND 1=0", [s_id]
+        if len(shops) > 1800:
+            return f"AND {a}s_id = ?", [s_id]
+        return f"AND {a}s_id = ? AND {a}shop_id IN ({','.join(['?'] * len(shops))})", [s_id] + shops
+    cur.execute("SELECT s_id, shop_id FROM shop WITH(NOLOCK) WHERE h_id = ?", h_id)
+    pairs = cur.fetchall()
+    sids = sorted({r[0] for r in pairs})
+    shops = sorted({r[1] for r in pairs})
+    if not sids:
+        return "AND 1=0", []
+    if len(sids) + len(shops) > 1800:
+        return "", []
+    return (f"AND {a}s_id IN ({','.join(['?'] * len(sids))}) AND {a}shop_id IN ({','.join(['?'] * len(shops))})",
+            sids + shops)
 
 
 def check_session_scope(session: dict, h_id: str, s_id: str, shop_id: str):

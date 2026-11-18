@@ -46,10 +46,10 @@ const OPT_YN = [
   { value: 'Y', label: 'Y' },
   { value: 'N', label: 'N' },
 ];
-const OPT_LIVE = [
-  { value: 'all', label: '전체' },
-  { value: 'Y',   label: '재직중' },
-  { value: 'N',   label: '퇴직자' },
+const OPT_LIVE = [   // [2026-11-18 PB 대조] 이름 PB w_suser_cret rb_1~3 그대로 (처음 값 = 근무자)
+  { value: 'all', label: '전체조회' },
+  { value: 'Y',   label: '근무자' },
+  { value: 'N',   label: '퇴사자' },
 ];
 
 /* 고용형태 코드 → 라벨 */

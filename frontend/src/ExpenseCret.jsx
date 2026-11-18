@@ -9,6 +9,7 @@
  *   - 매장 선택 → 매장 전용. 사용중 계정이 1건이라도 있으면 그 매장은 자기 계정만 사용
  * [기본마스터 불러오기] → 기본마스터를 현재 범위의 신규 행으로 추가 (저장해야 확정)
  * 삭제: 내역에서 쓴 계정은 '미사용'으로 바뀜 (POS 가 변경분만 받아 가서 물리 삭제가 전달되지 않음)
+ * [2026-11-18 PB 대조] 전체·사용·미사용 라디오 → PB [전체조회](처음 켜짐, 끄면 사용 중만 — 분류·계정 둘 다) + [세부내역](처음 꺼짐, 메모·수정 칸) — PbListOptions
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
@@ -18,6 +19,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
 import { INPUT_STYLE } from './ClearableInput';
+import PbListOptions, { hideDetail, filterLive } from './PbListOptions';
 
 const MENU_ID = 'm_expense_cret';
 
@@ -109,7 +111,8 @@ export default function ExpenseCret({ user, onClose }) {
   const uidRef = useRef(0);
 
   /* 조회 옵션 (프론트 필터) */
-  const [liveFilter, setLiveFilter] = useState('ALL');   // ALL / Y / N
+  const [liveAll, setLiveAll] = useState(true);          // PB cbx_live 전체조회 (처음 켜짐)
+  const [detail, setDetail] = useState(false);           // PB cbx_visible 세부내역 (처음 꺼짐)
   const [dpsFilter, setDpsFilter] = useState('ALL');     // ALL / N(지출) / Y(입금)
   const [minorFilter, setMinorFilter] = useState('');    // 좌측 분류 클릭 시 해당 분류 계정만
 
@@ -165,16 +168,17 @@ export default function ExpenseCret({ user, onClose }) {
     }
     return m;
   }, [minorData, serverMinorOptions]);
-  const epsColumns = useMemo(() => buildEpsColumns(minorOptions, minorTtl), [minorOptions, minorTtl]);
+  const epsColumns = useMemo(() => hideDetail(buildEpsColumns(minorOptions, minorTtl), detail), [minorOptions, minorTtl, detail]);
+  const minorColumns = useMemo(() => hideDetail(MINOR_COLUMNS, detail), [detail]);
 
   /* ── 필터 적용 ── */
-  const filteredMinor = minorData;
+  const filteredMinor = useMemo(() => filterLive(minorData, liveAll), [minorData, liveAll]);
   const filteredEps = useMemo(() => epsData.filter(r => {
-    if (liveFilter !== 'ALL' && (r.live_yn === 'N' ? 'N' : 'Y') !== liveFilter) return false;
+    if (!liveAll && !r._isNew && r.live_yn === 'N') return false;
     if (dpsFilter !== 'ALL' && (r.eps_dps_yn || 'N') !== dpsFilter) return false;
     if (minorFilter && r.epsmr_id !== minorFilter) return false;
     return true;
-  }), [epsData, liveFilter, dpsFilter, minorFilter]);
+  }), [epsData, liveAll, dpsFilter, minorFilter]);
 
   const minorRef = useRef([]);
   minorRef.current = filteredMinor;
@@ -428,11 +432,7 @@ export default function ExpenseCret({ user, onClose }) {
         >
           <button type="button" onClick={doLoadMaster} style={LOAD_BTN_STYLE}>기본마스터 불러오기</button>
 
-          <div className="toolbar-radio-group">
-            <label><input type="radio" checked={liveFilter === 'ALL'} onChange={() => setLiveFilter('ALL')} /><span>전체</span></label>
-            <label><input type="radio" checked={liveFilter === 'Y'} onChange={() => setLiveFilter('Y')} /><span>사용</span></label>
-            <label><input type="radio" checked={liveFilter === 'N'} onChange={() => setLiveFilter('N')} /><span>미사용</span></label>
-          </div>
+          <PbListOptions liveAll={liveAll} onLiveAll={setLiveAll} detail={detail} onDetail={setDetail} />
 
           <span className="filter-label">입출금</span>
           <select value={dpsFilter} onChange={e => setDpsFilter(e.target.value)} style={{ ...INPUT_STYLE, width: 80 }}>
@@ -477,7 +477,7 @@ export default function ExpenseCret({ user, onClose }) {
               <button type="button" onClick={addMinor} style={ADD_BTN_STYLE}>+ 추가</button>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-              <DataGrid menuId={MENU_ID} gridId="dw_minor" columns={MINOR_COLUMNS}
+              <DataGrid menuId={MENU_ID} gridId="dw_minor" columns={minorColumns}
                 data={filteredMinor} showFooter={false}
                 onCellChange={handleMinorChange}
                 onRowClick={onMinorRowClick}

@@ -8,7 +8,7 @@ import InfoTip from './InfoTip';
 import './page-common.css';
 import { limitBytes, limitText } from './inputLimit';
 import { isNonSumCol } from './sumRule';
-import { sqlViewOn, openSqlView } from './sqlView';
+import { sqlViewOn, openSqlView, openManualShot } from './sqlView';
 import { maskRowsForExport } from './excelMask';
 import { autoExcelName } from './excelName';
 import { canSaveFile } from './fileSavePerm';
@@ -375,7 +375,7 @@ const VirtualBody = memo(({
       return (
         <tr key={realIdx}
           {...(rowProps ? rowProps(row, realIdx) : {})}
-          className={`${selectedRow === realIdx ? 'selected' : ''} ${row[cancelField] === 'N' ? 'cancelled' : ''} ${rowClassName ? rowClassName(row, realIdx) : ''}`}
+          className={`${realIdx % 2 ? 'odd' : ''} ${selectedRow === realIdx ? 'selected' : ''} ${row[cancelField] === 'N' ? 'cancelled' : ''} ${rowClassName ? rowClassName(row, realIdx) : ''}`}
           onDoubleClick={() => handleRowDblClick(row, realIdx)}>
           {cols.map((col, colIdx) => {
             const freezeS = getFreezeStyle ? getFreezeStyle(colIdx) : undefined;
@@ -948,6 +948,7 @@ const DataGrid = ({
             {sqlViewOn() && (<>
               <div className="context-menu-divider" />
               <div className="context-menu-item" onClick={() => { closeContextMenu(); openSqlView(); }}>🧾 SQL 보기</div>
+              <div className="context-menu-item" onClick={() => { closeContextMenu(); openManualShot(); }}>🖼 안내서 그림 저장</div>
             </>)}
           </div>
         </>

@@ -6,6 +6,7 @@
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
+import PbListOptions from './PbListOptions';
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
@@ -107,7 +108,7 @@ export default function ShopCret({ user, onClose }) {
     h_id: user?.h_id || '', s_id: user?.s_id || '',
     b_id: '', shop_id: user?.shop_id || 'ALL',
   });
-  const [liveOnly, setLiveOnly] = useState(false);
+  const [liveAll, setLiveAll] = useState(true);   // [2026-11-18 PB 대조] PB cbx_live '전체조회'(처음 켜짐) — 전 '활성만'(처음 꺼짐)과 결과 같음
   const [searchText, setSearchText] = useState('');
   const [data, setData] = useState([]);
   const [selectedIdx, setSelectedIdx] = useState(-1);
@@ -190,7 +191,7 @@ export default function ShopCret({ user, onClose }) {
       const result = await apiFetchRaw('/api/shop-cret/list', {
         h_id: filters.h_id, s_id: filters.s_id,
         b_id: filters.b_id || '', shop_id: filters.shop_id || 'ALL',
-        live_yn: liveOnly ? 'Y' : 'N',
+        live_yn: liveAll ? 'N' : 'Y',   // 서버: 'Y' = 사용 중만
       }, { signal: ctrl.signal });
       if (!result) return;
       const rows = (result || []).map(r => ({ ...r, _uid: ++uidRef.current }));
@@ -208,7 +209,7 @@ export default function ShopCret({ user, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, [filters, liveOnly]);
+  }, [filters, liveAll]);
 
   useEffect(() => () => { searchCtrlRef.current?.abort(); }, []);
 
@@ -686,10 +687,7 @@ export default function ShopCret({ user, onClose }) {
           buttons={{ new: true, search: true, delete: true, save: true, close: true }}
           onButton={onButton}
         >
-          <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <input type="checkbox" checked={liveOnly} onChange={e => setLiveOnly(e.target.checked)} />
-            활성만
-          </label>
+          <PbListOptions liveAll={liveAll} onLiveAll={setLiveAll} />
           <ClearableInput
             placeholder="매장명 검색" className="placeholder-faint"
             value={searchText}

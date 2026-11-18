@@ -6,6 +6,60 @@
 
 ---
 
+## 2026-11-18
+
+### [2026-11-18.05] [CCSFG] 간략 매뉴얼 → '화면 안내서' 이름 변경, 화면 그림 + 설명 한 장 구성
+- **파일**: `frontend/public/manual/quick.html`(다시 짬), `frontend/scripts/gen-manual-menu.mjs`(`shot` — `public/manual/shots/<메뉴ID>.png|jpg`), `frontend/public/manual/shots/`(신규 폴더), `frontend/src/screenCapture.js`(`captureManualShot`), `frontend/src/sqlView.js`(`openManualShot`·`MANUAL_SHOT_EVENT`), `frontend/src/Mdi.jsx`·`DataGrid.jsx`·`pbdw/PbReport.jsx`(오른쪽 버튼 [🖼 안내서 그림 저장], 왼쪽 메뉴 이름 [화면 안내서]), `frontend/public/manual/index.html`(이름·2.1·6장), `CLAUDE.md` §21
+- **내용**: 사용자 지시 '간략 매뉴얼 명칭을 다른 걸로, 첨부 이미지처럼 화면이랑 설명이 같이 나오게'. 화면마다 한 장: 위치(CCSFG · 대메뉴 › 화면)·큰 제목·[자세히 보기] / 왼쪽 화면 그림(누르면 크게) / 오른쪽 '이럴 때 씁니다' 한 줄 + 따라 하기(굵은 머리 + 흐린 설명) + 아래 참고(자세한 설명 링크). 그림은 손으로 캡처하지 않게 주인 계정(CC·CCSFG·CUBE) 오른쪽 버튼에 [🖼 안내서 그림 저장] — 지금 화면 영역만 '<메뉴ID>.png' 로 내려받아 `shots/` 에 넣으면 다음 빌드에 나옴. 그림이 없는 화면은 '화면 그림 준비 중'.
+- **그림 117장**: 사용자 지시 '그냥 화면 열어서 조회해서 만들어줘 — 브랜드 한식사업부, 매장 서현궁'. `docs/tools/manual_shots.mjs`(신규, 헤드리스 Edge CDP) 로 로컬에 CCSFG 로그인 → 기본 매장 SHINHWA/SH002/SH2018 → 화면마다 열고 [조회]만 눌러 화면 영역 캡처(저장·삭제 안 누름, 안내 창 Esc). `frontend/public/manual/shots/*.png` 117장(약 7MB), 고객 화면은 가림 상태(김*수·010-****). SMS 는 [조회] 버튼이 없어 연 상태 그대로.
+
+### [2026-11-18.04] [CCSFG] 간략 매뉴얼(화면 위주) 추가 — 매뉴얼 두 가지
+- **파일**: `frontend/public/manual/quick.html`(신규), `frontend/scripts/gen-manual-menu.mjs`(`screenBrief` — desc·steps), `frontend/src/Mdi.jsx`(왼쪽 메뉴 [간략 매뉴얼] `QUICK_MANUAL_URL`), `frontend/public/manual/index.html`(서로 연결·2.1·6장), `CLAUDE.md` §21
+- **내용**: 사용자 지시 '매뉴얼 기존과 별도로 하나 더, 간략한 버전, 화면 위주로 설명'. 맨 위 공통 사용법 한 상자(열기·보기·저장·엑셀) + 쓸 수 있는 화면(지금 120개)마다 카드: 무엇을 하는 화면인지 한 줄 + 따라 하기 최대 5줄, 대메뉴 바로가기·화면 이름 찾기, 이름을 누르면 자세한 화면 설명. 카드 내용은 손으로 쓰지 않고 `gen-manual-menu.mjs` 가 화면 페이지의 '이럴 때 씁니다' 첫 줄·첫 '따라 하기' 목록을 빌드 때 뽑아 `menu-status.json` 에 넣음(화면 페이지를 고치면 간략판도 따라 바뀜). 120개 중 115개 자동 채움 — 나머지 5개(재고 3·고객통합·고객포인트 검증)는 화면 페이지가 없거나 형식이 달라 이름만.
+
+### [2026-11-18.03] [CCSFG] CUBE 계정도 주인 기능(오른쪽 버튼 [SQL 보기] 등) — CCSFG 와 같게
+- **파일**: `backend/common_db.py`(`CC_OWNER_IDS` 에 CUBE, `CC_OWNER_USER_IDS`, `is_cc_owner`), `frontend/src/ccUser.js`(같은 목록·`isCcOwner`), `CLAUDE.md` §27
+- **내용**: 사용자 지시 'CUBE 계정으로 로그인해도 오른쪽 버튼 누르면 CCSFG 로 로그인한 것같이(SQL 보기 등)'. CUBE 는 규칙 계정(master·날짜 비밀번호)이 아니라 일반 CC 사용자로 로그인해 `is_cc_user` 가 거짓 → 주인 기능이 막혀 있었다. 주인 판별을 '아이디가 CC·CCSFG·CUBE 이고, CC 계정 종류이거나 CUBE' 로 바꿈 — 판별 함수 하나라 [SQL 보기]·[개발 이력]·DDL 관리·QR 발행 버튼·고객 통합·고객포인트 검증이 모두 같이 열림. CC 계정의 전 본사 조회 범위는 주지 않음(데이터 범위는 CUBE 계정 권한 그대로). 이미 로그인한 CUBE 는 다시 로그인하거나 새로고침하면 반영.
+
+### [2026-11-18.02] [CCSFG] A 분류 PB 대조 ③ — 등록 화면 체크·라디오를 PB 로 (전체조회·세부내역 공용 부품)
+- **파일**: `frontend/src/PbListOptions.jsx`(신규 공용 — PB cbx_live 전체조회·cbx_visible 세부내역, `hideDetail`·`filterLive`), `frontend/src/ExpenseCret.jsx`, `VoucherCret.jsx`, `SuserCret.jsx`, `SuserMinorCret.jsx`, `ShopCret.jsx`, `CustomerMinorCret.jsx`, `CcUserCretRtv.jsx`, `SmsSend.jsx`, 매뉴얼 `frontend/public/manual/screens/m_sms.html`·`m_expense_cret.html`·`m_expense_minor_cret.html`·`m_voucher_cret.html`·`m_suser_cret.html`·`m_suser_minor_cret.html`·`m_shpo_cret.html`·`m_customer_minor_cret.html`·`m_env_cret.html`, `docs/ccsfg-compare-a.md`
+- **내용**: 사용자 지시 '4번(A 분류 PB 대조 나머지) 진행'. `pb_compare_a.py` 를 다시 돌리고(결과는 임시 파일 — 문서의 판정 절을 덮지 않게) PB 창의 체크박스·라디오를 이름·처음 값·보임(visible)·누를 때 하는 일까지 뽑아 화면에 보이는 것만 맞춤. PB 에서 숨긴 체크(상품 등록·할인 등록·본사 등록·할인 분류·상품 분류의 세부내역 등)는 거짓 경보라 그대로.
+  - 입출금 계정·분류 등록: 전체·사용·미사용 라디오 → PB [전체조회](처음 켜짐, 끄면 사용 중만 — 분류·계정 둘 다) + [세부내역](처음 꺼짐 — 메모·수정 칸). '미사용만 보기'는 PB 에 없어 빠짐.
+  - 상품권 등록: 같은 방식(서버 live_yn 'A'/'Y'), 세부내역 = 연동ID·Memo·등록/수정 칸(상품권 등록·분류 탭).
+  - 직원 등록: 라디오 이름 전체·재직중·퇴직자 → PB 전체조회·근무자·퇴사자(처음 근무자, 동작 같음).
+  - 직원 분류 등록: '비활성 포함' → PB '전체조회'(동작 같음).
+  - 매장 등록: '활성만'(처음 꺼짐) → PB '전체조회'(처음 켜짐, 결과 같음).
+  - 고객 분류 등록: [세부내역] 추가(Memo·등록/수정 칸).
+  - CC 사용자 등록: PB '파일저장 조회'(전체·사용·사용안함 = 파일 저장 권한 file_save_yn 으로 거르기) 추가.
+  - SMS: '＋ 고객 추가' → PB '고객검색'.
+  - 그대로 둔 것: 취소원인 등록(이미 PB — 전체조회 처음 꺼짐), 고객 관리(PB 의 '전체조회'·'탈퇴회원' 체크는 PB 코드상 칸 보이기만 바꾸고 조회에 영향 없음 — 이름과 동작이 다른 PB 복사 코드라 옮기지 않음, 전체·가입·탈퇴·가입일은 이미 있음).
+  - 남은 대조(급하지 않음): 자동 표의 '빠진 칸' 대부분은 팝업 양식(d_goods_rtv 등)·PB 숨긴 탭 칸이라 거짓 경보 — `docs/ccsfg-compare-a.md` ② 참고.
+
+### [2026-11-18.01] [CCSFG] 기본환경관리 › 프린터 장치 등록 · MSR 장치 등록 (#167·#168) — 본사 공용
+- **파일**: `backend/master_data/table_cret_common.py`(`shop_key`·`auto_id` 추가), `backend/master_data/sys_master_cret_db.py`(PRINTER·CARDREADER 설정·`_fetch_shop`·`shop_scope`), `backend/master_data/sys_master_cret_router.py`(kind printer·cardreader — 브랜드·매장 인자, 계정 범위), `frontend/src/SysMasterCret.jsx`(`cfg.shopScope`), `frontend/src/PrinterCret.jsx`·`CardreaderCret.jsx`(신규), `frontend/src/Mdi.jsx`(m_prt_cret·m_cardreader_cret), 매뉴얼 `frontend/public/manual/screens/m_prt_cret.html`·`m_cardreader_cret.html`
+- **내용**: 보류(2026-11-04)였던 두 화면을 개발. 사용자 결정(2026-11-18): 처음엔 '브랜드·매장 고르기'였다가 '장치 등록은 매장이 필요 없음' → **본사 공용**(MSR 도 같이). PB w_printer_cret·w_cardreader_cret(조상 w_ihr_dw1)의 양식 d_printer_cret·d_cardreader_cret 은 장치 ID 만 키인 센터 공용 표지만 운영 DB 는 (H_ID, S_ID, SHOP_ID, ID) 키·NOT NULL(sys.columns 확인, 두 표 0행) → (본사, 'ALL', 'ALL') 로 조회·저장, 화면 매장 칸 숨김(`PageToolbar hideShop`) — CC 계정은 브랜드 칸으로 본사를 고름.
+  - PB 그대로: 칸·머리글·순서, 전체조회(처음 켜짐, 끄면 사용 중만)·세부내역(처음 꺼짐 — If Id·Memo·Info·등록/수정 숨김), 이름 필수 'NLine에 이름을 입력하세요!', 빈 ID → 'A'+5자리 최대+1(99999 넘으면 PB 문구), MSR 목록 값(제조사 기본/IBM · 연결방식 K/S · track 2/3)과 새 줄 기본(K·줄바꿈 Y·1.5·사용 Y).
+  - 바뀐 점(개발 이력): ID 채번 범위 = 그 본사(PB 는 센터 전체), b_id = ''(CARDREADER NOT NULL), 권한 = 자기 본사만(CC 계정은 전 본사).
+  - 공용 틀 재사용: VAN·카드사 등록의 `SysMasterCret` + `table_cret_common.save_rows` 에 매장 키(`shop_key`, scope 인자)와 자동 채번(`auto_id`)을 더함 — 기존 공통코드·VAN·카드사 저장은 그대로(설정 없으면 같은 길).
+  - 점검: writecheck 정상 — PRINTER·CARDREADER Clustered Index Insert·Update·Delete(삭제 키 Seek), 막는 경로 5종(이름 없음·길이 초과·숫자 아님·매장 안 고름·같은 ID). 조회·수정이 Scan 으로 나온 것은 두 표가 0행이라 옵티마이저가 고른 것(키 조건 (h,s,shop,id) 모두 같음). 테스트 시트 S-119·S-120.
+
+## 2026-11-17
+
+### [2026-11-17.02] [CCSFG] 화면 시인성 보강 — 표 글자·줄무늬·선택 줄·메뉴 글자
+- **파일**: `frontend/src/sfg-theme.css`(맨 끝 '시인성 보강' 묶음), `frontend/src/DataGrid.jsx`(홀수 줄에 `odd` 클래스)
+- **내용**: 사용자 지시 '디자인을 좀더 시인성 있게'. 나눔스퀘어 12px 표 글자가 가늘고 줄 구분선(#f0f1f4)·선택 줄 색이 바탕과 거의 같아 읽기 어려웠다.
+  - 표(DataGrid): 본문 12.5px·진한 글자, 머리줄 12px 굵게 + 금색 2px 밑선, 줄 구분선 한 단계 진하게, 홀수 줄 옅은 줄무늬(`:where()` 로 우선순위 0 — 소계·취소 등 화면이 준 줄 색이 항상 이김), 마우스 줄·선택 줄 녹색 한 단계 진하게 + 선택 줄 왼쪽 녹색 표시(줄 선택 안 쓰는 표 `no-row-select` 는 없음), 고정 칸도 같은 색, 합계 줄 굵게.
+  - 조건 이름(`filter-label`)·목록칸·툴바 버튼 글자 진하게, 왼쪽 메뉴 항목 12.5px·진한 회색, 준비중 메뉴 흐림 50→60%, 열린 화면 탭 글자 진하게.
+  - 줄무늬는 DataGrid 가 원본 줄 번호로 `odd` 를 달아 가상 스크롤로 내려도 무늬가 바뀌지 않는다. PB 양식(PbReport·PbGrid)은 PB 원본 글꼴·색을 따르므로 손대지 않음.
+  - 확인: 바뀌기 전·후 CSS 로 같은 표 견본을 2배율로 캡처해 비교(로그인 없이).
+
+### [2026-11-17.01] [CCSFG] 로그인 후 본사 대시보드 느림 — 매출 집계 SQL 반쪽 탐색 → (매장, 영업일) 탐색
+- **파일**: `backend/dashboard_db.py`(`_sid_condition`·`_RECOMPILE`, 요약·매장 순위·월별 추이·지사/브랜드 비교·결제수단·전일 대비 6개 SQL), `backend/common_db.py`(`build_hq_shop_seek_filter` 신설)
+- **내용**: 사용자 지시 '로그인 후 대시보드 화면이 많이 느림'. 본사 대시보드 SQL 6개가 STT_BSN_MST 를 본사(·브랜드) 키로만 찾고 매장·영업일은 한 줄씩 거르고 있었다(실행 계획 HALF-SEEK — 로그인마다 본사 전 매장·전 기간 마감 매출을 읽음, 월별 추이·요약은 기간까지 넓음). perfaudit 는 점검 세션에 본사가 없어 대시보드가 400 으로 빠져 그동안 드러나지 않았다.
+  - `common_db.build_hq_shop_seek_filter(conn, h_id, s_id, alias)`: SHOP 목록(PK)으로 '브랜드 = ? AND 매장 IN (…)'(브랜드 없으면 '브랜드 IN (…) AND 매장 IN (…)') 조건을 만든다. 매장이 1,800개를 넘으면 예전처럼 조건 없이.
+  - 매장 IN 목록을 인자로 보내면 SQL Server 가 매장을 한 범위로 묶고 영업일은 여전히 거르기만 해서(변수 계획 확인), 6개 SQL 에 `OPTION (RECOMPILE)` — 실제 값으로 계획을 세워 매장마다 (매장, 영업일) 로 찾는다. 대시보드는 요청이 적고 결과는 5분(오늘은 1분) 캐시라 다시 짓는 비용이 작다.
+  - 결과는 같다(SHOP 에 없는 매장 ID 의 마감 행만 빠짐). 매장 대시보드·개점 현황은 이미 (매장, 영업일) 탐색이라 그대로.
+  - 확인: 값을 넣은 실행 계획(실행 안 함)에서 6개 SQL 모두 STT_BSN_MST SEEK(H_ID·S_ID·SHOP_ID·BSN_DT), 브랜드 지정 5매장 → 5번, 전체 2브랜드×5매장 → 10번 탐색.
 
 ## 2026-11-16
 

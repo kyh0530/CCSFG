@@ -11,6 +11,36 @@ dev_history_data.py  –  [CCSFG] 개발 이력 내용 (아이디 CC·CCSFG 전�
 
 ENTRIES = [
   {
+    "date": "2026-11-18",
+    "kind": "보정",
+    "group": "공통",
+    "menu": "등록 화면 체크·라디오 PB 대조 (A 분류)",
+    "menu_id": "",
+    "pb": "w_expense_cret · w_voucher_cret · w_suser_cret · w_suser_minor_cret · w_shop_cret · w_customer_minor_cret · w_cc_user_cret · w_sms_cret",
+    "items": [
+      "webCC 에서 가져온 화면의 '전체·사용·미사용' 라디오·'활성만'·'비활성 포함' 체크를 PB [전체조회]·[세부내역] 으로 (공용 PbListOptions) — 입출금 계정·분류·상품권 등록의 '미사용만 보기'는 PB 에 없어 빠짐",
+      "직원 등록 라디오 이름 PB(전체조회·근무자·퇴사자), 매장 등록 '활성만'(처음 꺼짐) → '전체조회'(처음 켜짐, 결과 같음)",
+      "CC 사용자 등록에 PB '파일저장 조회'(파일 저장 권한으로 거르기) 추가, SMS '＋ 고객 추가' → '고객검색'",
+      "고객 관리: PB 의 '전체조회'·'탈퇴회원' 체크는 칸 보이기만 바꾸는 복사 코드(조회 결과 영향 없음)라 옮기지 않음",
+    ],
+  },
+  {
+    "date": "2026-11-18",
+    "kind": "신규",
+    "group": "기본환경관리",
+    "menu": "프린터 장치 등록 · MSR 장치 등록",
+    "menu_id": "m_prt_cret",
+    "pb": "w_printer_cret · w_cardreader_cret",
+    "items": [
+      "PB 양식은 장치 ID 하나만 키인 센터 공용 표인데, 운영 DB PRINTER·CARDREADER 는 (본사, 브랜드, 매장, ID) 가 키·NOT NULL 이라 PB 로는 저장이 안 되던 구조(두 표 0행)",
+      "사용자 결정(2026-11-18): 장치 등록은 매장이 필요 없음 → 본사 공용 (본사, 브랜드 'ALL', 매장 'ALL') 로 저장 — 칸·체크(전체조회·세부내역)·이름 필수 문구는 PB 그대로",
+      "빈 ID 자동 채번 'A'+5자리는 PB 규칙 그대로이되 범위를 센터 전체 → 그 본사로(키에 본사가 있어서)",
+      "b_id(지사) 는 PB 양식에 없어 빈 값(CARDREADER 는 NOT NULL)",
+      "PB 창에는 권한 검사가 없음 → 웹은 자기 본사만(CC 계정은 전 본사)",
+      "웹 보강: 칸 한도(sys.columns)·숫자(자릿수 smallint·대기시간 decimal(3,1))·같은 ID 두 줄 막기",
+    ],
+  },
+  {
     "date": "2026-11-16",
     "kind": "공통",
     "group": "공통",

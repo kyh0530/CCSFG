@@ -11,7 +11,13 @@ export const CC_AUTH_TYPES = ['master', 'date_pw', 'admin', 'bixdev'];
 export const isCcUser = (user) => CC_AUTH_TYPES.includes(user?.auth_type);
 
 /** 주인(master) 계정 아이디 — CC = 기존 DB 서버, CCSFG = 신규 DB 서버용 (권한 같음). 백엔드: common_db.CC_OWNER_IDS — 같이 고친다 */
-export const CC_OWNER_IDS = ['CC', 'CCSFG'];
+export const CC_OWNER_IDS = ['CC', 'CCSFG', 'CUBE'];
+
+/** [2026-11-18 사용자 지시] CC 계정 종류가 아니어도(일반 CC 사용자 로그인) 주인 기능을 여는 아이디 — 백엔드: common_db.CC_OWNER_USER_IDS */
+export const CC_OWNER_USER_IDS = ['CUBE'];
 
 /** CC 계정 중 아이디가 정확히 CC_OWNER_IDS (대소문자 무시) — DDL 관리·QR 발행 버튼, [개발 이력], [SQL 보기]. 백엔드 공통: common_db.is_cc_owner() */
-export const isCcOwner = (user) => isCcUser(user) && CC_OWNER_IDS.includes(String(user?.username || '').trim().toUpperCase());
+export const isCcOwner = (user) => {
+  const u = String(user?.username || '').trim().toUpperCase();
+  return CC_OWNER_IDS.includes(u) && (isCcUser(user) || CC_OWNER_USER_IDS.includes(u));
+};

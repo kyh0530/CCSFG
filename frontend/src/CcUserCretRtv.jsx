@@ -128,6 +128,7 @@ const CcUserCretRtv = ({ user, onClose }) => {
   const [searchNm, setSearchNm] = useState('');
   const [searchSct, setSearchSct] = useState('');
   const [searchDptId, setSearchDptId] = useState('');
+  const [fileSaveFilter, setFileSaveFilter] = useState('ALL');   // [2026-11-18 PB 대조] PB '파일저장 조회' rb_9~11 (전체/사용/사용안함 = file_save_yn)
 
   /* ── 데이터 상태 ── */
   const [rawData, setRawData] = useState([]);
@@ -230,9 +231,10 @@ const CcUserCretRtv = ({ user, onClose }) => {
       if (searchNm && !(r.ccu_nm || '').toUpperCase().includes(searchNm.toUpperCase())) return false;
       if (searchSct && !(r.sct_id || '').toUpperCase().includes(searchSct.toUpperCase())) return false;
       if (searchDptId && r.dpt_id !== searchDptId) return false;
+      if (fileSaveFilter !== 'ALL' && ((r.file_save_yn || 'Y') === 'N' ? 'N' : 'Y') !== fileSaveFilter) return false;   // PB: file_save_yn = 'Y' / 'N'
       return true;
     });
-  }, [rawData, newRows, deletedIds, modifiedRows, searchId, searchNm, searchSct, searchDptId]);
+  }, [rawData, newRows, deletedIds, modifiedRows, searchId, searchNm, searchSct, searchDptId, fileSaveFilter]);
 
 
   /* ────────────────── displayData를 ref로 동기화 (handleCellChange 안정화) ────────────────── */
@@ -536,6 +538,15 @@ const CcUserCretRtv = ({ user, onClose }) => {
               style={{ margin: 0 }}
             />
             {f.label}
+          </label>
+        ))}
+
+        {/* PB gb_2 '파일저장 조회' — 전체 / 사용 / 사용안함 (파일 저장 권한으로 거르기) */}
+        <span style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', marginLeft: 10, marginRight: 2 }}>파일저장 조회</span>
+        {[['ALL', '전체'], ['Y', '사용'], ['N', '사용안함']].map(([v, lb]) => (
+          <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
+            <input type="radio" name="file_save_filter" checked={fileSaveFilter === v} onChange={() => setFileSaveFilter(v)} style={{ margin: 0 }} />
+            {lb}
           </label>
         ))}
 

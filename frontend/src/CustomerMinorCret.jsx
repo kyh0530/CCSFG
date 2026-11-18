@@ -10,6 +10,7 @@
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
+import PbListOptions, { hideDetail } from './PbListOptions';   // [2026-11-18 PB 대조] 세부내역(cbx_visible) 추가
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import ConfirmDialog from './ConfirmDialog';
@@ -32,6 +33,7 @@ const CustomerMinorCret = ({ user, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [showAll, setShowAll] = useState(true);  // PB cbx_live.checked=true (기본 전체조회)
+  const [detail, setDetail] = useState(false);   // PB cbx_visible 세부내역 (처음 꺼짐 — Memo·등록/수정 칸 숨김)
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
@@ -215,7 +217,7 @@ const CustomerMinorCret = ({ user, onClose }) => {
   }, []);
 
   /* ── 컬럼 정의 (d_customer_minor_cret visible=1 기준, x좌표 순서) ── */
-  const columns = useMemo(() => [
+  const columns = useMemo(() => hideDetail([
     // ID는 신규 행만 직접 입력 가능(자동채번 기본). 기존 행 PK는 수정 불가.
     { key: 'csmr_id',  label: 'ID',          width: 80,  editable: (row) => !row._orig_csmr_id },
     { key: 'csmr_nm',  label: '고객 분류명', width: 150, editable: true },
@@ -238,7 +240,7 @@ const CustomerMinorCret = ({ user, onClose }) => {
     { key: 'cret_dt',  label: '등록일',      width: 130, align: 'center', format: dtFmt },
     { key: 'mod_usrid', label: '수정ID',     width: 80 },
     { key: 'mod_dt',   label: '수정일',      width: 130, align: 'center', format: dtFmt },
-  ], [bsOptions]);
+  ], detail), [bsOptions, detail]);
 
   /* ── filteredRef 동기화 (필터 없음, 전체 data) ── */
   useMemo(() => { filteredRef.current = data; }, [data]);
@@ -251,12 +253,7 @@ const CustomerMinorCret = ({ user, onClose }) => {
         buttons={{ new: true, search: true, delete: true, save: true, close: true }}
         onButton={onButton}
       >
-        <div className="toolbar-radio-group">
-          <label>
-            <input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />
-            <span>전체조회</span>
-          </label>
-        </div>
+        <PbListOptions liveAll={showAll} onLiveAll={setShowAll} detail={detail} onDetail={setDetail} />
       </PageToolbar>
 
       {/* ── 본문: 고객 분류 그리드 ── */}

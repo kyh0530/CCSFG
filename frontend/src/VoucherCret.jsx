@@ -6,6 +6,7 @@ import ConfirmDialog from './ConfirmDialog';
 import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
+import PbListOptions, { hideDetail } from './PbListOptions';   // [2026-11-18 PB 대조] 전체조회·세부내역 (PB w_voucher_cret cbx_live·cbx_visible)
 
 const MENU_ID = 'm_voucher_cret';
 
@@ -105,7 +106,8 @@ export default function VoucherCret({ user, onClose }) {
     b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
   const [activeTab, setActiveTab] = useState(0); // 0=상품권 등록, 1=시리얼 등록, 2=분류 등록
-  const [liveFilter, setLiveFilter] = useState('A'); // A=전체, Y=사용, N=미사용
+  const [liveAll, setLiveAll] = useState(true);   // PB 전체조회 (처음 켜짐) — 서버 live_yn 'A'(전체) / 'Y'(사용 중만)
+  const [detail, setDetail] = useState(false);    // PB 세부내역 (처음 꺼짐) — 연동ID·Memo·등록/수정 칸
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
@@ -152,10 +154,10 @@ export default function VoucherCret({ user, onClose }) {
   const columns1 = useMemo(() => {
     const opts = minorDddw.map(o => ({ value: o.vcr_id, label: o.vcr_nm }));
     opts.unshift({ value: '', label: '' });
-    return BASE_COLUMNS_TAB1.map(col =>
+    return hideDetail(BASE_COLUMNS_TAB1.map(col =>
       col._dddw && col.key === 'vcr_minor_id' ? { ...col, options: opts } : col
-    );
-  }, [minorDddw]);
+    ), detail);
+  }, [minorDddw, detail]);
 
   /* ── 탭3: 필터된 데이터 ── */
   const filteredData3 = useMemo(() => {
@@ -183,7 +185,7 @@ export default function VoucherCret({ user, onClose }) {
       try {
         const res = await apiFetch('/api/voucher-cret/list', {
           h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-          live_yn: liveFilter,
+          live_yn: liveAll ? 'A' : 'Y',
         });
         if (res) {
           setData1(res.map(r => ({ ...r, _uid: ++uidRef1.current })));
@@ -216,7 +218,7 @@ export default function VoucherCret({ user, onClose }) {
       try {
         const res = await apiFetch('/api/voucher-cret/minor-list', {
           h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id,
-          live_yn: liveFilter,
+          live_yn: liveAll ? 'A' : 'Y',
         });
         if (res) {
           setData3(res.map(r => ({ ...r, _uid: ++uidRef3.current })));
@@ -563,12 +565,8 @@ export default function VoucherCret({ user, onClose }) {
             else if (action === 'close') onClose?.();
           }}
         >
-          {/* 2열: 라디오(전체/사용/미사용) + vcr_st 체크박스(탭1만) */}
-          <span className="toolbar-radio-group">
-            <label><input type="radio" name="liveFilter" checked={liveFilter === 'A'} onChange={() => setLiveFilter('A')} /> 전체</label>
-            <label><input type="radio" name="liveFilter" checked={liveFilter === 'Y'} onChange={() => setLiveFilter('Y')} /> 사용</label>
-            <label><input type="radio" name="liveFilter" checked={liveFilter === 'N'} onChange={() => setLiveFilter('N')} /> 미사용</label>
-          </span>
+          {/* 2열: PB 전체조회·세부내역 + vcr_st 체크박스(탭1만) */}
+          <PbListOptions liveAll={liveAll} onLiveAll={setLiveAll} detail={detail} onDetail={setDetail} />
           {activeTab === 0 && (
             <>
               <span className="filter-label" style={{ marginLeft: 12 }}>유형:</span>
@@ -667,7 +665,7 @@ export default function VoucherCret({ user, onClose }) {
         {activeTab === 2 && (
           <DataGrid
             menuId={MENU_ID} gridId="dw_3"
-            columns={COLS_MINOR}
+            columns={hideDetail(COLS_MINOR, detail)}
             data={filteredData3}
             onCellChange={handleCellChange3}
             onCellDblClick={(row, rowIdx, col) => handleCellDblClick(row, rowIdx, col, data3, setData3, filteredRef3.current)}

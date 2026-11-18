@@ -4,6 +4,7 @@
  */
 import { useState, useCallback, useRef } from 'react';
 import PageToolbar from './PageToolbar';
+import PbListOptions from './PbListOptions';   // [2026-11-18 PB 대조] '비활성 포함' → PB cbx_live '전체조회'
 import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
@@ -227,14 +228,7 @@ export default function SuserMinorCret({ user, onClose }) {
             </label>
           ))}
         </div>
-        <label className="filter-label" style={{ gap: 4 }}>
-          <input
-            type="checkbox"
-            checked={includeInactive}
-            onChange={e => setIncludeInactive(e.target.checked)}
-          />
-          비활성 포함
-        </label>
+        <PbListOptions liveAll={includeInactive} onLiveAll={setIncludeInactive} />
       </PageToolbar>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>

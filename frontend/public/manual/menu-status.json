@@ -1,10 +1,10 @@
 {
- "generated": "2026-11-17 01:14",
+ "generated": "2026-11-18 05:38",
  "counts": {
   "total": 184,
-  "ok": 118,
+  "ok": 120,
   "phase1": 117,
-  "pages": 115
+  "pages": 117
  },
  "menus": [
   {
@@ -26,7 +26,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_54.html"
+   "page": "screens/m_54.html",
+   "desc": "하루 동안 매장의 판매(영수증) 한 건 한 건을 볼 때",
+   "steps": [
+    "브랜드와 매장을 고릅니다. 둘 다 꼭 골라야 합니다.",
+    "날짜를 고릅니다. 처음에는 오늘입니다.",
+    "조회를 누릅니다.",
+    "취소제외를 고르면 취소된 판매가 빠집니다.",
+    "줄을 두 번 누르면 그 판매의 상품·할인·결제 내역이 나옵니다."
+   ],
+   "shot": "shots/m_54.png"
   },
   {
    "id": "m_bsn_dtl_day",
@@ -37,7 +46,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_dtl_day.html"
+   "page": "screens/m_bsn_dtl_day.html",
+   "desc": "영수증 한 장 안에서 어떤 상품을 팔았는지 줄마다 볼 때",
+   "steps": [
+    "위쪽 탭에서 상품 상세·할인 상세·결제 상세 중 하나를 누릅니다.",
+    "브랜드를 고릅니다. 꼭 골라야 합니다. 할인 상세는 매장도 꼭 골라야 합니다.",
+    "기간을 고릅니다. 처음에는 오늘입니다.",
+    "조회를 누릅니다.",
+    "표에서 오른쪽 버튼을 누르면 엑셀로 저장할 수 있습니다."
+   ],
+   "shot": "shots/m_bsn_dtl_day.png"
   },
   {
    "id": "m_bm_bg_bc_bd_day",
@@ -48,7 +66,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bm_bg_bc_bd_day.html"
+   "page": "screens/m_bm_bg_bc_bd_day.html",
+   "desc": "영수증 한 장 한 장의 주문 · 결제 내역을 한 표에서 볼 때",
+   "steps": [
+    "브랜드 · 매장과 기간을 고릅니다.",
+    "조회를 누릅니다.",
+    "표에서 줄을 누르면 오른쪽에 그 영수증 모양이 나옵니다.",
+    "POS 검색에 포스 이름을 넣으면 그 포스의 영수증만 남습니다."
+   ],
+   "shot": "shots/m_bm_bg_bc_bd_day.png"
   },
   {
    "id": "m_stt_bsn_mst",
@@ -59,7 +85,13 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stt_bsn_mst.html"
+   "page": "screens/m_stt_bsn_mst.html",
+   "desc": "매장이 마감한 날짜별 매출 합계를 볼 때",
+   "steps": [
+    "브랜드 · 매장과 기간을 고릅니다.",
+    "조회를 누릅니다. 매장 · 날짜마다 한 줄씩 나옵니다."
+   ],
+   "shot": "shots/m_stt_bsn_mst.png"
   },
   {
    "id": "m_stt_bsn_gd",
@@ -70,7 +102,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stt_bsn_gd.html"
+   "page": "screens/m_stt_bsn_gd.html",
+   "desc": "어떤 상품이 얼마나 팔렸는지, 매출에서 몇 %인지 볼 때",
+   "steps": [
+    "위쪽 탭을 고릅니다: 상품 분석 · 상품 분류 분석 · 상품 ABC 분석 · 상품 시간대 분석 · 매장별 전체 상품 · 일자별 분류 분석 · 세트상품 분석.",
+    "브랜드를 고릅니다. 꼭 골라야 합니다. 상품 시간대 분석은 매장도 꼭 골라야 합니다.",
+    "기간을 고릅니다. 처음에는 오늘입니다. 필요하면 대분류·중분류·소분류로 좁힙니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다."
+   ],
+   "shot": "shots/m_stt_bsn_gd.png"
   },
   {
    "id": "m_bsn_mst_term_analysis",
@@ -81,7 +121,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_term_analysis.html"
+   "page": "screens/m_bsn_mst_term_analysis.html",
+   "desc": "이번 주·이번 달·올해 매출을 지난 기간과 비교할 때",
+   "steps": [
+    "브랜드·매장을 고릅니다. 매장은 전체로 두어도 됩니다.",
+    "기준일을 고릅니다. 처음에는 오늘입니다. 이 날짜가 들어 있는 주·달·해가 비교 기준이 됩니다.",
+    "위쪽 탭에서 주간 / 월간 / 연간 중 하나를 누릅니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다. 탭 오른쪽에 기준 기간이 나옵니다."
+   ],
+   "shot": "shots/m_bsn_mst_term_analysis.png"
   },
   {
    "id": "m_bsn_mst_month",
@@ -92,7 +140,13 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_month.html"
+   "page": "screens/m_bsn_mst_month.html",
+   "desc": "한 달 매출을 달력 모양으로 볼 때 (월별 매출 분석)",
+   "steps": [
+    "월별 매출 분석 탭은 기준월을, 주간(기간별) 매출 분석 탭은 기간을 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_bsn_mst_month.png"
   },
   {
    "id": "m_bsn_mst_term",
@@ -103,7 +157,14 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_term.html"
+   "page": "screens/m_bsn_mst_term.html",
+   "desc": "고른 기간의 매출을 주 · 요일 · 월 · 분기로 묶어 볼 때",
+   "steps": [
+    "기간을 고르고 보고 싶은 탭(주별 · 요일별 · 월별 · 분기별 매출)을 누릅니다.",
+    "기간순 · 매장순으로 줄 순서를 정합니다. 주별 매출은 주차 시작 요일(일요일 · 월요일)도 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_bsn_mst_term.png"
   },
   {
    "id": "m_stt_bsn_tm",
@@ -114,7 +175,13 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stt_bsn_tm.html"
+   "page": "screens/m_stt_bsn_tm.html",
+   "desc": "시간대마다 매출이 얼마인지 볼 때 (시간대별 매출 분석)",
+   "steps": [
+    "기간을 고릅니다. 매출 분석은 VAT제외 · VAT포함도 고릅니다.",
+    "탭을 고르고 조회를 누릅니다."
+   ],
+   "shot": "shots/m_stt_bsn_tm.png"
   },
   {
    "id": "m_bsn_mst_stbmr",
@@ -125,7 +192,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_stbmr.html"
+   "page": "screens/m_bsn_mst_stbmr.html",
+   "desc": "홀·룸 같은 테이블 분류별로 매출을 볼 때",
+   "steps": [
+    "위쪽 탭에서 보고 싶은 것을 누릅니다: 테이블 분류 / 테이블 / 일자별 분류 합계.",
+    "브랜드·매장·기간을 고릅니다. 테이블 탭은 매장을 하나 골라야 합니다.",
+    "조회를 누릅니다. 탭마다 따로 조회합니다. 다른 탭에 갔다 와도 조회한 내용은 남아 있습니다.",
+    "표 맨 아래에 합계가 나옵니다. 표 안에서 마우스 오른쪽 버튼 → 엑셀 전환을 누르면 엑셀 파일로 저장됩니다."
+   ],
+   "shot": "shots/m_bsn_mst_stbmr.png"
   },
   {
    "id": "m_bsn_ccl_term_analysis",
@@ -136,7 +211,14 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_ccl_term_analysis.html"
+   "page": "screens/m_bsn_ccl_term_analysis.html",
+   "desc": "취소된 주문과 상품을 찾아볼 때",
+   "steps": [
+    "기간을 고르고 보고 싶은 탭을 누릅니다.",
+    "조회를 누릅니다.",
+    "취소 양식 탭은 🖨️ 인쇄로 인쇄할 수 있습니다."
+   ],
+   "shot": "shots/m_bsn_ccl_term_analysis.png"
   },
   {
    "id": "m_bsn_dst_term",
@@ -147,7 +229,15 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_dst_term.html"
+   "page": "screens/m_bsn_dst_term.html",
+   "desc": "어떤 할인을 얼마나 해 줬는지 볼 때",
+   "steps": [
+    "기간을 고르고 탭(할인 분석 · 일간 할인 분석 · 직원할인 · 할인 상품 분석 · 할인 주문 분석)을 누릅니다.",
+    "할인 분석 · 일간 할인 분석 탭은 전체조회 · 서비스만을 고를 수 있습니다. 할인 분석은 매장별 · 전체 합산도 고릅니다.",
+    "조회를 누릅니다.",
+    "할인 분석을 매장별로 본 뒤 줄을 두 번 누르면 오른쪽에 자세한 내역이 나옵니다."
+   ],
+   "shot": "shots/m_bsn_dst_term.png"
   },
   {
    "id": "m_bsn_svc_crg_term_rtv",
@@ -158,7 +248,10 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_svc_crg_term_rtv.html"
+   "page": "screens/m_bsn_svc_crg_term_rtv.html",
+   "desc": "봉사료가 얼마나 팔렸는지 볼 때",
+   "steps": [],
+   "shot": "shots/m_bsn_svc_crg_term_rtv.png"
   },
   {
    "id": "m_stt_bsn_crg_card",
@@ -169,7 +262,14 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stt_bsn_crg_card.html"
+   "page": "screens/m_stt_bsn_crg_card.html",
+   "desc": "카드사마다 결제 금액 · 횟수를 볼 때",
+   "steps": [
+    "기간을 고르고 탭(집계 분석 · 카드사별 세부 내역 · 전체 승인 내역 · 단말기승인 내역 · 단말기승인 월별 금액)을 누릅니다.",
+    "단말기승인 월별 금액 탭은 조회월을 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_stt_bsn_crg_card.png"
   },
   {
    "id": "m_stt_bsn_crg",
@@ -180,7 +280,15 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stt_bsn_crg.html"
+   "page": "screens/m_stt_bsn_crg.html",
+   "desc": "현금·카드·상품권·포인트 등 결제 수단별로 얼마나 받았는지 볼 때",
+   "steps": [
+    "위쪽 탭을 고릅니다: 기간 분석 · 일별 분석 · 온라인 결제 분석 · 현금영수증 조회 · 결제별 면과세 분석 · 판매유형별 결제내역.",
+    "브랜드와 매장을 고릅니다. 일별 분석·온라인 결제 분석·현금영수증 조회·판매유형별 결제내역은 브랜드를 꼭 골라야 합니다. 판매유형별 결제내역은 매장도 꼭 골라야 합니다.",
+    "기간을 고릅니다. 처음에는 오늘입니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_stt_bsn_crg.png"
   },
   {
    "id": "m_bsn_freeform",
@@ -191,7 +299,10 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_freeform.html"
+   "page": "screens/m_bsn_freeform.html",
+   "desc": "하루 또는 기간의 매출·시재·결제·사입·근무를 예전과 같은 일보 양식으로 보고 인쇄할 때",
+   "steps": [],
+   "shot": "shots/m_bsn_freeform.png"
   },
   {
    "id": "m_bsn_mst_shop_term",
@@ -202,7 +313,15 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_shop_term.html"
+   "page": "screens/m_bsn_mst_shop_term.html",
+   "desc": "여러 매장의 매출을 한 표에서 비교할 때",
+   "steps": [
+    "위쪽 탭을 고릅니다: 매장별 매출(기간) · 본사 매출[브랜드] · 매장별 시간대 매출 · 매장별 매출(일) · 일별 합산 매출[브랜드].",
+    "브랜드·매장을 고릅니다. 비워 두면 본사 전체가 나옵니다.",
+    "기간을 고릅니다. 처음에는 오늘입니다. 매장별 매출(일)은 하루만 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_bsn_mst_shop_term.png"
   },
   {
    "id": "m_stt_bsn_mst_shop_day",
@@ -213,7 +332,15 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stt_bsn_mst_shop_day.html"
+   "page": "screens/m_stt_bsn_mst_shop_day.html",
+   "desc": "한 달 동안 매장마다 날짜별 순매출을 한눈에 볼 때",
+   "steps": [
+    "브랜드·매장·조회월을 고릅니다. 처음에는 이번 달입니다. 브랜드를 비워 두면 본사의 모든 브랜드가 나옵니다.",
+    "조회를 누릅니다.",
+    "날짜가 많으면 표를 옆으로 넘겨 봅니다. 매장 칸을 왼쪽에 붙여 두려면 칸 제목에서 마우스 오른쪽 버튼 → 여기까지 고정을 누릅니다.",
+    "표 안에서 마우스 오른쪽 버튼 → 엑셀 전환을 누르면 엑셀 파일로 저장됩니다."
+   ],
+   "shot": "shots/m_stt_bsn_mst_shop_day.png"
   },
   {
    "id": "m_bsn_mst_shop_term_anls",
@@ -224,7 +351,16 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_shop_term_anls.html"
+   "page": "screens/m_bsn_mst_shop_term_anls.html",
+   "desc": "브랜드의 모든 매장 매출을 날짜별로 나란히 비교할 때 (일별순판매현황)",
+   "steps": [
+    "브랜드와 기간을 고릅니다. 모든 매장이 나오므로 매장은 고르지 않습니다.",
+    "제목과 매장 이름을 한글로 볼지 일본어로 볼지 KOR / JPN에서 고릅니다.",
+    "조회를 누릅니다.",
+    "매장이 많으면 표를 옆으로 넘겨 봅니다. 영업일자 칸을 왼쪽에 붙여 두려면 칸 제목에서 마우스 오른쪽 버튼 → 여기까지 고정을 누릅니다.",
+    "표 안에서 마우스 오른쪽 버튼 → 엑셀 전환을 누르면 엑셀 파일로 저장됩니다."
+   ],
+   "shot": "shots/m_bsn_mst_shop_term_anls.png"
   },
   {
    "id": "m_bsn_gap_analisys",
@@ -235,7 +371,15 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_gap_analisys.html"
+   "page": "screens/m_bsn_gap_analisys.html",
+   "desc": "영수증 매출 합계와 마감 매출이 서로 다른 날을 찾을 때",
+   "steps": [
+    "브랜드·매장·분석기간을 고릅니다. 매장은 전체로 두어도 됩니다.",
+    "조회를 누릅니다.",
+    "나온 날짜는 영수증 합계와 마감 금액이 맞지 않는 날입니다. 일 매출 현황이나 마감 매출 분석에서 그날을 살펴보세요.",
+    "아무것도 나오지 않으면 그 기간은 모든 날이 맞는 것입니다."
+   ],
+   "shot": "shots/m_bsn_gap_analisys.png"
   },
   {
    "id": "m_analisis",
@@ -256,7 +400,13 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_all_graph_rtv.html"
+   "page": "screens/m_bsn_all_graph_rtv.html",
+   "desc": "한 매장의 한 달 매출을 그래프로 한눈에 볼 때",
+   "steps": [
+    "매장과 조회월을 고르고 조회를 누릅니다.",
+    "탭(월별 판매 내역 · 시간대 분석 · 상품 분류 분석)을 눌러 그래프와 표를 봅니다."
+   ],
+   "shot": "shots/m_bsn_all_graph_rtv.png"
   },
   {
    "id": "m_bsn_mst_custom_bill_rtv",
@@ -267,7 +417,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_custom_bill_rtv.html"
+   "page": "screens/m_bsn_mst_custom_bill_rtv.html",
+   "desc": "매장·날짜별로 고기를 시킨 영수증과 식사만 시킨 영수증이 몇 장이고 얼마인지 볼 때",
+   "steps": [
+    "브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달(1일~말일)·지난달을 고를 수 있습니다.",
+    "조회를 누릅니다.",
+    "엑셀을 누르면 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_bsn_mst_custom_bill_rtv.png"
   },
   {
    "id": "m_bsn_gd_pcost_cret",
@@ -278,7 +435,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_gd_pcost_cret.html"
+   "page": "screens/m_bsn_gd_pcost_cret.html",
+   "desc": "상품마다 원가와 이익이 얼마인지, 이익률이 몇 %인지 볼 때",
+   "steps": [
+    "위쪽 탭에서 상품 이익률 분석·월별 이익률 분석·요일별 이익률 분석 중 하나를 누릅니다.",
+    "브랜드·매장·기간을 고릅니다. 브랜드는 꼭 골라야 합니다. 기간은 처음에 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "엑셀을 누르면 지금 탭 결과가 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_bsn_gd_pcost_cret.png"
   },
   {
    "id": "m_bsn_voucher_rtv",
@@ -289,7 +454,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_voucher_rtv.html"
+   "page": "screens/m_bsn_voucher_rtv.html",
+   "desc": "손님이 상품권으로 낸 영수증을 매장별로 볼 때 (매장별 회수 내역)",
+   "steps": [
+    "본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일부터 오늘까지입니다. 목록에서 오늘 · 어제 · 이번달 · 지난달을 고를 수도 있습니다.",
+    "보고 싶은 탭을 누르고 조회를 누릅니다. 누른 탭만 조회됩니다.",
+    "엑셀로 받으려면 엑셀을 누릅니다."
+   ],
+   "shot": "shots/m_bsn_voucher_rtv.png"
   },
   {
    "id": "m_bsn_gd_mng_rtv",
@@ -300,7 +473,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_gd_mng_rtv.html"
+   "page": "screens/m_bsn_gd_mng_rtv.html",
+   "desc": "상품 분류마다 매출과 수량을 볼 때",
+   "steps": [
+    "브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "조회를 누릅니다.",
+    "엑셀을 누르면 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_bsn_gd_mng_rtv.png"
   },
   {
    "id": "m_bsn_mlt_rtv",
@@ -311,7 +491,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mlt_rtv.html"
+   "page": "screens/m_bsn_mlt_rtv.html",
+   "desc": "식권으로 계산한 주문의 상품 · 수량 · 금액을 볼 때 (식권사용내역(상세))",
+   "steps": [
+    "본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.",
+    "상세 · 집계 탭은 기간을 고릅니다. 처음에는 이번 달 1일부터 오늘까지입니다. 월 내역 합계 탭은 월 선택에서 달을 고릅니다.",
+    "보고 싶은 탭을 누르고 조회를 누릅니다. 누른 탭만 조회됩니다.",
+    "한 가지 식권만 보려면 식권에서 고릅니다. 조회한 뒤에 골라도 바로 걸러집니다."
+   ],
+   "shot": "shots/m_bsn_mlt_rtv.png"
   },
   {
    "id": "m_prepaid_card_rtv",
@@ -322,7 +510,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_prepaid_card_rtv.html"
+   "page": "screens/m_prepaid_card_rtv.html",
+   "desc": "선불카드로 계산한 영수증을 볼 때 (사용 세부 내역)",
+   "steps": [
+    "본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.",
+    "기간을 고르고, 보고 싶은 탭을 누른 뒤 조회를 누릅니다.",
+    "카드 한 장만 보려면 PP카드 검색에 카드번호를 넣습니다.",
+    "적립 세부 내역은 승인여부(전체 · 승인 · 미승인), 결제수단(현금 · 카드 · 온라인), 시간대로 거를 수 있습니다."
+   ],
+   "shot": "shots/m_prepaid_card_rtv.png"
   },
   {
    "id": "m_bsn_rct_event_rtv",
@@ -333,7 +529,12 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_rct_event_rtv.html"
+   "page": "screens/m_bsn_rct_event_rtv.html",
+   "desc": "영수증 이벤트 정보가 붙은 주문의 상품을 볼 때",
+   "steps": [
+    "기간을 고르고 조회를 누릅니다."
+   ],
+   "shot": "shots/m_bsn_rct_event_rtv.png"
   },
   {
    "id": "m_kakao_bsn_crg_rtv",
@@ -344,7 +545,14 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_kakao_bsn_crg_rtv.html"
+   "page": "screens/m_kakao_bsn_crg_rtv.html",
+   "desc": "카카오톡 선물하기 상품권 · 금액권으로 받은 결제를 매장별로 합쳐 볼 때 (매장별 합계)",
+   "steps": [
+    "본사를 고르고 기간을 고릅니다.",
+    "보고 싶은 탭을 누르고 조회를 누릅니다.",
+    "세부내역은 위쪽 전체 · 정상 · 취소로 거를 수 있습니다. 처음에는 정상 결제만 보입니다."
+   ],
+   "shot": "shots/m_kakao_bsn_crg_rtv.png"
   },
   {
    "id": "m_kakao_pay_bsn_crg_rtv",
@@ -355,7 +563,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_kakao_pay_bsn_crg_rtv.html"
+   "page": "screens/m_kakao_pay_bsn_crg_rtv.html",
+   "desc": "기간 동안 카카오페이로 결제·취소된 금액과 건수를 매장별로 볼 때 (매장별 합계)",
+   "steps": [
+    "브랜드·매장을 고릅니다. 비워 두면 본사의 모든 브랜드·매장이 나옵니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘 · 어제 · 이번달 · 지난달을 고를 수도 있습니다.",
+    "보고 싶은 탭을 누르고 조회를 누릅니다. 조회는 지금 보고 있는 탭만 합니다.",
+    "세부내역 탭에서는 위쪽 전체 · 승인 · 취소를 골라 그 줄만 볼 수 있습니다."
+   ],
+   "shot": "shots/m_kakao_pay_bsn_crg_rtv.png"
   },
   {
    "id": "m_customer_style_rtv",
@@ -366,7 +582,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_style_rtv.html"
+   "page": "screens/m_customer_style_rtv.html",
+   "desc": "포스에서 고른 손님 유형(가족·회식 등)별로 방문과 매출을 볼 때",
+   "steps": [
+    "위쪽 탭에서 방문 유형 분석 또는 구매 상품 분석을 누릅니다.",
+    "브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·올해·이번달·지난달을 고를 수 있습니다.",
+    "구매 상품 분석은 매장을 하나 고르고, 방문 유형도 고릅니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "엑셀을 누르면 지금 탭 결과가 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_customer_style_rtv.png"
   },
   {
    "id": "m_sv_visit_entry_rtv",
@@ -377,7 +602,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_sv_visit_entry_rtv.html"
+   "page": "screens/m_sv_visit_entry_rtv.html",
+   "desc": "슈퍼바이저가 언제 어느 매장에 갔다 왔는지, 얼마나 머물렀는지 볼 때",
+   "steps": [
+    "브랜드·매장·기간을 고릅니다. 브랜드를 비워 두면 본사의 모든 매장이 나옵니다. 기간은 처음에 이번 달 1일 ~ 오늘입니다.",
+    "조회를 누릅니다.",
+    "특정 사람만 보려면 이름 검색 칸에 이름을 넣습니다. 넣는 즉시 걸러집니다. 앞에 ! 를 붙이면(예: !김) 그 이름을 빼고 보여 줍니다.",
+    "엑셀을 누르면 지금 보이는 줄만 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_sv_visit_entry_rtv.png"
   },
   {
    "id": "m_bsn_goods_bom_rtv",
@@ -388,7 +621,16 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_goods_bom_rtv.html"
+   "page": "screens/m_bsn_goods_bom_rtv.html",
+   "desc": "상품을 팔면서 재료가 얼마나 들어갔고, 원가와 이익이 얼마인지 볼 때",
+   "steps": [
+    "위쪽 탭에서 상품 - 재료내역 또는 재료 - 상품내역을 누릅니다.",
+    "브랜드·매장·기간을 고릅니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "상품 - 재료내역 탭에서는 품목명 검색 칸에 상품 이름을 넣어 거를 수 있습니다.",
+    "엑셀을 누르면 지금 탭 결과가 엑셀로 저장됩니다. 상품·재료가 한 줄씩 펼쳐진 자료입니다."
+   ],
+   "shot": "shots/m_bsn_goods_bom_rtv.png"
   },
   {
    "id": "m_경영관리",
@@ -409,7 +651,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_mst_term_avg_rpt.html"
+   "page": "screens/m_bsn_mst_term_avg_rpt.html",
+   "desc": "매장마다 하루 평균 매출, 빌수·객수, 인건비·구매비 비율을 한 장으로 볼 때",
+   "steps": [
+    "브랜드·매장을 고릅니다. 브랜드를 비우면 모든 브랜드가 나옵니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘·어제·이번달·지난달도 고를 수 있습니다.",
+    "조회를 누릅니다.",
+    "인쇄를 누르면 보고서만 인쇄됩니다. 엑셀을 누르면 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_bsn_mst_term_avg_rpt.png"
   },
   {
    "id": "m_sorder_bsn_mst_mix_rpt",
@@ -420,7 +670,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_sorder_bsn_mst_mix_rpt.html"
+   "page": "screens/m_sorder_bsn_mst_mix_rpt.html",
+   "desc": "매장마다 매출에 비해 매입(발주)·비용을 얼마나 썼는지 볼 때",
+   "steps": [
+    "브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 이번 달 1일 ~ 어제이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "중분류 또는 소분류를 고릅니다. 바꾸면 표가 비워지니 다시 조회하세요.",
+    "조회를 누릅니다.",
+    "표 안에서 마우스 오른쪽 버튼 → 엑셀 전환을 누르면 엑셀 파일로 저장됩니다."
+   ],
+   "shot": "shots/m_sorder_bsn_mst_mix_rpt.png"
   },
   {
    "id": "m_bsn_target_cret",
@@ -431,7 +689,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_target_cret.html"
+   "page": "screens/m_bsn_target_cret.html",
+   "desc": "매장의 월별 매출을 지난 2년과 그래프로 비교하고, 목표를 얼마나 채웠는지 볼 때",
+   "steps": [
+    "브랜드와 매장을 고릅니다. 매장은 꼭 골라야 합니다.",
+    "연도를 고릅니다. 처음에는 올해가 골라져 있습니다.",
+    "매출 · 자재 · 인건비 · 소모품 중 하나를 고릅니다. 바꾸면 보고서가 비워집니다.",
+    "조회를 누릅니다.",
+    "인쇄를 누르면 보고서만 인쇄됩니다. 소모품일 때는 도움말로 항목 설명을 볼 수 있습니다."
+   ],
+   "shot": "shots/m_bsn_target_cret.png"
   },
   {
    "id": "m_main_expense_rtv",
@@ -442,7 +709,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_main_expense_rtv.html"
+   "page": "screens/m_main_expense_rtv.html",
+   "desc": "매장의 관리비·전기료·가스료·수도료를 달마다 그래프로 보고 작년과 비교할 때",
+   "steps": [
+    "브랜드와 매장을 고릅니다. 둘 다 꼭 골라야 합니다.",
+    "연도를 고릅니다. 처음에는 올해가 골라져 있습니다.",
+    "조회를 누릅니다.",
+    "인쇄를 누르면 보고서만 인쇄됩니다."
+   ],
+   "shot": "shots/m_main_expense_rtv.png"
   },
   {
    "id": "m_suser_salary_rtv",
@@ -453,7 +728,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suser_salary_rtv.html"
+   "page": "screens/m_suser_salary_rtv.html",
+   "desc": "한 매장의 날짜별 매출액·인건비·인건비율·운용인원·고객수를 한눈에 볼 때",
+   "steps": [
+    "위쪽 인건비 내역 탭을 고릅니다.",
+    "브랜드와 매장을 고릅니다. 둘 다 꼭 골라야 합니다.",
+    "기간을 고릅니다. 시작일과 끝일은 같은 달이어야 합니다. 처음에는 이번 달 1일 ~ 어제로 되어 있습니다.",
+    "조회를 누릅니다. 날짜마다 칸이 하나씩 생깁니다. 칸 제목은 '월/일'과 요일입니다(일요일 빨강, 토요일 파랑).",
+    "위쪽 매출액 · 인건비율 · 인건비 · 운용인원 · 접객현황 · 효율성 체크를 끄면 그 묶음 줄이 숨겨집니다."
+   ],
+   "shot": "shots/m_suser_salary_rtv.png"
   },
   {
    "id": "m_shop_money_rtv",
@@ -464,7 +748,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shop_money_rtv.html"
+   "page": "screens/m_shop_money_rtv.html",
+   "desc": "매장 현금이 날마다 얼마 들어오고 나갔는지(현금흐름) 볼 때",
+   "steps": [
+    "매장을 고릅니다. 전체로 두면 모든 매장이 나옵니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일 ~ 어제입니다.",
+    "일자별(날마다 한 줄) 또는 합계(매장마다 한 줄)를 고릅니다. 바꾸면 표가 비워집니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_shop_money_rtv.png"
   },
   {
    "id": "m_shop_bankbook_rtv",
@@ -475,7 +767,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shop_bankbook_rtv.html"
+   "page": "screens/m_shop_bankbook_rtv.html",
+   "desc": "매장 통장에 들어오고 나간 거래를 한 줄씩 볼 때",
+   "steps": [
+    "매장을 고릅니다. 전체로 두면 내가 볼 수 있는 모든 매장이 나옵니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다.",
+    "조회를 누릅니다.",
+    "표 위 칸에 글자를 넣으면 그 글자가 든 줄만 남습니다. 예: 거래내역 칸에 '한국전력'.",
+    "입금액·출금액 칸은 금액이 똑같은 줄만 남깁니다. 숫자만 넣습니다."
+   ],
+   "shot": "shots/m_shop_bankbook_rtv.png"
   },
   {
    "id": "m_card_loan_compare",
@@ -486,7 +787,14 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_card_loan_compare.html"
+   "page": "screens/m_card_loan_compare.html",
+   "desc": "POS 에서 승인된 카드 금액과 카드사가 실제로 넣어 준 금액이 맞는지 날마다 확인할 때",
+   "steps": [
+    "브랜드와 매장을 고릅니다. 브랜드는 꼭 골라야 합니다.",
+    "기간을 고릅니다. 한 번에 한 달(31일)까지 볼 수 있습니다. 처음에는 이번 달 1일 ~ 오늘입니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_card_loan_compare.png"
   },
   {
    "id": "m_department_entry_cret",
@@ -497,7 +805,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_department_entry_cret.html"
+   "page": "screens/m_department_entry_cret.html",
+   "desc": "올라온 기안(지출 요청)을 날짜·부서·업체별로 찾아볼 때",
+   "steps": [
+    "위쪽 조회 탭을 고릅니다.",
+    "기간을 고릅니다. 기안을 올린 날짜 기준입니다.",
+    "조회를 누릅니다.",
+    "필요하면 위쪽 칸으로 거릅니다. 부서·업체·기안요청자·회계팀검토·자금팀확정·등록방법 등을 바꾸면 표가 바로 바뀝니다."
+   ],
+   "shot": "shots/m_department_entry_cret.png"
   },
   {
    "id": "m_etax_cret",
@@ -508,7 +824,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_etax_cret.html"
+   "page": "screens/m_etax_cret.html",
+   "desc": "홈택스에서 받은 한 달 치 전자계산서를 올릴 때 (계산서 등록 탭)",
+   "steps": [
+    "이 탭은 입출금 관리자만 열 수 있습니다.",
+    "본사와 작성일자(월)를 고릅니다. 고른 달의 계산서만 올릴 수 있습니다.",
+    "처음이면 엑셀형식 다운로드로 빈 양식을 받습니다. 홈택스 자료를 양식의 칸 순서대로 붙여 넣습니다. 첫 줄(제목줄)은 읽지 않습니다.",
+    "엑셀등록을 누르고 파일을 고릅니다. 표에 올라온 줄과 처리건수를 확인합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_etax_cret.png"
   },
   {
    "id": "m_shop_lease_cret",
@@ -519,7 +844,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_if_unierp",
@@ -530,7 +856,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_if_unierp.html"
+   "page": "screens/m_if_unierp.html",
+   "desc": "회계 프로그램(UNIERP)에 올릴 매출 · 근태 · 영업일보 자료를 기간별로 볼 때",
+   "steps": [
+    "본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.",
+    "기간을 고릅니다. 처음에는 7일 전부터 오늘까지입니다. 목록에서 오늘 · 어제 · 이번달 · 지난달을 고를 수도 있습니다.",
+    "보고 싶은 탭(매출현황(결제) · 근태관리 · 영업일보)을 누르고 조회를 누릅니다. 누른 탭만 조회됩니다.",
+    "회계 프로그램에 올릴 파일이 필요하면 엑셀을 누릅니다. 표에서 오른쪽 버튼 → 엑셀 전환으로도 받을 수 있습니다."
+   ],
+   "shot": "shots/m_if_unierp.png"
   },
   {
    "id": "m_if_duzon",
@@ -541,7 +875,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_if_duzon.html"
+   "page": "screens/m_if_duzon.html",
+   "desc": "회계 프로그램(더존)에 올릴 출고 자료를 기간별로 볼 때",
+   "steps": [
+    "본사를 고릅니다. 꼭 골라야 합니다. 브랜드 · 매장은 비워 두면 전체입니다.",
+    "기간을 고릅니다. 처음에는 7일 전부터 오늘까지입니다. 목록에서 오늘 · 어제 · 이번달 · 지난달을 고를 수도 있습니다.",
+    "보고 싶은 탭(출고현황(헤더) · 출고현황(디테일))을 누르고 조회를 누릅니다. 누른 탭만 조회됩니다.",
+    "회계 프로그램에 올릴 파일이 필요하면 엑셀을 누릅니다. 표에서 오른쪽 버튼 → 엑셀 전환으로도 받을 수 있습니다."
+   ],
+   "shot": "shots/m_if_duzon.png"
   },
   {
    "id": "m_new_trader_goods_hq_cret_iii",
@@ -552,7 +894,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_add_info_cret",
@@ -563,7 +906,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_newsorder",
@@ -584,7 +928,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_42",
@@ -595,7 +940,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_44",
@@ -606,7 +952,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_45",
@@ -617,7 +964,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_pbox_cret",
@@ -628,7 +976,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_47",
@@ -639,7 +988,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_49",
@@ -650,7 +1000,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_50",
@@ -661,7 +1012,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_48",
@@ -672,7 +1024,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_51",
@@ -683,7 +1036,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_52",
@@ -694,7 +1048,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_deposit_cret0",
@@ -705,7 +1060,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_deposit_rtv",
@@ -716,7 +1072,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_deposit_rtv_shop",
@@ -727,7 +1084,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_deposit_settle0",
@@ -738,7 +1096,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_deposit_rtv_shop_month",
@@ -749,7 +1108,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_new_trader_goods_cret",
@@ -760,7 +1120,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_58",
@@ -771,7 +1132,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_60",
@@ -782,7 +1144,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_59",
@@ -793,7 +1156,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_new_trader_goods_only_cret",
@@ -804,7 +1168,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_61",
@@ -815,7 +1180,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_env_shop_cret",
@@ -826,7 +1192,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_sorder",
@@ -847,7 +1214,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_62",
@@ -858,7 +1226,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_65",
@@ -869,7 +1238,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_66",
@@ -880,7 +1250,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_업체별일괄입고",
@@ -891,7 +1262,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_74",
@@ -902,7 +1274,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_75",
@@ -913,7 +1286,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_76",
@@ -924,7 +1298,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_77",
@@ -935,7 +1310,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_78",
@@ -946,7 +1322,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_79",
@@ -957,7 +1334,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_83",
@@ -968,7 +1346,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_89",
@@ -979,7 +1358,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_90",
@@ -990,7 +1370,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_92",
@@ -1001,7 +1382,8 @@
    "grp": 5,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_sorder_env_trd_cret",
@@ -1012,7 +1394,8 @@
    "grp": 6,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_cs_mng",
@@ -1033,7 +1416,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_cret_rtv.html"
+   "page": "screens/m_customer_cret_rtv.html",
+   "desc": "기간 동안 새로 가입한 고객 목록을 볼 때",
+   "steps": [
+    "위쪽 탭에서 가입 고객 조회 또는 매장별 가입 현황을 누릅니다.",
+    "브랜드·매장·가입일 기간을 고릅니다. 기간은 처음에 올해 1월 1일 ~ 오늘이고, 목록에서 오늘·올해·이번달·지난달을 고를 수 있습니다.",
+    "가입 고객 조회 탭에서는 고객 분류와 전체 / 가입 / 탈퇴도 고를 수 있습니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "엑셀을 누르면 지금 탭 결과가 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_customer_cret_rtv.png"
   },
   {
    "id": "m_customer_bsn_goods_rtv",
@@ -1044,7 +1436,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_bsn_goods_rtv.html"
+   "page": "screens/m_customer_bsn_goods_rtv.html",
+   "desc": "고객 한 명이 언제 와서 얼마를 쓰고 포인트를 얼마나 쌓았는지 볼 때",
+   "steps": [
+    "브랜드·매장을 고릅니다.",
+    "왼쪽 위에서 고객 분류를 고르거나 고객명·전화번호 일부를 넣습니다.",
+    "Enter 를 누르거나 조회를 누르면 왼쪽에 고객 목록이 나옵니다. 한 명만 나오면 바로 골라집니다.",
+    "왼쪽 목록에서 고객을 누르면 오른쪽에 구매 내역이 나옵니다.",
+    "구매 상품 합계 탭은 기간을 고르고 기간 조회를 누릅니다. 처음 기간은 오늘입니다."
+   ],
+   "shot": "shots/m_customer_bsn_goods_rtv.png"
   },
   {
    "id": "m_customer_shop_rtv",
@@ -1055,7 +1456,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_shop_rtv.html"
+   "page": "screens/m_customer_shop_rtv.html",
+   "desc": "기간 동안 회원 고객이 몇 번 와서 얼마를 썼는지 고객별·매장별·날짜별로 볼 때",
+   "steps": [
+    "위쪽 탭에서 보고 싶은 것을 누릅니다: 고객별 방문 내역 / 방문 세부 내역 / 매장별 방문 내역 / 일자별 합산 내역.",
+    "브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "고객관리 권한이 있는 계정은 엑셀을 눌러 엑셀로 저장할 수 있습니다."
+   ],
+   "shot": "shots/m_customer_shop_rtv.png"
   },
   {
    "id": "m_customer_use_style_rtv",
@@ -1066,7 +1475,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_use_style_rtv.html"
+   "page": "screens/m_customer_use_style_rtv.html",
+   "desc": "기간 동안 고객에게 포인트를 쌓아 주거나 쓴 내역을 이벤트 이름별로 볼 때",
+   "steps": [
+    "브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 이번 달 1일 ~ 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "조회를 누릅니다.",
+    "엑셀을 누르면 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_customer_use_style_rtv.png"
   },
   {
    "id": "m_customer_mng_rtv",
@@ -1077,7 +1493,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_mng_rtv.html"
+   "page": "screens/m_customer_mng_rtv.html",
+   "desc": "이번 달(또는 고른 달)에 사라질 포인트가 있는 고객을 볼 때",
+   "steps": [
+    "브랜드·매장·조회월을 고릅니다. 조회월은 처음에 이번 달입니다.",
+    "필요하면 고객명·전화번호·고객ID 일부를 넣습니다. 앞에 ! 를 붙이면(예: !김) 그 글자가 든 고객을 빼고 봅니다.",
+    "전체 / 가입 / 탈퇴를 고르고, 가입한 날로 거르려면 가입일에 체크하고 기간을 고릅니다.",
+    "조회를 누릅니다. 검색어를 바꾼 뒤에는 Enter 나 조회를 다시 눌러야 적용됩니다.",
+    "엑셀을 누르면 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_customer_mng_rtv.png"
   },
   {
    "id": "m_customer_shop_tick_rtv",
@@ -1088,7 +1513,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_shop_tick_rtv.html"
+   "page": "screens/m_customer_shop_tick_rtv.html",
+   "desc": "고객 외상(미수)과 미리 받은 돈(선수)이 얼마나 남았는지 볼 때",
+   "steps": [
+    "위쪽 탭에서 보고 싶은 것을 누릅니다.",
+    "브랜드·매장·기간을 고릅니다. 매장은 전체로 두어도 됩니다. 기간은 처음에 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다. 월별 내역 탭은 조회월을 고릅니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "미수 세부 내역에서 줄 끝의 내역보기를 누르면 그 미수의 입금·이관 내역이 창으로 열립니다.",
+    "엑셀을 누르면 지금 탭 결과가 엑셀로 저장됩니다. 월별 내역은 표 안에서 마우스 오른쪽 버튼 → 엑셀 전환."
+   ],
+   "shot": "shots/m_customer_shop_tick_rtv.png"
   },
   {
    "id": "m_customer_cret",
@@ -1099,7 +1533,13 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_cret.html"
+   "page": "screens/m_customer_cret.html",
+   "desc": "고객을 찾아보거나 정보를 고칠 때 (고객 목록)",
+   "steps": [
+    "분류 · 전체 · 가입 · 탈퇴를 고르고, 고객명 · 전화번호 · 고객ID 중 아는 것을 넣습니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_customer_cret.png"
   },
   {
    "id": "m_customer_tick_rtv",
@@ -1110,7 +1550,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_tick_rtv.html"
+   "page": "screens/m_customer_tick_rtv.html",
+   "desc": "고객 한 명의 외상(미수)과 미리 받은 돈(선수)이 언제 생기고 언제 들어왔는지 볼 때",
+   "steps": [
+    "브랜드·매장을 고릅니다.",
+    "위쪽 기간을 고릅니다. 처음에는 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다. 두 탭에 같이 쓰입니다.",
+    "왼쪽 위에서 고객 분류를 고르거나 고객명·전화번호 일부를 넣습니다.",
+    "Enter 를 누르거나 조회를 누르면 왼쪽에 고객 목록이 나옵니다. 한 명만 나오면 바로 골라집니다.",
+    "왼쪽 목록에서 고객을 누르면 오른쪽에 내역이 나옵니다."
+   ],
+   "shot": "shots/m_customer_tick_rtv.png"
   },
   {
    "id": "m_customer_minor_cret",
@@ -1121,7 +1570,14 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_minor_cret.html"
+   "page": "screens/m_customer_minor_cret.html",
+   "desc": "고객 등급(분류)을 만들고 적립율 · 가입 포인트 등을 정할 때",
+   "steps": [
+    "조회를 누릅니다. 전체조회를 체크하면 사용 안 하는 분류도 보입니다. 세부내역을 켜면 Memo·등록/수정 칸이 보입니다.",
+    "신규를 누르고 고객 분류명을 넣습니다. 이름은 꼭 넣어야 합니다. ID 는 비워 두면 저장할 때 자동으로 붙습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_customer_minor_cret.png"
   },
   {
    "id": "m_customer_shop_pnt_rtv",
@@ -1132,7 +1588,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_shop_pnt_rtv.html"
+   "page": "screens/m_customer_shop_pnt_rtv.html",
+   "desc": "매장·고객별로 포인트를 얼마나 쌓고 썼는지 볼 때",
+   "steps": [
+    "위쪽 탭에서 보고 싶은 것을 누릅니다.",
+    "브랜드·매장·기간을 고릅니다. 브랜드를 비우면 본사 전체가 나옵니다. 기간은 처음에 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "포인트 건별 내역·매장 고객별 합산 내역 탭은 아래쪽 검색 칸에 넣어 거를 수 있습니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다.",
+    "엑셀을 누르면 지금 탭 결과가 엑셀로 저장됩니다."
+   ],
+   "shot": "shots/m_customer_shop_pnt_rtv.png"
   },
   {
    "id": "m_customer_base_mng",
@@ -1143,7 +1608,16 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_base_mng.html"
+   "page": "screens/m_customer_base_mng.html",
+   "desc": "고객 포인트를 주거나 쓰는 원인(예: 생일 적립, 이벤트 적립)을 만들거나 고칠 때",
+   "steps": [
+    "화면을 열면 본사의 포인트 원인이 나옵니다. 다시 보려면 조회를 누릅니다.",
+    "새로 만들려면 신규를 누릅니다. 표 맨 아래에 줄이 생깁니다.",
+    "명칭은 꼭 넣어야 합니다. 유형(이벤트적립·포인트사용), 포인트, 순서, Memo도 넣을 수 있습니다.",
+    "저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누른 뒤 확인합니다."
+   ],
+   "shot": "shots/m_customer_base_mng.png"
   },
   {
    "id": "m_customer_pnt_rtv",
@@ -1154,7 +1628,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_pnt_rtv.html"
+   "page": "screens/m_customer_pnt_rtv.html",
+   "desc": "고객 한 명의 포인트가 언제 쌓이고 쓰였는지 처음부터 모두 볼 때",
+   "steps": [
+    "브랜드·매장을 고릅니다.",
+    "왼쪽 위에서 고객 분류를 고르거나 고객명·전화번호 일부를 넣습니다.",
+    "고객ID 일부로 찾을 수도 있고, 전체 · 가입 · 탈퇴를 골라 거를 수 있습니다. 라디오는 누르는 즉시 다시 찾습니다.",
+    "Enter 를 누르거나 조회를 누르면 왼쪽에 고객 목록이 나옵니다. 한 명만 나오면 바로 골라집니다.",
+    "왼쪽 목록에서 고객을 누르면 오른쪽에 내역이 나옵니다."
+   ],
+   "shot": "shots/m_customer_pnt_rtv.png"
   },
   {
    "id": "m_sms",
@@ -1165,7 +1648,16 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_sms.html"
+   "page": "screens/m_sms.html",
+   "desc": "고객에게 문자를 보낼 때 (SMS 발송)",
+   "steps": [
+    "SMS 환경등록 탭을 누릅니다.",
+    "매장코드, ID, Password를 넣고 검증을 누릅니다.",
+    "'정상적으로 검증 되었습니다' 가 나오면 단가와 사용가능금액이 보입니다.",
+    "발신자 전화번호를 넣습니다. 꼭 넣어야 합니다. 문자 발송 매장명도 넣습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_sms.png"
   },
   {
    "id": "m_eps_mng",
@@ -1186,7 +1678,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_expense_entry_day.html"
+   "page": "screens/m_expense_entry_day.html",
+   "desc": "매장에 들어오고 나간 돈을 한 건씩 날짜 순으로 볼 때",
+   "steps": [
+    "브랜드와 매장을 고릅니다. 매장은 꼭 하나를 골라야 합니다.",
+    "기간을 고릅니다. 처음에는 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "전체 · 입금 · 출금 중 하나를 고릅니다.",
+    "지운 내역까지 보려면 전체조회를 체크합니다.",
+    "조회를 누릅니다. 고른 것을 바꾼 뒤에는 다시 조회를 누릅니다."
+   ],
+   "shot": "shots/m_expense_entry_day.png"
   },
   {
    "id": "m_expense_entry_shop_rtv",
@@ -1197,7 +1698,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_expense_entry_shop_rtv.html"
+   "page": "screens/m_expense_entry_shop_rtv.html",
+   "desc": "여러 매장의 입금·출금을 계정별·일자별로 모아 볼 때",
+   "steps": [
+    "위쪽 탭을 고릅니다: 계정별 · 일자별 · 매장별 세부 내역 · 결제내역 · 미등록 통장 내역.",
+    "브랜드·매장을 고릅니다. 비워 두면 본사 전체가 나옵니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 전체·입금·출금으로 좁힐 수 있습니다.",
+    "지운 입출금까지 보려면 전체조회를 켭니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_expense_entry_shop_rtv.png"
   },
   {
    "id": "m_expense_entry_cret",
@@ -1208,7 +1718,15 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_expense_entry_cret.html"
+   "page": "screens/m_expense_entry_cret.html",
+   "desc": "매장에서 하루 동안 쓴 돈(출금)이나 들어온 돈(입금)을 적을 때",
+   "steps": [
+    "브랜드와 매장, 날짜를 고릅니다. 날짜를 바꾸면 그날 내역이 바로 나옵니다. 내역을 새로 쓰려면 매장을 꼭 골라야 합니다.",
+    "왼쪽 지출/수입 명칭 목록에서 계정을 두 번 누릅니다(더블클릭). 오른쪽 표에 새 줄이 생깁니다. 위쪽 분류 칸(!분류 선택!)을 고르면 그 분류의 계정만 보입니다.",
+    "새 줄에 내역·증빙유형·결제 유형·금액 등을 넣습니다. 내역과 금액은 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_expense_entry_cret.png"
   },
   {
    "id": "m_expense_entry",
@@ -1219,7 +1737,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_expense_entry.html"
+   "page": "screens/m_expense_entry.html",
+   "desc": "기간 동안 계정별·날짜별로 입금과 출금이 얼마인지 합계로 볼 때",
+   "steps": [
+    "위쪽 탭에서 계정별 또는 일자별을 누릅니다.",
+    "브랜드와 매장을 고릅니다. 매장은 꼭 하나를 골라야 합니다.",
+    "기간을 고릅니다. 처음에는 오늘이고, 목록에서 오늘·어제·이번달·지난달을 고를 수 있습니다.",
+    "전체 · 입금 · 출금 중 하나를 고릅니다.",
+    "조회를 누릅니다. 지금 보고 있는 탭만 조회합니다."
+   ],
+   "shot": "shots/m_expense_entry.png"
   },
   {
    "id": "m_so_goods_pre_cret",
@@ -1230,7 +1757,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_expense_cret",
@@ -1241,7 +1769,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_expense_cret.html"
+   "page": "screens/m_expense_cret.html",
+   "desc": "입출금 내역에 쓸 계정(예: 식자재, 공과금)과 분류를 만들 때",
+   "steps": [
+    "조회를 누릅니다. 왼쪽은 분류, 오른쪽은 계정입니다. 전체조회를 끄면 사용 중인 것만 보입니다. 세부내역을 켜면 메모·등록/수정 칸이 보입니다.",
+    "+ 추가 또는 신규으로 줄을 더하고 분류명 · 계정명을 넣습니다. 계정은 분류를 꼭 골라야 합니다.",
+    "저장을 누릅니다.",
+    "처음 쓸 때는 기본마스터 불러오기로 기본 계정을 한 번에 가져온 뒤 저장할 수 있습니다."
+   ],
+   "shot": "shots/m_expense_cret.png"
   },
   {
    "id": "m_repair_entry_cret",
@@ -1252,7 +1788,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_expense_minor_cret",
@@ -1263,7 +1800,14 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_expense_minor_cret.html"
+   "page": "screens/m_expense_minor_cret.html",
+   "desc": "입출금 계정을 묶는 분류를 만들 때",
+   "steps": [
+    "브랜드를 고르고 조회를 누릅니다. 전체조회를 끄면 사용 중인 것만 보입니다. 세부내역을 켜면 메모·등록/수정 칸이 보입니다.",
+    "왼쪽 분류 표에서 + 추가로 줄을 더하고 분류명을 넣습니다. 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_expense_minor_cret.png"
   },
   {
    "id": "m_repair_goods_cret",
@@ -1274,7 +1818,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_suser_work",
@@ -1295,7 +1840,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suw_rtv_term_all.html"
+   "page": "screens/m_suw_rtv_term_all.html",
+   "desc": "고른 기간 동안 직원마다 며칠 · 몇 시간 일했는지 한 줄로 볼 때",
+   "steps": [
+    "브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, 매장명 칸으로 구분됩니다.",
+    "기간을 고르고, 필요하면 직원분류 · 직원을 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_suw_rtv_term_all.png"
   },
   {
    "id": "m_suw_rtv_term",
@@ -1306,7 +1858,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suw_rtv_term.html"
+   "page": "screens/m_suw_rtv_term.html",
+   "desc": "직원의 날짜별 출퇴근 기록을 보고 지각 · 조퇴 · 결근을 고칠 때",
+   "steps": [
+    "브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, 매장명 칸으로 구분됩니다.",
+    "기간을 고르고, 필요하면 직원분류 · 직원을 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_suw_rtv_term.png"
   },
   {
    "id": "m_suw_rtv_day",
@@ -1317,7 +1876,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suw_rtv_day.html"
+   "page": "screens/m_suw_rtv_day.html",
+   "desc": "고른 기간의 출퇴근 기록을 날짜별로 보고 고칠 때",
+   "steps": [
+    "브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, 매장명 칸으로 구분됩니다.",
+    "기간을 고르고, 필요하면 직원분류 · 직원을 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_suw_rtv_day.png"
   },
   {
    "id": "m_suw_expense_cret",
@@ -1328,7 +1894,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suw_expense_cret.html"
+   "page": "screens/m_suw_expense_cret.html",
+   "desc": "일용직 근무자에게 준 일당을 날짜별로 확인할 때",
+   "steps": [
+    "브랜드를 고릅니다. 꼭 골라야 합니다. 매장은 전체로 두어도 됩니다.",
+    "기간을 고릅니다. 처음에는 이번 달 1일 ~ 오늘입니다. 목록에서 오늘·어제·이번달·지난달도 고를 수 있습니다.",
+    "정상(처음 값)·취소·전체 중 하나를 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_suw_expense_cret.png"
   },
   {
    "id": "m_sua_cret",
@@ -1339,7 +1913,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_sua_cret.html"
+   "page": "screens/m_sua_cret.html",
+   "desc": "일용직 근무자를 등록하거나 정보를 고칠 때",
+   "steps": [
+    "일용직 등록 탭에서 매장을 고르고 조회를 누릅니다.",
+    "새로 등록하려면 신규를 누릅니다. 매장을 꼭 골라야 합니다.",
+    "이름과 근무구분은 꼭 넣어야 합니다. 주민번호·전화·은행·계좌·예금주·기본금액·기본근무시간·주소도 넣을 수 있습니다.",
+    "저장을 누릅니다. ID 를 비워 두면 A00001, A00002 … 로 정해집니다.",
+    "그만둔 사람은 지우지 않고 근무 ✔ 를 끄고 저장합니다. 위 근무중·퇴사·전체로 골라 볼 수 있습니다."
+   ],
+   "shot": "shots/m_sua_cret.png"
   },
   {
    "id": "m_인건비관리",
@@ -1350,7 +1933,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_인건비관리.html"
+   "page": "screens/m_인건비관리.html",
+   "desc": "매장별로 매출에 비해 인건비가 얼마나 드는지 볼 때",
+   "steps": [
+    "브랜드·매장을 고릅니다. 비워 두면 전체입니다.",
+    "기간을 고릅니다. 처음에는 오늘입니다.",
+    "조회를 누르면 매장마다 한 줄씩 나옵니다."
+   ],
+   "shot": "shots/m_인건비관리.png"
   },
   {
    "id": "m_suw_cret",
@@ -1361,7 +1951,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suw_cret.html"
+   "page": "screens/m_suw_cret.html",
+   "desc": "직원의 하루 근태(정상·휴무·결근·매장 이동 등)와 지각을 적을 때",
+   "steps": [
+    "브랜드와 매장을 고릅니다. 매장은 꼭 골라야 합니다.",
+    "일자를 고릅니다. 처음에는 어제입니다. 오늘보다 뒤의 날짜는 저장할 수 없습니다.",
+    "조회를 누르면 그 매장 직원이 한 줄씩 나옵니다.",
+    "줄마다 근태내역(근태 코드), 지각여부, 이동 매장을 고릅니다. 매장 이동 코드를 고르면 이동 매장을 꼭 골라야 합니다.",
+    "저장을 누릅니다. 지금 보이는 줄이 모두 저장됩니다."
+   ],
+   "shot": "shots/m_suw_cret.png"
   },
   {
    "id": "m_suws_cret",
@@ -1372,7 +1971,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suws_cret.html"
+   "page": "screens/m_suws_cret.html",
+   "desc": "근태에 쓰는 일정 종류(휴무·연차·기본 근무 등)와 그 색을 정할 때 (일정 등록)",
+   "steps": [
+    "브랜드(필요하면 매장)를 고르고 조회를 누릅니다. 브랜드는 꼭 골라야 합니다.",
+    "새로 넣을 때는 신규를 누르고 명칭을 넣습니다. 명칭은 꼭 넣어야 합니다.",
+    "ID 칸을 비워 두면 저장할 때 'S00001' 처럼 자동으로 번호가 붙습니다.",
+    "바탕색 · 글씨색 칸을 두 번 누르면 색을 고르는 창이 열립니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_suws_cret.png"
   },
   {
    "id": "m_stock",
@@ -1393,7 +2001,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_term_rtv",
@@ -1404,7 +2013,8 @@
    "grp": 0,
    "phase": "2",
    "ok": true,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_day_rtv",
@@ -1415,7 +2025,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_adjust_id_cret",
@@ -1426,7 +2037,8 @@
    "grp": 1,
    "phase": "2",
    "ok": true,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_book_term_rtv",
@@ -1437,7 +2049,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_점간이동등록",
@@ -1448,7 +2061,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_재고상품관리",
@@ -1459,7 +2073,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_adjust_entry_cret",
@@ -1470,7 +2085,8 @@
    "grp": 1,
    "phase": "2",
    "ok": true,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_bom_cret",
@@ -1481,7 +2097,8 @@
    "grp": 3,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_매장구매내역조회",
@@ -1492,7 +2109,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_book_term_cret",
@@ -1503,7 +2121,8 @@
    "grp": 2,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_pdt_cret",
@@ -1514,7 +2133,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_재고조정원인등록",
@@ -1525,7 +2145,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_상품수수료등록",
@@ -1536,7 +2157,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_57",
@@ -1547,7 +2169,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_55",
@@ -1558,7 +2181,8 @@
    "grp": 4,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_stock_hq",
@@ -1579,7 +2203,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_stock_ana",
@@ -1590,7 +2215,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_stock_book_mng",
@@ -1601,7 +2227,8 @@
    "grp": 0,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_stock_goods_parent_cret",
@@ -1612,7 +2239,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_goods_bom_cret",
@@ -1623,7 +2251,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_stock_goods_cret",
@@ -1634,7 +2263,8 @@
    "grp": 1,
    "phase": "2",
    "ok": false,
-   "page": ""
+   "page": "",
+   "shot": ""
   },
   {
    "id": "m_hq_goods_bom_giftset_cret",
@@ -1645,7 +2275,13 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_hq_goods_bom_giftset_cret.html"
+   "page": "screens/m_hq_goods_bom_giftset_cret.html",
+   "desc": "선물세트가 지금 몇 개 남았는지 볼 때",
+   "steps": [
+    "조회를 누릅니다. 선물세트마다 한 줄씩 나옵니다.",
+    "사용하지 않는 선물세트도 보려면 전체 조회를 켜고 다시 조회합니다."
+   ],
+   "shot": "shots/m_hq_goods_bom_giftset_cret.png"
   },
   {
    "id": "m_68",
@@ -1656,7 +2292,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_68.html"
+   "page": "screens/m_68.html",
+   "desc": "선물세트를 새로 만들고 준비 수량과 판매 기간을 정할 때",
+   "steps": [
+    "조회를 누릅니다. 위 표에 선물세트가 나옵니다.",
+    "신규를 누르면 맨 위에 빈 줄이 생깁니다.",
+    "물류상품명, 기초수량, 재고관리 시작일·종료일을 넣습니다. 이름과 두 날짜는 꼭 넣어야 합니다.",
+    "ID는 비워 두면 저장할 때 GS00001 처럼 자동으로 붙습니다. 직접 넣을 수도 있습니다(영문·숫자 10자).",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_68.png"
   },
   {
    "id": "m_gd_mng",
@@ -1677,7 +2322,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_good_cret.html"
+   "page": "screens/m_good_cret.html",
+   "desc": "포스에서 파는 상품을 새로 만들거나 이름 · 단가 · 분류를 고칠 때",
+   "steps": [
+    "대분류 · 중분류 · 소분류, 상품명 · ID 로 거를 수 있습니다. 전체 · 사용 · 중지 상품 조회도 고릅니다.",
+    "조회를 누릅니다.",
+    "신규를 누르고 상품명 · 상품 소분류 · 판매 단가를 넣습니다. 상품명과 분류는 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_good_cret.png"
   },
   {
    "id": "m_goods_rename_cret",
@@ -1688,7 +2341,16 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_goods_rename_cret.html"
+   "page": "screens/m_goods_rename_cret.html",
+   "desc": "여러 매장에서 이름이 조금씩 다른 상품을 하나의 대표상품명으로 묶을 때",
+   "steps": [
+    "브랜드를 고릅니다(꼭 골라야 합니다). 매장은 비우면 본사 상품과 모든 매장 상품이 나옵니다.",
+    "필요하면 매장전체조회(문 닫은 매장도), 전체·사용·중지 상품을 고릅니다.",
+    "조회를 누릅니다.",
+    "대표상품명·그룹상품명·분류1~4 칸을 고칩니다. 고친 줄은 상태가 '수정'이 됩니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_goods_rename_cret.png"
   },
   {
    "id": "m_pos_printer_gd_cret",
@@ -1699,7 +2361,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_pos_printer_gd_cret.html"
+   "page": "screens/m_pos_printer_gd_cret.html",
+   "desc": "어떤 상품의 주문서를 어느 주방 프린터로 보낼지 정할 때",
+   "steps": [
+    "조회를 누릅니다. 전체조회를 체크하면 사용 안 함으로 바꾼 상품도 보입니다.",
+    "프린터를 고르고 + 상품 추가를 눌러 상품을 고릅니다.",
+    "주방 주문서에 다른 이름으로 찍으려면 출력 상품명(변경시)을 넣습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_pos_printer_gd_cret.png"
   },
   {
    "id": "m_goods_kind_cret",
@@ -1710,7 +2380,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_goods_kind_cret.html"
+   "page": "screens/m_goods_kind_cret.html",
+   "desc": "상품을 묶는 대분류 · 중분류 · 소분류를 만들 때",
+   "steps": [
+    "탭(상품 소분류 · 상품 중분류 · 상품 대분류)을 고르고 조회를 누릅니다. 전체조회를 체크하면 사용 안 하는 분류도 보입니다.",
+    "신규를 누르고 분류명을 넣습니다. 소분류는 중분류를, 중분류는 대분류를 골라야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_goods_kind_cret.png"
   },
   {
    "id": "m_goods_vrf",
@@ -1721,7 +2398,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_goods_vrf.html"
+   "page": "screens/m_goods_vrf.html",
+   "desc": "매장마다 상품 · 분류가 본사와 같은지 비교할 때",
+   "steps": [
+    "탭(상품 · 상품 분류 · 상품 히스토리 조회)을 고릅니다. 전체 조회 · 사용 조회 · 중지 조회를 고릅니다.",
+    "상품 히스토리 조회는 기간과 전체 비교형 · 리스트형(grid)을 고릅니다.",
+    "조회를 누릅니다."
+   ],
+   "shot": "shots/m_goods_vrf.png"
   },
   {
    "id": "m_posplu구성",
@@ -1732,7 +2416,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_posplu구성.html"
+   "page": "screens/m_posplu구성.html",
+   "desc": "POS 화면에 보이는 상품 버튼(PLU)의 순서·색·크기를 정할 때",
+   "steps": [
+    "브랜드·매장을 고르고 조회를 누릅니다. 위쪽에 분류 버튼이 나옵니다.",
+    "분류를 누르면 그 분류의 상품 버튼이 POS 화면 모양 그대로 나옵니다.",
+    "상품 버튼을 끌어 다른 자리에 놓으면 순서가 바뀝니다. 분류 버튼도 끌어서 순서를 바꿀 수 있습니다.",
+    "상품을 고르고 공백생성을 누르면 그 뒤에 빈 칸이 생깁니다.",
+    "오른쪽 설정에서 가로·세로(한 줄 칸수 3~8칸, 줄수), 바탕·글자색, 상품 글자크기를 고릅니다."
+   ],
+   "shot": "shots/m_posplu구성.png"
   },
   {
    "id": "m_goods_add_fct_cret",
@@ -1743,7 +2436,14 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_goods_add_fct_cret.html"
+   "page": "screens/m_goods_add_fct_cret.html",
+   "desc": "정해진 날에 상품 이름·가격 등이 한꺼번에 바뀌도록 예약해 둔 내용을 볼 때",
+   "steps": [
+    "브랜드를 고릅니다(꼭 골라야 합니다). 매장을 고르면 그 매장 줄만 봅니다.",
+    "예약일을 고르고 조회를 누릅니다. 처음에는 오늘입니다.",
+    "왼쪽에 예약이 나오고, 첫 예약의 상품이 오른쪽에 나옵니다. 다른 예약을 누르면 그 예약 상품이 나옵니다."
+   ],
+   "shot": "shots/m_goods_add_fct_cret.png"
   },
   {
    "id": "m_15",
@@ -1754,7 +2454,14 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_15.html"
+   "page": "screens/m_15.html",
+   "desc": "세트 · 코스 상품에 들어가는 구성 상품을 정할 때 (상품등록)",
+   "steps": [
+    "위쪽에서 분류등록을 고르고 조회를 누릅니다.",
+    "신규를 누르고 세트 분류명을 넣습니다. 이름은 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_15.png"
   },
   {
    "id": "m_unit_cret",
@@ -1765,7 +2472,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_unit_cret.html"
+   "page": "screens/m_unit_cret.html",
+   "desc": "상품에 쓰는 단위(개·박스·kg 등)를 새로 만들거나 이름을 바꿀 때",
+   "steps": [
+    "브랜드를 고릅니다(꼭 골라야 합니다). 매장이 '전체'면 브랜드 공통 단위입니다. 화면을 열면 바로 조회됩니다.",
+    "새 단위는 신규를 누르고 단위 명칭을 넣습니다. 이름은 꼭 넣어야 합니다.",
+    "ID는 비워 두면 저장할 때 A00001 처럼 자동으로 붙습니다.",
+    "쓸 곳을 체크합니다: 기본(대표 단위), 재고, 발주. 쓰지 않을 단위는 사용을 끕니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_unit_cret.png"
   },
   {
    "id": "m_goods_pattern_cret",
@@ -1776,7 +2492,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_goods_pattern_cret.html"
+   "page": "screens/m_goods_pattern_cret.html",
+   "desc": "상품을 나누는 유형(완제품·반제품 등)을 만들거나 이름을 바꿀 때",
+   "steps": [
+    "브랜드를 고릅니다(꼭 골라야 합니다). 매장이 '전체'면 브랜드 공통 유형입니다. 화면을 열면 바로 조회됩니다.",
+    "새 유형은 신규를 누르고 명칭을 넣습니다. 명칭은 꼭 넣어야 합니다.",
+    "ID는 비워 두면 저장할 때 S00001 처럼 자동으로 붙습니다.",
+    "필요하면 순서·메모를 넣고 저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_goods_pattern_cret.png"
   },
   {
    "id": "m_env_mng",
@@ -1797,7 +2522,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shpo_cret.html"
+   "page": "screens/m_shpo_cret.html",
+   "desc": "새 매장을 만들거나, 매장 이름·주소·전화번호 같은 기본 정보를 고칠 때",
+   "steps": [
+    "위쪽에서 브랜드를 고릅니다. 꼭 골라야 합니다. 브랜드를 고르면 매장 목록이 바로 나옵니다.",
+    "왼쪽 목록에서 매장을 누릅니다. 오른쪽에 그 매장의 내용이 나옵니다.",
+    "고칠 칸을 고칩니다. 칸은 기본 정보 · 연동 설정 · 재고관리 · 선불 / 외상 · 기타 설정 · 다운로드 설정으로 묶여 있습니다. 묶음 제목을 누르면 펼치고 접습니다.",
+    "저장을 누릅니다. '○건을 저장하시겠습니까?' 에서 확인을 누릅니다."
+   ],
+   "shot": "shots/m_shpo_cret.png"
   },
   {
    "id": "m_매장정보조회",
@@ -1808,7 +2541,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_매장정보조회.html"
+   "page": "screens/m_매장정보조회.html",
+   "desc": "매장의 사업자등록증·계약서 같은 기본 문서를 보거나 내려받을 때",
+   "steps": [
+    "조회를 누릅니다. 문서가 등록된 매장이 나옵니다.",
+    "보고 싶은 첨부파일 이름을 누릅니다.",
+    "작은 창에서 미리보기(새 창에서 열기) 또는 다운로드(내 PC에 저장)를 누릅니다."
+   ],
+   "shot": "shots/m_매장정보조회.png"
   },
   {
    "id": "m_hsb_cret",
@@ -1819,7 +2559,14 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_hsb_cret.html"
+   "page": "screens/m_hsb_cret.html",
+   "desc": "본사 · 브랜드 · 지사 정보를 등록하거나 고칠 때",
+   "steps": [
+    "탭을 고르고 조회를 누릅니다.",
+    "신규를 누르고 ID 와 명칭을 넣습니다. 브랜드는 본사ID · 브랜드ID, 지사는 지사ID 까지 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_hsb_cret.png"
   },
   {
    "id": "m_shoppt_cret",
@@ -1830,7 +2577,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shoppt_cret.html"
+   "page": "screens/m_shoppt_cret.html",
+   "desc": "매장을 나누는 유형(직영점·가맹점 등)을 만들거나 이름을 바꿀 때",
+   "steps": [
+    "화면을 열면 본사의 매장 유형이 나옵니다. 브랜드는 고르지 않아도 됩니다.",
+    "새 유형은 신규를 누르고 명칭을 넣습니다. 명칭은 꼭 넣어야 합니다.",
+    "ID는 비워 두면 저장할 때 P00001 처럼 자동으로 붙습니다.",
+    "판매·발주·사용 체크와 순서·메모를 고르고 저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_shoppt_cret.png"
   },
   {
    "id": "m_shop_asset_cret",
@@ -1841,7 +2597,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shop_asset_cret.html"
+   "page": "screens/m_shop_asset_cret.html",
+   "desc": "매장마다 가진 자산(냉장고·POS 등)의 수량과 금액을 적어 둘 때",
+   "steps": [
+    "브랜드를 고르고 조회를 누릅니다. 왼쪽에 매장, 오른쪽에 자산이 나옵니다.",
+    "왼쪽에서 매장을 누르면 오른쪽에 그 매장 자산만 보입니다. '전체 조회'를 누르면 모든 매장 자산이 보입니다.",
+    "매장을 고르고 신규를 누릅니다. 기본 자산 중 그 매장에 없는 것이 먼저 한꺼번에 채워집니다. 다 있으면 빈 줄이 생깁니다.",
+    "ID·자산명(꼭 넣어야 합니다), 수량·금액·별칭 등을 넣고 저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_shop_asset_cret.png"
   },
   {
    "id": "m_pos_cret",
@@ -1852,7 +2617,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_pos_cret.html"
+   "page": "screens/m_pos_cret.html",
+   "desc": "매장에서 쓰는 포스를 등록하거나 이름 · 순서를 바꿀 때",
+   "steps": [
+    "매장을 고르고 조회를 누릅니다. 왼쪽에 포스 목록이 나옵니다.",
+    "목록에서 포스를 누르면 오른쪽 POS 옵션 설정에 그 포스가 나옵니다.",
+    "새 포스는 신규를 누르고 포스명을 넣습니다. 이름은 꼭 넣어야 합니다.",
+    "ID는 매장 포스의 ID와 같게 넣습니다. 비워 두면 저장할 때 자동으로 붙습니다.",
+    "포스 로그인 유형을 고르고 저장을 누릅니다."
+   ],
+   "shot": "shots/m_pos_cret.png"
   },
   {
    "id": "m_직원현황",
@@ -1863,7 +2637,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_직원현황.html"
+   "page": "screens/m_직원현황.html",
+   "desc": "매장별 직원 목록(사번·이름·입사일·고용 형태·직책 등)을 볼 때",
+   "steps": [
+    "브랜드·매장을 고릅니다. 매장을 전체로 두면 브랜드의 모든 직원이 나옵니다.",
+    "조회를 누릅니다.",
+    "처음에는 근무자만 보입니다. 전체조회·퇴사자를 고르면 바로 바뀝니다.",
+    "표 위 칸으로 거릅니다. 이름·고용형태: 그 글자가 들어간 직원",
+    "사번·ID·계정유형·직종·직책·재직: 글자가 똑같은 직원"
+   ],
+   "shot": "shots/m_직원현황.png"
   },
   {
    "id": "m_suser_cret",
@@ -1874,7 +2657,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suser_cret.html"
+   "page": "screens/m_suser_cret.html",
+   "desc": "매장 직원을 등록하고 고용형태 · 재직 여부 · 포스 비밀번호를 정할 때",
+   "steps": [
+    "전체조회 · 근무자 · 퇴사자를 고르고 조회를 누릅니다. 왼쪽에 직원 목록이 나옵니다.",
+    "목록에서 직원을 누르면 오른쪽에 자세한 정보가 나옵니다.",
+    "신규를 누르고 직원명을 넣습니다. 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_suser_cret.png"
   },
   {
    "id": "m_suser_minor_cret",
@@ -1885,7 +2676,14 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_suser_minor_cret.html"
+   "page": "screens/m_suser_minor_cret.html",
+   "desc": "직원을 묶는 분류(판매 · 근태 · 전체)를 만들 때",
+   "steps": [
+    "조회를 누릅니다. 전체조회를 끄면 사용 중인 분류만 보입니다.",
+    "신규를 누르고 분류 명칭과 분류 구분(판매 · 근태 · 전체)을 넣습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_suser_minor_cret.png"
   },
   {
    "id": "m_shop_sv_cret",
@@ -1896,7 +2694,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shop_sv_cret.html"
+   "page": "screens/m_shop_sv_cret.html",
+   "desc": "슈퍼바이저가 맡을 매장을 정할 때",
+   "steps": [
+    "조회를 누릅니다. 왼쪽에 슈퍼바이저, 가운데에 전체 매장, 오른쪽에 관리 매장이 나옵니다.",
+    "왼쪽에서 슈퍼바이저를 누릅니다. 오른쪽에 그 사람이 맡은 매장이 나옵니다.",
+    "가운데에서 맡길 매장을 누릅니다. 여러 개를 누를 수 있습니다. 다시 누르면 고르기가 풀립니다.",
+    "관리 매장에 넣기 ▶를 누릅니다. 오른쪽에 매장이 더해집니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_shop_sv_cret.png"
   },
   {
    "id": "m_shop_mng",
@@ -1917,7 +2724,15 @@
    "grp": 0,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_commoncd_mng.html"
+   "page": "screens/m_commoncd_mng.html",
+   "desc": "프로그램 여러 곳에서 쓰는 코드 목록(기본자산·연동 설정 등)을 직접 고칠 때",
+   "steps": [
+    "본사를 고르고 조회를 누릅니다. 브랜드를 비우면 본사의 모든 코드가 나옵니다.",
+    "위쪽 Cmnm_id 칸에 글자를 넣으면 그 글자가 들어간 코드 묶음만 봅니다.",
+    "칸을 눌러 값을 고치거나, 신규로 줄을 더합니다. 코드명칭(Cmn Nm)은 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_commoncd_mng.png"
   },
   {
    "id": "m_pos_printer_cret",
@@ -1928,7 +2743,16 @@
    "grp": 1,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_pos_printer_cret.html"
+   "page": "screens/m_pos_printer_cret.html",
+   "desc": "매장의 주방·영수증 프린터를 등록하거나 설정(연결 포스, 포트, 주문서·영수증 출력)을 고칠 때",
+   "steps": [
+    "브랜드·매장을 고르고 조회를 누릅니다. 브랜드는 꼭 골라야 합니다.",
+    "왼쪽 목록에서 프린터를 누르면 오른쪽에 설정이 나옵니다.",
+    "오른쪽에서 값을 고칩니다. 프린터 명칭은 꼭 넣어야 합니다.",
+    "새 프린터는 신규를 누릅니다. ID 를 비워 두면 저장할 때 P0001 처럼 저절로 붙습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_pos_printer_cret.png"
   },
   {
    "id": "m_shop_tm_minor_cret",
@@ -1939,7 +2763,14 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_shop_tm_minor_cret.html"
+   "page": "screens/m_shop_tm_minor_cret.html",
+   "desc": "점심 · 저녁처럼 하루를 나누는 시간대의 묶음 이름을 정할 때 (시간 분류 관리)",
+   "steps": [
+    "시간 분류 관리 탭을 누르고 조회를 누릅니다.",
+    "신규를 누르고 시간 분류 명칭을 넣습니다. 이름은 꼭 넣어야 합니다.",
+    "저장을 누릅니다. ID는 저장할 때 01, 02 … 처럼 자동으로 붙습니다."
+   ],
+   "shot": "shots/m_shop_tm_minor_cret.png"
   },
   {
    "id": "m_van_cret",
@@ -1950,7 +2781,15 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_van_cret.html"
+   "page": "screens/m_van_cret.html",
+   "desc": "카드 결제를 중계하는 VAN사 목록을 고치거나 더할 때",
+   "steps": [
+    "화면을 열면 목록이 나옵니다. 다시 보려면 조회를 누릅니다.",
+    "칸을 눌러 고치거나 신규로 줄을 더합니다. ID·Van Ver·VAN사 명칭은 꼭 넣어야 합니다.",
+    "저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_van_cret.png"
   },
   {
    "id": "m_card_info_cret",
@@ -1961,7 +2800,16 @@
    "grp": 2,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_card_info_cret.html"
+   "page": "screens/m_card_info_cret.html",
+   "desc": "VAN사별 카드사(매입사) 목록과 수수료를 고치거나 더할 때",
+   "steps": [
+    "화면을 열면 목록이 나옵니다. 다시 보려면 조회를 누릅니다.",
+    "칸을 눌러 고치거나 신규로 줄을 더합니다. VAN 명칭은 목록에서 고릅니다.",
+    "VAN 명칭·매입사 ID·Ver·카드사명은 꼭 넣어야 합니다.",
+    "저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_card_info_cret.png"
   },
   {
    "id": "m_prt_cret",
@@ -1971,8 +2819,16 @@
    "sort": 13060,
    "grp": 2,
    "phase": "1",
-   "ok": false,
-   "page": ""
+   "ok": true,
+   "page": "screens/m_prt_cret.html",
+   "desc": "매장에서 쓰는 영수증 프린터 기종과 제어 값(초기화·커팅·확대·돈통열기 등)을 적어 둘 때",
+   "steps": [
+    "화면을 열면 목록이 바로 나옵니다. 다시 보려면 조회를 누릅니다.",
+    "신규로 줄을 더하고 프린터 명칭과 값을 넣습니다. 칸을 눌러 고칠 수도 있습니다.",
+    "저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_prt_cret.png"
   },
   {
    "id": "m_cardreader_cret",
@@ -1982,8 +2838,16 @@
    "sort": 13070,
    "grp": 2,
    "phase": "1",
-   "ok": false,
-   "page": ""
+   "ok": true,
+   "page": "screens/m_cardreader_cret.html",
+   "desc": "매장 포스에 붙은 카드 리더기(MSR)의 연결 방식·읽는 범위를 적어 둘 때",
+   "steps": [
+    "화면을 열면 목록이 바로 나옵니다. 다시 보려면 조회를 누릅니다.",
+    "신규로 줄을 더합니다. 연결방식 Keyboard, 줄바꿈 체크, 대기시간 1.5 가 미리 들어갑니다.",
+    "카드리더기 명칭과 필요한 값을 넣고 저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_cardreader_cret.png"
   },
   {
    "id": "m_component_cret",
@@ -1994,7 +2858,15 @@
    "grp": 3,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_component_cret.html"
+   "page": "screens/m_component_cret.html",
+   "desc": "POS 주문·결제 화면의 버튼(어떤 기능을 어디에 둘지)을 바꿀 때",
+   "steps": [
+    "메뉴를 누르면 매장 POS 설정 화면이 화면 버튼 설정으로 열립니다.",
+    "매장을 고르고, 위쪽에서 POS 를 고릅니다.",
+    "왼쪽 POS 화면 그림에서 바꿀 영역을 누르면 오른쪽에 그 영역의 버튼이 나옵니다.",
+    "버튼의 기능·순서를 바꾸고 저장을 누릅니다. 매장 POS 에 받아야 반영됩니다."
+   ],
+   "shot": "shots/m_component_cret.png"
   },
   {
    "id": "m_print_form_cret",
@@ -2005,7 +2877,14 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_print_form_cret.html"
+   "page": "screens/m_print_form_cret.html",
+   "desc": "선불카드를 충전할 때 고르는 금액 버튼(예: 10만 원 내면 11만 원 충전)을 만들 때",
+   "steps": [
+    "전체 · 사용 · 미사용을 고르고 조회를 누릅니다.",
+    "신규를 누르고 명칭 · 충전금액 · 결제금액을 넣습니다. 셋 다 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_print_form_cret.png"
   },
   {
    "id": "m_63",
@@ -2016,7 +2895,16 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_63.html"
+   "page": "screens/m_63.html",
+   "desc": "영수증 아래에 이벤트 문구(예: \"이번 달 음료 1잔 무료\")를 찍을 때",
+   "steps": [
+    "브랜드·매장을 고르고 조회를 누릅니다. 브랜드는 꼭 골라야 합니다.",
+    "위쪽 영수증 이벤트 사용에 체크하고 영수증 이벤트 기간을 고릅니다.",
+    "신규를 누르고 내역에 영수증에 찍을 문구를 넣습니다. 줄마다 한 줄씩 찍힙니다.",
+    "글자를 크게 하려면 확대·가로 확대·세로 확대 중 하나에 체크합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_63.png"
   },
   {
    "id": "m_print_event_amt",
@@ -2027,7 +2915,16 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_print_event_amt.html"
+   "page": "screens/m_print_event_amt.html",
+   "desc": "정한 금액 이상 결제한 손님의 영수증에 이벤트 문구를 찍을 때",
+   "steps": [
+    "위쪽 매장을 전체로 두고 조회를 누릅니다.",
+    "영수증 금액 이벤트 사용에 체크하고, 기간과 결제 금액을 넣습니다.",
+    "오른쪽에서 신규를 누르고 내역에 영수증에 찍을 문구를 넣습니다.",
+    "왼쪽 매장 목록에서 이벤트를 할 매장의 등록에 체크합니다. 전체 선택/해제로 한꺼번에 바꿀 수 있습니다.",
+    "저장을 누릅니다. 체크한 매장에 같은 문구·기간·금액이 들어갑니다. 체크를 푼 매장은 문구가 빠집니다."
+   ],
+   "shot": "shots/m_print_event_amt.png"
   },
   {
    "id": "m_stable_minor_cret",
@@ -2038,7 +2935,14 @@
    "grp": 4,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_stable_minor_cret.html"
+   "page": "screens/m_stable_minor_cret.html",
+   "desc": "포스 테이블 화면의 층 · 구역(분류)을 만들 때",
+   "steps": [
+    "조회를 누릅니다. 전체조회를 체크하면 사용 안 하는 분류도, 세부내역을 체크하면 더 많은 칸이 보입니다.",
+    "신규를 누르고 분류명과 테이블유형(테이블 · 배달 · 포장)을 넣습니다. ID 는 저장할 때 자동으로 붙습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_stable_minor_cret.png"
   },
   {
    "id": "m_customer_style_cret",
@@ -2049,7 +2953,15 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_style_cret.html"
+   "page": "screens/m_customer_style_cret.html",
+   "desc": "손님 유형(가족·단체·연인 등) 목록을 만들거나 고칠 때",
+   "steps": [
+    "브랜드를 고르고 조회를 누릅니다. 브랜드는 꼭 골라야 합니다.",
+    "신규를 누르고 방문 유형 명칭을 넣습니다. ID 는 비워 두면 저장할 때 C00001 처럼 저절로 붙습니다.",
+    "저장을 누릅니다.",
+    "지우려면 줄을 누르고 삭제를 누릅니다. 확인하면 바로 지워집니다."
+   ],
+   "shot": "shots/m_customer_style_cret.png"
   },
   {
    "id": "m_discount_cret",
@@ -2060,7 +2972,14 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_discount_cret.html"
+   "page": "screens/m_discount_cret.html",
+   "desc": "포스에서 쓰는 할인(비율 · 금액)을 만들 때 (할인 등록)",
+   "steps": [
+    "할인 등록 탭에서 조회를 누릅니다. 전체조회를 풀면 사용 중인 할인만 보입니다.",
+    "신규를 누르고 할인 명칭과 분류명을 넣고, 할인 방식 · 비율(%) · 금액을 정합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_discount_cret.png"
   },
   {
    "id": "m_discount_minor_cret",
@@ -2071,7 +2990,14 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_discount_minor_cret.html"
+   "page": "screens/m_discount_minor_cret.html",
+   "desc": "할인을 묶는 분류를 만들 때",
+   "steps": [
+    "조회를 누릅니다. 전체조회를 체크하면 사용 안 하는 분류도 보입니다.",
+    "신규를 누르고 분류명을 넣습니다. ID 는 저장할 때 자동으로 붙습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_discount_minor_cret.png"
   },
   {
    "id": "m_voucher_cret",
@@ -2082,7 +3008,13 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_voucher_cret.html"
+   "page": "screens/m_voucher_cret.html",
+   "desc": "받는 상품권 종류를 등록할 때 (상품권 등록)",
+   "steps": [
+    "조회를 누르고 신규으로 명칭 · 금액 · 유형(일반 · 외부 · 발행)을 넣습니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_voucher_cret.png"
   },
   {
    "id": "m_del_pps_cret",
@@ -2093,7 +3025,14 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_del_pps_cret.html"
+   "page": "screens/m_del_pps_cret.html",
+   "desc": "포스에서 취소 · 반품할 때 고르는 원인을 만들 때",
+   "steps": [
+    "탭(취소, 반품 · 취소, 반품 분류)을 고르고 조회를 누릅니다.",
+    "신규를 누르고 원인 명칭(분류 탭은 취소 분류명)을 넣습니다. 사용처(상품취소 · 전체취소 · 반품)도 고릅니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_del_pps_cret.png"
   },
   {
    "id": "m_customer_merge_cret",
@@ -2104,7 +3043,16 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_customer_merge_cret.html"
+   "page": "screens/m_customer_merge_cret.html",
+   "desc": "",
+   "steps": [
+    "묶는 기준을 고릅니다. 전화번호로 묶기 또는 이름+전화번호로 묶기.",
+    "조회를 누릅니다. 통합을 신청한 고객과 전화번호가 같은 고객들이 묶음으로 나옵니다. 아직 바뀐 것은 없습니다(미리보기).",
+    "묶음마다 기준 줄(파란 줄)에 합친 뒤 값이, 합쳐짐 줄에 사용 안 함이 될 고객이 보입니다.",
+    "합칠 묶음의 기준 줄을 눌러 체크합니다. 전체 선택/해제도 있습니다.",
+    "저장을 누르고 확인하면 체크한 묶음만 합쳐집니다."
+   ],
+   "shot": "shots/m_customer_merge_cret.png"
   },
   {
    "id": "m_cs_pnt_check",
@@ -2115,7 +3063,15 @@
    "grp": 5,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_cs_pnt_check.html"
+   "page": "screens/m_cs_pnt_check.html",
+   "desc": "",
+   "steps": [
+    "브랜드를 고르고 고객명·전화번호·고객ID 중 하나를 넣은 뒤 조회를 누릅니다.",
+    "왼쪽에서 고객을 누르면 오른쪽에 그 고객의 포인트 합계와 포인트 내역이 나옵니다.",
+    "포인트 검수를 누르면 내역을 처음부터 다시 계산해 누적·유효 포인트와 고객 합계를 채웁니다. 바뀐 칸은 노란색입니다.",
+    "값이 맞으면 저장을 누릅니다. 바뀐 칸만 저장됩니다."
+   ],
+   "shot": "shots/m_cs_pnt_check.png"
   },
   {
    "id": "m_env_cret",
@@ -2126,7 +3082,15 @@
    "grp": 6,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_env_cret.html"
+   "page": "screens/m_env_cret.html",
+   "desc": "이 프로그램에 로그인할 계정을 만들고 권한을 정할 때",
+   "steps": [
+    "조회를 누릅니다. 사용자 ID · 사용자명 · 화면보안 · 업체로 거를 수 있습니다. 파일저장 조회(전체 · 사용 · 사용안함)로 파일 저장 권한이 있는 계정만, 없는 계정만 볼 수도 있습니다.",
+    "신규를 누르고 사용자 ID를 넣은 뒤 검증을 누릅니다. 이미 쓰는 ID 면 다른 ID 를 넣습니다.",
+    "권한과 사용자 PW를 넣습니다. 둘 다 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_env_cret.png"
   },
   {
    "id": "m_sct_dp_cret",
@@ -2137,7 +3101,14 @@
    "grp": 6,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_sct_dp_cret.html"
+   "page": "screens/m_sct_dp_cret.html",
+   "desc": "계정 권한(보안 그룹)마다 보여 줄 메뉴와 숨길 메뉴를 정할 때 (화면 보안 등록)",
+   "steps": [
+    "화면 보안 그룹 등록 탭에서 조회를 누릅니다.",
+    "신규를 누르고 ID와 보안 그룹 명칭을 넣습니다. 둘 다 꼭 넣어야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_sct_dp_cret.png"
   },
   {
    "id": "m_bsn_close",
@@ -2148,7 +3119,15 @@
    "grp": 6,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_close.html"
+   "page": "screens/m_bsn_close.html",
+   "desc": "마감된 날의 자료를 고쳐야 해서 매장의 마감을 풀 때",
+   "steps": [
+    "브랜드·매장과 마감일자를 고르고 조회를 누릅니다.",
+    "상태를 고릅니다. 자동마감 · 수동마감 · 마감해제 중 하나입니다. 마감해제로 두면 그 매장 자료를 다시 고칠 수 있습니다.",
+    "줄이 없는 매장은 신규를 누르고 매장을 고릅니다. 브랜드는 꼭 골라야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_bsn_close.png"
   },
   {
    "id": "m_bsn_close_suw",
@@ -2159,7 +3138,16 @@
    "grp": 6,
    "phase": "1",
    "ok": true,
-   "page": "screens/m_bsn_close_suw.html"
+   "page": "screens/m_bsn_close_suw.html",
+   "desc": "마감된 날의 근태(출퇴근)를 고쳐야 해서 그 매장의 근태 마감을 풀 때",
+   "steps": [
+    "브랜드·매장과 마감일자를 고르고 조회를 누릅니다.",
+    "그날 근태 마감 줄이 나옵니다. 마감해제에 체크하면 그 매장의 근태를 다시 고칠 수 있게 됩니다. 체크를 풀면 다시 마감입니다.",
+    "마감해제 칸을 두 번 누르면 아래 줄까지 모두 같은 값으로 바뀝니다.",
+    "줄이 없는 매장은 신규를 누르고 매장을 고릅니다. 브랜드는 꼭 골라야 합니다.",
+    "저장을 누릅니다."
+   ],
+   "shot": "shots/m_bsn_close_suw.png"
   }
  ]
 }

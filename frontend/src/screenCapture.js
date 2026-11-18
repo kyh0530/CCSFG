@@ -7,7 +7,9 @@
  *      ② 파일로도 저장(다운로드 폴더, '화면캡처_YYYYMMDD_HHMMSS.png')
  *    반환: { copied: boolean, fileName }
  * html2canvas 는 처음 쓸 때만 불러온다(동적 import) — 평소 화면 로딩에는 영향 없음.
- * 사용: AlertDialog.jsx
+ *  - captureManualShot(menuId): [2026-11-18] 화면 안내서 그림 — 지금 열린 화면 영역(.page-content)만 '<메뉴ID>.png' 로 저장
+ *    → frontend/public/manual/shots/ 에 넣으면 화면 안내서(manual/quick.html)에 그 화면 그림이 나온다 (주인 계정 오른쪽 버튼 메뉴)
+ * 사용: AlertDialog.jsx, Mdi.jsx(화면 안내서 그림)
  */
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -35,6 +37,25 @@ export const captureScreen = async () => {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   return { copied, fileName };
+};
+
+/** 화면 안내서 그림: 보이는 화면 영역만 '<메뉴ID>.png' 로 다운로드 (오른쪽 버튼 메뉴가 닫힌 뒤 호출) */
+export const captureManualShot = async (menuId) => {
+  const el = [...document.querySelectorAll('.page-content')].find((x) => x.offsetParent !== null);
+  if (!el) throw new Error('열린 화면이 없습니다.');
+  const { default: html2canvas } = await import('html2canvas');
+  const canvas = await html2canvas(el, {
+    useCORS: true, logging: false, scale: 1, backgroundColor: '#ffffff',
+    ignoreElements: (x) => x?.dataset?.captureIgnore === 'true',
+  });
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+  const fileName = `${menuId || 'screen'}.png`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return { fileName };
 };
 
 export default captureScreen;

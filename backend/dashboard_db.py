@@ -302,11 +302,18 @@ def fetch_dash_top_products_live(conn: pyodbc.Connection, h_id: str, s_id: str, 
 # 본사/브랜드/지사 대시보드
 # ──────────────────────────────────────────────
 
-def _sid_condition(alias: str, s_id: str):
-    """s_id 유무에 따라 WHERE 조건과 파라미터 반환"""
-    if s_id:
-        return f"AND {alias}s_id = ?", [s_id]
-    return "", []
+def _sid_condition(conn, h_id: str, s_id: str, alias: str = ""):
+    """브랜드·매장 범위 조건과 파라미터 반환
+    [CCSFG 2026-11-17 대시보드 느림] 예전에는 s_id 조건만 붙여 STT_BSN_MST 를 본사(브랜드) 키로만 찾고(HALF-SEEK)
+    전 매장·전 기간을 읽으며 날짜를 걸렀다 → 매장 목록 IN 을 붙여 (매장, 영업일) 로 바로 찾는다 (common_db.build_hq_shop_seek_filter)
+    """
+    from common_db import build_hq_shop_seek_filter
+    return build_hq_shop_seek_filter(conn, h_id, s_id, alias)
+
+
+# [CCSFG 2026-11-17] 매장 IN 목록 + 인자 바인딩이면 SQL Server 가 매장을 한 범위로 묶어 찾고 영업일은 거르기만 한다(실행 계획 확인)
+#   → 실제 값으로 계획을 세우게 해 (매장, 영업일) 로 찾는다. 대시보드는 요청이 적어 다시 짓는 비용(수 ms)이 작다
+_RECOMPILE = "\n OPTION (RECOMPILE)"
 
 
 def fetch_dash_hq_summary(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str) -> dict:
@@ -338,7 +345,7 @@ def fetch_dash_hq_summary(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt:
     except ValueError:
         prev_yr_to = dt.replace(year=dt.year - 1, day=28).strftime('%Y-%m-%d')
 
-    sid_cond, sid_params = _sid_condition('', s_id)
+    sid_cond, sid_params = _sid_condition(conn, h_id, s_id)
 
     # ★ UNION ALL CTE로 2개 범위를 1번에 스캔
     sql = f"""
@@ -387,6 +394,7 @@ def fetch_dash_hq_summary(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt:
             flat_params.append(p)
 
     cur = conn.cursor()
+    sql += _RECOMPILE
     cur.execute(sql, *flat_params)
     return _fetch_dict(cur)
 
@@ -394,7 +402,7 @@ def fetch_dash_hq_summary(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt:
 def fetch_dash_hq_shop_rank(conn: pyodbc.Connection, h_id: str, s_id: str,
                              bsn_dt: str, top_n: int = 10) -> list:
     """본사 - 매장별 매출 순위 TOP N"""
-    sid_cond, sid_params = _sid_condition('stt_bsn_mst.', s_id)
+    sid_cond, sid_params = _sid_condition(conn, h_id, s_id, 'stt_bsn_mst.')
 
     sql = f"""
         SELECT TOP {top_n}
@@ -414,6 +422,7 @@ def fetch_dash_hq_shop_rank(conn: pyodbc.Connection, h_id: str, s_id: str,
          ORDER BY SUM(sb_real_amt - sb_dst_amt) DESC
     """
     cur = conn.cursor()
+    sql += _RECOMPILE
     cur.execute(sql, *([h_id] + sid_params + [bsn_dt]))
     return _fetch_list(cur)
 
@@ -433,7 +442,7 @@ def fetch_dash_hq_monthly(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt:
         y -= 1
     fm_dt = f'{y:04d}-{m:02d}-01'
 
-    sid_cond, sid_params = _sid_condition('', s_id)
+    sid_cond, sid_params = _sid_condition(conn, h_id, s_id)
 
     sql = f"""
         SELECT CONVERT(char(7), bsn_dt, 120) AS ym,
@@ -447,12 +456,14 @@ def fetch_dash_hq_monthly(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt:
          ORDER BY CONVERT(char(7), bsn_dt, 120)
     """
     cur = conn.cursor()
+    sql += _RECOMPILE
     cur.execute(sql, *([h_id] + sid_params + [fm_dt, bsn_dt]))
     return _fetch_list(cur)
 
 
 def fetch_dash_hq_branch_compare(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_dt: str) -> list:
     """본사 - s_id 있으면 지사별 비교, 없으면 브랜드별 비교"""
+    sid_cond, sid_params = _sid_condition(conn, h_id, s_id, 'stt_bsn_mst.')
     if s_id:
         sql = """
             SELECT ISNULL(shop.b_id, 'N/A')       AS b_id,
@@ -469,15 +480,14 @@ def fetch_dash_hq_branch_compare(conn: pyodbc.Connection, h_id: str, s_id: str, 
                 ON branch.h_id = shop.h_id
                AND branch.s_id = shop.s_id
                AND branch.b_id = shop.b_id
-             WHERE stt_bsn_mst.h_id = ?
-               AND stt_bsn_mst.s_id = ?
+             WHERE stt_bsn_mst.h_id = ? {sid_cond}
                AND stt_bsn_mst.bsn_dt = ?
                AND stt_bsn_mst.live_yn = 'Y'
              GROUP BY ISNULL(shop.b_id, 'N/A'),
                       ISNULL(branch.b_nm, shop.b_id)
              ORDER BY SUM(stt_bsn_mst.sb_real_amt - sb_dst_amt) DESC
         """
-        params = [h_id, s_id, bsn_dt]
+        params = [h_id] + sid_params + [bsn_dt]
     else:
         sql = """
             SELECT stt_bsn_mst.s_id                 AS b_id,
@@ -489,16 +499,18 @@ def fetch_dash_hq_branch_compare(conn: pyodbc.Connection, h_id: str, s_id: str, 
          LEFT JOIN subsidiary WITH(NOLOCK)
                 ON subsidiary.h_id = stt_bsn_mst.h_id
                AND subsidiary.s_id = stt_bsn_mst.s_id
-             WHERE stt_bsn_mst.h_id = ?
+             WHERE stt_bsn_mst.h_id = ? {sid_cond}
                AND stt_bsn_mst.bsn_dt = ?
                AND stt_bsn_mst.live_yn = 'Y'
              GROUP BY stt_bsn_mst.s_id,
                       ISNULL(subsidiary.s_nm, stt_bsn_mst.s_id)
              ORDER BY SUM(stt_bsn_mst.sb_real_amt - sb_dst_amt) DESC
         """
-        params = [h_id, bsn_dt]
+        params = [h_id] + sid_params + [bsn_dt]
+    sql = sql.replace("{sid_cond}", sid_cond)
 
     cur = conn.cursor()
+    sql += _RECOMPILE
     cur.execute(sql, *params)
     return _fetch_list(cur)
 
@@ -509,7 +521,7 @@ def fetch_dash_hq_payment_mix(conn: pyodbc.Connection, h_id: str, s_id: str, bsn
     - 현금/카드/상품권/간편결제/온라인 (매장 대시보드 결제수단 파이와 동일 구성)
     - 금액 0인 수단은 제외
     """
-    sid_cond, sid_params = _sid_condition('', s_id)
+    sid_cond, sid_params = _sid_condition(conn, h_id, s_id)
 
     sql = f"""
         SELECT
@@ -524,6 +536,7 @@ def fetch_dash_hq_payment_mix(conn: pyodbc.Connection, h_id: str, s_id: str, bsn
            AND live_yn = 'Y'
     """
     cur = conn.cursor()
+    sql += _RECOMPILE
     cur.execute(sql, *([h_id] + sid_params + [bsn_dt]))
     row = _fetch_dict(cur)
 
@@ -727,7 +740,7 @@ def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_
     dt = datetime.strptime(bsn_dt, '%Y-%m-%d')
     yest_dt = (dt - timedelta(days=1)).strftime('%Y-%m-%d')
 
-    sid_cond, sid_params = _sid_condition('', s_id)
+    sid_cond, sid_params = _sid_condition(conn, h_id, s_id)
     # shop JOIN용 s_id 조건은 WHERE절로 분리
     sid_where_shop = "AND shop.s_id = ?" if s_id else ""
 
@@ -772,6 +785,7 @@ def fetch_dash_hq_shop_delta(conn: pyodbc.Connection, h_id: str, s_id: str, bsn_
         [h_id] +                             # shop JOIN h_id
         ([s_id] if s_id else [])             # shop WHERE s_id
     )
+    sql += _RECOMPILE
     cur.execute(sql, *params)
 
     all_data = _fetch_list(cur)

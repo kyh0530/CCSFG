@@ -124,8 +124,8 @@
 | ◐ | 162 | 공통코드 등록 | `w_commoncd_cret` | ccenvmng | C | 하 | **완료·확인 대기** (CommoncdCret.jsx, `/api/commoncd` — S-79~80, 2026-11-04) |
 | ◐ | 165 | VAN 등록 | `w_van_cret` | ccenvmng | C | 하 | **완료·확인 대기** (VanCret.jsx, `/api/sys-master/van` — S-81, 2026-11-04) |
 | ◐ | 166 | 카드사 등록 | `w_card_info_cret` | ccenvmng | C | 하 | **완료·확인 대기** (CardInfoCret.jsx, `/api/sys-master/card` — S-82, 2026-11-04) |
-| ⏸ | 167 | 프린터 장치 등록 | `w_printer_cret` | ccperipheral | C | 하 | **보류(사용자 결정 2026-11-04)** — 운영 DB PRINTER 는 H_ID·S_ID·SHOP_ID 키·NOT NULL·기본값 없음, PB 양식에 이 칸이 없어 PB 저장 불가 구조·0행. 웹은 POS 공용 마스터(프린터 기종)가 있음 |
-| ⏸ | 168 | MSR 장치 등록 | `w_cardreader_cret` | ccperipheral | C | 하 | **보류(사용자 결정 2026-11-04)** — CARDREADER 도 #167 과 같은 구조(본사·매장 키 없이 저장 불가)·0행 |
+| ◐ | 167 | 프린터 장치 등록 | `w_printer_cret` | ccperipheral | C | 하 | **완료·확인 대기 (2026-11-18, 본사 공용 — 사용자 결정, S-119)** (PrinterCret.jsx, `/api/sys-master/printer`). 이전: 보류(2026-11-04) — 운영 DB PRINTER 는 H_ID·S_ID·SHOP_ID 키·NOT NULL·기본값 없음, PB 양식에 이 칸이 없어 PB 저장 불가 구조·0행. 웹은 POS 공용 마스터(프린터 기종)가 있음 |
+| ◐ | 168 | MSR 장치 등록 | `w_cardreader_cret` | ccperipheral | C | 하 | **완료·확인 대기 (2026-11-18, S-120)** (CardreaderCret.jsx, `/api/sys-master/cardreader`). 이전: 보류(2026-11-04) — CARDREADER 도 #167 과 같은 구조(본사·매장 키 없이 저장 불가)·0행 |
 | ◐ | 174 | 방문객 유형 등록 | `w_customer_style_cret` | ccCustomer | C | 하 | **완료·확인 대기** (CustomerStyleCret.jsx, `/api/customer-style-cret` — S-83, 2026-11-04) |
 | ◐ | 184 | 근태 마감 관리 | `w_bsn_close_suw` | ccshop | C | 하 | **완료·확인 대기** (BsnCloseSuw.jsx, `/api/bsn-close-suw` — S-84~85, 2026-11-05) |
 | ◐ | 163 | 포스 프린터 관리 | `w_pos_printer_cret` | ccshop | C | 중 | **완료·확인 대기** (PosPrinterCret.jsx, `/api/pos-printer-cret` — 센터 POS_PRINTER, S-86, 2026-11-05) |
