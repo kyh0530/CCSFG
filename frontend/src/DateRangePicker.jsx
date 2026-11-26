@@ -1,7 +1,5 @@
-import { useState, useCallback, useRef, useEffect, forwardRef } from 'react';
-import DatePicker from 'react-datepicker';
-import { ko } from 'date-fns/locale';
-import 'react-datepicker/dist/react-datepicker.css';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import './DateRangePicker.css';
 import './page-common.css';
 import AlertDialog from './AlertDialog';
@@ -18,6 +16,10 @@ import AlertDialog from './AlertDialog';
  *   - showPreset  : 프리셋 드롭다운 표시 여부 (기본 true)
  *   - hideToDate  : 종료일 숨김 여부 (기본 false)
  *   - maxDays     : 최대 조회 기간(일). 0이면 제한 없음 (기본 365)
+ *
+ * [2026-11-20 사용자 지시] 시작일·종료일 칸을 따로 두고 칸마다 달력(CalendarPopup)을 연다 — 위쪽 « ‹ [년▼] [월▼] › »,
+ * 아래쪽 [오늘] · [취소] [확인]. 날짜를 누르면 고르기만 하고 [확인](또는 두 번 누르기·Enter)으로 정한다.
+ * 전에는 react-datepicker 한 칸에서 두 달 달력으로 기간을 골랐다. 연월 선택(MonthPicker.jsx)은 react-datepicker 그대로.
  */
 
 // ── 날짜 유틸 ──
@@ -200,73 +202,138 @@ const DateMaskInput = ({ value, onChange, onFocus, onBlur, className, disabled }
   );
 };
 
-// ── 커스텀 input: 날짜 마스크 편집 + 달력 아이콘으로 팝업 열기 ──
-const CustomInput = forwardRef(({
-  onClick,          // react-datepicker 주입 → 달력 열기
-  fromDate,         // 표시용 시작일
-  toDate,           // 표시용 종료일
-  hideToDate,
-  onDirectChange,   // 직접 편집 시 상위 콜백 ({ which: 'from'|'to', value })
-  isPicking,        // 첫 날짜 선택 중
-}, ref) => {
-  const [editFrom, setEditFrom] = useState(fromDate);
-  const [editTo, setEditTo]     = useState(toDate ?? '');
-  const focusFromRef = useRef(false);
-  const focusToRef   = useRef(false);
+// ── 달력 팝업: « ‹ [년] [월] › » / 6주 칸 / [오늘] [취소] [확인] ──
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+const POP_W = 300, POP_H = 372;
 
-  // 달력/프리셋으로 날짜 변경 시 포커스 없으면 동기화
-  useEffect(() => { if (!focusFromRef.current) setEditFrom(fromDate); }, [fromDate]);
-  useEffect(() => { if (!focusToRef.current)   setEditTo(toDate ?? ''); }, [toDate]);
+const CalendarPopup = ({ anchorRef, value, rangeFrom, rangeTo, onConfirm, onClose }) => {
+  const init = isValidDateStr(value || '') ? parse(value) : new Date();
+  const [view, setView] = useState({ y: init.getFullYear(), m: init.getMonth() });
+  const [pend, setPend] = useState(fmt(init));
+  const [pos, setPos] = useState({ left: -9999, top: -9999 });
+  const popRef = useRef(null);
+  const todayStr = fmt(new Date());
 
-  const handleFromChange = (val) => {
-    setEditFrom(val);
-    if (isValidDateStr(val)) onDirectChange({ which: 'from', value: val });
+  // 칸 바로 아래(공간이 없으면 위)에 띄운다 — 툴바가 overflow 로 자르지 않게 body 에 붙여 fixed 로
+  const place = useCallback(() => {
+    const r = anchorRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const left = Math.min(r.left, window.innerWidth - POP_W - 8);
+    let top = r.bottom + 4;
+    if (top + POP_H > window.innerHeight - 8 && r.top - POP_H - 4 > 8) top = r.top - POP_H - 4;
+    setPos({ left: Math.max(8, left), top });
+  }, [anchorRef]);
+  useLayoutEffect(() => { place(); }, [place]);
+
+  const confirm = useCallback((d) => onConfirm(d || pend), [onConfirm, pend]);
+  useEffect(() => {
+    const onDown = (e) => {
+      if (popRef.current?.contains(e.target) || anchorRef.current?.contains(e.target)) return;
+      onClose();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+      else if (e.key === 'Enter' && popRef.current?.contains(document.activeElement)) { e.preventDefault(); confirm(); }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [anchorRef, onClose, confirm, place]);
+
+  const move = (dy, dm) => setView(({ y, m }) => { const d = new Date(y + dy, m + dm, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const nowY = new Date().getFullYear();
+  const yFrom = Math.min(2000, view.y);
+  const yTo = Math.max(nowY + 5, view.y);
+  const years = Array.from({ length: yTo - yFrom + 1 }, (_, i) => yFrom + i);
+
+  const first = new Date(view.y, view.m, 1);
+  const start = relativeDate(first, -first.getDay());
+  const cells = Array.from({ length: 42 }, (_, i) => relativeDate(start, i));
+  const lo = isValidDateStr(rangeFrom || '') ? rangeFrom : '';
+  const hi = isValidDateStr(rangeTo || '') ? rangeTo : '';
+
+  const pick = (d) => {
+    setPend(fmt(d));
+    if (d.getMonth() !== view.m) setView({ y: d.getFullYear(), m: d.getMonth() });
   };
+  const goToday = () => { const t = new Date(); setPend(fmt(t)); setView({ y: t.getFullYear(), m: t.getMonth() }); };
 
-  const handleToChange = (val) => {
-    setEditTo(val);
-    if (isValidDateStr(val)) onDirectChange({ which: 'to', value: val });
-  };
+  return createPortal(
+    <div className="dcal" ref={popRef} style={{ left: pos.left, top: pos.top }} role="dialog" aria-label="날짜 고르기">
+      <div className="dcal-head">
+        <button type="button" className="dcal-nav" onClick={() => move(-1, 0)} title="이전 해">«</button>
+        <button type="button" className="dcal-nav" onClick={() => move(0, -1)} title="이전 달">‹</button>
+        <select className="dcal-sel" value={view.y} onChange={(e) => setView((v) => ({ ...v, y: Number(e.target.value) }))} aria-label="년">
+          {years.map((y) => <option key={y} value={y}>{y}년</option>)}
+        </select>
+        <select className="dcal-sel" value={view.m} onChange={(e) => setView((v) => ({ ...v, m: Number(e.target.value) }))} aria-label="월">
+          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{i + 1}월</option>)}
+        </select>
+        <button type="button" className="dcal-nav" onClick={() => move(0, 1)} title="다음 달">›</button>
+        <button type="button" className="dcal-nav" onClick={() => move(1, 0)} title="다음 해">»</button>
+      </div>
+      <div className="dcal-grid">
+        {WEEK.map((w, i) => <div key={w} className={'dcal-wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '')}>{w}</div>)}
+        {cells.map((d) => {
+          const s = fmt(d);
+          const cls = ['dcal-day'];
+          if (d.getMonth() !== view.m) cls.push('out');
+          else if (d.getDay() === 0) cls.push('sun');
+          else if (d.getDay() === 6) cls.push('sat');
+          if (lo && hi && s >= lo && s <= hi && d.getMonth() === view.m) cls.push('in-range');   // 고른 기간 옅게 (흐린 앞뒤 달 칸은 빼고)
+          if (s === todayStr) cls.push('today');
+          if (s === pend) cls.push('sel');
+          return (
+            <button type="button" key={s} className={cls.join(' ')} onClick={() => pick(d)} onDoubleClick={() => confirm(s)} title={s}>
+              {d.getDate()}
+            </button>
+          );
+        })}
+      </div>
+      <div className="dcal-foot">
+        <button type="button" className="dcal-btn line" onClick={goToday}>오늘</button>
+        <span style={{ flex: 1 }} />
+        <button type="button" className="dcal-btn" onClick={onClose}>취소</button>
+        <button type="button" className="dcal-btn primary" onClick={() => confirm()}>확인</button>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+// ── 날짜 칸 하나: 마스크 직접 입력 + 달력 아이콘(팝업) ──
+const DateField = ({ value, onCommit, rangeFrom, rangeTo }) => {
+  const [edit, setEdit] = useState(value ?? '');
+  const [open, setOpen] = useState(false);
+  const focusRef = useRef(false);
+  const boxRef = useRef(null);
+  useEffect(() => { if (!focusRef.current) setEdit(value ?? ''); }, [value]);
+  const close = useCallback(() => setOpen(false), []);
+  const done = useCallback((d) => { setOpen(false); onCommit(d); }, [onCommit]);
 
   return (
-    <div className="toolbar-date-box" ref={ref}>
+    <div className={'toolbar-date-box' + (open ? ' open' : '')} ref={boxRef}>
       <DateMaskInput
         className="toolbar-date-input"
-        value={editFrom}
-        onChange={handleFromChange}
-        onFocus={() => { focusFromRef.current = true; }}
-        onBlur={() => {
-          focusFromRef.current = false;
-          if (!isValidDateStr(editFrom)) setEditFrom(fromDate);
-        }}
+        value={edit}
+        onChange={(v) => { setEdit(v); if (isValidDateStr(v)) onCommit(v); }}
+        onFocus={() => { focusRef.current = true; }}
+        onBlur={() => { focusRef.current = false; if (!isValidDateStr(edit)) setEdit(value ?? ''); }}
       />
-      {!hideToDate && (
-        <>
-          <span className="toolbar-date-sep">~</span>
-          <DateMaskInput
-            className="toolbar-date-input"
-            value={isPicking ? (toDate ?? '') : editTo}
-            onChange={handleToChange}
-            onFocus={() => { focusToRef.current = true; }}
-            onBlur={() => {
-              focusToRef.current = false;
-              if (!isValidDateStr(editTo)) setEditTo(toDate ?? '');
-            }}
-            disabled={isPicking}
-          />
-        </>
-      )}
-      <button
-        type="button"
-        className="toolbar-date-icon-btn"
-        onClick={onClick}
-        title="달력에서 날짜 선택"
-      >
+      <button type="button" className="toolbar-date-icon-btn" onClick={() => setOpen((o) => !o)} title="달력에서 날짜 선택">
         <CalendarIcon />
       </button>
+      {open && <CalendarPopup anchorRef={boxRef} value={value} rangeFrom={rangeFrom} rangeTo={rangeTo} onConfirm={done} onClose={close} />}
     </div>
   );
-});
+};
 
 // ── 컴포넌트 ──
 const DateRangePicker = ({
@@ -280,14 +347,7 @@ const DateRangePicker = ({
   maxDays = 365,
 }) => {
   const [presetIdx, setPresetIdx] = useState(0);
-  const dpRef = useRef(null);
   const [alertMsg, setAlertMsg] = useState('');
-
-  // 달력 range 선택 중간 상태
-  const [picking, setPicking] = useState(null); // null | Date
-
-  const startDate = picking || parse(fromDate);
-  const endDate   = picking ? null : parse(toDate);
 
   // maxDays 범위 체크
   const checkRange = useCallback((lo, hi) => {
@@ -304,33 +364,14 @@ const DateRangePicker = ({
   const handlePresetChange = useCallback((e) => {
     const idx = Number(e.target.value);
     setPresetIdx(idx);
-    setPicking(null);
     const result = presets[idx]?.calc();
     if (result) onChange(result);
   }, [presets, onChange]);
 
-  // 달력 range 선택 콜백
-  const handleChange = useCallback((dates) => {
-    if (hideToDate) {
-      if (dates) { setPresetIdx(0); onChange({ fromDate: fmt(dates), toDate: fmt(dates) }); }
-      return;
-    }
-    const [start, end] = dates;
-    setPresetIdx(0);
-    if (start && end) {
-      const [lo, hi] = start > end ? [end, start] : [start, end];
-      if (!checkRange(lo, hi)) { setPicking(null); return; }
-      setPicking(null);
-      onChange({ fromDate: fmt(lo), toDate: fmt(hi) });
-    } else if (start) {
-      setPicking(start);
-    }
-  }, [onChange, hideToDate, checkRange]);
-
   // 날짜 직접 편집 콜백
   const handleDirectChange = useCallback(({ which, value }) => {
     setPresetIdx(0);
-    setPicking(null);
+    if (hideToDate) { onChange({ fromDate: value, toDate: value }); return; }
     if (which === 'from') {
       const lo = parse(value);
       const hi = parse(toDate);
@@ -351,7 +392,7 @@ const DateRangePicker = ({
       if (!checkRange(lo, hi)) return;
       onChange({ fromDate, toDate: value });
     }
-  }, [fromDate, toDate, onChange, checkRange]);
+  }, [fromDate, toDate, onChange, checkRange, hideToDate]);
 
   return (
     <>
@@ -370,28 +411,24 @@ const DateRangePicker = ({
           </select>
         )}
 
-        <div className="toolbar-date">
-          <DatePicker
-            ref={dpRef}
-            locale={ko}
-            selected={startDate}
-            onChange={handleChange}
-            startDate={startDate}
-            endDate={hideToDate ? undefined : endDate}
-            selectsRange={!hideToDate}
-            dateFormat="yyyy-MM-dd"
-            customInput={
-              <CustomInput
-                fromDate={fromDate}
-                toDate={toDate}
-                hideToDate={hideToDate}
-                onDirectChange={handleDirectChange}
-                isPicking={!!picking}
-              />
-            }
-            monthsShown={hideToDate ? 1 : 2}
-            popperPlacement="bottom-start"
+        <div className="toolbar-date dcal-fields">
+          <DateField
+            value={fromDate}
+            onCommit={(v) => handleDirectChange({ which: 'from', value: v })}
+            rangeFrom={hideToDate ? '' : fromDate}
+            rangeTo={hideToDate ? '' : toDate}
           />
+          {!hideToDate && (
+            <>
+              <span className="toolbar-date-sep">~</span>
+              <DateField
+                value={toDate}
+                onCommit={(v) => handleDirectChange({ which: 'to', value: v })}
+                rangeFrom={fromDate}
+                rangeTo={toDate}
+              />
+            </>
+          )}
         </div>
       </div>
 

@@ -929,14 +929,14 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
 | 새 화면 | `public/manual/screens/<PB 메뉴ID>.html` 작성 — `screens/_template.html` 복사. 파일 이름 = `ccsfg_menu.sql` 의 MENU_ID(예: `m_bsn_svc_crg_term_rtv`). 만들면 4장 메뉴 이름이 자동으로 링크가 된다 |
 | 화면 수정 (조건·탭·컬럼·저장 규칙·메시지가 바뀜) | 해당 `screens/*.html` 수정 + "최종 수정" 날짜 갱신 |
 | 공통 동작 변경 (로그인·메뉴·툴바·그리드·엑셀·인쇄 등) | `manual/index.html` 1~3장 해당 절 수정 |
-| 위 어느 경우든 | `manual/index.html` 6장 "변경 이력" 맨 위에 한 줄 추가 (날짜 · 메뉴 · 바뀐 점, 사용자 관점 문장) |
+| 위 어느 경우든 | **`backend/manual_history_data.py` 의 ITEMS 맨 앞**에 한 줄 추가 `{"date", "text"}` (날짜 · 메뉴 · 바뀐 점, 사용자 관점 쉬운 문장). 2026-11-19 사용자 지시로 매뉴얼 6장 '바뀐 내용'을 없애고 주인 계정(CC·CCSFG·CUBE)만 보는 [개발 이력] 화면 [매뉴얼 바뀐 내용] 탭으로 옮김(`/api/dev-history/manual`) — 매뉴얼(정적 파일)에 다시 넣지 않는다 |
 
 ### 작성 원칙
 - 읽는 사람은 **신화푸드 매장·본사 사용자**. 화면에 보이는 이름(버튼·탭·컬럼)으로 쓰고, 코드·테이블 이름은 쓰지 않는다(필요하면 HTML 주석에).
 - **실제 화면 코드에서 확인한 동작만** 쓴다. 다른 화면에도 해당한다고 일반화하지 않는다.
 - **예전 프로그램(PB)과 달라진 점·바로잡은 점·개발 사정은 매뉴얼에 쓰지 않는다** (2026-10-16 사용자 지시) → `backend/dev_history_data.py` 의 ENTRIES 맨 앞에 항목 추가. **아이디가 정확히 CC·CCSFG 인 계정** 전용 **개발 이력** 화면(`DevHistory.jsx`, 왼쪽 메뉴 맨 아래 [개발 이력], `/api/dev-history` — `common_db.is_cc_owner`/`ccUser.isCcOwner`, 아니면 403)에 나온다. 매뉴얼은 누구나 여는 정적 파일이라 여기에 두지 않는다.
 - 디자인은 `public/manual/manual.css` (B 테마) 를 쓴다. 페이지 안에 스타일을 새로 만들지 않는다.
-- 완료 보고에 "매뉴얼: frontend/public/manual/screens/xxx.html 작성 / index.html 6장 이력 추가"처럼 **전체 경로**로 반영 내용을 적는다.
+- 완료 보고에 "매뉴얼: frontend/public/manual/screens/xxx.html 작성 / backend/manual_history_data.py 바뀐 내용 추가"처럼 **전체 경로**로 반영 내용을 적는다.
 
 ### 쉬운 말로 쓰기 (2026-10-16 사용자 지시 — "최대한 쉽게, 직관적으로")
 - 화면 페이지는 `screens/_template.html` 순서 그대로: **이럴 때 씁니다 → 따라 하기(번호) → 화면 보는 법(칸 | 뜻 표) → 알아 두세요**.

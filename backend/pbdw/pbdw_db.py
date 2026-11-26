@@ -151,7 +151,7 @@ def simplify_case(sql: str, args: dict) -> str:
 
 
 def retrieve(conn: pyodbc.Connection, dw: str, args: dict, seek_shops: list = None, by_name: bool = False,
-             sql: str = None) -> list:
+             sql: str = None, arg_types: dict = None) -> list:
     """DataWindow 1개 조회 → 행 목록(dict, 키 = table 컬럼 이름)
     seek_shops: 매장 ID 목록을 주면 PB 매장 CASE 조건을 IN 목록으로 바꿔 실행(apply_shop_seek). 조건이 없으면 오류.
     by_name: True 면 키 = SQL 결과 칸 이름(소문자). 교차표(processing=4)는 SRD table 칸이 펼친 뒤 모양이라 SQL 결과와 순서·개수가 달라 이것을 쓴다
@@ -161,6 +161,8 @@ def retrieve(conn: pyodbc.Connection, dw: str, args: dict, seek_shops: list = No
     if not sql:
         return []  # external DataWindow — 값은 화면 스크립트가 채운다
     types = {a["name"]: a["type"] for a in spec["args"]}
+    if arg_types:   # [2026-11-26] sql 에 PB 양식에 없는 :인자를 덧붙일 때 (PB 창이 SetSQLSelect 로 WHERE 를 붙이는 양식 — 예: business/bsn_mst_term_pb_db.py)
+        types = {**types, **arg_types}
     sql = simplify_case(sql, args)   # 브랜드·한 매장이 정해졌으면 CASE → 같음 조건 (먼저 — 아래 매장 목록 치환과 겹치지 않음)
     if seek_shops is not None and _SHOP_CASE.search(sql):
         sql, extra, n = apply_shop_seek(sql, seek_shops)

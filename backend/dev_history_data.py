@@ -11,6 +11,60 @@ dev_history_data.py  –  [CCSFG] 개발 이력 내용 (아이디 CC·CCSFG 전�
 
 ENTRIES = [
   {
+    "date": "2026-11-26",
+    "kind": "수정",
+    "group": "매출분석",
+    "menu": "기간별 · 시간대별 · 테이블 매출 · 취소 · 할인 · 봉사료 분석 (신화푸드 회신 반영)",
+    "menu_id": "m_bsn_mst_term · m_stt_bsn_tm · m_bsn_mst_stbmr · m_bsn_ccl_term_analysis · m_bsn_dst_term · m_bsn_svc_crg_term_rtv",
+    "pb": "w_bsn_mst_term · w_stt_bsn_tm · w_bsn_mst_stbmr · w_bsn_ccl_term_analysis · w_bsn_dst_term · w_bsn_svc_crg_term_rtv",
+    "items": [
+      "모두 webCC DataGrid → PB 양식(PbGrid/PbReport). 기간별·할인(일간·분류별)은 PB 가 SetSQLSelect 로 WHERE 를 붙이던 양식 → pbdw retrieve(sql=, arg_types=)로 같은 조건을 인자로",
+      "뺀 webCC 기능: 기간별 분석 매장 여러 곳·기간순/매장순·소계, 할인 분석 매장별/전체 합산·오른쪽 상세. 유지: 취소 분석 일별/상품별 반품 내역 탭, 봉사료 친필서명 양식·지급 등록",
+      "취소 양식 '취소 상세사유' 입력(PB clicked → w_memo_cret → BSN_GD_COOK 저장)은 아직 없음 — 저장 화면이라 §25 절차로 따로",
+      "시간대별 분석: PB 탭2·3(상품 분류 븐석·상품 중분류 분석)은 dataobject 가 비어 있어 만들지 않음",
+    ],
+  },
+  {
+    "date": "2026-11-26",
+    "kind": "수정",
+    "group": "매출분석",
+    "menu": "마감 매출 분석 · 상품 분석 · 월별 분석(달력) (신화푸드 회신 반영)",
+    "menu_id": "m_stt_bsn_mst · m_stt_bsn_gd · m_bsn_mst_month",
+    "pb": "w_stt_bsn_mst · w_stt_bsn_gd · w_bsn_mst_month",
+    "items": [
+      "마감 매출 분석: 조회 탭 PB 양식, 대리점 이상 webCC 기능(선택 삭제·엑셀 등록)은 별도 탭으로 유지 — PB 에 없는 기능",
+      "상품 분석: '선택 분류 제외'(webCC) 뺌. 상품 시간대 분석 조회 기준상품 라디오는 PB 처럼 shop_st 인자로만 넘김(PB SQL 이 쓰지 않음 — 화면만 PB 와 같음)",
+      "PbReport: 정렬 키가 계산 칸이면 값을 먼저 계산해 정렬 — 전에는 행에 없는 이름이라 정렬 안 됨(상품 ABC 등급 불일치 원인)",
+      "월별 분석: toISOString(UTC) → 한국 시간 날짜. 주차별 금액이 하루씩 밀려 있었음. 주 번호 1·2주차 → PB DATEPART(WK). 월 탭 PB footer(요일별 Total·Avg·비율·지수) 추가 — 화면은 기존 달력(PB rows_per_detail 7 양식은 PbReport 가 못 그림)",
+    ],
+  },
+  {
+    "date": "2026-11-26",
+    "kind": "수정",
+    "group": "매출분석",
+    "menu": "일 매출 현황 · 일 매출 상세 현황 · 일 매출 통합 현황 (신화푸드 회신 반영)",
+    "menu_id": "m_54 · m_bsn_dtl_day · m_bm_bg_bc_bd_day",
+    "pb": "w_bsn_mst_day · w_bsn_dtl_day · w_bm_bg_bc_bd_day · w_bsn_dtl_bsn_mst",
+    "items": [
+      "webCC 손으로 짠 표(DataGrid) → PB DataWindow SQL·양식 그대로(PbGrid) — 회신 '항목명·순서·정렬 CC 기준'",
+      "일 매출 상세 현황 상품 탭: webCC bsn_day_db SQL → PB d_bg_day (상품명 조인이 매장 goods_report_st 기준 — 서현궁 값 불일치 원인 후보)",
+      "주문 상세 창: PB 는 시작일·위쪽 매장으로 열어 일 매출 통합 현황 기간·매장 전체일 때 엉뚱한 자료 → 그 줄의 영업일로 열고 매장 전체면 안내",
+      "일 매출 통합 현황 오른쪽 영수증 칸(webCC) 뺌 — PB 에 없음. 메뉴 SORT_NO 1020→1025 (일 매출 상세 현황과 같아 이름순으로 앞에 오던 것)",
+    ],
+  },
+  {
+    "date": "2026-11-19",
+    "kind": "수정",
+    "group": "고객관리",
+    "menu": "가입 고객 분석",
+    "menu_id": "m_customer_cret_rtv",
+    "pb": "w_customer_cret_rtv",
+    "items": [
+      "기본 기간 PB em_fm 'YYYY-01-01'~오늘 → 최근 한 달(한 달 전 다음날~오늘) — 사용자 지시 '1월 1일부터인 화면은 한 달 정도로'. 기간 목록 [올해]는 PB 그대로(pbTerm.recentMonth)",
+      "전수 확인 결과 1월 1일부터 기본인 쓸 수 있는 화면은 이것 하나 (나머지는 이번 달 1일~·오늘·7일 전~ 등)",
+    ],
+  },
+  {
     "date": "2026-11-18",
     "kind": "보정",
     "group": "공통",

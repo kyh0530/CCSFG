@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { excelDateStrict } from './excelImport';
 import PageToolbar from './PageToolbar';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
+import DateRangePicker from './DateRangePicker';
 import DataGrid from './DataGrid';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -10,6 +10,13 @@ import LoadingOverlay from './LoadingOverlay';
 import { useAbort } from './fetchUtils';
 import { fmtDec1, numFmt } from './formatUtils';
 import { isCcUser } from './ccUser';
+import { PbGrid } from './pbdw/PbReport';
+import usePbSpecs from './pbdw/usePbSpecs';
+import { pbTermPresets, firstOfMonth, todayStr } from './pbTerm';
+
+const PB_DW = 'd_stt_bsn_mst';
+const PB_DWS = [PB_DW];
+const PB_PRESETS = pbTermPresets(['user', 'today', 'yesterday', 'monthB', 'lastMonthB']);   // PB ddlb_term
 
 /**
  * SttBsnMst – 마감 매출 분석
@@ -24,6 +31,9 @@ import { isCcUser } from './ccUser';
  *   cal_real_amt  = sb_real_amt - sb_dst_amt + sb_trd_amt (매출 금액)
  *   cal_bill_avg  = cal_real_amt / sb_ord_cnt             (빌단가)
  *                   합계행은 매출 금액 합계 ÷ 빌수 합계 (PB 는 일자별 빌단가 avg)
+ *
+ * [2026-11-26 신화푸드 회신 '봉사료 없음, 항목 순번·명칭 CC 기준'] [마감 매출 조회] 탭은 PB 양식 그대로(PbGrid, /api/stt-bsn-mst-pb) — 모든 계정.
+ *   아래 대리점 이상 기능은 [마감 삭제] 탭(예전 표 + 선택 삭제) · [엑셀 등록] 탭으로 옮겼다.
  *
  * ── 대리점 이상 권한 전용 기능 (PB에는 없는 WebCC 추가 기능) ──
  *   · 조회 탭      : 행을 선택해 마감 매출 삭제
@@ -244,14 +254,16 @@ const SttBsnMst = ({ user = {}, onClose }) => {
   const canManage = useMemo(() => canManageData(user), [user]);
 
   /* ── 상태 ── */
-  const [tab, setTab] = useState('rtv');           // 'rtv' 조회 / 'excel' 엑셀 등록
+  const [tab, setTab] = useState('rtv');           // 'rtv' 조회(PB 양식) / 'del' 마감 삭제(대리점 이상) / 'excel' 엑셀 등록
+  const pbSpecs = usePbSpecs(PB_DWS);
+  const [pbRes, setPbRes] = useState(null);
   const [filters, setFilters] = useState({
     h_id: user.h_id || '',
     s_id: user.s_id || '',
     b_id: user.b_id || '',
     shop_id: user.shop_id || 'ALL',
   });
-  const [dates, setDates] = useState(getDefaultDates());
+  const [dates, setDates] = useState(() => ({ fromDate: firstOfMonth(), toDate: todayStr() }));   // PB em_fm = 이번 달 1일
   const [data, setData] = useState([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -279,6 +291,20 @@ const SttBsnMst = ({ user = {}, onClose }) => {
     }
     setLoadingMsg('조회 중...');
     setLoading(true);
+    if (tab === 'rtv') {   // PB 양식 조회
+      try {
+        const d = await apiFetch('/api/stt-bsn-mst-pb/list', {
+          h_id: filters.h_id, s_id: filters.s_id || '', b_id: filters.b_id || '', shop_id: filters.shop_id || 'ALL',
+          fm_dt: dates.fromDate, to_dt: dates.toDate,
+        });
+        if (!d) return;
+        setPbRes(d);
+        if (!d.rows?.length) showMsg('조회된 데이터가 없습니다.');
+      } catch (err) {
+        showMsg('데이터 조회 중 오류가 발생했습니다.\n' + err.message, 'error');
+      } finally { setLoading(false); }
+      return;
+    }
     try {
       const rows = await apiFetch('/api/stt-bsn-mst', {
         h_id: filters.h_id,
@@ -319,7 +345,7 @@ const SttBsnMst = ({ user = {}, onClose }) => {
     } finally {
       setLoading(false);
     }
-  }, [filters, dates, apiFetch]);
+  }, [filters, dates, apiFetch, tab]);
 
   /* ── 조회 탭: 선택 체크박스 ── */
   const handleCellChange = useCallback((rowIdx, key, value) => {
@@ -689,23 +715,24 @@ const SttBsnMst = ({ user = {}, onClose }) => {
         onFilterChange={setFilters}
         buttons={{
           new: false,
-          search: tab === 'rtv',
-          delete: tab === 'rtv' && canManage,
+          search: tab === 'rtv' || tab === 'del',
+          delete: tab === 'del' && canManage,
           save: tab === 'excel',
           close: true,
         }}
         onButton={handleButton}
       >
         {/* 추가 조건: 기간 선택 (조회 탭에서만 사용) */}
-        {tab === 'rtv' && (
+        {(tab === 'rtv' || tab === 'del') && (
           <DateRangePicker
             fromDate={dates.fromDate}
             toDate={dates.toDate}
             onChange={setDates}
             label="기간"
+            presets={PB_PRESETS}
           />
         )}
-        {tab === 'rtv' && canManage && selectedRows.length > 0 && (
+        {tab === 'del' && canManage && selectedRows.length > 0 && (
           <span style={{ ...TAG_BASE, background: '#fee2e2', color: '#b91c1c' }}>
             선택 {selectedRows.length}건
           </span>
@@ -717,13 +744,24 @@ const SttBsnMst = ({ user = {}, onClose }) => {
         <div className="tab-header">
           <button type="button" className={`tab-btn ${tab === 'rtv' ? 'active' : ''}`}
             onClick={() => setTab('rtv')}>마감 매출 조회</button>
+          <button type="button" className={`tab-btn ${tab === 'del' ? 'active' : ''}`}
+            onClick={() => setTab('del')}>마감 삭제</button>
           <button type="button" className={`tab-btn ${tab === 'excel' ? 'active' : ''}`}
             onClick={() => setTab('excel')}>엑셀 등록</button>
         </div>
       )}
 
-      {/* ════ 조회 탭 ════ */}
+      {/* ════ 조회 탭 (PB 양식 d_stt_bsn_mst) ════ */}
       {tab === 'rtv' && (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
+          {pbSpecs[PB_DW] && pbRes
+            ? <PbGrid spec={pbSpecs[PB_DW]} data={pbRes} excelName={`마감매출분석_${dates.fromDate}_${dates.toDate}`} />
+            : <div style={{ padding: 20, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 마감 매출 데이터를 조회하세요.</div>}
+        </div>
+      )}
+
+      {/* ════ 마감 삭제 탭 (대리점 이상 — 예전 표에서 줄 골라 삭제) ════ */}
+      {tab === 'del' && canManage && (
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <DataGrid
             menuId={MENU_ID}

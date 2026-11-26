@@ -6,6 +6,52 @@
 
 ---
 
+## 2026-11-26
+
+### [2026-11-26.03] [CCSFG] 신화푸드 테스트 회신 반영 ③ — 기간별·시간대별·테이블 매출·취소·할인·봉사료 분석 PB 양식 전환 (매출분석 13건 완료)
+- **파일**: `backend/business/bsn_mst_term_pb_db.py`·`stt_bsn_tm_pb_db.py`·`bsn_mst_stbmr_pb_db.py`·`bsn_ccl_term_pb_db.py`·`bsn_dst_term_pb_db.py`·`bsn_svc_crg_pb_db.py` + 각 `_router.py`(신규), `backend/business/__init__.py`, `backend/pbdw/pbdw_db.py`(`retrieve(arg_types=)`), `backend/pbdw/srd/`·`srd_bundle.py`, `frontend/src/BsnMstTerm.jsx`·`SttBsnTm.jsx`·`BsnMstStbmr.jsx`·`BsnCclTermAnalysis.jsx`·`BsnDstTerm.jsx`(다시 짬), `frontend/src/BsnSvcCrgTermRtv.jsx`, 매뉴얼 `screens/m_bsn_mst_term.html`·`m_stt_bsn_tm.html`·`m_bsn_mst_stbmr.html`·`m_bsn_ccl_term_analysis.html`·`m_bsn_dst_term.html`·`m_bsn_svc_crg_term_rtv.html`
+- **내용**: ⑧ 기간별 분석(항목 순서·명칭): 4탭 PB 양식 — PB 창이 GROUP BY 앞에 WHERE 를 붙여 실행하는 양식이라 같은 조건을 인자로 붙이도록 pbdw_db.retrieve 에 arg_types 추가(공용), 매장 전체는 브랜드 매장 IN. 기간 기본 지난달 1일~오늘. 매장 여러 곳·기간순/매장순·소계(webCC) 뺌. ⑨ 시간대별 분석(주문/결제시간 옵션·오전/오후 소계 없음): d_stt_bsn_tm_crg + [결제시간]/[주문시간](sbt_st STS/STO) + 시간대 분류 소계(PB group trailer). PB 의 나머지 2탭은 양식이 비어 있어 안 만듦. ⑩ 테이블 매출분석(객수 합 누락): 3탭 PB 양식(합계 객수 포함). ⑪ 취소 분석: 취소 분석(+줄 고르면 아래 영수증 상품)·상품취소·주문취소 PbGrid, 취소 양식 PbReport(매장 1곳 d_bsn_ccl_term_prt_cret / 전체 _prt_all_rtv, 주문~취소 시간 범위 거르기). webCC '일별/상품별 반품 내역' 탭은 맨 끝에 유지. PB '취소 상세사유' 입력(BSN_GD_COOK 저장)은 저장 화면 절차(§25) 뒤로 미룸. ⑫ 할인 분석(직원할인 항목명·순서): 6탭 PB 양식, [전체 조회]/[서비스만 조회], 기간 기본 7일 전~오늘, 직원명·고객명·고객ID 같음 검색. ⑬ 봉사료 분석(직원 월별 봉사료 지급대장 없음): 분석 탭 PbGrid, 양식 매장별·직원 월별 PB 양식(PbReport) — 서현궁은 지급 등록 자료가 없어 비어 있었는데 웹은 안내 문구만 보여 '없음'으로 보임 → 빈 지급대장 양식도 보이게. 로컬 서현궁 조회 확인.
+
+### [2026-11-26.02] [CCSFG] 신화푸드 테스트 회신 반영 ② — 마감 매출 분석·상품 분석·월별 분석(달력) + PB 양식 계산 칸 정렬
+- **파일**: `backend/business/stt_bsn_mst_pb_db.py`·`_router.py`(신규 /api/stt-bsn-mst-pb), `stt_bsn_gd_pb_db.py`·`_router.py`(신규 /api/stt-bsn-gd-pb), `backend/business/__init__.py`, `backend/pbdw/srd/`(d_stt_bsn_mst·d_stt_bsn_gd·gdh·gdmj·gdmr·gd_tm·gd_shop·gd_shop_day·gdmr_day_cross(_shop)·d_bsn_mst_month·d_stt_bsn_mst_week)·`srd_bundle.py`, `frontend/src/SttBsnMst.jsx`, `frontend/src/SttBsnGd.jsx`(다시 짬), `frontend/src/BsnMstMonth.jsx`·`bsn-mst-month.css`, `frontend/src/pbdw/PbReport.jsx`(계산 칸 정렬), 매뉴얼 `screens/m_stt_bsn_mst.html`·`m_stt_bsn_gd.html`·`m_bsn_mst_month.html`
+- **내용**: ④ 마감 매출 분석(비고 '봉사료 없음, 항목 순번·명칭 CC 기준'): [마감 매출 조회] 탭 = PB d_stt_bsn_mst(봉사료·칸 순서 PB), 기간 기본 이번 달 1일~오늘·PB 기간 목록, 브랜드 비우면 브랜드별로 나눠 조회. 대리점 이상 webCC 기능은 [마감 삭제]·[엑셀 등록] 탭으로. ⑤ 상품 분석: 상품 분석(d_stt_bsn_gd — 상품원단가·주문할인 칸, 0원 상품 제외, 분류 거르기)·상품 분류 분석(대/중/소분류 양식 — 할인금액·단품·주문할인 칸)·상품 시간대 분석(d_stt_bsn_gd_tm, 조회 기준상품 라디오·상품명/시간대 검색)·매장별 전체 상품(상품별/일자별, 콤마 여러 상품 검색) PB 양식, '선택 분류 제외'(webCC) 뺌. ABC 불일치 원인: PB 양식 sort 가 계산 칸(cal_real_amt D)인데 그리기 엔진이 계산 칸 정렬을 못 해 누적 %·등급이 틀림 → PbReport makeModel 이 계산 칸 값을 먼저 계산해 정렬(공용 — 계산 칸으로 정렬하는 모든 PB 양식에 적용). ⑦ 월별 분석: 날짜 문자열을 toISOString(UTC)로 만들어 하루 밀림 — 주차별 탭 금액이 전부 하루씩 어긋남('데이터 전체 불일치'), 월 탭 마지막 날 누락 가능 → 한국 시간 ymd. 주 번호 PB(DATEPART WK, 45주 등), 탭 이름 PB(월 매출 분석·주차별 매출 분석), 월 탭 아래 요일별 합계·평균·비율·지수(PB d_bsn_mst_month footer, '하단 요일별 합계 없음'). 서현궁 11월 마감 매출과 주차별 일자 금액 일치 확인.
+
+### [2026-11-26.01] [CCSFG] 신화푸드 테스트 회신(매출분석) 반영 ① — 일 매출 현황·일 매출 상세 현황·일 매출 통합 현황 PB 양식 전환
+- **파일**: `backend/business/bsn_mst_day_db.py`·`_router.py`(신규 /api/bsn-mst-day), `bsn_dtl_day_pb_db.py`·`_router.py`(신규 /api/bsn-dtl-day-pb), `bm_bg_bc_bd_day_pb_db.py`·`_router.py`(신규 /api/bm-bg-bc-bd-day-pb), `backend/business/__init__.py`, `backend/pbdw/srd/`(d_bm_day·d_bg/bc/bd_day_bsn_no·d_bg/bc/bd_day·d_bm_bg_bc_bd_day)·`srd_bundle.py`, `frontend/src/DayBsnRtv.jsx`·`BsnDtlDay.jsx`·`BmBgBcBdDay.jsx`(다시 짬), `frontend/src/BsnOrderDetailDialog.jsx`(신규 공용 — 주문 상세 정보 창), `frontend/src/pbdw/usePbSpecs.js`(신규 공용 — 양식 배치 훅), `db_scripts/ccsfg_menu.sql`·`backend/menu_bundle.py`(일 매출 통합 현황 정렬 1020→1025), 매뉴얼 `screens/m_54.html`·`m_bsn_dtl_day.html`·`m_bm_bg_bc_bd_day.html`
+- **내용**: 신화푸드 디지털혁신팀 회신(2026-11-24, 서현궁 기준, `신화푸드_CubeCenter_메뉴사용조사_20261013 (1).xlsx`) — 공통 '항목명·항목순서·정렬 CC 기준(거의 대부분 틀림)'. 원인: 매출분석 화면이 webCC 에서 가져온 손으로 짠 표(DataGrid)라 PB 와 칸 이름·순서·정렬이 달랐음 → PB DataWindow SQL·양식 그대로(pbdw·PbGrid). ① 일 매출 현황: d_bm_day, 전체취소 내역 포함/제외, 더블클릭 → PB w_bsn_dtl_bsn_mst 상품·결제·할인 탭 창(비고 '팝업 너무 단순화', '리포트 저장 안 됨' → 표마다 오른쪽 버튼 엑셀 전환). ② 일 매출 상세 현황: 탭 순서 PB(상품·결제·할인), 상품 d_bg_day 는 PB SQL 그대로(비고 '상품탭 서현궁 조회값 불일치' — 전에는 webCC 쪽 SQL), 결제·할인은 매장 1곳·하루(PB f_msg 401). ③ 일 매출 통합 현황: d_bm_bg_bc_bd_day + POS 검색 + 더블클릭 주문 상세(그 줄의 영업일로), 슈퍼바이저 담당 매장 제한(PB f_supervisor_merge), 오른쪽 영수증 칸(webCC) 뺌, 메뉴 순서를 일 매출 상세 현황 아래로(SORT_NO 1025 — 운영 DB 행은 사용자 UPDATE 필요). 원장 조건은 seek_shops(§22). 로컬에서 서현궁 11-24 조회·더블클릭 확인.
+
+## 2026-11-20
+
+### [2026-11-20.02] [CCSFG] 날짜 고르기 달력 — 시작일·종료일 칸마다 따로, 년·월 목록·오늘/취소/확인
+- **파일**: `frontend/src/DateRangePicker.jsx`(`CalendarPopup`·`DateField`, react-datepicker 사용 뺌), `frontend/src/DateRangePicker.css`(`.dcal*`), `frontend/public/manual/index.html`(3.2), `backend/manual_history_data.py`
+- **내용**: 사용자 지시 '달력을 이미지 같이 각각 년월일을 선택하게, 년·월도 각각 드롭다운'. 전에는 한 칸(시작~종료)에서 두 달 달력으로 기간을 골랐음. 이제 시작일·종료일 칸이 따로 있고 칸마다 달력: 위 « ‹ [년▼] [월▼] › », 6주 칸(앞뒤 달 흐리게·일 빨강·토 파랑·고른 기간 옅게), 아래 [오늘]·[취소]·[확인](두 번 누르기·Enter 도 확인, Esc 닫기). 화면 바깥(툴바 잘림) 문제 없게 body 에 띄움. 시작일이 종료일보다 뒤면 종료일도 맞추고 최대 기간(365일) 확인은 그대로. 공용 부품이라 기간을 고르는 모든 화면·단일 날짜(SingleDatePicker)에 같이 적용. 연월만 고르는 MonthPicker 는 그대로. 로컬에서 가입 고객 분석으로 열기·월 바꾸기·고르기·확인·취소 확인.
+
+### [2026-11-20.01] [CCSFG] 조회 쿼리 전체 재점검 (perfaudit·lockaudit) + SMS 고객 조건검색 정리
+- **파일**: `backend/crm/marketing_campaign_db.py`(`fetch_filter_customers`), `docs/perf-audit.md`, `docs/lock-audit.md`
+- **내용**: 사용자 지시 '전체적인 쿼리 다시 한번 최적화'. 실행 없이(SHOWPLAN·FMTONLY) GET 958건·SQL 568개 점검 — 전체 훑기(SCAN) 0, 반쪽 찾기(HALF-SEEK) 21(11-16 과 같음). CCSFG 메뉴에서 쓰는 것은 ① 인덱스 대기(`db_scripts/ccsfg_perf_index.sql` — 인건비 관리 SUSER_WORK, 고객 포인트 소멸 CUSTOMER 가입일, 급여 SUSER_SALARY, 고객 매장 조건) ② 브랜드 단위 마스터 조회(고객·직원 목록, SUSER 6만 행·비용 0.4 이하)라 SQL 로 더 줄일 것 없음. 나머지(GOODS·수발주·재고·악성재고)는 CCSFG 메뉴에 없는 webCC 화면. 컴파일 실패 7·서버 오류 12 는 점검 환경 탓(연결 서버 SH_KRP, 가짜 0행 결과)·webCC 화면. 잠금 점검: NOLOCK 빠짐·WHERE ISNULL·#임시·SELECT * 0, 키 빠진 UPDATE 28 은 재고(CCSFG 숨김 메뉴)·소규모 표. 고친 것: SMS 고객 조건검색의 `ISNULL(c.csmr_id,'')=?`·`ISNULL(c.cs_bir_md,'') <> ''`·기념일 같은 군더더기 조건 제거(IN 목록·값 있을 때만 붙어 결과 같음, 컴파일 확인).
+
+## 2026-11-19
+
+### [2026-11-19.05] [CCSFG] DDL 관리 '적용 대상 서버'에 CCSFG(신규 DB 서버) 추가할 수 있게 + 없는 서버 이름이 CC1 로 실행되던 위험 제거
+- **파일**: `backend/ddl_change_mng_db.py`(`WEBCC_DDL_EXTRA_IDS`·`_server_conn_str`·적용 대상 확인), `backend/.env.example`
+- **내용**: 사용자 지시 '적용 대상 서버에 CCSFG 추가 (211.172.247.59, 포트 1198)'. 서버 목록은 .env `WEBCC_CENTER_IDS` 에서 오는데, 여기에 CCSFG 를 넣으면 로그인 센터·AI·풀 연결에도 잡혀 DDL 전용 `WEBCC_DDL_EXTRA_IDS=CCSFG` 를 따로 둠(연결 문자열은 `WEBCC_CENTER_DB_CONN_STR_CCSFG`, 계정·비밀번호는 사용자가 .env 에 직접). 함께 고침: 적용 때 쓰던 `get_center_conn_str` 은 이름이 없으면 첫 센터(CC1) 연결을 돌려줘, 목록에 없는 이름을 보내면 DDL 이 CC1 에 실행되고 다른 이름으로 기록될 수 있었음 → 그 이름의 연결 문자열만 쓰고 화면 목록에 있는 서버만 적용.
+
+### [2026-11-19.04] [CCSFG] DDL 관리 — CUBE 로 열면 'CC 슈퍼 관리자만 접근' 403 나던 것
+- **파일**: `backend/ddl_change_mng_router.py`
+- **내용**: 대시보드 [DDL 관리] 버튼은 주인 계정(isCcOwner — CC·CCSFG·CUBE)에게 보이는데, 서버는 CC 계정 종류(master/date_pw/admin/bixdev)만 허락해 일반 CC 사용자로 로그인하는 CUBE 는 조회 때 403. 반대로 CC2·CCAK 는 버튼 없이도 API 통과. 서버 확인을 `common_db.is_cc_owner` 로 바꿔 버튼과 같게(2026-11-18 'CUBE 도 CCSFG 와 같게', CLAUDE.md §27 DDL 관리 = 주인 권한). [QR 발행]은 서버를 부르지 않아 해당 없음.
+
+### [2026-11-19.03] [CCSFG] 가입 고객 분석 기본 기간 올해 1월 1일~ → 최근 한 달
+- **파일**: `frontend/src/CustomerCretRtv.jsx`, `frontend/src/pbTerm.js`(`recentMonth`), `frontend/public/manual/screens/m_customer_cret_rtv.html`, `backend/dev_history_data.py`, `backend/manual_history_data.py`
+- **내용**: 사용자 지시 '가입고객 분석처럼 1월 1일부터인 것은 다른 것도 한 달 정도로'. 쓸 수 있는 화면의 기본 기간을 전수 확인 — 1월 1일부터인 화면은 가입 고객 분석(PB em_fm 'YYYY-01-01') 하나뿐, 나머지는 이번 달 1일~오늘·오늘 하루·7일 전~ 등 한 달 이하. 가입 고객 분석을 '한 달 전 다음날 ~ 오늘' 로(목록의 '올해'로 PB 기간 그대로 볼 수 있음). 선불카드 현황 카드 내역 팝업의 '3개월 전 1일~오늘'은 카드 한 장의 내역이라 그대로 둠.
+
+### [2026-11-19.02] [CCSFG] 매뉴얼 '바뀐 내용'(6장)을 주인 계정만 보게 — [개발 이력] 화면 탭으로 이동
+- **파일**: `backend/manual_history_data.py`(신규, 128줄 옮김), `backend/dev_history_router.py`(`GET /api/dev-history/manual`·`_check_owner`), `frontend/src/DevHistory.jsx`(탭 [개발 이력]·[매뉴얼 바뀐 내용]), `frontend/public/manual/index.html`(6장·목차 제거), `CLAUDE.md` §21
+- **내용**: 사용자 지시 '매뉴얼에 바뀐 내용은 CUBE 와 같은 권한을 가진 ID(CCSFG 등)만 볼 수 있게'. 매뉴얼은 로그인 없이 열리는 정적 파일이라 숨길 수 없어 6장 표(2026-10-14~11-19, 128줄)를 그대로 백엔드 자료 파일로 옮기고, 서버가 주인 계정(common_db.is_cc_owner — CC·CCSFG·CUBE)만 내주게 함(그 외 403·비로그인 401). 앞으로 바뀐 내용은 `manual_history_data.py` ITEMS 맨 앞에 적음.
+
+### [2026-11-19.01] [CCSFG] 서버 응답 없음(HTTP 502·503·504) 안내를 부드럽게 + 오류 코드 작게 표시
+- **파일**: `frontend/src/errorText.js`(규칙 추가·`errorCode`), `frontend/src/Login.jsx`·`Login.css`(로그인 오류 상자), `frontend/public/manual/index.html`(6장)
+- **내용**: 사용자 지시 'HTTP 502 로 나오는 거 사용자에게는 좀 더 부드럽게, HTTP 502 도 확인 가능하게'. 2026-11-19 실서버 백엔드가 멈춰 로그인 화면에 'HTTP 502' 만 보였음. 502·503·504(Nginx 가 백엔드에 못 닿음)를 '서버가 잠시 응답하지 않습니다. 점검 중이거나 다시 시작하는 중일 수 있습니다. 1~2분 뒤 다시 시도해 주세요.' 로 바꾸고, 로그인 상자 아래에 '오류 코드: HTTP 502' 를 작게 남김(관리자 전달용). 화면 안 오류 창(AlertDialog)은 같은 문장 + 원문은 '자세히 보기'. 로그인 오류 문장 전반이 쉬운 문장 규칙(friendlyError)을 거치도록 함 — 서버가 만든 한국어 안내(비밀번호 틀림 등)는 그대로.
+
 ## 2026-11-18
 
 ### [2026-11-18.05] [CCSFG] 간략 매뉴얼 → '화면 안내서' 이름 변경, 화면 그림 + 설명 한 장 구성

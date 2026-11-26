@@ -112,8 +112,32 @@ const makeModel = (spec, data, specs) => {
   let rows = (data?.rows || []).slice();
   const sort = parseSort(spec.sort);
   if (sort.length) {
+    // [2026-11-26] 정렬 키가 계산 칸(compute)이면 정렬 전 행으로 그 값을 먼저 계산한다 — PB 는 계산 칸으로도 정렬한다.
+    //   전에는 행에 없는 이름이라 정렬이 안 돼, 상품 ABC 분석(sort = cal_real_amt D → 누적 % 로 A·B·C)이 PB 와 달랐다(신화푸드 회신)
+    const base = rows;
+    const cKeys = sort.map(([k]) => k).filter((k) => !(k in colTypes) && computes[k]);
+    let sv = null;
+    if (cKeys.length) {
+      const tmemo = new Map();
+      const tget = (name, r) => {
+        const n = String(name).toLowerCase();
+        if (n in colTypes) return r >= 0 && r < base.length ? (base[r][n] ?? null) : null;
+        if (computes[n]) {
+          const key = `${n}|${r}`;
+          if (tmemo.has(key)) return tmemo.get(key);
+          tmemo.set(key, null);
+          const o = computes[n];
+          const v = evaluate(compile(o.expression), { rows: base, band: o.band, groupRange: () => [0, base.length - 1], get: tget, lookupDisplay: (_n, x) => x, row: r }, r);
+          tmemo.set(key, v);
+          return v;
+        }
+        return n in args ? args[n] : null;
+      };
+      sv = Object.fromEntries(cKeys.map((k) => [k, base.map((_, i) => tget(k, i))]));
+    }
+    const keyVal = (row, i, k) => (sv && sv[k] ? sv[k][i] : row[k]);
     rows = rows.map((r, i) => [r, i]).sort((x, y) => {
-      for (const [k, d] of sort) { const c = cmpVal(x[0][k], y[0][k]); if (c) return c * d; }
+      for (const [k, d] of sort) { const c = cmpVal(keyVal(x[0], x[1], k), keyVal(y[0], y[1], k)); if (c) return c * d; }
       return x[1] - y[1];
     }).map((x) => x[0]);
   }

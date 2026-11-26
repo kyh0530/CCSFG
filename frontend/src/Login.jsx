@@ -9,6 +9,7 @@
  */
 import { useState, useEffect } from 'react'
 import { apiFetchRaw } from './fetchUtils'
+import { friendlyError, errorCode } from './errorText'
 import loginBg from './assets/login-bg.svg'
 import './Login.css'
 
@@ -191,7 +192,13 @@ const Login = ({ onSuccess }) => {
             <button type="button" className="lg-link" onClick={handleOpenChangePw}>비밀번호 변경</button>
           </div>
 
-          {error && <div className="lg-err" role="alert">{error}</div>}
+          {/* [2026-11-19] 오류 원문(HTTP 502 등)은 쉬운 문장으로, 코드는 아래에 작게 — 관리자에게 알려 줄 수 있게 (errorText.js) */}
+          {error && (
+            <div className="lg-err" role="alert">
+              {friendlyError(error).text}
+              {errorCode(error) && <div className="lg-err-code">오류 코드: {errorCode(error)}</div>}
+            </div>
+          )}
 
           <button type="submit" className="lg-btn" disabled={loading}>
             {loading ? (<><span className="lg-spin" />확인 중</>) : '로그인'}

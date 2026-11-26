@@ -1,8 +1,9 @@
 """
 DB 변경관리(DDL 등록) - FastAPI 라우터
 /api/ddl-change-mng 경로
-CC 슈퍼 관리자(auth_type: master/date_pw/admin/bixdev) 전용 — 메뉴는 프론트
-Mdi.jsx의 CC_ONLY_MENUS로 숨기지만, DDL 원문이 민감 정보라 API 단에서도 이중으로 막는다.
+[CCSFG 2026-11-19] 주인 계정(common_db.is_cc_owner — 아이디 CC·CCSFG·CUBE) 전용 — 화면 버튼(Mdi.jsx ccMasterButtons, isCcOwner)과 같은 판별.
+전에는 CC 계정 종류(master/date_pw/admin/bixdev) 전부였다 → CUBE(일반 CC 사용자)는 버튼이 보여도 403, CC2·CCAK 는 버튼 없이도 통과하던 어긋남을 맞춤.
+DDL 원문이 민감 정보라 API 단에서도 이중으로 막는다.
 """
 from typing import List, Optional
 
@@ -13,7 +14,7 @@ import ddl_change_mng_db as db
 
 router = APIRouter(prefix="/api/ddl-change-mng", tags=["DB 변경관리(DDL)"])
 
-from common_db import CC_AUTH_TYPES as _CC_MASTER_AUTH_TYPES  # [CCSFG] CC 계정 종류 공통 (common_db)
+from common_db import is_cc_owner  # [CCSFG] 주인 계정 판별 공통 (CLAUDE.md §27)
 
 
 def _require_cc_master(request: Request) -> str:
@@ -21,8 +22,8 @@ def _require_cc_master(request: Request) -> str:
     session = _get_current_session(request)
     if not session:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    if session.get("auth_type") not in _CC_MASTER_AUTH_TYPES:
-        raise HTTPException(status_code=403, detail="CC 슈퍼 관리자만 접근할 수 있습니다.")
+    if not is_cc_owner(session):
+        raise HTTPException(status_code=403, detail="아이디 CC·CCSFG·CUBE 계정만 쓸 수 있습니다.")
     return session.get("username", "")
 
 

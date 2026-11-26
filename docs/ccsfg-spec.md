@@ -247,15 +247,21 @@ SELECT h_id, s_id, s_nm, ISNULL(S_GOODS_ST, 'S') AS s_goods_st
 
 ### 4-1. 센터 이전 (CC1 → CCSFG)
 
-- 방식: **CC1 CUBECENTER DB 전체 복제**(백업 → 복원)로 신규 서버에 옮긴다 (2026-10-14 확인).
-- 따라서 CC1에서 미리 실행한 CCSFG DB 작업(`db_scripts/ccsfg_menu.sql`의 `SYS_MENU H_ID='CCSFG'` 행 등)과 신화푸드 권한(`SECURITY_DISPLAY`)은 **그대로 따라간다.** 이전 후 다시 실행할 필요 없다.
+- 방식(2026-11-19 사용자 정정): **CC1 은 그대로 두고(다른 본사 매장이 계속 씀), 신규 서버 CCSFG 는 `h_id='SHINHWA'` 자료만 옮겨 새로 구축**한다. ~~CC1 CUBECENTER 전체 복제(2026-10-14)~~ 는 폐기.
+- **전환일: 2026-12-07 오픈부터 CCSFG 접속** (2026-11-19 사용자 확정, 그 전까지 웹은 CC1). 신규 DB 서버 = 웹서버와 같은 기계 SERVER247-59(211.172.247.59) SQL Server 포트 1198 — 서버 .env 연결은 `SERVER=127.0.0.1,1198` 권장. 신규 서버에 DB(스키마)를 만든 뒤부터는 CC1 과 테이블 구조가 따로 가므로, DDL 관리에서 두 서버에 같이 적용하려면 `.env WEBCC_DDL_EXTRA_IDS=CCSFG` + `WEBCC_CENTER_DB_CONN_STR_CCSFG` 를 넣는다(전환 뒤 CCSFG 가 WEBCC_CENTER_IDS 에 들어가면 EXTRA 줄은 지워도 됨)
+- 전체 복제가 아니므로 **저절로 따라가지 않는 것**을 옮길 때 챙긴다:
+  - 본사 칸(H_ID)이 없는 공통 표(VAN·카드사·공통코드 등 전 본사 공용) — 확인 SQL: `SELECT t.name FROM sys.tables t WHERE NOT EXISTS (SELECT 1 FROM sys.columns c WHERE c.object_id = t.object_id AND c.name = 'H_ID') ORDER BY t.name`
+  - `SYS_MENU H_ID='CCSFG'` 행(`db_scripts/ccsfg_menu.sql`, 메뉴 행이 없으면 프로그램 내장 메뉴를 쓰므로 필수는 아님)·`SECURITY_DISPLAY`(신화 보안그룹)
+  - **옮기는 대상(2026-11-19 사용자 결정): `SHINHWA` + 테스트 본사 `SFGTEST` + `CUBE`** — CUBE 계정(큐브개발용, 일반 CC 사용자, 지금 로그인 시 h_id SHINHWA)도 인증 DB 센터를 CCSFG 로. 저장 확인(§25)은 전환 뒤에도 SFGTEST 로
+  - 그 사이 CC1 에 적용한 DDL·인덱스가 신규 서버에도 있는지
 - 이전 후 체크리스트
   1. CCSFG 운영 `.env`: `WEBCC_CENTER_IDS=CCSFG`, `WEBCC_CENTER_DB_CONN_STR_CCSFG=<새 서버>` (CC1 항목 제거)
-  2. 인증 DB `CCA_USER.CC_ID`가 신화 계정에 대해 `CCSFG`로 바뀌었는지 확인 (로그인 시 센터 결정)
+  2. 인증 DB `CCA_USER.CC_ID`가 **SHINHWA·SFGTEST 계정과 CUBE 계정만** `CCSFG`로 바뀌었는지 확인 (로그인 시 센터 결정 — 다른 본사 계정은 CC1 그대로)
   3. 코드 안 `CC1` 고정 분기 점검 (PB 원본 `gs_cc_id <> 'CC1'` → 매장 정보 조회 등, `main.py`의 규칙 계정 센터 매핑)
   4. 새 서버의 Windows 코드페이지 확인 → 한글 인코딩(§4 문자 인코딩)
   5. 이전 후 CC1에 남은 `SYS_MENU H_ID='CCSFG'` 행은 해가 없음. 정리는 선택
   6. **조회 성능 인덱스 `db_scripts/ccsfg_perf_index.sql` (2026-11-12 기준 9개) — 결정(2026-11-12 사용자): 운영 중인 CC1 에는 만들지 않고, 이관 때 새 서버에 복원한 뒤 매장이 새 서버를 쓰기 시작하기 전에 실행한다.** 재실행 안전 · 파일 맨 아래 '확인' SELECT 로 9개 확인. 새 서버가 Standard 판이면 `ONLINE = ON, ` 을 지우고 실행(쓰는 사람이 없을 때라 잠금 문제 없음)
+  7. **SQL Server 메모리 상한 다시 정하기** — 2026-11-19 웹서버(SERVER247-59) 응답 멈춤 때 같은 서버의 SQL Server 가 메모리 약 26GB(서버 93%)를 잡고 있어, 사용자가 `max server memory` 를 26624MB 로 제한했다(이관 전이라 20480MB 로 더 낮추기 권장). 이관 뒤 이 서버가 운영 DB 가 되면 '전체 메모리 − 웹 백엔드·Windows 몫(약 6GB)' 으로 다시 정한다: `EXEC sp_configure 'max server memory (MB)', <값>; RECONFIGURE;` (사용자 실행)
 - CCSFG에서 DB를 바꾸는 작업은 모두 `db_scripts/`에 재실행 안전한 스크립트로 남긴다.
 
 ## 5. 메뉴 구성

@@ -257,17 +257,15 @@ def fetch_filter_customers(conn: pyodbc.Connection, h_id: str, s_id: str,
         if digits:
             where.append("REPLACE(ISNULL(c.cs_mst_tel,''),'-','') LIKE '%' + ? + '%'"); params.append(digits)
     if opts.get('csmr_id'):
-        where.append("ISNULL(c.csmr_id,'')=?"); params.append(opts['csmr_id'])
+        where.append("c.csmr_id = ?"); params.append(opts['csmr_id'])   # [2026-11-20] 값이 있을 때만 붙으므로 ISNULL 불필요 (CLAUDE.md 절대금지 2)
 
     # 생일·기념일: MMDD 집합
     bir = _mmdd_range(opts.get('bir_fm'), opts.get('bir_to'))
     if bir:
-        where.append("c.cs_bir_md IN (%s)" % ','.join(['?'] * len(bir))); params += bir
-        where.append("ISNULL(c.cs_bir_md,'') <> ''")
+        where.append("c.cs_bir_md IN (%s)" % ','.join(['?'] * len(bir))); params += bir   # IN 목록이 빈 값·NULL 을 이미 거름
     anr = _mmdd_range(opts.get('anr_fm'), opts.get('anr_to'))
     if anr:
         where.append("c.cs_1st_anr_md IN (%s)" % ','.join(['?'] * len(anr))); params += anr
-        where.append("ISNULL(c.cs_1st_anr_md,'') <> ''")
 
     # 가입일·방문일: 날짜 범위
     if opts.get('join_fm') and opts.get('join_to'):

@@ -5,7 +5,8 @@
  * friendlyError(원문) → { text: 안내 문장, detail: 원문(관리자용, '자세히'에서만), unexpected: 관리자 확인이 필요한 오류인지 }
  *   - 사용자가 고칠 수 있는 안내(입력 길이·숫자·필수값·마감 등 서버가 만든 한국어 문장)는 그대로 보여 준다.
  *   - 예상하지 못한 기술 오류는 쉬운 문장 + '화면을 캡처해 관리자에게 보내 주세요' 안내를 붙인다.
- * 사용: AlertDialog.jsx (type='error')
+ * errorCode(원문) → 'HTTP 502' 같은 확인용 짧은 코드 (없으면 '') — 로그인 화면이 안내 문장 아래 작게 보여 준다
+ * 사용: AlertDialog.jsx (type='error'), Login.jsx
  */
 
 const TECH = /ODBC|SQL Server|SQLSTATE|SQLExec|\(\d{4,5}\)|\[\d{5}\]|Traceback|Exception|HTTP \d{3}|Internal Server Error|pyodbc|TypeError|undefined/i;
@@ -23,6 +24,8 @@ const TECH_RULES = [
 // 브라우저·인증 상황 (원문이 짧은 영문) — [정규식, 문장, 관리자 확인 필요 여부]
 const PLAIN_RULES = [
   [/조회를 중단했습니다/, '조회를 중단했습니다.', false],   // [조회 중단] 버튼 (fetchUtils.USER_ABORT_MSG)
+  // [2026-11-19 사용자 지시] 백엔드가 꺼졌거나 다시 켜지는 중(Nginx 502·503·504) — 'HTTP 502' 대신 부드러운 안내, 코드는 detail 로 확인
+  [/HTTP 50[234]\b|Bad Gateway|Service Unavailable|Gateway Time-?out/i, '서버가 잠시 응답하지 않습니다.\n점검 중이거나 다시 시작하는 중일 수 있습니다.\n1~2분 뒤 다시 시도해 주세요.', false],
   [/Failed to fetch|NetworkError|ERR_CONNECTION|Load failed/i, '서버와 연결이 잠시 원활하지 않습니다.\n잠시 후 다시 시도해 주세요.', true],
   [/AbortError|The operation was aborted|timed? ?out/i, '처리 시간이 길어져 멈췄습니다.\n조회 기간을 줄이거나 잠시 후 다시 시도해 주세요.', true],
   [/Not authenticated|HTTP 401/i, '로그인 시간이 지났습니다.\n다시 로그인해 주세요.', false],
@@ -43,5 +46,8 @@ export const friendlyError = (raw) => {
   }
   return { text: '처리하는 중에 문제가 생겼습니다.\n잠시 후 다시 시도해 주세요.', detail: src, unexpected: true };
 };
+
+/** 확인용 짧은 코드 — 'HTTP 502' 등. 사용자 안내 문장 아래에 작게 보여 관리자에게 전달할 수 있게 */
+export const errorCode = (raw) => (String(raw ?? '').match(/HTTP \d{3}/) || [''])[0];
 
 export default friendlyError;

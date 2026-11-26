@@ -21,6 +21,12 @@ import ConfirmDialog from './ConfirmDialog';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import { useAbort } from './fetchUtils';
 import { numFmt } from './formatUtils';
+import PbReport, { PbGrid } from './pbdw/PbReport';
+import usePbSpecs from './pbdw/usePbSpecs';
+
+/* [2026-11-26 신화푸드 회신 '직원 월별 봉사료 지급대장 없음'] 봉사료 분석 표·봉사료 양식(매장별·직원 월별)은 PB 양식 그대로 — /api/bsn-svc-crg-pb */
+const PB_DW = { list: 'd_bsn_svc_crg_term_rtv', term: 'd_bsn_svc_crg_term_prt_rtv', month: 'd_bsn_svc_crg_mm_prt_rtv' };
+const PB_DWS = Object.values(PB_DW);
 
 const MENU_ID = 'm_bsn_svc_crg_term_rtv';
 
@@ -311,7 +317,8 @@ const BsnSvcCrgTermRtv = ({ user, onClose }) => {
   const [tab, setTab] = useState('list');
   const [loading, setLoading] = useState(false);
 
-  const [listData, setListData] = useState([]);
+  const [listData, setListData] = useState(null);
+  const pbSpecs = usePbSpecs(PB_DWS);
   const [listSearched, setListSearched] = useState(false);
 
   const [prtKind, setPrtKind] = useState('term');   // term=매장별 / month=직원 월별 / sign=직원(친필서명)
@@ -336,18 +343,18 @@ const BsnSvcCrgTermRtv = ({ user, onClose }) => {
   const base = () => ({ h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL' });
 
   const searchList = async () => {
-    const rows = await apiFetch('/api/bsn-svc-crg/list', { ...base(), fm_dt: dates.fromDate, to_dt: dates.toDate });
-    if (!rows) return;
-    setListData(rows); setListSearched(true);
+    const d = await apiFetch('/api/bsn-svc-crg-pb/list', { ...base(), kind: 'list', fm_dt: dates.fromDate, to_dt: dates.toDate });
+    if (!d) return;
+    setListData(d); setListSearched(true);
   };
   const searchPrt = async () => {
     if (prtKind === 'sign') return;
     if (prtKind === 'term') {
-      const rows = await apiFetch('/api/bsn-svc-crg/prt-term', { ...base(), fm_dt: dates.fromDate, to_dt: dates.toDate });
-      if (rows) setPrtTerm(rows);
+      const d = await apiFetch('/api/bsn-svc-crg-pb/list', { ...base(), kind: 'term', fm_dt: dates.fromDate, to_dt: dates.toDate });
+      if (d) setPrtTerm(d);
     } else {
       if (!singleShop) { showMsg('매장을 선택하세요.', 'warning'); return; }
-      const d = await apiFetch('/api/bsn-svc-crg/prt-month', { ...base(), ssc_mm: month });
+      const d = await apiFetch('/api/bsn-svc-crg-pb/list', { ...base(), kind: 'month', fm_mm: month });
       if (d) setPrtMonth(d);
     }
   };
@@ -490,10 +497,10 @@ const BsnSvcCrgTermRtv = ({ user, onClose }) => {
       </div>
 
       {tab === 'list' && (
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          <DataGrid menuId={MENU_ID} gridId="dw_1" columns={COLS_LIST} data={listData} showFooter cancelField=""
-            excelName="봉사료분석" sheetName="봉사료 분석"
-            emptyMessage={listSearched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
+          {pbSpecs[PB_DW.list] && listData
+            ? <PbGrid spec={pbSpecs[PB_DW.list]} data={listData} excelName={`봉사료분석_${dates.fromDate}_${dates.toDate}`} />
+            : <div style={{ padding: 20, color: '#9ca3af', fontSize: 13 }}>{listSearched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}</div>}
         </div>
       )}
 
@@ -513,10 +520,11 @@ const BsnSvcCrgTermRtv = ({ user, onClose }) => {
           <div id="svc-print-area" style={{ flex: 1, overflow: 'auto', padding: '14px 18px', background: '#fff' }}>
             {prtKind === 'sign' && <PrtSign />}
             {prtKind === 'term' && (prtTerm
-              ? (prtTerm.length ? <PrtTerm rows={prtTerm} /> : <Empty text="조회 결과가 없습니다." />)
+              ? (prtTerm.rows?.length ? <PbReport specs={pbSpecs} data={prtTerm} excelName={`봉사료양식_매장별_${dates.fromDate}_${dates.toDate}`} printTitle="봉사료 양식" /> : <Empty text="조회 결과가 없습니다." />)
               : <Empty text="조회 버튼을 눌러 데이터를 조회하세요." />)}
             {prtKind === 'month' && (prtMonth
-              ? (prtMonth.rows?.length ? <PrtMonth shop={prtMonth.shop} rows={prtMonth.rows} /> : <Empty text="해당 월의 지급 등록 내역이 없습니다." />)
+              ? <>{!prtMonth.rows?.length && <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 6 }}>해당 월의 지급 등록 내역이 없습니다. (빈 지급대장 양식)</div>}
+                  <PbReport specs={pbSpecs} data={prtMonth} excelName={`봉사료지급대장_${month}`} printTitle="봉사료 지급대장" /></>
               : <Empty text="매장과 월을 고른 뒤 조회 버튼을 누르세요." />)}
           </div>
         </div>

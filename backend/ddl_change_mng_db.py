@@ -9,7 +9,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from common_db import get_conn, get_center_conn_str
+from common_db import get_conn
 
 
 def _convert_value(val):
@@ -42,19 +42,27 @@ def _accdt_conn():
 #  센터(서버) 목록
 # ═══════════════════════════════════════════════════════════
 
+def _server_conn_str(cid: str) -> str:
+    """그 센터의 연결 문자열 — 정확히 그 이름만 (common_db.get_center_conn_str 는 없으면 첫 센터(CC1)로 대신해
+    DDL 이 엉뚱한 서버에 실행될 수 있어 여기서는 쓰지 않는다, 2026-11-19)"""
+    safe_id = "".join([c if c.isalnum() else "_" for c in (cid or "").upper()])
+    return os.getenv(f"WEBCC_CENTER_DB_CONN_STR_{safe_id}", "") if safe_id else ""
+
+
 def list_servers() -> list:
     """적용 대상으로 고를 수 있는 센터 목록 (연결문자열이 설정된 것만).
     weather_collector.py의 _load_db_servers()와 동일 패턴 – 배치 스크립트에 커플링하지
-    않기 위해 이 모듈 안에 독립 구현."""
-    servers = []
-    center_ids = os.getenv("WEBCC_CENTER_IDS", "")
-    for cid in center_ids.split(","):
+    않기 위해 이 모듈 안에 독립 구현.
+    [CCSFG 2026-11-19] WEBCC_DDL_EXTRA_IDS(예: CCSFG = 신규 DB 서버) 도 목록에 — WEBCC_CENTER_IDS 에 넣으면
+    로그인 센터·AI·풀 연결에도 잡히므로 DDL 적용 대상만 따로 둔다. 연결 문자열은 같은 규칙 WEBCC_CENTER_DB_CONN_STR_<ID>."""
+    servers, seen = [], set()
+    ids = os.getenv("WEBCC_CENTER_IDS", "").split(",") + os.getenv("WEBCC_DDL_EXTRA_IDS", "").split(",")
+    for cid in ids:
         cid = cid.strip().upper()
-        if not cid:
+        if not cid or cid in seen:
             continue
-        safe_id = "".join([c if c.isalnum() else "_" for c in cid])
-        conn_str = os.getenv(f"WEBCC_CENTER_DB_CONN_STR_{safe_id}", "")
-        if conn_str:
+        seen.add(cid)
+        if _server_conn_str(cid):
             servers.append({"cc_id": cid})
     return servers
 
@@ -260,16 +268,20 @@ def apply_to_servers(seq: int, cc_ids: list, username: str) -> list:
         accdt.close()
 
     results = []
+    allowed = {s["cc_id"] for s in list_servers()}   # 화면 목록에 있는 서버만 (없는 이름이 CC1 로 대신 실행되지 않게)
     for cc_id in cc_ids:
         cc_id = (cc_id or "").strip().upper()
         if not cc_id:
+            continue
+        if cc_id not in allowed:
+            results.append({"cc_id": cc_id, "exec_status": "FAILED", "exec_msg": "적용 대상 목록에 없는 서버입니다 (.env 연결 문자열 확인)."})
             continue
 
         # PENDING 상태로 먼저 기록 (실행 도중 서버가 죽어도 시도 흔적이 남도록)
         _upsert_dtl(seq, cc_id, "PENDING", username, None)
 
         try:
-            target_conn_str = get_center_conn_str(cc_id)
+            target_conn_str = _server_conn_str(cc_id)
             if not target_conn_str:
                 raise RuntimeError(f"'{cc_id}' 연결 문자열이 설정되어 있지 않습니다.")
             target_conn = get_conn(target_conn_str)

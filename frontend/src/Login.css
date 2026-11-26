@@ -52,7 +52,8 @@
 .lg-opts input { accent-color: var(--sfg-primary); }
 .lg-link { border: none; background: none; padding: 0; color: var(--sfg-primary); font-weight: 700; font-size: 12px; font-family: inherit; cursor: pointer; }
 .lg-link:hover { text-decoration: underline; }
-.lg-err { margin-top: 14px; padding: 9px 12px; background: #FDF1F0; color: var(--sfg-danger); font-size: 12px; text-align: left; line-height: 1.5; }
+.lg-err { margin-top: 14px; padding: 9px 12px; background: #FDF1F0; color: var(--sfg-danger); font-size: 12px; text-align: left; line-height: 1.5; white-space: pre-line; word-break: keep-all; }
+.lg-err-code { margin-top: 4px; font-size: 11px; color: #9A8F86; }   /* 확인용 오류 코드 (HTTP 502 등) */
 .lg-ok { margin-top: 14px; padding: 9px 12px; background: #EEF3EF; color: var(--sfg-primary); font-size: 12px; text-align: left; }
 .lg-btn { margin-top: 24px; width: 100%; height: 48px; border: none; background: var(--sfg-primary); color: #F4EFE4;
   font-family: var(--sfg-font); font-size: 16px; font-weight: 800; letter-spacing: 8px; position: relative; cursor: pointer; }

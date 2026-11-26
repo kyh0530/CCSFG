@@ -1,109 +1,78 @@
 /**
- * BsnMstStbmr – 테이블 매출분석 (매출분석 > 테이블 매출분석)
- * PB 원본: w_bsn_mst_stbmr (ccBussiness.pbl) / 메뉴 m_bsn_mst_stbmr
- * API: backend/business/bsn_mst_stbmr_router.py (/api/bsn-mst-stbmr)
+ * BsnMstStbmr – 테이블 매출분석 (매출분석, PB 메뉴 m_bsn_mst_stbmr)  [CCSFG 2026-11-26 PB 양식으로 다시 짬]
  *
- * 탭 (PB 탭4 '분기별 매출'은 PB 에서 숨김 → 전환 안 함)
- *   1) 테이블 분류      : d_bsn_mst_stbmr_rpt     — 매장·테이블 분류별 합계 (테이블 분류 사용 매장만)
- *   2) 테이블           : d_bsn_mst_stb_rpt       — 테이블별 합계, 결제 완료 건 (매장 1곳 필수)
- *   3) 일자별 분류 합계 : d_bsn_mst_stbmr_rpt_day — 탭1 을 판매 일자별로
- * 컬럼 순서·제목 = PB DataWindow 화면 배치 순서
+ * PB 원본 w_bsn_mst_stbmr — 탭 테이블 분류(d_bsn_mst_stbmr_rpt) · 테이블(d_bsn_mst_stb_rpt, 매장 1곳 — PB f_msg 401)
+ *   · 일자별 분류 합계(d_bsn_mst_stbmr_rpt_day). PB 탭4 '분기별 매출'은 PB 에서 숨김.
+ *   기간 처음 지난달 1일 ~ 오늘, 기간 목록 사용자 선택·오늘·어제·이번달·지난달.
+ * 신화푸드 회신(2026-11-24): 테이블 탭 객수 합 누락 → PbGrid 로 PB 합계(객수 포함)·칸 그대로.
+ * API: backend/business/bsn_mst_stbmr_pb_router.py (/api/bsn-mst-stbmr-pb)
  */
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import PageToolbar from './PageToolbar';
-import DateRangePicker, { getDefaultDates } from './DateRangePicker';
-import DataGrid from './DataGrid';
+import DateRangePicker, { getToday } from './DateRangePicker';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
+import { PbGrid } from './pbdw/PbReport';
+import usePbSpecs from './pbdw/usePbSpecs';
+import { pbTermPresets, relMonth, ymd } from './pbTerm';
 
-const MENU_ID = 'm_bsn_mst_stbmr';
-const dateFmt = (v) => (v ? String(v).slice(0, 10) : '');
-const num = (key, label, width = 96) => ({ key, label, width, type: 'num' });
-
-/* 금액 컬럼 — PB 세 DataWindow 공통 순서 (객수~PP카드) */
-const AMT_COLS = [
-  num('b_vst_cnt', '객수', 72), num('odr_cnt', '빌수', 72), num('odr_ccl_cnt', '취소수', 72),
-  num('b_amt', '총 금액', 104), num('b_ccl_amt', '취소금액'), num('b_dst_amt', '주문할인'),
-  num('b_gd_dst_amt', '상품할인'), num('b_real_amt', '매출금액', 104), num('b_trd_amt', '절사금액', 84),
-  num('b_svc_crg_amt', '봉사료', 84), num('b_rcb_amt', '결제금액', 104), num('b_cash_amt', '현금'),
-  num('b_crt_amt', '카드', 104), num('b_vcr_amt', '상품권'), num('b_tick_amt', '외상'), num('b_etc_amt', 'PP카드'),
+const TABS = [   // PB tab_1 순서·이름
+  { key: 'minor', label: '테이블 분류', dw: 'd_bsn_mst_stbmr_rpt' },
+  { key: 'table', label: '테이블', dw: 'd_bsn_mst_stb_rpt', needShop: true },
+  { key: 'day', label: '일자별 분류 합계', dw: 'd_bsn_mst_stbmr_rpt_day' },
 ];
-
-const TABS = [
-  { key: 'minor', label: '테이블 분류', api: '/api/bsn-mst-stbmr/minor', gridId: 'dw_1',
-    cols: [{ key: 'shop_nm', label: '매장명', width: 150 }, { key: 'stbmr_id', label: '분류 ID', width: 84, align: 'center' },
-           { key: 'stbmr_nm', label: '분류 명칭', width: 120 }, ...AMT_COLS] },
-  { key: 'table', label: '테이블', api: '/api/bsn-mst-stbmr/table', gridId: 'dw_2', needShop: true,
-    cols: [{ key: 'stb_nm', label: '테이블 명칭', width: 130 },
-           ...AMT_COLS.map(c => (c.key === 'b_dst_amt' ? { ...c, label: '주문 할인' } : c)),   // PB 탭2 제목 그대로
-           { key: 'stb_id', label: '테이블 ID', width: 84, align: 'center' }] },
-  { key: 'day', label: '일자별 분류 합계', api: '/api/bsn-mst-stbmr/minor-day', gridId: 'dw_3',
-    cols: [{ key: 'shop_nm', label: '매장명', width: 150 }, { key: 'bsn_dt', label: '판매 일자', width: 92, align: 'center', format: dateFmt },
-           { key: 'stbmr_id', label: '분류 ID', width: 84, align: 'center' }, { key: 'stbmr_nm', label: '분류 명칭', width: 120 }, ...AMT_COLS] },
-];
+const DWS = TABS.map((t) => t.dw);
+const PRESETS = pbTermPresets(['user', 'today', 'yesterday', 'monthB', 'lastMonthB']);
+const lastMonthFirst = () => { const p = relMonth(new Date(), -1); return ymd(new Date(p.getFullYear(), p.getMonth(), 1)); };
 
 const BsnMstStbmr = ({ user, onClose }) => {
   const { apiFetch } = useAbort();
   const [filters, setFilters] = useState({
-    h_id: user?.h_id || '', s_id: user?.s_id || '',
-    b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
+    h_id: user?.h_id || '', s_id: user?.s_id || '', b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
-  const [dates, setDates] = useState(getDefaultDates());
+  const [dates, setDates] = useState(() => ({ fromDate: lastMonthFirst(), toDate: getToday() }));
   const [tab, setTab] = useState('minor');
-  const [data, setData] = useState({});          // 탭별 조회 결과 { minor: [...], ... }
+  const [res, setRes] = useState({});
   const [loading, setLoading] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
   const [alertType, setAlertType] = useState('info');
-  const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
+  const specs = usePbSpecs(DWS);
+  const showMsg = (m, t = 'warning') => { setAlertMsg(m); setAlertType(t); };
+  const cur = TABS.find((t) => t.key === tab);
 
-  const cur = TABS.find(t => t.key === tab);
-
-  const doSearch = async () => {
-    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }
-    if (!filters.s_id) { showMsg('브랜드를 선택하세요.', 'warning'); return; }
-    const single = filters.shop_id && filters.shop_id !== 'ALL' && !String(filters.shop_id).includes(',');
-    if (cur.needShop && !single) { showMsg('테이블 탭은 매장을 하나 선택하세요.', 'warning'); return; }
+  const doSearch = useCallback(async () => {
+    if (!filters.h_id) { showMsg('본사를 선택하세요.'); return; }
+    if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
+    if (cur.needShop && (!filters.shop_id || filters.shop_id === 'ALL')) { showMsg('매장을 선택하세요.'); return; }
     setLoading(true);
     try {
-      const rows = await apiFetch(cur.api, {
-        h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
-        fm_dt: dates.fromDate, to_dt: dates.toDate,
+      const d = await apiFetch('/api/bsn-mst-stbmr-pb/list', {
+        kind: tab, h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', fm_dt: dates.fromDate, to_dt: dates.toDate,
       });
-      if (!rows) return;
-      setData(p => ({ ...p, [tab]: rows }));
+      if (!d) return;
+      setRes((p) => ({ ...p, [tab]: d }));
+      if (!d.rows?.length) showMsg('조회된 자료가 없습니다.', 'info');
     } catch (e) {
-      showMsg('조회 오류: ' + (e?.message || e), 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+      showMsg('조회 오류: ' + e.message, 'error');
+    } finally { setLoading(false); }
+  }, [filters, dates, tab, cur, apiFetch]);
 
-  const handleButton = (k) => {
-    if (k === 'search') doSearch();
-    else if (k === 'close') onClose?.();
-  };
-
+  const onButton = (k) => { if (k === 'search') doSearch(); else if (k === 'close') onClose?.(); };
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', position: 'relative' }}>
       <PageToolbar user={user} filters={filters} onFilterChange={setFilters}
-        buttons={{ new: false, search: true, delete: false, save: false, close: true }} onButton={handleButton}>
-        <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기간" />
+        buttons={{ new: false, search: true, delete: false, save: false, close: true }} onButton={onButton}>
+        <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} presets={PRESETS} />
       </PageToolbar>
-
       <div className="tab-header">
-        {TABS.map(t => (
-          <button type="button" key={t.key} className={`tab-btn ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>{t.label}</button>
-        ))}
+        {TABS.map((t) => <button type="button" key={t.key} className={`tab-btn ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>{t.label}</button>)}
       </div>
-
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <DataGrid key={tab} menuId={MENU_ID} gridId={cur.gridId} columns={cur.cols} data={data[tab] || []}
-          showFooter cancelField="" excelName={`테이블매출분석_${cur.label}`} sheetName={cur.label}
-          emptyMessage={data[tab] ? '조회 결과가 없습니다.' + (tab !== 'table' ? ' (테이블 분류를 사용하는 매장만 나옵니다)' : '')
-                                  : '조회 버튼을 눌러 데이터를 조회하세요.'} />
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
+        {specs[cur.dw] && res[tab]
+          ? <PbGrid spec={specs[cur.dw]} data={res[tab]} excelName={`테이블매출분석_${cur.label}_${dates.fromDate}_${dates.toDate}`} />
+          : <div style={{ padding: 20, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
       </div>
-
       <LoadingOverlay show={loading} />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>

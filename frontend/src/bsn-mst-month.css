@@ -380,3 +380,13 @@
   color: #9ca3af;
   font-size: 13px;
 }
+
+/* [2026-11-26] 월 매출 분석 아래 요일별 합계·평균·비율 (PB d_bsn_mst_month footer) */
+.cal-dow-foot { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; background: #fff; }
+.cal-dow-foot th, .cal-dow-foot td { border: 1px solid #d6dbe1; padding: 4px 8px; text-align: right; white-space: nowrap; }
+.cal-dow-foot thead th { background: #f3f4f6; text-align: center; font-weight: 700; }
+.cal-dow-foot thead th.sun { color: #dc2626; } .cal-dow-foot thead th.sat { color: #2563eb; }
+.cal-dow-foot tbody th { background: #f9fafb; text-align: left; font-weight: 600; width: 90px; }
+.cal-dow-foot tr.sum td { font-weight: 700; }
+.cal-dow-foot tr.avg td { color: #374151; }
+.cal-dow-foot tr.pct td { color: #6b7280; }

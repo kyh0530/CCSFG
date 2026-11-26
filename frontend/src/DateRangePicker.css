@@ -289,3 +289,53 @@
 .react-datepicker__navigation {
   top: 6px;
 }
+
+/* ── [2026-11-20] 날짜 칸마다 달력 (DateRangePicker CalendarPopup) — 사용자가 준 그림 모양 ──
+   시작일·종료일 칸이 따로, 위쪽 « ‹ [년▼] [월▼] › », 아래 [오늘] · [취소] [확인] */
+.dcal-fields { gap: 4px; }
+.toolbar-date-box.open { border-color: var(--dcal-accent, #2563eb); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15); }
+.dcal {
+  --dcal-accent: #2563eb;
+  position: fixed; z-index: 10050; width: 300px; box-sizing: border-box;
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; font-size: 13px; color: #1f2937;
+  overflow: hidden; user-select: none;
+}
+.dcal-head {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 10px 8px; background: #eef3fd; border-bottom: 1px solid #e2e8f0;
+}
+.dcal-nav {
+  width: 26px; height: 28px; border: none; background: transparent; border-radius: 6px;
+  font-size: 18px; line-height: 1; color: #334155; cursor: pointer;
+}
+.dcal-nav:hover { background: #dbe6fb; color: var(--dcal-accent); }
+.dcal-sel {
+  height: 30px; padding: 0 22px 0 10px; border: 1px solid transparent; border-radius: 6px;
+  background-color: #fff; font-size: 13px; font-weight: 600; color: #1f2937; cursor: pointer; font-family: inherit;
+}
+.dcal-sel:hover { border-color: #c7d6f5; }
+.dcal-sel:focus { outline: 2px dotted var(--dcal-accent); outline-offset: 1px; }
+.dcal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px 0; padding: 10px 10px 8px; }
+.dcal-wd { text-align: center; font-size: 12px; color: #64748b; padding: 4px 0 8px; }
+.dcal-wd.sun, .dcal-day.sun { color: #dc2626; }
+.dcal-wd.sat, .dcal-day.sat { color: #2563eb; }
+.dcal-day {
+  justify-self: center; width: 34px; height: 34px; border: none; border-radius: 50%;
+  background: transparent; font-size: 14px; font-family: inherit; color: #1f2937; cursor: pointer;
+}
+.dcal-day:hover { background: #e8effc; }
+.dcal-day.out { color: #cbd5e1; }
+.dcal-day.in-range { background: #f1f5fe; }
+.dcal-day.today { box-shadow: inset 0 0 0 1px #93b4f0; }
+.dcal-day.sel, .dcal-day.sel:hover { background: var(--dcal-accent); color: #fff; font-weight: 700; box-shadow: none; }
+.dcal-foot { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #f1f5f9; border-top: 1px solid #e2e8f0; }
+.dcal-btn {
+  height: 28px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 6px;
+  background: #fff; font-size: 12.5px; font-family: inherit; color: #334155; cursor: pointer;
+}
+.dcal-btn:hover { background: #f8fafc; }
+.dcal-btn.line { border-color: var(--dcal-accent); color: var(--dcal-accent); }
+.dcal-btn.primary { background: var(--dcal-accent); border-color: var(--dcal-accent); color: #fff; font-weight: 700; }
+.dcal-btn.primary:hover { background: #1d4ed8; }

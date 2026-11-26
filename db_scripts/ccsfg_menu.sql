@@ -28,7 +28,7 @@ INSERT INTO SYS_MENU (H_ID, S_ID, PLATFORM_ST, MENU_ID, MENU_NM, PARENT_YN, PARE
 INSERT INTO SYS_MENU (H_ID, S_ID, PLATFORM_ST, MENU_ID, MENU_NM, PARENT_YN, PARENT_ID, SORT_NO, menu_group, shop_rtv_yn, BSN_TYPES, QR_ORDER_YN, TABLET_YN, KIOSK_YN)
      VALUES ('CCSFG', 'ALL', 'P', N'm_bsn_dtl_day', N'일 매출 상세 현황', 'N', N'm_business', 1020, 0, 'Y', 'ALL', 'N', 'N', 'N');  -- 1차 #2
 INSERT INTO SYS_MENU (H_ID, S_ID, PLATFORM_ST, MENU_ID, MENU_NM, PARENT_YN, PARENT_ID, SORT_NO, menu_group, shop_rtv_yn, BSN_TYPES, QR_ORDER_YN, TABLET_YN, KIOSK_YN)
-     VALUES ('CCSFG', 'ALL', 'P', N'm_bm_bg_bc_bd_day', N'일 매출 통합 현황', 'N', N'm_business', 1020, 0, 'Y', 'ALL', 'N', 'N', 'N');  -- 1차 #3 A → m_bm_bg_bc_bd_day
+     VALUES ('CCSFG', 'ALL', 'P', N'm_bm_bg_bc_bd_day', N'일 매출 통합 현황', 'N', N'm_business', 1025, 0, 'Y', 'ALL', 'N', 'N', 'N');  -- 1차 #3 A → m_bm_bg_bc_bd_day
 INSERT INTO SYS_MENU (H_ID, S_ID, PLATFORM_ST, MENU_ID, MENU_NM, PARENT_YN, PARENT_ID, SORT_NO, menu_group, shop_rtv_yn, BSN_TYPES, QR_ORDER_YN, TABLET_YN, KIOSK_YN)
      VALUES ('CCSFG', 'ALL', 'P', N'm_stt_bsn_mst', N'마감 매출 분석', 'N', N'm_business', 1030, 1, 'Y', 'ALL', 'N', 'N', 'N');  -- 1차 #4 A → m_stt_bsn_mst
 INSERT INTO SYS_MENU (H_ID, S_ID, PLATFORM_ST, MENU_ID, MENU_NM, PARENT_YN, PARENT_ID, SORT_NO, menu_group, shop_rtv_yn, BSN_TYPES, QR_ORDER_YN, TABLET_YN, KIOSK_YN)

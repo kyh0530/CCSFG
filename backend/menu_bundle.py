@@ -8,7 +8,7 @@ MENU_ROWS = [
     ('P', 'm_business', '매출분석', 'Y', None, 1000, 0, 'Y', 'ALL', 'N', 'N', 'N'),
     ('P', 'm_54', '일 매출 현황', 'N', 'm_business', 1010, 0, 'Y', 'ALL', 'N', 'N', 'N'),
     ('P', 'm_bsn_dtl_day', '일 매출 상세 현황', 'N', 'm_business', 1020, 0, 'Y', 'ALL', 'N', 'N', 'N'),
-    ('P', 'm_bm_bg_bc_bd_day', '일 매출 통합 현황', 'N', 'm_business', 1020, 0, 'Y', 'ALL', 'N', 'N', 'N'),
+    ('P', 'm_bm_bg_bc_bd_day', '일 매출 통합 현황', 'N', 'm_business', 1025, 0, 'Y', 'ALL', 'N', 'N', 'N'),
     ('P', 'm_stt_bsn_mst', '마감 매출 분석', 'N', 'm_business', 1030, 1, 'Y', 'ALL', 'N', 'N', 'N'),
     ('P', 'm_stt_bsn_gd', '상품 분석', 'N', 'm_business', 1040, 1, 'Y', 'ALL', 'N', 'N', 'N'),
     ('P', 'm_bsn_mst_term_analysis', '기간 대비 분석', 'N', 'm_business', 1050, 2, 'Y', 'ALL', 'N', 'N', 'N'),

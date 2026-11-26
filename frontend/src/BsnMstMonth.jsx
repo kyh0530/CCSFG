@@ -30,15 +30,29 @@ const getMonthStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
+/* [2026-11-26] 날짜 문자열은 한국 시간 그대로 — 전에는 toISOString()(UTC)이라 하루가 밀렸다:
+   주차별 탭 금액이 전부 하루씩 어긋나고(신화푸드 회신 '데이터 전체 불일치'), 월 탭은 마지막 날이 빠질 수 있었다 */
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const getMonthLastDay = (ym) => {
   const [y, m] = ym.split('-').map(Number);
-  const last = new Date(y, m, 0);
-  return last.toISOString().slice(0, 10);
+  return ymd(new Date(y, m, 0));
+};
+/** SQL Server DATEPART(WK, 날짜) — 1월 1일이 든 주가 1주, 일요일 시작 (PB w_bsn_mst_month 주차별 es_wk) */
+const weekOfYear = (d) => {
+  const jan1 = new Date(d.getFullYear(), 0, 1);
+  const doy = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - jan1) / 86400000);
+  return Math.floor((doy + jan1.getDay()) / 7) + 1;
 };
 
 const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY_NAMES_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const dayClass = (i) => i === 0 ? 'sun' : i === 6 ? 'sat' : '';
+/* 월 매출 분석 아래 요일별 표 (PB footer 줄 순서: Total 건수·결제·현금·카드, Avg 결제·현금·카드) */
+const DOW_ROWS = [
+  ['건수 합계', 'ord', 'sum'], ['결제 합계', 'rcb', 'sum'], ['현금 합계', 'cash', 'sum'], ['카드 합계', 'card', 'sum'],
+  ['결제 평균', 'rcb', 'avg'], ['현금 평균', 'cash', 'avg'], ['카드 평균', 'card', 'avg'],
+];
+const fmtDow = (v, kind) => numFmt(Math.round(Number(v) || 0));
 
 /* ═══════════════════════════════════════════
    탭1: 월별 달력형 매출
@@ -105,6 +119,19 @@ const MonthlyCalendar = ({ data, month, showMsg }) => {
       avgCard: Math.round(all.reduce((s, r) => s + (r.sb_crt_amt  || 0), 0) / cnt),
     };
   }, [data]);
+
+  /* PB footer: 결제가 있는 날만(sb_rcb_amt > 0) 요일별로 더함 — daynumber(bsn_dt) 1 = 일요일 */
+  const { dow, dowAll } = useMemo(() => {
+    const z = () => ({ days: 0, ord: 0, rcb: 0, cash: 0, card: 0 });
+    const ds = Array.from({ length: 7 }, z); const all = z();
+    const [y, m] = (month || '2000-01').split('-').map(Number);
+    (data || []).forEach((r) => {
+      if (!(Number(r.sb_rcb_amt) > 0) || !r.sales_dt) return;
+      const i = new Date(y, m - 1, Number(r.sales_dt)).getDay();
+      [ds[i], all].forEach((o) => { o.days += 1; o.ord += Number(r.sb_ord_cnt) || 0; o.rcb += Number(r.sb_rcb_amt) || 0; o.cash += Number(r.sb_cash_amt) || 0; o.card += Number(r.sb_crt_amt) || 0; });
+    });
+    return { dow: ds, dowAll: all };
+  }, [data, month]);
 
   /* 엑셀 내보내기 */
   const exportExcel = () => {
@@ -219,37 +246,30 @@ const MonthlyCalendar = ({ data, month, showMsg }) => {
           ))}
         </div>
 
-        {/* ── 월 합계 카드 ── */}
-        <div className="cal-footer">
-          <div className="cal-footer-card ord">
-            <span className="cal-footer-label">주문건수 ({summary.days}일 영업)</span>
-            <div className="cal-footer-values">
-              <span className="cal-footer-total">{numFmt(summary.ord)}건</span>
-              <span className="cal-footer-avg">일평균 {numFmt(summary.avgOrd)}건</span>
-            </div>
-          </div>
-          <div className="cal-footer-card">
-            <span className="cal-footer-label">결제금액</span>
-            <div className="cal-footer-values">
-              <span className="cal-footer-total">{numFmt(summary.rcb)}</span>
-              <span className="cal-footer-avg">일평균 {numFmt(summary.avgRcb)}</span>
-            </div>
-          </div>
-          <div className="cal-footer-card cash">
-            <span className="cal-footer-label">현금</span>
-            <div className="cal-footer-values">
-              <span className="cal-footer-total">{numFmt(summary.cash)}</span>
-              <span className="cal-footer-avg">일평균 {numFmt(summary.avgCash)}</span>
-            </div>
-          </div>
-          <div className="cal-footer-card card">
-            <span className="cal-footer-label">카드</span>
-            <div className="cal-footer-values">
-              <span className="cal-footer-total">{numFmt(summary.card)}</span>
-              <span className="cal-footer-avg">일평균 {numFmt(summary.avgCard)}</span>
-            </div>
-          </div>
-        </div>
+        {/* ── PB d_bsn_mst_month footer: 요일별 Total·Avg·비율 (신화푸드 회신 '하단 요일별 합계가 없음') ── */}
+        <table className="cal-dow-foot">
+          <thead>
+            <tr><th></th>{DAY_NAMES.map((n, i) => <th key={i} className={dayClass(i)}>{n}</th>)}<th>Total</th><th>Avg</th></tr>
+          </thead>
+          <tbody>
+            {DOW_ROWS.map(([lbl, key, kind]) => (
+              <tr key={lbl} className={kind}>
+                <th>{lbl}</th>
+                {dow.map((d, i) => <td key={i}>{fmtDow(kind === 'avg' ? (d.days ? d[key] / d.days : 0) : d[key], kind)}</td>)}
+                <td>{kind === 'avg' ? '' : fmtDow(dowAll[key], kind)}</td>
+                <td>{kind === 'sum' ? fmtDow(dowAll.days ? dowAll[key] / dowAll.days : 0, 'avg') : (kind === 'avg' ? fmtDow(dowAll.days ? dowAll[key] / dowAll.days : 0, 'avg') : '')}</td>
+              </tr>
+            ))}
+            <tr className="pct">
+              <th>비율(%)</th>
+              {dow.map((d, i) => <td key={i}>{dowAll.rcb ? (d.rcb / dowAll.rcb * 100).toFixed(2) : '0.00'}</td>)}<td></td><td></td>
+            </tr>
+            <tr className="pct">
+              <th>지수</th>
+              {dow.map((d, i) => <td key={i}>{d.days && dowAll.days && dowAll.rcb ? ((d.rcb / d.days) / (dowAll.rcb / dowAll.days)).toFixed(2) : '0.00'}</td>)}<td></td><td></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       {/* 우클릭 메뉴 */}
@@ -297,19 +317,19 @@ const WeeklyCalendar = ({ data, fmDate, toDate, showMsg }) => {
     let weekNum = 1;
 
     while (currentDate <= endDate) {
-      const dateStr = currentDate.toISOString().slice(0, 10);
+      const dateStr = ymd(currentDate);
       const mmdd = `${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
-      week[dow] = { date: dateStr, mmdd, amt: amtMap[dateStr] || 0 };
+      week[dow] = { date: dateStr, mmdd, amt: amtMap[dateStr] || 0, wk: weekOfYear(currentDate) };
       dow++;
       if (dow === 7) {
-        rows.push({ weekNum, cells: week });
+        rows.push({ weekNum: week.find(Boolean)?.wk ?? weekNum, cells: week });
         week = new Array(7).fill(null);
         dow = 0;
         weekNum++;
       }
       currentDate.setDate(currentDate.getDate() + 1);
     }
-    if (dow > 0) rows.push({ weekNum, cells: week });
+    if (dow > 0) rows.push({ weekNum: week.find(Boolean)?.wk ?? weekNum, cells: week });
 
     const totals = new Array(7).fill(0);
     let total = 0;
@@ -329,7 +349,7 @@ const WeeklyCalendar = ({ data, fmDate, toDate, showMsg }) => {
     const header = ['주차', ...DAY_NAMES_EN, 'Total'];
     const rows = [];
     weeks.forEach(w => {
-      rows.push([`${w.weekNum}주차`, ...w.cells.map(c => c?.mmdd || '')]);
+      rows.push([`${w.weekNum}주`, ...w.cells.map(c => c?.mmdd || '')]);
       const amtRow = ['금액', ...w.cells.map(c => c?.amt || 0)];
       amtRow.push(w.cells.reduce((s, c) => s + (c?.amt || 0), 0));
       rows.push(amtRow);
@@ -365,7 +385,7 @@ const WeeklyCalendar = ({ data, fmDate, toDate, showMsg }) => {
             return (
               <React.Fragment key={wi}>
                 {/* 주차 라벨 */}
-                <div className="week-label">{w.weekNum}주차</div>
+                <div className="week-label" title="그해 몇째 주 (예전 프로그램과 같은 번호)">{w.weekNum}주</div>
                 {/* 날짜 행 */}
                 {w.cells.map((cell, di) => (
                   <div key={`d${di}`} className={`week-date-cell ${dayClass(di)} ${!cell ? 'empty' : ''}`}>
@@ -504,10 +524,10 @@ const BsnMstMonth = ({ user, onClose }) => {
       {/* ── 탭 ── */}
       <div className="cal-tabs">
         <button className={`cal-tab ${activeTab === 1 ? 'active' : ''}`} onClick={() => setActiveTab(1)}>
-          월별 매출 분석
+          월 매출 분석
         </button>
         <button className={`cal-tab ${activeTab === 2 ? 'active' : ''}`} onClick={() => setActiveTab(2)}>
-          주간(기간별) 매출 분석
+          주차별 매출 분석
         </button>
       </div>
 

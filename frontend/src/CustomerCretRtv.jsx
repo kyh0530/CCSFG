@@ -17,7 +17,7 @@ import { INPUT_STYLE } from './ClearableInput';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { PbGrid } from './pbdw/PbReport';
 import { reportToExcel } from './pbdw/pbPrint';
-import { pbTermPresets, todayStr } from './pbTerm';
+import { pbTermPresets, recentMonth } from './pbTerm';
 
 /* PB ddlb_term: 사용자 선택·오늘·올해·이번달·지난달 (계산식은 pbTerm.js 에 원본 식과 함께) */
 const PRESETS = pbTermPresets(['user', 'today', 'yearOfYesterday', 'monthA', 'lastMonthA']);
@@ -28,8 +28,8 @@ const CustomerCretRtv = ({ user, onClose }) => {
   const [filters, setFilters] = useState({
     h_id: user?.h_id || '', s_id: user?.s_id || '', b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
-  // PB em_fm = 'YYYY-01-01'(오늘 기준), em_to = 오늘
-  const [dates, setDates] = useState(() => ({ fromDate: `${new Date().getFullYear()}-01-01`, toDate: todayStr() }));
+  // PB em_fm = 'YYYY-01-01'(오늘 기준), em_to = 오늘 → [2026-11-19 사용자 지시] 기본은 최근 한 달(한 달 전 다음날 ~ 오늘). 목록의 '올해'로 PB 처럼 볼 수 있음
+  const [dates, setDates] = useState(recentMonth);
   const [tab, setTab] = useState(1);
   const [minors, setMinors] = useState([]);
   const [csmrId, setCsmrId] = useState('');

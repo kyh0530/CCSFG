@@ -20,6 +20,17 @@ from business.bsn_mst_term_analysis_router import router as bsn_mst_term_analysi
 from business.stt_bsn_mst_shop_day_router import router as stt_bsn_mst_shop_day_router #[CCSFG] 매장별 일자분석
 from business.bsn_freeform_router import router as bsn_freeform_router #[CCSFG] 영업일보
 from business.customer_style_rtv_router import router as customer_style_rtv_router #[CCSFG] 방문객 유형 분석
+from business.bsn_mst_day_router import router as bsn_mst_day_router #[CCSFG] 일 매출 현황 (PB d_bm_day, 2026-11-26)
+from business.bsn_dtl_day_pb_router import router as bsn_dtl_day_pb_router #[CCSFG] 일 매출 상세 현황 (PB d_bg/bc/bd_day, 2026-11-26)
+from business.bm_bg_bc_bd_day_pb_router import router as bm_bg_bc_bd_day_pb_router #[CCSFG] 일 매출 통합 현황 (PB, 2026-11-26)
+from business.stt_bsn_mst_pb_router import router as stt_bsn_mst_pb_router #[CCSFG] 마감 매출 분석 조회 (PB d_stt_bsn_mst, 2026-11-26)
+from business.stt_bsn_gd_pb_router import router as stt_bsn_gd_pb_router #[CCSFG] 상품 분석 PB 탭 (2026-11-26)
+from business.bsn_mst_term_pb_router import router as bsn_mst_term_pb_router #[CCSFG] 기간별 분석 (PB, 2026-11-26)
+from business.stt_bsn_tm_pb_router import router as stt_bsn_tm_pb_router #[CCSFG] 시간대별 분석 (PB, 2026-11-26)
+from business.bsn_mst_stbmr_pb_router import router as bsn_mst_stbmr_pb_router #[CCSFG] 테이블 매출분석 (PB, 2026-11-26)
+from business.bsn_ccl_term_pb_router import router as bsn_ccl_term_pb_router #[CCSFG] 취소 분석 (PB, 2026-11-26)
+from business.bsn_dst_term_pb_router import router as bsn_dst_term_pb_router #[CCSFG] 할인 분석 (PB, 2026-11-26)
+from business.bsn_svc_crg_pb_router import router as bsn_svc_crg_pb_router #[CCSFG] 봉사료 분석 PB 양식 (2026-11-26)
 from business.bsn_gd_mng_rtv_router import router as bsn_gd_mng_rtv_router #[CCSFG] 상품 영업 분석
 from business.bsn_mst_custom_bill_rtv_router import router as bsn_mst_custom_bill_rtv_router #[CCSFG] 육류빌/식사빌 현황
 from business.sv_visit_entry_rtv_router import router as sv_visit_entry_rtv_router #[CCSFG] 슈퍼바이저 관리
@@ -75,6 +86,17 @@ routers = [bsn_day_router,
            stt_bsn_mst_shop_day_router,
            bsn_freeform_router,
            customer_style_rtv_router,
+           bsn_mst_day_router,
+           bsn_dtl_day_pb_router,
+           bm_bg_bc_bd_day_pb_router,
+           stt_bsn_mst_pb_router,
+           stt_bsn_gd_pb_router,
+           bsn_mst_term_pb_router,
+           stt_bsn_tm_pb_router,
+           bsn_mst_stbmr_pb_router,
+           bsn_ccl_term_pb_router,
+           bsn_dst_term_pb_router,
+           bsn_svc_crg_pb_router,
            bsn_gd_mng_rtv_router,
            bsn_mst_custom_bill_rtv_router,
            sv_visit_entry_rtv_router,

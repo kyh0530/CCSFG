@@ -40,3 +40,5 @@ export const pbTermPresets = (keys) => keys.map((k) => ITEMS[k]);
 /** PB em_fm 기본값 'RelativeDate(Today(), -Day(Today()) + 1)' = 이번 달 1일 */
 export const firstOfMonth = () => { const t = today(); return ymd(relDate(t, -t.getDate() + 1)); };
 export const todayStr = () => ymd(today());
+/** [2026-11-19 사용자 지시] 최근 한 달 = 한 달 전 다음날 ~ 오늘 (PB 기본이 '올해 1월 1일~' 처럼 긴 화면의 기본 기간) */
+export const recentMonth = () => { const t = today(); return r(relDate(relMonth(t, -1), 1), t); };
