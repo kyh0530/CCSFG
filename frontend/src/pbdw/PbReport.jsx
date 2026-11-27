@@ -12,7 +12,7 @@
  *   - 속성의 조건식(기본값~t식) · compute 식 · 표시 형식(format)은 pbExpr / pbFormat
  *   - processing=1(그리드형)은 칸 테두리를 그린다
  *   - graph 객체는 PbGraph(SVG) — 그 양식의 모든 행으로 그림. 계열 기호는 data.graphSymbols[객체] (PB SetSeriesStyle)
- * 클릭: onObjectClick(객체이름, 행번호, dw이름) — 영업일보의 세부 내역 팝업·메모 입력용
+ * 클릭: onObjectClick(객체이름, 행번호, dw이름, 줄 자료) — 영업일보의 세부 내역 팝업·메모 입력용, 취소 양식 취소 상세사유(2026-11-26)
  * 사용: BsnFreeform.jsx (영업일보)
  */
 import React, { useMemo, useRef, useState } from 'react';
@@ -502,7 +502,7 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
               if (o.type === 'line') continue;
               const ox = PX_X(o.x); const oy = PX_Y(y);
               if (px >= ox && px <= ox + PX_X(o.width) && py >= oy && py <= oy + PX_Y(h)) {
-                if (clickable.has(o.name)) { e.stopPropagation(); onObjectClick(o.name, b.row, spec.name); }
+                if (clickable.has(o.name)) { e.stopPropagation(); onObjectClick(o.name, b.row, spec.name, m.rows[b.row]); }   // [2026-11-26] 4번째 = 그 줄(정렬 뒤) 자료
                 return;
               }
             }
@@ -604,7 +604,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
               })}{rowAction && <td style={{ ...td, background: '#f7f8fa' }} />}</tr>
             ))}
             <tr onClick={onRowClick && !forExport ? () => onRowClick(fm.rows[k]) : undefined}
-              style={!forExport && selected?.(fm.rows[k]) ? { background: '#fff7d6' } : undefined}>{cols.map((c, i) => {
+              style={!forExport && (typeof selected === 'function' ? selected(fm.rows[k]) : selected != null && selected === fm.rows[k]) ? { background: '#fff7d6' } : undefined}>{cols.map((c, i) => {
               const ek = c.type === 'column' ? String(c.column || c.name).toLowerCase() : null;
               const ec0 = ek && edit?.cols?.[ek];
               const ec = ec0 && (!ec0.when || ec0.when(fm.rows[k])) ? ec0 : null;   // when(row): 그 줄만 입력 (예: 새 줄)

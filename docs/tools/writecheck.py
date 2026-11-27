@@ -81,6 +81,9 @@ class PlanCursor:
         # 기준 정보 존재 확인(매장 SHOP · 입출금 계정 EXPENSE · 통장 계정 분류 SHOP_BANKBOOK_MINOR)은 '있음'(1)
         if re.search(r"\bfrom\s+(shop|expense|shop_bankbook_minor)\s+with\b", getattr(self, "last_sql", ""), re.I):
             return (1,)
+        # [2026-11-26] 있음 경로(UPDATE) 점검: 환경변수 WC_FETCHONE='["값",…]' 이면 그 줄을 돌려준다
+        if os.environ.get("WC_FETCHONE"):
+            return tuple(json.loads(os.environ["WC_FETCHONE"]))
         return (0,)
 
     def fetchall(self):

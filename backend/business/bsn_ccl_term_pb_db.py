@@ -49,3 +49,44 @@ def fetch_dtl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, bsn_d
     dw = DW["dtl"]
     args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "shop_st": shop_id, "bsn_dt": bsn_dt, "bsn_no": bsn_no}
     return _rep(dw, args, pbdw_db.retrieve(conn, dw, args))
+
+
+# ── 취소 양식 '취소 상세사유' 저장 (PB w_bsn_ccl_term_analysis dw_4 clicked → w_memo_cret → dw_4_memo d_bsn_gd_cook_cret.Update) ──
+# BSN_GD_COOK PK (H_ID, S_ID, SHOP_ID, BSN_DT, BSN_NO, BG_NO, GDKMJ_ID, GDKMR_ID). PB: (…, BG_NO) 로 찾아 있으면 그 줄 MEMO·MOD 고침,
+# 없으면 GDKMJ_ID = 상품 ID, GDKMR_ID = '', LIVE_YN 'Y', CRET 로 새 줄. 빈 사유는 저장하지 않음(PB: ls_memo_title <> '').
+# MEMO varchar(200) — sys.columns 확인(2026-11-26). B_ID 는 PB 도 넣지 않음(NULL).
+MEMO_BYTES = 200
+
+
+def save_cook_memo(conn: pyodbc.Connection, user_id: str, h_id: str, s_id: str, shop_id: str, bsn_dt: str,
+                   bsn_no: int, bg_no: int, gd_id: str, memo: str) -> dict:
+    from common_db import check_varchar_bytes
+    memo = (memo or "").strip()
+    if not memo:
+        raise ValueError("취소 상세사유를 입력하세요.")
+    check_varchar_bytes([("취소 상세사유", memo, MEMO_BYTES)])
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT TOP 1 gdkmj_id, gdkmr_id FROM bsn_gd_cook WITH(NOLOCK)"
+                    " WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ? AND bsn_no = ? AND bg_no = ?",
+                    h_id, s_id, shop_id, bsn_dt, bsn_no, bg_no)
+        r = cur.fetchone()
+        if r and len(r) >= 2:
+            cur.execute("UPDATE bsn_gd_cook SET memo = ?, mod_usrid = ?, mod_dt = GETDATE()"
+                        " WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ? AND bsn_no = ? AND bg_no = ?"
+                        " AND gdkmj_id = ? AND gdkmr_id = ?",
+                        memo, user_id, h_id, s_id, shop_id, bsn_dt, bsn_no, bg_no, r[0], r[1])
+            mode = "updated"
+        else:
+            gd = (gd_id or "").strip()
+            if not gd:
+                raise ValueError("상품 ID 가 없어 저장할 수 없습니다.")
+            cur.execute("INSERT INTO bsn_gd_cook (h_id, s_id, shop_id, bsn_dt, bsn_no, bg_no, gdkmj_id, gdkmr_id, memo, live_yn, cret_usrid, cret_dt)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, 'Y', ?, GETDATE())",
+                        h_id, s_id, shop_id, bsn_dt, bsn_no, bg_no, gd, memo, user_id)
+            mode = "inserted"
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"result": mode}

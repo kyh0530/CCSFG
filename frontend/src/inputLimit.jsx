@@ -9,7 +9,7 @@
  *  - limitBytes(s, max)      : 한도까지만 잘라 줌 (입력 중 초과 차단)
  *  - limitText(max)          : '한글 5자(영문·숫자 10자)까지'
  *  - <ByteHint value max />  : 입력칸 아래 안내 '한글 5자(영문·숫자 10자)까지 · 6/10'
- * 사용: BsnFreeform.jsx(메모·도레 정보), DataGrid.jsx(col.maxBytes), BsnSvcCrgTermRtv.jsx(지급 메모)
+ * 사용: BsnFreeform.jsx(메모·도레 정보), MemoCretDialog.jsx(PB w_memo_cret 공용 — 영업일보·취소 분석), DataGrid.jsx(col.maxBytes), BsnSvcCrgTermRtv.jsx(지급 메모)
  */
 import React from 'react';
 

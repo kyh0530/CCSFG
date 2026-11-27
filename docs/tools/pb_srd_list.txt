@@ -40,6 +40,7 @@ d_bsn_dst_term
 d_bsn_dst_term_day
 d_bsn_dst_term_day_emp
 d_bsn_dst_term_dstmr
+d_bsn_gd_cook_cret
 d_bsn_gd_mng_gdmr_rtv
 d_bsn_gd_pcost_cret
 d_bsn_gd_pcost_mm_rtv

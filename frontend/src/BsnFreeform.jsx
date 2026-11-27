@@ -24,6 +24,7 @@ import PbReport, { PbGrid } from './pbdw/PbReport';
 import { printReport, reportToExcel } from './pbdw/pbPrint';
 import { INPUT_STYLE } from './ClearableInput';
 import { ByteHint, limitBytes } from './inputLimit';
+import MemoCretDialog from './MemoCretDialog';
 import { pbTermPresets } from './pbTerm';
 
 const MENU_ID = 'm_bsn_freeform';
@@ -396,26 +397,10 @@ const okBtn = { padding: '6px 14px', background: 'var(--sfg-primary, #184221)', 
 const MEMO_MAX = { stt_bsn_mst_memo: 2000, sb_user_memo_1: 100, sb_user_memo_2: 100, sb_user_memo_3: 100, sb_user_memo_4: 100, sb_user_memo_5: 100 };
 const DORE_MAX = { wt_id: 10, sbm_sb_user_memo_1: 100, sbm_sb_user_memo_2: 100, memo: 2000 };
 
-const MemoDialog = ({ memo, onOk, onCancel }) => {
-  const max = MEMO_MAX[memo.field];
-  const [text, setText] = useState(max ? limitBytes(memo.value, max) : memo.value);
-  const ref = useRef(null);
-  useEffect(() => { ref.current?.select(); }, []);
-  return (
-    <Dlg title={memo.title} footer={<>
-      <button type="button" className="tbtn" style={{ padding: '6px 14px' }} onClick={onCancel}>닫기</button>
-      <button type="button" className="tbtn go" style={okBtn} onClick={() => onOk(text)}>확인</button>
-    </>}>
-      <div style={{ padding: 16 }}>
-        <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 6 }}>내역{memo.title === '금일마감시재' ? ' ※숫자만 입력하세요' : ''}</div>
-        <textarea ref={ref} value={text} onChange={(e) => setText(max ? limitBytes(e.target.value, max) : e.target.value)} rows={memo.field === 'stt_bsn_mst_memo' ? 8 : 3}
-          style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, padding: 8, border: '1px solid #ccc', borderRadius: 3 }} />
-        {max && <ByteHint value={text} max={max} />}
-        <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>확인 후 [저장]을 눌러야 저장됩니다.</div>
-      </div>
-    </Dlg>
-  );
-};
+const MemoDialog = ({ memo, onOk, onCancel }) => (   // [2026-11-26] 공용 MemoCretDialog 로
+  <MemoCretDialog title={memo.title} value={memo.value} max={MEMO_MAX[memo.field]} rows={memo.field === 'stt_bsn_mst_memo' ? 8 : 3}
+    hint={memo.title === '금일마감시재' ? '※숫자만 입력하세요' : ''} note="확인 후 [저장]을 눌러야 저장됩니다." onOk={onOk} onCancel={onCancel} />
+);
 
 /** PB w_bsn_freeform_info_cret — 도레 영업일보 정보 입력 */
 const DoreDialog = ({ keys, onClose, showMsg }) => {
