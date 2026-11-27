@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-11-27
+
+### [2026-11-27.01] [CCSFG] 매출분석 13건 PB·신화푸드 엑셀 재점검 — 취소 분석 상품취소·상세의 상품 기준 매장(shop_st) PB 맞춤
+- **파일**: `backend/common_db.py`(`pb_shop_st` 신규), `backend/business/bsn_ccl_term_pb_db.py`, `backend/business/bsn_ccl_term_pb_router.py`
+- **내용**: 사용자 요청 '엑셀과 다른 게 있는지, 파워빌더 기준으로 전체 점검'. 12개 PB 창(.srw)의 DataWindow·탭·ue_filter·Retrieve 인자·기간 계산·팝업 창(w_bsn_dtl_bsn_mst)을 화면과 대조. 차이 1건: PB 는 상품취소(d_bsn_ccl_term_analysis_goods)·취소 상세(_dtl)에 `dw_shop.shop_st`(uo_ss_shop_dddw_rtv — CC·본사·브랜드·지사·대리점·SV 는 'ALL', 매장 계정만 f_get_shop_id: SHOP.SHOP_ST Y·U 면 그 매장)를 넘겨 `goods.shop_id = :shop_st` 로 상품을 찾는데 우리는 매장 ID 를 넘겨, 본사 공통 상품만 있는 매장에서 상품 정보가 빠질 수 있었다 → `common_db.pb_shop_st` 로 PB 와 같게. 취소 양식 2개는 PB 도 매장 ID(dw_shop.shop_id 두 번)라 그대로. 그 밖에 :shop_st 를 SQL 에서 쓰는 PB 양식 없음(srd grep). 숨김 탭(테이블 매출 분기별·시간대별 상품 분류 2개)은 PB visible=false, 주석 처리 양식 3개 제외. 로컬 서현궁으로 13화면 37탭 조회 오류 없음.
+
 ## 2026-11-26
 
 ### [2026-11-26.05] [CCSFG] fix. 취소 분석 탭에서 줄을 누르면 화면 전체가 하얘지던 것

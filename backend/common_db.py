@@ -322,6 +322,24 @@ def check_session_scope(session: dict, h_id: str, s_id: str, shop_id: str):
         raise HTTPException(status_code=403, detail="매장 권한이 없습니다.")
 
 
+def pb_shop_st(conn, session: dict, h_id: str, s_id: str, shop_id: str) -> str:
+    """
+    [CCSFG 2026-11-27] PB dw_shop.shop_st (uo_ss_shop_dddw_rtv) — 상품(goods)을 찾을 매장. 매장 ID 가 아니다.
+    PB: CC·본사·브랜드·지사·대리점·SV 계정(ccu_st A/H/B/R/P/V)은 항상 'ALL'.
+        매장 계정(S/U)만 f_get_shop_id = SHOP.SHOP_ST 가 'Y'·'U' 면 그 매장, 아니면 'ALL'.
+    PB 양식 SQL 의 goods.shop_id = :shop_st 에 쓴다 (취소 분석 상품취소·상세 등).
+    """
+    if (session or {}).get("auth_type", "") in CC_AUTH_TYPES or session.get("ccu_st", "") not in ("S", "U"):
+        return "ALL"
+    if not shop_id or shop_id == "ALL":
+        return "ALL"
+    cur = conn.cursor()
+    cur.execute("SELECT ISNULL(shop_st, 'N') FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?",
+                h_id, s_id, shop_id)
+    r = cur.fetchone()
+    return shop_id if r and (r[0] or "").strip() in ("Y", "U") else "ALL"
+
+
 # PB 식 매장 조건 — X.shop_id = CASE … ? … 'ALL' … THEN X.shop_id ELSE ? END (? 두 개 = 매장 값)
 _SHOP_CASE_Q = re.compile(
     r"(?P<col>[\w.]*shop_id)\s*=\s*CASE\s+(?:"

@@ -11,7 +11,7 @@ import re
 import pyodbc
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 
-from common_db import check_session_scope, get_db
+from common_db import check_session_scope, get_db, pb_shop_st
 from business import bsn_ccl_term_pb_db as db
 
 router = APIRouter(prefix="/api/bsn-ccl-term-pb", tags=["취소 분석"])
@@ -43,7 +43,8 @@ def get_list(request: Request, kind: str = Query(...), h_id: str = Query(...), s
         raise HTTPException(status_code=400, detail="기간 형식 오류 (YYYY-MM-DD)")
     check_session_scope(session, h_id, s_id, shop_id or "ALL")
     try:
-        return db.fetch(conn, kind, h_id, s_id, b_id, shop_id or "ALL", fm_dt, to_dt)
+        return db.fetch(conn, kind, h_id, s_id, b_id, shop_id or "ALL", fm_dt, to_dt,
+                        shop_st=pb_shop_st(conn, session, h_id, s_id, shop_id) if kind == "goods" else "ALL")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 
@@ -56,7 +57,7 @@ def get_dtl(request: Request, h_id: str = Query(...), s_id: str = Query(...), sh
         raise HTTPException(status_code=400, detail="매장·영업일을 확인하세요.")
     check_session_scope(session, h_id, s_id, shop_id)
     try:
-        return db.fetch_dtl(conn, h_id, s_id, shop_id, bsn_dt, bsn_no)
+        return db.fetch_dtl(conn, h_id, s_id, shop_id, bsn_dt, bsn_no, shop_st=pb_shop_st(conn, session, h_id, s_id, shop_id))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e
 

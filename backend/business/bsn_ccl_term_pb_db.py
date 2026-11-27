@@ -7,7 +7,9 @@ PB 원본: w_bsn_ccl_term_analysis (ccBussiness.pbl) - DataWindow SQL 그대로(
   주문취소  d_bsn_ccl_term_analysis_bsn_mst (h, s, shop, fm, to)
     → 위 셋은 매장 1곳(PB f_msg 401)
   취소 양식 매장 1곳: d_bsn_ccl_term_prt_cret (h, s, shop, shop_st = 매장, fm, to) / 매장 전체: d_bsn_ccl_term_prt_all_rtv (h, s, b, shop, shop_st, fm, to)
-    PB 는 shop_st 자리에 매장 ID 를 넘긴다(dw_shop.shop_id 두 번) — 그대로.
+    PB 는 취소 양식만 shop_st 자리에 매장 ID 를 넘긴다(dw_shop.shop_id 두 번) — 그대로.
+  상품취소·상세는 PB 가 dw_shop.shop_st(= 상품을 찾을 매장, 본사 계정은 'ALL') 를 넘긴다 → common_db.pb_shop_st (2026-11-27,
+    전에는 매장 ID 를 넘겨 본사 공통 상품만 있는 매장에서 상품 정보가 빠질 수 있었다).
 신화푸드 회신(2026-11-24): 취소 분석·상품취소·주문취소 항목 순서·명칭, 취소 양식 항목·데이터 전체적으로 틀림 → PB 양식 그대로.
   예전 webCC SQL(bsn_ccl_term_analysis_db.py)은 webCC 추가 탭 '일별 반품 내역'·'상품별 반품 내역'이 계속 쓴다.
 
@@ -29,7 +31,8 @@ def _rep(dw, args, rows):
     return {"dw": dw, "args": args, "rows": rows, "nested": {}}
 
 
-def fetch(conn: pyodbc.Connection, kind: str, h_id: str, s_id: str, b_id: str, shop_id: str, fm_dt: str, to_dt: str) -> dict:
+def fetch(conn: pyodbc.Connection, kind: str, h_id: str, s_id: str, b_id: str, shop_id: str, fm_dt: str, to_dt: str,
+          shop_st: str = "ALL") -> dict:
     if kind == "prt":   # 취소 양식 — 매장 전체면 _all_rtv
         if shop_id == "ALL":
             dw = DW["prt_all"]
@@ -41,13 +44,13 @@ def fetch(conn: pyodbc.Connection, kind: str, h_id: str, s_id: str, b_id: str, s
     dw = DW[kind]
     args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt}
     if kind == "goods":
-        args["shop_st"] = shop_id
+        args["shop_st"] = shop_st   # PB dw_shop.shop_st
     return _rep(dw, args, pbdw_db.retrieve(conn, dw, args))
 
 
-def fetch_dtl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, bsn_dt: str, bsn_no: int) -> dict:
+def fetch_dtl(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, bsn_dt: str, bsn_no: int, shop_st: str = "ALL") -> dict:
     dw = DW["dtl"]
-    args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "shop_st": shop_id, "bsn_dt": bsn_dt, "bsn_no": bsn_no}
+    args = {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "shop_st": shop_st, "bsn_dt": bsn_dt, "bsn_no": bsn_no}   # PB dw_shop.shop_st
     return _rep(dw, args, pbdw_db.retrieve(conn, dw, args))
 
 
