@@ -9,6 +9,23 @@ from datetime import datetime
 from decimal import Decimal
 
 
+def update_stock_book_day(cur, h_id, s_id, shop_id, stk_dt, set_sql, where_extra="", where_params=()):
+    """
+    [CCSFG 2026-12-03 잠금] 하루치 STOCK_BOOK 행을 고친다 - 그 날 대상 상품(gd_id)을 NOLOCK 으로 먼저 찾고 기본 키 전체로 한 줄씩.
+    STOCK_BOOK 기본 키 = (H_ID, S_ID, SHOP_ID, GD_ID, STK_DT) 뿐(다른 색인 없음, sys.indexes 2026-12-03) ->
+    'WHERE 매장 AND stk_dt = ?' 로 바로 고치면 그 매장의 전 상품/전 기간 행을 U 잠금으로 훑어 잠금 확대(표 잠금) 위험.
+    set_sql: "stk_vrf_yn = 'Y'" 처럼 ? 없는 SET 식 / where_extra: " AND stk_prs_qty <> 0" 같은 추가 조건(고칠 때도 다시 확인)
+    사용: stock_helper_db(구매/조정/생산/이동), prs_sorder_cret_db, stock_adjust_entry_cret_db, stock_book_day_vrf_cret_db
+    """
+    cur.execute("SELECT gd_id FROM stock_book WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ?" + where_extra,
+                (h_id, s_id, shop_id, stk_dt, *where_params))
+    gds = [r[0] for r in cur.fetchall()]
+    if gds:
+        cur.executemany("UPDATE stock_book SET " + set_sql + " WHERE h_id = ? AND s_id = ? AND shop_id = ? AND gd_id = ? AND stk_dt = ?" + where_extra,
+                        [(h_id, s_id, shop_id, g, stk_dt, *where_params) for g in gds])
+    return len(gds)
+
+
 def apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt, username):
     """
     구매 주문서(SO_GOODS)의 수량을 STOCK_BOOK에 반영한다.
@@ -59,10 +76,7 @@ def apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt, username):
         items = cur.fetchall()
 
         # 3. 기존 당일 STOCK_BOOK 행 flag
-        cur.execute("""
-            UPDATE stock_book SET stk_vrf_yn = 'Y'
-            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_prs_qty <> 0
-        """, (h_id, s_id, shop_id, so_dt))
+        update_stock_book_day(cur, h_id, s_id, shop_id, so_dt, "stk_vrf_yn = 'Y'", " AND stk_prs_qty <> 0")   # 2026-12-03 잠금: 기본 키로
 
         # 4. 상품별 처리
         for gd_id, unit_id, stk_so_qty in items:
@@ -199,16 +213,16 @@ def apply_stock_adjust_entry(conn, h_id, s_id, shop_id, stk_dt, username):
         if cc_stk_st == 'N' and shop_cc_stock_force_yn != 'Y':
             return -2
 
-        # 2. STOCK_ADJUST_ENTRY 조회
+        # 2. STOCK_ADJUST_ENTRY 조회  [2026-12-03] 별칭 gd 인데 goods. 로 불러 컴파일 실패하던 것 바로잡음(조정 수량이 재고에 안 들어갔음)
         # STK_ST='P'(대표관리)인 경우 GD_STK_GD_ID로 집계
         cur.execute("""
-            SELECT goods.gd_id, goods.unit_id,
+            SELECT gd.gd_id, gd.unit_id,
                    ISNULL(SUM(CASE WHEN stock_adjust_entry.live_yn = 'N' THEN 0
                                     ELSE stock_adjust_entry.stkae_qty END), 0) *
                    ISNULL((SELECT ISNULL(UNIT_BS_PER, 1)
                            FROM unit WITH(NOLOCK)
                            WHERE unit.h_id = ? AND unit.s_id = ? AND unit.shop_id = 'ALL'
-                             AND unit.unit_id = ISNULL(goods.gd_bsn_unit_id, goods.unit_id)), 1)
+                             AND unit.unit_id = ISNULL(gd.gd_bsn_unit_id, gd.unit_id)), 1)
             FROM stock_adjust_entry WITH(NOLOCK)
             JOIN goods AS gd WITH(NOLOCK) ON stock_adjust_entry.h_id = gd.h_id
                 AND stock_adjust_entry.s_id = gd.s_id AND stock_adjust_entry.shop_id = gd.shop_id
@@ -216,15 +230,12 @@ def apply_stock_adjust_entry(conn, h_id, s_id, shop_id, stk_dt, username):
             WHERE stock_adjust_entry.h_id = ? AND stock_adjust_entry.s_id = ?
                 AND stock_adjust_entry.shop_id = ? AND stock_adjust_entry.stkae_dt = ?
                 AND ISNULL(gd.gd_start_stk_dt, ?) <= ?
-            GROUP BY goods.gd_id, goods.unit_id, gd.gd_bsn_unit_id
+            GROUP BY gd.gd_id, gd.unit_id, gd.gd_bsn_unit_id
         """, (h_id, s_id, h_id, s_id, shop_id, stk_dt, stk_dt, stk_dt))
         items = cur.fetchall()
 
         # 3. 기존 당일 STOCK_BOOK 행 flag
-        cur.execute("""
-            UPDATE stock_book SET stk_vrf_yn = 'Y'
-            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_stkae_qty <> 0
-        """, (h_id, s_id, shop_id, stk_dt))
+        update_stock_book_day(cur, h_id, s_id, shop_id, stk_dt, "stk_vrf_yn = 'Y'", " AND stk_stkae_qty <> 0")   # 2026-12-03 잠금: 기본 키로
 
         # 4. 상품별 처리
         for gd_id, unit_id, stkae_qty in items:
@@ -368,10 +379,7 @@ def apply_stock_pdt_entry(conn, h_id, s_id, shop_id, prd_dt, username):
         """, (h_id, s_id, shop_id, prd_dt))
         items = cur.fetchall()
 
-        cur.execute("""
-            UPDATE stock_book SET stk_vrf_yn = 'Y'
-            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_pdt_qty <> 0
-        """, (h_id, s_id, shop_id, prd_dt))
+        update_stock_book_day(cur, h_id, s_id, shop_id, prd_dt, "stk_vrf_yn = 'Y'", " AND stk_pdt_qty <> 0")   # 2026-12-03 잠금: 기본 키로
 
         for gd_id, unit_id, pdt_qty in items:
             pdt_qty = round(float(pdt_qty or 0), 2)
@@ -485,12 +493,9 @@ def apply_stock_move(conn, h_id, s_id, fm_shop_id, to_shop_id, stkm_dt, username
             """, (h_id, s_id, stkm_dt, shop_id, qty_col, shop_id, qty_col))
             items = cur.fetchall()
 
-            cur.execute(f"""
-                UPDATE stock_book SET stk_vrf_yn = 'Y'
-                WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ?
-                  AND ( (? = 'F' AND ISNULL(stk_move_out_qty, 0) <> 0)
-                     OR (? = 'T' AND ISNULL(stk_move_in_qty,  0) <> 0) )
-            """, (h_id, s_id, shop_id, stkm_dt, qty_col, qty_col))
+            update_stock_book_day(cur, h_id, s_id, shop_id, stkm_dt, "stk_vrf_yn = 'Y'",   # 2026-12-03 잠금: 기본 키로
+                                  " AND ( (? = 'F' AND ISNULL(stk_move_out_qty, 0) <> 0) OR (? = 'T' AND ISNULL(stk_move_in_qty,  0) <> 0) )",
+                                  (qty_col, qty_col))
 
             for gd_id, unit_id, mv_qty in items:
                 mv_qty = round(float(mv_qty or 0), 2)

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCSFG 등록 순서 안내</title>
+<link rel="icon" href="../favicon.ico?v=3">
+<link rel="stylesheet" href="manual.css">
+<!--
+  CCSFG 등록 순서 안내 (2026-12-03 사용자 요청: 등록 작업은 순서를 알려 주며 해당 화면을 열 수 있게, 위자드처럼)
+  · 내용은 wizards.json — 프로그램 안 도움말 칸(frontend/src/HelpPanel.jsx)과 같은 파일. 순서를 바꾸려면 json 만 고친다
+  · [화면 열기]: 열려 있는 프로그램 탭에 BroadcastChannel('ccsfg-help') 로 알림 → 프로그램이 화면을 열고 답한다(Mdi.jsx).
+    답이 없으면(프로그램 창이 없음) 새 탭으로 ../?open=<메뉴ID>&tab=<탭> 을 연다 → 로그인 뒤 그 화면이 열린다
+  · 화면 설명 링크는 menu-status.json 의 page(screens/<메뉴ID>.html)가 있을 때만
+-->
+<style>
+  .w-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 26px; }
+  .w-list a { display: block; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; text-decoration: none; color: var(--text); }
+  .w-list a:hover { border-color: var(--gold-d); }
+  .w-list i { display: block; font-style: normal; font-size: 11px; font-weight: 700; color: var(--gold-d); letter-spacing: .5px; margin-bottom: 2px; }
+  .w-list b { display: block; font-size: 16px; margin-bottom: 4px; color: var(--green); }
+  .w-list span { font-size: 13px; color: var(--muted); line-height: 1.55; }
+  .w-sec { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; margin: 0 0 22px; scroll-margin-top: 12px; }
+  .w-sec h2 { margin-top: 0; }
+  .w-steps { list-style: none; padding: 0; margin: 12px 0 0; counter-reset: st; }
+  .w-steps > li { position: relative; padding: 12px 14px 12px 52px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; background: #fbfaf6; }
+  .w-steps > li::before { counter-increment: st; content: counter(st); position: absolute; left: 14px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .w-steps > li + li::after { content: ''; position: absolute; left: 26px; top: -11px; height: 10px; border-left: 2px solid var(--line); }
+  .w-steps h3 { margin: 2px 0 4px; font-size: 15px; }
+  .w-steps h3::before { display: none; }
+  .w-steps .menu { font-size: 12px; color: var(--muted); }
+  .w-steps ul { margin: 6px 0 0 18px; font-size: 13.5px; line-height: 1.65; }
+  .w-steps .note { margin-top: 6px; font-size: 13px; color: #b45309; }
+  .w-steps .btns { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .w-open { border: none; background: var(--green); color: #fff; border-radius: 6px; padding: 6px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .w-msg { font-size: 12px; color: var(--muted); }
+  .w-steps .opt { font-size: 11px; font-weight: 600; color: var(--muted); background: #efece3; border-radius: 9px; padding: 1px 8px; margin-left: 4px; }
+  .w-steps .why { margin-top: 6px; font-size: 13px; color: #2f5d8a; background: #eef4fa; border-radius: 6px; padding: 6px 10px; }
+  @media (max-width: 1000px) { .w-list { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="side">
+  <div class="brand"><b>SFG</b><span>CUBE-CENTER 등록 순서 안내</span></div>
+  <ul id="toc"><li><a class="sec" href="#top">처음으로</a></li></ul>
+  <ul><li><a class="sec" href="index.html">사용자 매뉴얼 →</a></li><li><a class="sec" href="quick.html">화면 안내서 →</a></li></ul>
+</nav>
+
+<main id="top">
+  <h1 class="title">등록 순서 안내</h1>
+  <p class="title-sub">처음 등록할 때 무엇부터 해야 하는지 차례대로 알려 드립니다.</p>
+  <div class="rule"><span>SHINHWA FOOD GROUP</span><i></i></div>
+
+  <div class="box note">
+    <b>이렇게 씁니다</b>
+    <ul>
+      <li>하려는 일을 고르고, 1번부터 차례대로 따라 합니다.</li>
+      <li><b>화면 열기</b>를 누르면 프로그램에서 그 화면이 열립니다. 프로그램이 꺼져 있으면 새 창으로 열리고, 로그인하면 그 화면으로 갑니다.</li>
+      <li>프로그램 안에서도 볼 수 있습니다. 왼쪽 메뉴 아래 <b>❓ 도움말</b>을 누르면 오른쪽에 같은 안내가 나옵니다.</li>
+      <li>화면을 쓰다가 궁금하면 화면 위에서 <b>오른쪽 버튼 → ❓ 이 화면 설명</b>을 누릅니다.</li>
+    </ul>
+  </div>
+
+  <div class="w-list" id="w-list"><p class="meta">불러오는 중…</p></div>
+  <div id="w-body"></div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</div>
+<script>
+(function () {
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var names = {}, pages = {}, docs = {};
+  var ch = ('BroadcastChannel' in window) ? new BroadcastChannel('ccsfg-help') : null;
+  var waits = {};
+  if (ch) ch.onmessage = function (e) { var m = e.data || {}; if (m.type === 'ack' && waits[m.nonce]) waits[m.nonce](m.ok); };
+
+  function openMenu(menu, tab, msgEl) {
+    var fallback = function () {
+      window.open('../?open=' + encodeURIComponent(menu) + (tab ? '&tab=' + encodeURIComponent(tab) : ''), '_blank');
+      msgEl.textContent = '새 창에서 엽니다. 로그인하면 그 화면이 열립니다.';
+    };
+    if (!ch) { fallback(); return; }
+    var nonce = Date.now() + '_' + Math.random();
+    var t = setTimeout(function () { delete waits[nonce]; fallback(); }, 700);
+    waits[nonce] = function (ok) {
+      clearTimeout(t); delete waits[nonce];
+      msgEl.textContent = ok ? '프로그램 창에서 화면을 열었습니다. 프로그램 탭으로 가 보세요.' : '이 계정으로는 열 수 없는 화면입니다.';
+    };
+    ch.postMessage({ type: 'open', menu: menu, tab: tab || '', nonce: nonce });
+  }
+
+  Promise.all([
+    fetch('menu-status.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).catch(function () { return {}; }),
+    fetch('wizards.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }),
+  ]).then(function (res) {
+    var st = res[0] || {}, wz = (res[1] || {}).wizards || [];
+    var byId = {};
+    (st.menus || []).forEach(function (m) { byId[m.id] = m; if (m.page) pages[m.id] = m.page; docs[m.id] = m; });
+    (st.menus || []).forEach(function (m) { names[m.id] = (m.parent && byId[m.parent] ? byId[m.parent].nm + ' › ' : '') + m.nm; });
+    var toc = document.getElementById('toc');
+    document.getElementById('w-list').innerHTML = wz.map(function (w) {
+      return '<a href="#w-' + esc(w.id) + '"><i>' + esc(w.area || '') + '</i><b>' + esc(w.title) + '</b><span>' + esc(w.desc) + '</span></a>';
+    }).join('');
+    wz.forEach(function (w) { toc.insertAdjacentHTML('beforeend', '<li><a class="sub" href="#w-' + esc(w.id) + '">' + esc(w.title) + '</a></li>'); });
+    document.getElementById('w-body').innerHTML = wz.map(function (w) {
+      return '<section class="w-sec" id="w-' + esc(w.id) + '"><h2>' + esc(w.title) + ' 순서</h2><p>' + esc(w.desc) + '</p><ol class="w-steps">' +
+        w.steps.map(function (s) {
+          var d = docs[s.menu] || {};
+          var lines = (s.text && s.text.length) ? s.text : [].concat(d.desc ? ['이럴 때 씁니다: ' + d.desc] : [], (d.steps || []).slice(0, 4));
+          return '<li><h3>' + esc(s.title) + (s.optional ? ' <span class="opt">필요할 때만</span>' : '') + '</h3><div class="menu">메뉴: ' + esc(names[s.menu] || s.menu) + '</div>' +
+            (s.why ? '<div class="why">' + esc(s.why) + '</div>' : '') + '<ul>' +
+            lines.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+            (s.note ? '<div class="note">※ ' + esc(s.note) + '</div>' : '') +
+            '<div class="btns"><button type="button" class="w-open" data-menu="' + esc(s.menu) + '" data-tab="' + esc(s.tab || '') + '">화면 열기</button>' +
+            (pages[s.menu] ? '<a href="' + esc(pages[s.menu]) + '">이 화면 설명 →</a>' : '') + '<span class="w-msg"></span></div></li>';
+        }).join('') + '</ol></section>';
+    }).join('');
+    document.getElementById('w-body').addEventListener('click', function (e) {
+      var b = e.target.closest('.w-open'); if (!b) return;
+      openMenu(b.getAttribute('data-menu'), b.getAttribute('data-tab'), b.parentNode.querySelector('.w-msg'));
+    });
+  }).catch(function () {
+    document.getElementById('w-list').innerHTML = '<p class="meta">안내를 불러오지 못했습니다.</p>';
+  });
+})();
+</script>
+</body>
+</html>

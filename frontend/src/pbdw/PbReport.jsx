@@ -24,6 +24,7 @@ import PbGraph from './PbGraph';
 import { printReport, reportToExcel, htmlTableToExcel } from './pbPrint';
 import { maskRowsForExport } from '../excelMask';
 import { sqlViewOn, openSqlView, openManualShot } from '../sqlView';
+import { openScreenHelp } from '../screenHelp';   // [2026-12-03] 오른쪽 버튼 [❓ 이 화면 설명]
 import AlertDialog from '../AlertDialog';
 import { autoExcelName } from '../excelName';
 import { limitBytes, limitText } from '../inputLimit';
@@ -778,6 +779,8 @@ const CtxMenu = ({ ctx, items }) => (
           {items.map((it) => (
             <div key={it.label} className="context-menu-item" onClick={() => { ctx.setMenu(null); it.onClick(); }}>{it.label}</div>
           ))}
+          <div className="context-menu-divider" />
+          <div className="context-menu-item" onClick={() => { ctx.setMenu(null); openScreenHelp(); }}>❓ 이 화면 설명</div>
           {sqlViewOn() && (
             <>
               <div className="context-menu-divider" />

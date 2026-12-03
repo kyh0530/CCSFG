@@ -5,6 +5,7 @@
  * 구조: 좌측 매장 선택 패널 + 우측 탭 3개 (소분류/중분류/대분류) 그리드
  * 각 탭 편집 가능, 다매장 분배(flag 체크) 지원
  */
+import { useWizardTab } from './screenHelp';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
@@ -112,6 +113,7 @@ const GoodsKindCret = ({ user, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [activeTab, setActiveTab] = useState('minor');
+  useWizardTab('m_goods_kind_cret', setActiveTab);   // [2026-12-03] 도움말 '상품 등록 순서' [화면 열기] → 대·중·소분류 탭
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [alertMsg, setAlertMsg] = useState('');
   const showMsg = (msg) => setAlertMsg(msg);

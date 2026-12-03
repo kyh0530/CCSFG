@@ -9,6 +9,7 @@ import './page-common.css';
 import { limitBytes, limitText } from './inputLimit';
 import { isNonSumCol } from './sumRule';
 import { sqlViewOn, openSqlView, openManualShot } from './sqlView';
+import { openScreenHelp } from './screenHelp';   // [2026-12-03] 오른쪽 버튼 [❓ 이 화면 설명]
 import { maskRowsForExport } from './excelMask';
 import { autoExcelName } from './excelName';
 import { canSaveFile } from './fileSavePerm';
@@ -944,6 +945,8 @@ const DataGrid = ({
               </svg>
               리포트 초기화
             </div>
+            <div className="context-menu-divider" />
+            <div className="context-menu-item" onClick={() => { closeContextMenu(); openScreenHelp(); }}>❓ 이 화면 설명</div>
             {/* [CCSFG] CC 계정 전용 — 이 화면의 조회 SQL (sqlView.js · SqlViewDialog.jsx) */}
             {sqlViewOn() && (<>
               <div className="context-menu-divider" />

@@ -30,6 +30,10 @@ os.chdir(BACK)
 SKIP_DIRS = {"venv", "__pycache__", "logs", ".pytest_cache"}
 SKIP_FILES = {"srd_bundle.py", "menu_bundle.py", "dev_history_data.py"}
 MARIA = re.compile(r"pymysql|ai_common_db|mariadb", re.I)   # MariaDB 는 NOLOCK 문법이 없다
+# [2026-12-03] 인증 DB(CUBE_ACCDT) 를 고치는 파일 — 센터 DB 카탈로그의 기본 키로 판단하면 오탐(SHOP 키가 다름).
+#   인증 DB 키(db_scripts/shop_cfg_create.sql·shop_cfg_token_alter.sql): SHOP = SHOP_ACCDT_ID(색인), SHOP_CFG_SNAPSHOT = (SHOP_ACCDT_ID, BACKUP_KIND, SRC_ST)
+AUTH_DB_DIRS = {"shop_cfg"}
+AUTH_PK = {"SHOP": ["SHOP_ACCDT_ID"], "SHOP_CFG_SNAPSHOT": ["SHOP_ACCDT_ID", "BACKUP_KIND", "SRC_ST"], "SHOP_CFG_STATE": ["SHOP_ACCDT_ID"]}
 
 SQL_HINT = re.compile(r"\b(select|update|delete|insert|merge)\b[\s\S]*\b(from|set|into|where)\b", re.I)
 KW_STOP = r"(?:where|group|order|having|union|on|inner|left|right|full|cross|outer|join|option|for|into|values|set|when|then|else|end|and|or|pivot|unpivot|apply)"
@@ -283,8 +287,9 @@ def main():
             n3.append((f, ln, TEMP.search(sql).group(0)))
         if STAR.search(sql):
             n4.append((f, ln, " ".join(sql.split())[:90]))
+        auth = bool(AUTH_DB_DIRS & set(Path(f).parts))
         for tbl, cols, has_where, dyn in write_where(sql):
-            keys = pk.get(tbl)
+            keys = AUTH_PK.get(tbl) if auth else pk.get(tbl)
             if not keys:
                 continue
             miss = [k for k in keys if k not in cols]

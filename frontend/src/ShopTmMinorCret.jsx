@@ -11,6 +11,7 @@
  *  위쪽 세부내역(PB cbx_visible, 기본 해제) = IF ID·Memo·Info·등록·수정 칸 보이기 · 전체조회(PB cbx_live, 기본 체크) = 사용 안 하는 줄도
  *  삭제: 저장된 줄은 확인 뒤 바로 지움 (PB ue_delete → ue_save('D'))
  */
+import { useWizardTab } from './screenHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PageToolbar from './PageToolbar';
 import LoadingOverlay from './LoadingOverlay';
@@ -157,6 +158,7 @@ const ShopTmMinorCret = ({ user, onClose }) => {
       setConfirmDlg({ show: true, message: '저장하지 않은 내용이 있습니다. 그래도 바꾸시겠습니까?', onOk: () => { closeConfirm(); go(); } });
     } else go();
   };
+  useWizardTab('m_shop_tm_minor_cret', (k) => { if (k !== tab) switchTab(k); });   // [2026-12-03] 도움말 '시간대·취소원인' → 시간·시간 분류 탭
 
   if (!allowed) {
     return (

@@ -76,7 +76,19 @@ class PlanCursor:
         self.rowcount = 0
         return self
 
+    def _wc_rows(self):
+        # [2026-12-03] WC_ROWS='{"SQL 정규식": [[줄], …], …}' — 그 SQL 을 읽을 때만 가짜 줄(첫 줄 = fetchone, 전부 = fetchall). 맞는 것이 없으면 None
+        if not os.environ.get("WC_ROWS"):
+            return None
+        for pat, rows in json.loads(os.environ["WC_ROWS"]).items():
+            if re.search(pat, getattr(self, "last_sql", ""), re.I):
+                return [tuple(r) for r in rows]
+        return None
+
     def fetchone(self):
+        rows = self._wc_rows()
+        if rows is not None:
+            return rows[0] if rows else None
         # 중복 확인 COUNT(*) 등 — 0 건으로 보고 계속. [2026-10-23] 단, SHOP 존재 확인은 '있음'(1)으로 봐야 새 줄 INSERT 까지 점검된다
         # 기준 정보 존재 확인(매장 SHOP · 입출금 계정 EXPENSE · 통장 계정 분류 SHOP_BANKBOOK_MINOR)은 '있음'(1)
         if re.search(r"\bfrom\s+(shop|expense|shop_bankbook_minor)\s+with\b", getattr(self, "last_sql", ""), re.I):
@@ -87,7 +99,16 @@ class PlanCursor:
         return (0,)
 
     def fetchall(self):
+        rows = self._wc_rows()
+        if rows is not None:
+            return rows
         return []
+
+    def executemany(self, sql, seq):   # [2026-12-03] 같은 문장 — 첫 줄 값으로 한 번만 컴파일
+        seq = list(seq)
+        if seq:
+            self.execute(sql, seq[0])
+        return self
 
 
 class PlanConn:

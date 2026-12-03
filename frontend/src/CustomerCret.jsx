@@ -10,6 +10,7 @@
  *  - 이식 제외: 주민/사업자번호·계좌번호는 화면에 없음
  *  - 마스킹 제외(노출): 멤버십 카드번호, 생년월일, 성별, 결혼, 기념일
  */
+import { useWizardTab } from './screenHelp';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
@@ -289,6 +290,7 @@ const CustomerCret = ({ user, onClose }) => {
 
   /* ── 탭: 고객 목록(list) / 일괄등록(bulk) ── */
   const [activeTab, setActiveTab] = useState('list');
+  useWizardTab('m_customer_cret', setActiveTab);   // [2026-12-03] 도움말 '고객 등록' → 목록·일괄등록 탭
   const [bulkData, setBulkData] = useState([]);
   const [bulkOptKeys, setBulkOptKeys] = useState([]);   // 일괄등록 추가 컬럼(선택) key 목록
   const [shopOptions, setShopOptions] = useState([]);

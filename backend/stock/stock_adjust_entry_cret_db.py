@@ -7,6 +7,8 @@ stock_adjust_entry_cret_db.py - 재고조정/폐기 등록
 from decimal import Decimal
 from datetime import datetime
 
+from stock.stock_helper_db import update_stock_book_day
+
 
 def _row_to_dict(cur, rows_or_one, single=False):
     columns = [desc[0] for desc in cur.description]
@@ -181,10 +183,7 @@ def apply_stock_adjust_entry(conn, h_id, s_id, shop_id, stkae_dt, username):
     dt_str = stkae_dt.isoformat() if hasattr(stkae_dt, 'isoformat') else str(stkae_dt)
 
     # 1단계: 기존 마킹
-    cur.execute("""
-        UPDATE stock_book SET stk_vrf_yn = 'Y'
-        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_stkae_qty <> 0
-    """, (h_id, s_id, shop_id, dt_str))
+    update_stock_book_day(cur, h_id, s_id, shop_id, dt_str, "stk_vrf_yn = 'Y'", " AND stk_stkae_qty <> 0")   # 2026-12-03 잠금: 기본 키로
 
     # 2단계: 당일 조정 상품별 합산 (재고관리 대상)
     cur.execute("""

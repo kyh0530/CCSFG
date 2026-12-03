@@ -8,6 +8,7 @@
  * [CCSFG 2026-11-12] PB 조리 방식·하위·옵션 상품 탭은 PB 에서도 숨긴 탭(visible=false) → 옮기지 않음.
  *   칸 이름·순서·'전체조회'(기본 체크) 를 PB 에 맞춤. 즐겨찾기 패널은 webCC 기능(PB SFG 에 없음)
  */
+import { useWizardTab } from './screenHelp';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import PageToolbar from './PageToolbar';
@@ -270,6 +271,7 @@ const GoodsAddFctCret = ({ user, onClose }) => {
   }, [masterPct]);
 
   const [mode, setMode] = useState('set'); // 'set'=rb_1(세트상품), 'etc'=rb_2(기타)
+  useWizardTab('m_15', setMode);   // [2026-12-03] 도움말 '세트·예약·선물세트' → 상품등록·분류등록
   const [showAll, setShowAll] = useState(true);   // PB cbx_live '전체조회'(기본 체크) — 체크 풀면 사용 중인 줄만
   const [selectedMinorIdx, setSelectedMinorIdx] = useState(-1);
   const uidRef = useRef(0);

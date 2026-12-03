@@ -6,6 +6,7 @@
  * 탭2: 취소·반품 세부분류 (del_pps_minor) - delmr_id 자동채번 A+5자리
  * 공통: 좌측 매장 선택 패널, 다매장 분배
  */
+import { useWizardTab } from './screenHelp';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
@@ -76,6 +77,7 @@ const DelPpsCret = ({ user, onClose }) => {
   const [searched, setSearched] = useState(false);
   const [showAll, setShowAll] = useState(false);  // PB cbx_live 기본값 false(사용만 조회)
   const [tab, setTab] = useState('pps');          // 'pps' | 'minor'
+  useWizardTab('m_del_pps_cret', setTab);   // [2026-12-03] 도움말 '시간대·취소원인' → 분류·원인 탭
 
   const [confirmDlg, setConfirmDlg] = useState({ show: false, message: '', onOk: null });
   const [alertMsg, setAlertMsg] = useState('');

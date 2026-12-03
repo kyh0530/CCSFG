@@ -12,6 +12,7 @@
  *  4 인건비 부가정보 등록: 기타 인건비 — 저장된 줄 삭제 불가 (PB)
  *  전체조회 = 사용 안 하는 줄도 보기 (일정·부가정보 탭)
  */
+import { useWizardTab } from './screenHelp';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PageToolbar from './PageToolbar';
 import LoadingOverlay from './LoadingOverlay';
@@ -214,6 +215,7 @@ const SuserWorkSkdCret = ({ user, onClose }) => {
       setConfirmDlg({ show: true, message: '저장하지 않은 내용이 있습니다. 그래도 바꾸시겠습니까?', onOk: () => { closeConfirm(); fn(); } });
     } else fn();
   };
+  useWizardTab('m_suws_cret', (k) => { if (k !== tab && (k === 'skd' || canAdmin)) switchKey(() => { setTab(k); setSel(null); }); });   // [2026-12-03] 도움말 → 탭(2~4 탭은 관리자만, PB open)
 
   const radio = (name, val, set, list) => (
     <div className="toolbar-radio-group">

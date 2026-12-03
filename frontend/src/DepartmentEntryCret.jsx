@@ -25,6 +25,7 @@
  *        기안 줄을 만든다(PB ue_fix_cret: 오늘 기안, 결제요청일·계산서 발행일 = 이번 달 그 날, 종료일이 지난 고정비는 건너뜀,
  *        같은 고정비 줄(dptf_no_dec)이 이미 있으면 그 줄을 고침) → [검증] → 저장 (등록 방법 F)
  */
+import { useWizardTab } from './screenHelp';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageToolbar from './PageToolbar';
 import DateRangePicker from './DateRangePicker';
@@ -128,6 +129,7 @@ const DepartmentEntryCret = ({ user, onClose }) => {
     h_id: user?.h_id || '', s_id: user?.s_id || '', b_id: user?.b_id || '', shop_id: user?.shop_id || 'ALL',
   });
   const [tab, setTab] = useState('list');
+  useWizardTab('m_department_entry_cret', setTab);   // [2026-12-03] 도움말 '기안·전자계산서' → 고정비·기안 요청·확정 탭
   const [specs, setSpecs] = useState({});
   const [codes, setCodes] = useState({ depts: [], traders: [], users: [] });
   const [dates, setDates] = useState(() => ({ fromDate: todayStr(), toDate: todayStr() }));

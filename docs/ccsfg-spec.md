@@ -262,6 +262,9 @@ SELECT h_id, s_id, s_nm, ISNULL(S_GOODS_ST, 'S') AS s_goods_st
   5. 이전 후 CC1에 남은 `SYS_MENU H_ID='CCSFG'` 행은 해가 없음. 정리는 선택
   6. **조회 성능 인덱스 `db_scripts/ccsfg_perf_index.sql` (2026-11-12 기준 9개) — 결정(2026-11-12 사용자): 운영 중인 CC1 에는 만들지 않고, 이관 때 새 서버에 복원한 뒤 매장이 새 서버를 쓰기 시작하기 전에 실행한다.** 재실행 안전 · 파일 맨 아래 '확인' SELECT 로 9개 확인. 새 서버가 Standard 판이면 `ONLINE = ON, ` 을 지우고 실행(쓰는 사람이 없을 때라 잠금 문제 없음)
   7. **SQL Server 메모리 상한 다시 정하기** — 2026-11-19 웹서버(SERVER247-59) 응답 멈춤 때 같은 서버의 SQL Server 가 메모리 약 26GB(서버 93%)를 잡고 있어, 사용자가 `max server memory` 를 26624MB 로 제한했다(이관 전이라 20480MB 로 더 낮추기 권장). 이관 뒤 이 서버가 운영 DB 가 되면 '전체 메모리 − 웹 백엔드·Windows 몫(약 6GB)' 으로 다시 정한다: `EXEC sp_configure 'max server memory (MB)', <값>; RECONFIGURE;` (사용자 실행)
+  8. **고객 포인트 월 소멸 작업** (SQL Agent `CUSTOMER_POINT_MANAGEMENT` → `SP_CC_CUSTOMER_POINT_MANAGEMENT`, 매월 1일 04:00, 두 서버에 다 있음 — 2026-12-03 조사: 트랜잭션 하나로 두 고객 표를 표 전체 잠금 최대 15분)
+     - **신규 서버(1월 1일 전)**: `UPDATE HEADQUARTERS SET CS_PNT_MNG_YN = 'N' WHERE H_ID = 'CC18005' AND CS_PNT_MNG_YN = 'Y'` (CC18005 = 쓰지 않는 매장, 사용자 2026-12-03) → `db_scripts/ccsfg_customer_point_mng_fix.sql` 실행(묶음 커밋·본사별 잔액, 되돌리기 `ccsfg_customer_point_mng_orig.sql`). 손으로 EXEC 하지 않는다(실행일 기준 소멸)
+     - **CC1(전환 뒤)**: `UPDATE HEADQUARTERS SET CS_PNT_MNG_YN = 'N' WHERE H_ID = 'SHINHWA' AND CS_PNT_MNG_YN = 'Y'` — 안 하면 옮겨 간 SHINHWA 자료에 매달 소멸이 돌아 CC1 CUSTOMER 표를 15분 잠가 다른 본사 포스까지 멈춤. CC1 의 CC18005 는 2026-12-03 사용자가 'N' 으로 바꿈. 전환 전에 하면 12월 소멸이 빠지므로 반드시 전환 뒤
 - CCSFG에서 DB를 바꾸는 작업은 모두 `db_scripts/`에 재실행 안전한 스크립트로 남긴다.
 
 ## 5. 메뉴 구성

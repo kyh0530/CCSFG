@@ -6,6 +6,44 @@
 
 ---
 
+## 2026-12-03
+
+### [2026-12-03.09] [CCSFG] 지침에 도움말 칸·등록 순서 안내 절(§29) · 최종 확인
+- **파일**: `CLAUDE.md`(§29), `backend/stock/*.py` 4개(줄바꿈 LF 로 저장소와 맞춤)
+- **내용**: 사용자 지시 '다시 확인하고 지침에 도움말·위자드도 넣고 커밋'. §29: 오른쪽 버튼 [❓ 이 화면 설명] 모든 사용자, 매뉴얼 페이지 = 도움말, 새 등록 화면은 wizards.json 에 단계(PB dddw 근거), 화면 안 탭은 useWizardTab(권한 거르기·조기 return 앞), PageErrorBoundary. 확인: 화면 빌드 통과, 바뀐 백엔드 모듈 import·로컬 health 정상, wizards.json·이력 파일 형식 정상, 브라우저로 오른쪽 버튼 → 설명·위자드 탭 열기 정상. 재고 파일 4개는 작업 폴더가 CRLF·저장소가 LF 라 통째로 바뀐 것처럼 잡혀 LF 로 맞춤(실제 바뀐 줄만 남음).
+
+### [2026-12-03.08] [CCSFG] 포인트 월 소멸 SP 고친 SQL 재검토 — 변수 이름 사고 수정·병렬 유지·안전장치
+- **파일**: `db_scripts/ccsfg_customer_point_mng_fix.sql`, `db_scripts/ccsfg_customer_point_mng_orig.sql`·`ccsfg_lock_watch.sql`(BOM)
+- **내용**: 사용자 요청 '절대 문제가 생기면 안 됨, 꼼꼼히'. ① 원본과 글자 비교(공백·주석 무시): 소멸 포인트·잔액 계산식, 조인 5개·WHERE, INSERT 칸 23개·값, 잔액 UPDATE 식 같음 확인. 날짜 4줄은 원본 여러 줄을 한 줄로 합친 것(결과 같음). ② 표 변수(@T)는 2008 에서 INSERT…SELECT 병렬 계산 불가 → 무거운 집계가 느려질 수 있어 임시 표로(새벽 일괄 작업이라 웹 #temp 금지 규칙 대상 아님). ③ 그 바꿈 중 일괄 치환으로 @TO_DT 가 #TO_DT 로 바뀐 것을 검토에서 잡아 되돌림(선언·사용 변수 대조로 재확인). ④ 임시 표 이름을 #CS_PNT_MINUS 로(흔한 #T 면 실행 창의 같은 이름 표를 지울 수 있음). ⑤ 원본의 SET XACT_ABORT ON 유지. ⑥ 묶음 1000 → 500명. ⑦ SSMS 가 BOM 없는 UTF-8 을 한글 ANSI 로 읽으면 주석 한글이 줄바꿈을 먹어 다음 줄 코드가 주석이 될 수 있어 db_scripts 새 파일 3개를 BOM 으로 저장. ⑧ 멈췄을 때는 같은 날 안에만 다시 실행(머리말).
+
+### [2026-12-03.07] [CCSFG] 포인트 소멸 작업 전환 할 일 정리
+- **파일**: `docs/ccsfg-spec.md` §4-1 8번
+- **내용**: 사용자가 CC1 에서 CC18005 의 CS_PNT_MNG_YN 을 'N' 으로 바꿈(프로시저는 아직 원래 것, 두 서버 카탈로그로 확인). 신규 서버: 1월 1일 전 CC18005 'N' + 고친 SP 적용. CC1: 전환(12-07) 뒤 SHINHWA 도 'N' — 안 하면 남은 SHINHWA 자료에 매달 소멸이 돌아 CC1 고객 표를 15분 잠가 다른 본사 포스까지 멈춤.
+
+### [2026-12-03.06] [CCSFG] 조회 성능 인덱스 10개 신규 서버·CC1 적용 확인 (사용자 실행)
+- **파일**: (없음 — 사용자가 `db_scripts/ccsfg_perf_index.sql` 실행)
+- **내용**: 사용자가 색인 생성 완료. 카탈로그(sys.indexes)로 두 서버 모두 10개 사용 중 확인(IX_SUSER_WORK_SUW_SHOP·IX_BANK_ENTRY_ANUM_DT·IX_SODE_SETTLE_ID·IX_STOCK_BOOK_SHOP_DT 새로 생김). 사용자 확인: 포인트 소멸은 SHINHWA 만, CC18005 는 쓰지 않는 매장.
+
+### [2026-12-03.05] [CCSFG] 포인트 월 소멸 SP 고친 SQL (사용자 적용용) — 묶음 커밋으로 표 잠금 없앰·본사별 잔액 반영·다시 돌려도 안전
+- **파일**: `db_scripts/ccsfg_customer_point_mng_fix.sql`(ALTER PROC), `db_scripts/ccsfg_customer_point_mng_orig.sql`(되돌리기용 원래 정의, CC1·신규 서버 같음 — 원본 정의의 'WHE␀N' NUL 1글자는 빼고 저장)
+- **내용**: 2026-12-03.04 조사 이어서. 소멸 대상·포인트 계산 SELECT 는 원본 그대로 두고 NOLOCK 으로 먼저 계산(@T) → 고객 1,000명씩 소멸 줄 INSERT + 잔액 UPDATE → COMMIT(묶음 잠금 1천여 개 < 확대 기준 5천). UPDATE 를 본사 반복문 안으로(원본은 밖이라 마지막 본사만 잔액 반영). 그날 이미 소멸 줄이 있는 고객 제외·번호는 그날 최대 번호 뒤로(원본은 다시 돌리면 번호 충돌로 전체 실패). 본사 하나가 실패해도 기록 후 다음 본사. 사용자 확인: CS_PNT_MNG_YN 'Y' 가 CC18005·SHINHWA 2곳인데 한 곳만 쓰는 것이 맞음 → 원본 버그 때문에 CC18005 는 소멸 줄만 쌓이고 잔액은 그대로였음. 수정본은 'Y' 본사 모두 잔액을 줄이므로 쓰지 않는 본사를 'N' 으로 먼저 바꾼 뒤 적용해야 함(파일 머리말 경고). Claude 는 실행하지 않음(DDL·데이터 변경은 사용자).
+
+### [2026-12-03.04] [CCSFG] 고객(CUSTOMER·CUSTOMER_ENTRY) 잠금 원인 조사 · 고객통합 묶음별 커밋 · 웹 연결 이름 · 잠금 조회 SQL
+- **파일**: `backend/business/customer_merge_db.py`, `backend/common_db.py`(get_conn: APP=CCSFG-WEB), `db_scripts/ccsfg_lock_watch.sql`(신규, 읽기 전용), 매뉴얼 `screens/m_customer_merge_cret.html`, `backend/manual_history_data.py`, `backend/dev_history_data.py`
+- **내용**: 사용자 요청 '고객관리 customer·customer_entry 에서 심하게 걸림'. 카탈로그·DMV(데이터 아님)로 확인: 두 표 트리거 없음, LOCK_ESCALATION=TABLE, RCSI 꺼짐. 서버 시작(2026-07-15) 뒤 누적 CUSTOMER 행잠금 대기 39회·324초(평균 8초)·표 잠금 확대 5회, CUSTOMER_ENTRY 확대 5회. 웹의 두 표 저장은 모두 기본 키로 한 줄씩(확대 불가). 원인: SQL Agent 'CUSTOMER_POINT_MANAGEMENT'(매월 1일 04:00) → SP_CC_CUSTOMER_POINT_MANAGEMENT 실행 5회·최대 908초 — 전체를 트랜잭션 하나로, 소멸 줄 INSERT…SELECT·고객 잔액 UPDATE…FROM 이 한 문장씩이라 두 표가 표 잠금으로 확대된 채 15분. 또 UPDATE CUSTOMER 가 본사 반복문 밖에 있어 소멸 본사가 둘 이상이면 마지막 본사 잔액만 줄어드는 것으로 보임. 신규 서버(CCSFG)에도 같은 SP·작업(사용 중). 포스/웹 가입 SP_CC_CUSTOMER_INSERT 는 평균 2.2초·최대 272초 — 전화 중복 replace(칸)·LEFT(CS_ID)·CUSTOMER_ENTRY MIN(CSE_NO)(H_ID·BSN_DT 색인 없음)이 본사 전체를 훑음(잠금은 짧음, 부하). 오래 열린 트랜잭션 661개(PB·포스 자동 커밋 꺼짐, 최장 20일)는 쓰기·잠금·로그 0 이라 지금은 무해. 웹: 고객통합이 고른 묶음 전부를 한 트랜잭션으로 → 묶음마다 커밋. 연결에 프로그램 이름. 막힐 때 볼 읽기 전용 SQL(막힘 사슬·두 표 잠금·오래 열린 트랜잭션·누적 통계) — 문법 확인은 CC1 에서 DMV 만 읽어 함.
+
+### [2026-12-03.03] [CCSFG] 잠금(DB lock) 재점검 — 재고 STOCK_BOOK 하루치 UPDATE 를 기본 키로·재고 조정 반영 SQL 오류·점검 도구 보강
+- **파일**: `backend/stock/stock_helper_db.py`(`update_stock_book_day` 신규·4곳 + 조정 반영 SELECT 별칭), `backend/stock/prs_sorder_cret_db.py`·`stock_adjust_entry_cret_db.py`·`stock_book_day_vrf_cret_db.py`, `docs/tools/lockaudit.py`(인증 DB 표는 인증 DB 기본 키로), `docs/tools/writecheck.py`(executemany·`WC_ROWS`), `docs/lock-audit.md`·`docs/perf-audit.md`(다시 생성), `CLAUDE.md`
+- **내용**: 사용자 요청 '전체 검수 + DB lock 최소화 쿼리 점검'. ① lockaudit: 읽기 NOLOCK 빠짐·ISNULL 비교·#임시·SELECT * 0건 유지. W1(저장 WHERE 에 기본 키 앞·중간 빠짐) 28 → 12: STOCK_BOOK(173만 줄, 기본 키 H,S,SHOP,GD_ID,STK_DT 하나뿐 — sys.indexes) 하루치 'WHERE 매장 AND stk_dt' UPDATE 7곳이 매장 전 이력을 U 잠금으로 훑어 잠금 확대 위험 → 그 날 gd_id 를 NOLOCK 으로 찾고 기본 키 전체로(공통 `update_stock_book_day`, writecheck: Clustered Index Seek). 인증 DB(CUBE_ACCDT) SHOP·SHOP_CFG_SNAPSHOT 9건은 센터 DB 키로 본 오탐 → 도구가 인증 DB 키(SHOP_ACCDT_ID…)로 판단. 남은 12건은 쿠폰(DSTC_NO 색인으로 한 줄)·작은 표(재고 조정 2천 줄·키오스크 11줄·프로모션 0줄). W3 7건(인건비 관리 등)은 손으로 확인 — 모두 기본 키 전체. ② 확인 중 `stock_helper_db.apply_stock_adjust_entry` 의 SELECT 가 별칭 gd 인데 goods. 로 불러 컴파일 실패(예외를 삼켜 재고조정/폐기 목록 저장분이 STOCK_BOOK 에 안 들어감) → 바로잡음. ③ perfaudit: SQL 574 · SCAN 0 · HALF-SEEK 21 (11-26 과 같음, 조회는 NOLOCK 이라 잠금 없음 — 고객 포인트 소멸이 비용 최대 11.85, PB 원본 SQL 구조). 컴파일 실패 7·서버 오류 12 는 CCSFG 메뉴에 없는 webCC 화면·개발 PC 연결 서버(SH_KRP) — 지난번과 같은 목록. ④ 저장 중 외부 작업(FTP·AI)은 트랜잭션 밖. ⑤ 색인 제안 10개 중 CC1 에 없는 4개: IX_SUSER_WORK_SUW_SHOP(인건비 파견)·IX_BANK_ENTRY_ANUM_DT(통장거래)·IX_SODE_SETTLE_ID·IX_STOCK_BOOK_SHOP_DT — db_scripts/ccsfg_perf_index.sql, 신규 서버에서 사용자 실행.
+
+### [2026-12-03.02] [CCSFG] 등록 순서 안내를 등록 화면 전부로(15개·68단계) · 화면 탭 열기 8화면 · 화면 오류가 프로그램 전체를 멈추지 않게
+- **파일**: `frontend/public/manual/wizards.json`, `frontend/src/HelpPanel.jsx`(단계 글 자동·why·필요할 때만·영역 묶음), `frontend/public/manual/wizard.html`(같음), `frontend/src/screenHelp.js`(useWizardTab 이 setter 를 ref 로), `frontend/src/HsbCret.jsx`·`ShopTmMinorCret.jsx`·`DelPpsCret.jsx`·`CustomerCret.jsx`·`DepartmentEntryCret.jsx`·`SuserWorkSkdCret.jsx`·`GoodsAddFctCret.jsx`(useWizardTab), `frontend/src/PageErrorBoundary.jsx`(신규)·`Mdi.jsx`, `frontend/src/mdi.css`, `backend/dev_history_data.py`, `backend/manual_history_data.py`, `CLAUDE.md`
+- **내용**: 사용자 지시 '등록하는 화면은 다 해줘'. 쓸 수 있는 등록 화면 전부를 15개 순서로(매장 열기·포스 설정·상품 등록·세트·예약·선물세트·할인·시간대·취소원인·상품권·선불카드·영수증 이벤트·고객 등록·고객 자료 정리·입출금·기안·전자계산서·직원·근태·마감·CC 사용자·권한). 순서는 PB 원본 화면(.srw)의 DataWindow 가 저장하는 표·목록 칸(dddw)이 읽는 표로 정함(예: 포스 관리 ← VAN·MSR·프린터·테이블 분류·상품 소분류, 카드사 ← VAN, 매장 ← 지사·매장 유형, CC 사용자 ← 권한). 단계 글을 json 에 안 쓰면 그 화면 매뉴얼의 '이럴 때 씁니다'+'따라 하기' 앞 4줄. 탭 열기는 권한 있는 탭만(본사·브랜드 = 관리 권한, 근태 2~4 탭 = 관리자, 저장 안 한 내용 있으면 확인). 확인: 로컬 CCSFG 로 68단계 [화면 열기] 전부 → 맞는 화면·탭(열 수 없는 단계 0). 확인 중 개발 서버 첫 로딩 때 화면 파일을 못 불러와 프로그램 전체가 하얘지는 것을 봄 → 화면마다 오류를 가두는 PageErrorBoundary(그 탭에만 [다시 불러오기], 운영 배포 직후 예전 화면 상태에서도 같은 위험).
+
+### [2026-12-03.01] [CCSFG] 도움말 칸 — 등록 순서 안내(위자드) · 오른쪽 버튼 [❓ 이 화면 설명]
+- **파일**: `frontend/src/HelpPanel.jsx`·`screenHelp.js`(신규), `frontend/src/Mdi.jsx`(도움말 칸·메뉴ID 로 화면 열기·BroadcastChannel·주소 ?open=·왼쪽 아래 [도움말]·표 밖 오른쪽 버튼 모든 사용자), `frontend/src/DataGrid.jsx`·`pbdw/PbReport.jsx`(오른쪽 버튼 항목), `frontend/src/GoodsKindCret.jsx`(useWizardTab), `frontend/src/mdi.css`, `frontend/public/manual/wizards.json`·`wizard.html`(신규), `frontend/public/manual/index.html`(3.8절·위 링크), `frontend/public/manual/quick.html`(맨 위 상자), `backend/manual_history_data.py`, `backend/dev_history_data.py`(새 항목 + 11-26 항목의 지난 내용 바로잡음)
+- **내용**: 사용자 요청 '매뉴얼에서 등록 같은 작업은 순서를 알려 주며 해당 페이지를 열 수 있게 위자드처럼(상품: 대→중→소분류→상품), 화면에서 오른쪽 버튼으로 바로 매뉴얼 설명'. 위자드 6개(상품·할인·입출금·고객·직원·근태)는 각 화면의 필수 상위 칸(상품 소분류·할인 분류·계정 분류·고객 분류·직원 판매/근태 분류·근태 코드)으로 순서를 정함. 프로그램 안 오른쪽 칸(넓게·닫기)과 매뉴얼 wizard.html 이 같은 wizards.json 을 읽음. 로컬 확인: 오른쪽 버튼 → 상품 등록 설명 표시, 위자드 1·3단계 [화면 열기] → 상품 분류 등록 대분류·소분류 탭, 매뉴얼 페이지 [화면 열기] → 열린 프로그램 탭에 상품 등록, ?open=m_goods_kind_cret&tab=major → 중분류 탭.
+
 ## 2026-11-27
 
 ### [2026-11-27.01] [CCSFG] 매출분석 13건 PB·신화푸드 엑셀 재점검 — 취소 분석 상품취소·상세의 상품 기준 매장(shop_st) PB 맞춤

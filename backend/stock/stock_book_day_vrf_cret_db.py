@@ -8,6 +8,8 @@ stock_book_day_vrf_cret_db.py - 일별 실사 등록
 from decimal import Decimal
 from datetime import datetime
 
+from stock.stock_helper_db import update_stock_book_day
+
 
 def _row_to_dict(cur, rows):
     columns = [desc[0] for desc in cur.description]
@@ -398,10 +400,7 @@ def cancel_day_vrf(conn, h_id, s_id, shop_id, stk_dt, slot_no, username, gd_ids=
     # 전체 원복인 경우 슬롯 usrid도 제거
     if not gd_ids:
         usrid_col = f'stk_input_usrid{slot_no}'
-        cur.execute(f"""
-            UPDATE stock_book SET {usrid_col} = NULL
-            WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ?
-        """, (h_id, s_id, shop_id, dt_str))
+        update_stock_book_day(cur, h_id, s_id, shop_id, dt_str, f"{usrid_col} = NULL")   # 2026-12-03 잠금: 기본 키로
 
     conn.commit()
     return {"code": 0, "message": f"실사 취소 완료 ({len(targets)}건 원복)"}

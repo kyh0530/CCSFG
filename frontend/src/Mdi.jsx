@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useAbort, apiFetchRaw, setActiveScreen } from './fetchUtils';
 import ConfirmDialog from './ConfirmDialog';
 import PrefShopBar from './PrefShopBar';
@@ -6,6 +6,9 @@ import { loadPrefShop, savePrefShop } from './prefShop';
 import { CCSFG_MENU_ALIAS, CCSFG_ICON_ALIAS, CCSFG_UNUSED_MENUS } from './ccsfgMenuMap';
 import { isCcUser, isCcOwner as isCcOwnerUser } from './ccUser';
 import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView, MANUAL_SHOT_EVENT, openManualShot } from './sqlView';
+import { HELP_EVENT, HELP_CHANNEL, openScreenHelp, openWizardHelp, requestScreenTab } from './screenHelp';   // [2026-12-03] 도움말 칸
+import HelpPanel from './HelpPanel';
+import PageErrorBoundary from './PageErrorBoundary';
 import { captureManualShot } from './screenCapture';
 import SqlViewDialog from './SqlViewDialog';
 import AlertDialog from './AlertDialog';
@@ -581,8 +584,7 @@ const MDI = ({ user, onLogout }) => {
   }, [user]);
   const [sqlOpen, setSqlOpen] = useState(false);
   const [sqlMenu, setSqlMenu] = useState(null);   // 공통 오른쪽 버튼 메뉴 위치 (표(DataGrid) 밖: PB 양식·차트 등)
-  useEffect(() => {
-    if (!ccSql) return undefined;
+  useEffect(() => {   // [2026-12-03] 모든 사용자 — [❓ 이 화면 설명]. SQL 보기·그림 저장은 아래 메뉴에서 ccSql 일 때만
     const onOpen = () => { setSqlMenu(null); setSqlOpen(true); };
     const onCtx = (e) => {
       if (e.defaultPrevented) return;                                    // DataGrid 등 자체 메뉴가 있는 곳
@@ -595,7 +597,7 @@ const MDI = ({ user, onLogout }) => {
     window.addEventListener(SQL_VIEW_EVENT, onOpen);
     document.addEventListener('contextmenu', onCtx);
     return () => { window.removeEventListener(SQL_VIEW_EVENT, onOpen); document.removeEventListener('contextmenu', onCtx); };
-  }, [ccSql]);
+  }, []);
   // [2026-11-18] 화면 안내서 그림 저장 — 지금 화면을 '<메뉴ID>.png' 로 (메뉴가 닫힌 뒤 찍도록 잠깐 기다림) → frontend/public/manual/shots/ 에 넣는다
   const activeIdRef = useRef(activeTabId);
   activeIdRef.current = activeTabId;
@@ -610,6 +612,24 @@ const MDI = ({ user, onLogout }) => {
     window.addEventListener(MANUAL_SHOT_EVENT, onShot);
     return () => window.removeEventListener(MANUAL_SHOT_EVENT, onShot);
   }, [ccSql]);
+  /* ── [2026-12-03] 오른쪽 도움말 칸 (HelpPanel.jsx) — 화면 설명 · 등록 순서 안내 ── */
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpMode, setHelpMode] = useState('screen');
+  const [docMenu, setDocMenu] = useState(null);       // 설명을 볼 메뉴 (처음 = 지금 화면)
+  const [wizardId, setWizardId] = useState('');
+  useEffect(() => { setDocMenu(activeTabId); }, [activeTabId]);   // 다른 화면으로 가면 설명도 따라감
+  useEffect(() => {
+    const on = (e) => {
+      const d = e.detail || {};
+      setHelpMode(d.mode === 'wizard' ? 'wizard' : 'screen');
+      if (d.mode === 'wizard') setWizardId(d.id || '');
+      else setDocMenu(activeIdRef.current);
+      setHelpOpen(true);
+    };
+    window.addEventListener(HELP_EVENT, on);
+    return () => window.removeEventListener(HELP_EVENT, on);
+  }, []);
+
   // 대시보드 "기본 매장" (대리점·admin 전용) — 새로 여는 화면의 브랜드·매장 초기값으로 사용
   const [prefShop, setPrefShop] = useState(() => loadPrefShop(user));
 
@@ -702,6 +722,57 @@ const MDI = ({ user, onLogout }) => {
     }
     setActiveTabId(menu.id);
   };
+
+  /* ── [2026-12-03] 메뉴ID 로 화면 열기 — 도움말 칸 위자드 [화면 열기] · 매뉴얼 창(BroadcastChannel) · 주소 ?open= ── */
+  const findMenu = useCallback((id) => {
+    for (const p of menus || []) {
+      if (p.id === id) return { menu: p, parent: null };
+      const c = (p.children || []).find((x) => x.id === id);
+      if (c) return { menu: c, parent: p };
+    }
+    return null;
+  }, [menus]);
+  const menuInfo = useCallback((id) => {
+    const f = findMenu(id);
+    if (!f) return null;
+    return { name: f.menu.name, path: f.parent ? `${f.parent.name} › ${f.menu.name}` : f.menu.name,
+      ok: !!resolvePage(id) && !CCSFG_UNUSED_MENUS.has(id) };
+  }, [findMenu]);
+  const openSheetRef = useRef(openSheet);
+  openSheetRef.current = openSheet;
+  const openMenuById = useCallback((id, tab) => {
+    const info = menuInfo(id);
+    if (!info?.ok) return false;
+    openSheetRef.current(findMenu(id).menu);
+    if (tab) requestScreenTab(id, tab);
+    return true;
+  }, [menuInfo, findMenu]);
+  const openMenuRef = useRef(openMenuById);
+  openMenuRef.current = openMenuById;
+  useEffect(() => {   // 매뉴얼(다른 브라우저 탭)의 [화면 열기] — 열었으면 ok 로 답한다
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+    const ch = new BroadcastChannel(HELP_CHANNEL);
+    ch.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.type !== 'open') return;
+      const ok = openMenuRef.current(m.menu, m.tab);
+      ch.postMessage({ type: 'ack', nonce: m.nonce, ok });
+      if (ok) { try { window.focus(); } catch { /* 브라우저가 막을 수 있음 */ } }
+    };
+    return () => ch.close();
+  }, []);
+  const openParamDone = useRef(false);
+  useEffect(() => {   // 주소 ?open=메뉴ID&tab= (매뉴얼에서 프로그램 창이 없을 때) — 메뉴를 읽은 뒤 한 번
+    if (openParamDone.current || !menus?.length) return;
+    openParamDone.current = true;
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const id = q.get('open');
+      if (!id) return;
+      openMenuRef.current(id, q.get('tab') || '');
+      window.history.replaceState(null, '', window.location.pathname);
+    } catch { /* 무시 */ }
+  }, [menus]);
 
   const closeSheet = (e, id) => {
     if (e) e.stopPropagation();
@@ -913,6 +984,20 @@ const MDI = ({ user, onLogout }) => {
               </div>
             </div>
           )}
+          {/* [2026-12-03] 도움말 칸 — 등록 순서 안내(위자드) · 이 화면 설명 */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => openWizardHelp()}
+            onKeyDown={(e) => { if (e.key === 'Enter') openWizardHelp(); }}
+            className={`menu-parent sidebar-manual-link${sidebarCollapsed ? ' collapsed-parent' : ''}`}
+            title="도움말 — 등록 순서 안내 · 이 화면 설명 (오른쪽 칸)"
+          >
+            <div className="menu-parent-left">
+              <span className="menu-icon">❓</span>
+              {!sidebarCollapsed && <span className="menu-label">도움말</span>}
+            </div>
+          </div>
           <a
             href={MANUAL_URL}
             target="_blank"
@@ -1034,6 +1119,7 @@ const MDI = ({ user, onLogout }) => {
                 <div className="page-header"><h2>{tab.name}</h2></div>
                 <div className="page-content" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   {PageComponent ? (
+                    <PageErrorBoundary name={tab.id}>{/* [2026-12-03] 화면 하나가 멈춰도 프로그램 전체가 하얘지지 않게 */}
                     <Suspense fallback={
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
                         화면 로딩 중...
@@ -1041,6 +1127,7 @@ const MDI = ({ user, onLogout }) => {
                     }>
                       <PageComponent user={pageUser} onClose={() => closeSheet(null, tab.id)} />
                     </Suspense>
+                    </PageErrorBoundary>
                   ) : (
                     <div style={{
                       flex: 1, display: 'flex', flexDirection: 'column',
@@ -1071,6 +1158,12 @@ const MDI = ({ user, onLogout }) => {
         </div>
       </main>
 
+      {helpOpen && (
+        <HelpPanel mode={helpMode} setMode={setHelpMode} docMenu={docMenu} setDocMenu={setDocMenu}
+          wizardId={wizardId} setWizardId={setWizardId} menuInfo={menuInfo} onOpenMenu={openMenuById}
+          onClose={() => setHelpOpen(false)} />
+      )}
+
       <ConfirmDialog
         show={closeAllConfirm}
         type="warning"
@@ -1080,13 +1173,17 @@ const MDI = ({ user, onLogout }) => {
         onCancel={() => setCloseAllConfirm(false)}
       />
 
-      {/* [CCSFG] CC 계정 전용 — 오른쪽 버튼 [SQL 보기] (표 밖 영역) + 팝업 */}
+      {/* [CCSFG] 표 밖 영역 오른쪽 버튼 — [❓ 이 화면 설명](모든 사용자, 2026-12-03) · CC 주인 [SQL 보기]·[안내서 그림 저장] */}
       {sqlMenu && (
         <>
           <div className="context-menu-overlay" onClick={() => setSqlMenu(null)} onContextMenu={(e) => { e.preventDefault(); setSqlMenu(null); }} />
           <div className="context-menu" style={{ left: sqlMenu.x, top: sqlMenu.y }}>
-            <div className="context-menu-item" onClick={openSqlView}>🧾 SQL 보기</div>
-            <div className="context-menu-item" onClick={() => { setSqlMenu(null); openManualShot(); }}>🖼 안내서 그림 저장</div>
+            <div className="context-menu-item" onClick={() => { setSqlMenu(null); openScreenHelp(); }}>❓ 이 화면 설명</div>
+            {ccSql && (<>
+              <div className="context-menu-divider" />
+              <div className="context-menu-item" onClick={openSqlView}>🧾 SQL 보기</div>
+              <div className="context-menu-item" onClick={() => { setSqlMenu(null); openManualShot(); }}>🖼 안내서 그림 저장</div>
+            </>)}
           </div>
         </>
       )}

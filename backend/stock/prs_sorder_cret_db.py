@@ -7,6 +7,8 @@ prs_sorder_cret_db.py - 매장 입고 등록
 from decimal import Decimal
 from datetime import datetime
 
+from stock.stock_helper_db import update_stock_book_day
+
 
 def _row_to_dict(cur, rows_or_one, single=False):
     """커서 결과 → dict 변환"""
@@ -403,10 +405,7 @@ def apply_stock_sorder(conn, h_id, s_id, shop_id, so_dt, username):
     so_dt_str = so_dt.isoformat() if hasattr(so_dt, 'isoformat') else str(so_dt)
 
     # 1단계: 기존 stock_book의 stk_prs_qty를 검증 대상으로 마킹
-    cur.execute("""
-        UPDATE stock_book SET stk_vrf_yn = 'Y'
-        WHERE h_id = ? AND s_id = ? AND shop_id = ? AND stk_dt = ? AND stk_prs_qty <> 0
-    """, (h_id, s_id, shop_id, so_dt_str))
+    update_stock_book_day(cur, h_id, s_id, shop_id, so_dt_str, "stk_vrf_yn = 'Y'", " AND stk_prs_qty <> 0")   # 2026-12-03 잠금: 기본 키로
 
     # 2단계: 당일 입고 상품별 합산 (재고관리 대상만)
     cur.execute("""

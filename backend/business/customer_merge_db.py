@@ -108,8 +108,9 @@ def execute(conn: pyodbc.Connection, h_id: str, user_id: str, by_name: bool, mas
     cur = conn.cursor()
     nos = {}
     merged = 0
+    done = 0
     try:
-        for grp in groups:
+        for gi, grp in enumerate(groups, 1):
             p = _plan(grp)
             for c in [p["master"], *p["others"]]:
                 s_id = c["s_id"]
@@ -132,8 +133,11 @@ def execute(conn: pyodbc.Connection, h_id: str, user_id: str, by_name: bool, mas
                 cur.execute("UPDATE customer SET cs_avb_pnt = 0, cs_add_pnt = ?, live_yn = 'N', cs_merge_id = ?, mod_usrid = ?, mod_dt = GETDATE() "
                             "WHERE h_id = ? AND cs_id = ? AND live_yn = 'Y'", a["cs_add_pnt"], a["cs_merge_id"], user_id, h_id, o["cs_id"])
                 merged += 1
-        conn.commit()
-    except Exception:
+            conn.commit()   # [2026-12-03 잠금] 묶음마다 커밋 — 전에는 고른 묶음 전부를 한 트랜잭션에 넣어 끝날 때까지 그 고객들을 잡아 포스 포인트 적립이 기다렸다
+            done = gi
+    except Exception as e:
         conn.rollback()
+        if done:
+            raise RuntimeError(f"{done}묶음은 통합했고, {done + 1}번째 묶음에서 멈췄습니다. [미리보기]를 다시 눌러 남은 묶음을 확인하세요. ({e})") from e
         raise
     return {"groups": len(groups), "merged": merged}

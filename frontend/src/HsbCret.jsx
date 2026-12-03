@@ -11,6 +11,7 @@
  *   ccu_st='A' or 'P' → 본사·브랜드 탭 표시 (지사는 항상 표시)
  *   나머지(shop_admin_yn='Y') → 지사 탭만
  */
+import { useWizardTab } from './screenHelp';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DataGrid from './DataGrid';
@@ -179,6 +180,7 @@ export default function HsbCret({ user, onClose }) {
   const p_id          = user?.p_id || '';
 
   const [activeTab, setActiveTab] = useState(canManageHq ? 'hq' : 'branch');
+  useWizardTab('m_hsb_cret', (t) => { if (t === 'branch' || canManageHq) setActiveTab(t); });   // [2026-12-03] 도움말 '매장 열기' — 본사·브랜드 탭은 관리 권한만
   const [liveOnly, setLiveOnly]   = useState(false);
 
   // ── PageToolbar 공용 필터 (브랜드 선택 → h_id/s_id 동시 세팅) ──

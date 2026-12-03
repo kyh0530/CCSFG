@@ -55,6 +55,10 @@ def get_conn(conn_str: str, timeout: int = 10):
     - 문자열 파라미터를 nvarchar로 전송하여 ntext/varchar 호환 문제 해결
     - auth_db.py / fetch_cc_user_info 등 conn_str을 직접 다루는 곳에서 사용
     """
+    # [2026-12-03 잠금 점검] 연결에 프로그램 이름 'CCSFG-WEB' — 막힘이 생기면 SQL Server 에서 웹·POS·PB 중 누구인지 보이게
+    #   (sys.dm_exec_sessions.program_name, db_scripts/ccsfg_lock_watch.sql). 연결 문자열에 APP 가 이미 있으면 그대로
+    if not re.search(r'(^|;)\s*(APP|Application Name)\s*=', conn_str or '', re.I):
+        conn_str = (conn_str or '').rstrip(';') + ';APP=CCSFG-WEB'
     conn = pyodbc.connect(conn_str, timeout=timeout)
     enc = _db_encoding()
     conn.setdecoding(pyodbc.SQL_CHAR, encoding=enc)

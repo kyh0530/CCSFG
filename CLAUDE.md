@@ -182,7 +182,7 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 | 구분 | 주요 공통 모듈 |
 |---|---|
 | 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · [CCSFG] `if_ftp_db.py`+`if_ftp_router.py`(첨부파일 공용 — PB w_if_ftp_cret, FTP·IF_FTP, 종류는 `KINDS` 에 추가) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) |
-| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기), [CCSFG] `PbListOptions.jsx`(PB 등록 화면 [전체조회]·[세부내역] 체크 + `hideDetail`·`filterLive`) |
+| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기), [CCSFG] `PbListOptions.jsx`(PB 등록 화면 [전체조회]·[세부내역] 체크 + `hideDetail`·`filterLive`), [CCSFG] `screenHelp.js`+`HelpPanel.jsx`(오른쪽 도움말 칸 — [❓ 이 화면 설명]·등록 순서 안내, 화면 안 탭 열기 `useWizardTab`), [CCSFG] `PageErrorBoundary.jsx`(화면 탭 오류를 그 탭에 가둠, Mdi) |
 | 모바일 `mobile-frontend/src/` | `fetchUtils.js`, `formatUtils.js`·`mobileUtils.js`, `MobileToolbar.jsx`, `VirtualList.jsx`, `AlertDialog.jsx`·`ConfirmDialog.jsx` |
 
 - 공용 파일 상단 주석에 **용도와 사용 화면**을 적는다 (`PanelFold.jsx`·`goodsSaveUtils.js` 형식). 공용 파일을 고칠 때는 사용처를 grep 으로 모두 찾아 영향 범위를 확인한다.
@@ -929,6 +929,7 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
 | 새 화면 | `public/manual/screens/<PB 메뉴ID>.html` 작성 — `screens/_template.html` 복사. 파일 이름 = `ccsfg_menu.sql` 의 MENU_ID(예: `m_bsn_svc_crg_term_rtv`). 만들면 4장 메뉴 이름이 자동으로 링크가 된다 |
 | 화면 수정 (조건·탭·컬럼·저장 규칙·메시지가 바뀜) | 해당 `screens/*.html` 수정 + "최종 수정" 날짜 갱신 |
 | 공통 동작 변경 (로그인·메뉴·툴바·그리드·엑셀·인쇄 등) | `manual/index.html` 1~3장 해당 절 수정 |
+| 새 등록(저장) 화면 (2026-12-03) | `public/manual/wizards.json` 의 알맞은 순서에 단계 추가 — 위치는 PB 화면의 목록 칸(dddw)이 읽는 표(먼저 만들어야 하는 것) 뒤. 글을 비우면 매뉴얼 '따라 하기'가 쓰인다 — 프로그램 [❓ 도움말]과 매뉴얼 `wizard.html` 이 같이 읽는다. 화면 안 탭까지 열려면 화면에 `useWizardTab(메뉴ID, 탭 setter)` |
 | 위 어느 경우든 | **`backend/manual_history_data.py` 의 ITEMS 맨 앞**에 한 줄 추가 `{"date", "text"}` (날짜 · 메뉴 · 바뀐 점, 사용자 관점 쉬운 문장). 2026-11-19 사용자 지시로 매뉴얼 6장 '바뀐 내용'을 없애고 주인 계정(CC·CCSFG·CUBE)만 보는 [개발 이력] 화면 [매뉴얼 바뀐 내용] 탭으로 옮김(`/api/dev-history/manual`) — 매뉴얼(정적 파일)에 다시 넣지 않는다 |
 
 ### 작성 원칙
@@ -987,6 +988,7 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
 - perfaudit 결과 끝에 **SQL 컴파일 실패·서버 오류(500) GET** 목록이 나온다(2026-11-16) — 새 화면 뒤 0건인지 본다(개발 PC 에서 안 되는 연결 서버 SH_KRP·CCSFG 메뉴에 없는 webCC 화면은 예외)
 - 연결 인코딩을 잠시 바꾸는 코드는 반드시 `common_db._db_encoding()` 으로 되돌린다(goods_cret_db `_PREV_ENC`). SQL 문자열(주석 포함)에 cp949 에 없는 글자(— 등) 금지 — lockaudit N6
 - **잠금 정적 점검 `docs/tools/lockaudit.py`** (2026-11-16 사용자 지시 '속도 및 LOCK 전체 검수') — 백엔드 SQL 문자열과 PB 양식 SQL 을 읽어 NOLOCK 빠진 읽기·WHERE 의 ISNULL(칸,'')·#임시·SELECT *·기본 키 앞/중간 칸이 빠진 UPDATE/DELETE 를 `docs/lock-audit.md` 로. 새 저장 화면을 만들면 돌려 N1·N2·N4·W1 이 늘지 않았는지 본다(`--no-catalog` = 저장된 기본 키 목록 사용)
+- 하루치·묶음 UPDATE 인데 기본 키 중간 칸(예: STOCK_BOOK 의 GD_ID)이 빠지면: NOLOCK 으로 키를 먼저 찾고 기본 키 전체로 고친다 — 재고는 `stock_helper_db.update_stock_book_day`(2026-12-03). lockaudit 은 인증 DB(shop_cfg) 표를 인증 DB 기본 키로 본다
 - 잠금 공통 설정(손대지 않는다): 풀 연결 `SET LOCK_TIMEOUT`(`.env WEBCC_DB_LOCK_TIMEOUT_MS`, 기본 10초)·`DEADLOCK_PRIORITY LOW`(common_db `ConnectionPool._create_conn`), PB 양식 조회는 READ UNCOMMITTED(`pbdw_db.retrieve`). 저장 UPDATE/DELETE 는 기본 키로 — 키 칸이 빠지면 NOLOCK 으로 키를 먼저 찾고 키로 고친다(예: giftset_stock_cret_db 물류상품 연결)
 - 본사·브랜드 단위 원장 집계(매장 조건 없음)는 `common_db.build_hq_shop_seek_filter` + `OPTION (RECOMPILE)` (2026-11-17 대시보드). IN 목록만 붙이면 인자 바인딩 때 매장 범위만 찾고 영업일은 거른다. perfaudit 점검 세션엔 본사가 없어 세션 본사를 쓰는 API(대시보드 등)는 빠진다 → 따로 계획 확인
 - 실측: 개발 서버 `.env WEBCC_SQL_TIMING=Y` 면 1초 넘는 GET 의 SQL·시간이 `backend/logs/sql_timing.jsonl` 에 남는다(sql_view.py, 운영은 꺼짐).
@@ -1060,6 +1062,7 @@ AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 
    - **문자 길이**: 센터 DB 문자 컬럼은 varchar(바이트, 한글 2바이트). 저장 전 `common_db.check_varchar_bytes()` 로 막아 '데이터 잘림' 오류로 저장 전체가 실패하지 않게 한다. 숫자 칸은 숫자 변환 실패를 안내 메시지로 바꾼다.
    - **입력 칸에 최대 길이 안내 필수 (2026-10-15 사용자 지시)**: 사용자는 몇 자까지 되는지 모르므로, 문자 입력 칸마다 `inputLimit.jsx` 로 한도까지만 받고(`limitBytes`) 칸 아래에 `<ByteHint value max />`('한글 5자(영문·숫자 10자)까지 입력할 수 있습니다 · 8/10')를 보인다. 표(DataGrid) 편집 칸은 컬럼에 `maxBytes: N`. 한도 N 은 sys.columns 의 varchar 길이(바이트)로 정하고 출처를 주석에 적는다. 서버 `check_varchar_bytes` 로 한 번 더 막는다.
    - 길이 초과·숫자 오류·마감 거절 같은 막는 경로도 writecheck 로 함수 예외가 나는지 확인한다.
+   - 조회 결과에 따라 갈리는 경로(있으면 UPDATE·여러 줄이면 executemany)는 `WC_ROWS='{"SQL 정규식": [[줄], …]}'` 로 그 SQL 에만 가짜 줄을 줘서 점검한다(2026-12-03). 즉석 스크립트로 저장 SQL 을 보내지 않는다
 2. **화면에서 실제 저장 (사용자)** — SFGTEST 본사의 테스트 매장으로 추가·수정·삭제.
 3. **확인 SQL (사용자, SSMS)** — 테스트 시트 '등록·수정 DB 반영 확인' 절에 화면 동작마다 한 줄씩: 할 일 · **확인 SELECT SQL(WITH(NOLOCK), 키 조건)** · 기대 값(입력값·cret/mod 사용자·시각, 삭제면 행 없음, 거절이면 변경 없음).
 
@@ -1124,3 +1127,25 @@ AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 
 | AI 가 백그라운드로 띄울 때 | `--reload` 를 쓰지 않는다 — Windows 에서 uvicorn 은 다시 읽을 때 예전 프로세스에 Ctrl+C 신호를 보내는데, 콘솔 창이 없는 백그라운드 실행에는 닿지 않아 다시 읽기가 멈춘다(예전 코드로 계속 응답, 2026-11-12 확인). 코드를 고치면 직접 껐다 켠다. 창으로 띄우는 `로컬실행.bat` 은 `--reload` 정상 |
 | 백엔드 재시작이 필요한 경우 | `.env`·`requirements.txt` 변경, 새 라우터를 main.py 에 등록했는데 --reload 가 못 잡을 때 — '로컬실행' 백엔드 창에서 Ctrl+C 후 다시 실행 |
 
+---
+
+## 29. 도움말 칸 · 등록 순서 안내(위자드) (2026-12-03 사용자 지시)
+
+화면에서 궁금한 것을 바로 보고, 처음 등록할 때 무엇부터 할지 알려 주는 기능. **새 화면·등록 화면을 만들거나 고치면 이것도 같이 맞춘다.**
+
+| 구분 | 파일 | 역할 |
+|---|---|---|
+| 도움말 칸 | `frontend/src/HelpPanel.jsx` (Mdi 오른쪽, 넓게·닫기) | [이 화면 설명] = `public/manual/screens/<메뉴ID>.html` 을 칸 안에 · [등록 순서 안내] = 위자드 |
+| 공용 신호 | `frontend/src/screenHelp.js` | `openScreenHelp()`·`openWizardHelp(id)`·`useWizardTab(메뉴ID, 탭 setter)`·`requestScreenTab` |
+| 위자드 내용 | `frontend/public/manual/wizards.json` | 순서 15개(매장·포스·상품·세트·할인·시간대/취소원인·이벤트·고객·고객 정리·입출금·기안/계산서·직원·근태·마감·계정) — 프로그램과 매뉴얼 `wizard.html` 이 같이 읽는다 |
+| 열기 | Mdi `openMenuById` · `BroadcastChannel('ccsfg-help')` · 주소 `?open=메뉴ID&tab=` | 위자드·매뉴얼에서 [화면 열기] (계정 메뉴에 있고 준비된 화면만) |
+| 화면 오류 가두기 | `frontend/src/PageErrorBoundary.jsx` | 화면 하나가 못 뜨거나 멈춰도 그 탭에만 [다시 불러오기] (전체 하얀 화면 방지) |
+
+### 규칙
+- **오른쪽 버튼 메뉴 맨 위는 [❓ 이 화면 설명]** — 모든 사용자. 새로 자체 오른쪽 메뉴를 만드는 화면도 `openScreenHelp()` 항목을 넣는다(DataGrid·PbReport·Mdi 공통 메뉴는 이미 있음). 자체 메뉴는 `e.preventDefault()` 로 공통 메뉴와 겹치지 않게
+- 화면 설명은 매뉴얼 화면 페이지 그대로 보여 주므로 **매뉴얼 페이지(§21)가 곧 도움말** — 페이지가 없으면 '설명 페이지가 없습니다'로 나온다
+- **새 등록(저장) 화면**: `wizards.json` 의 알맞은 순서에 단계 추가. 위치는 PB 화면 목록 칸(dddw)이 읽는 표 — 먼저 만들어야 하는 것 뒤(근거를 `why` 에 한 줄). 단계 `text` 를 비우면 매뉴얼 '이럴 때 씁니다'+'따라 하기' 앞 4줄이 쓰인다. 꼭 하지 않아도 되면 `optional: true`
+- **화면 안 탭까지 열려면** 그 화면에 `useWizardTab('메뉴ID', setTab)` — 권한 있는 탭만 열게 거르고(예: 본사·브랜드 탭 = 관리 권한, 근태 2~4 탭 = 관리자), 저장 안 한 내용 확인 함수가 있으면 그것을 거친다. 훅은 조기 return 보다 앞에
+- 메뉴ID 는 `db_scripts/ccsfg_menu.sql` 의 MENU_ID(별칭 화면이면 CCSFG 메뉴ID — `ccsfgMenuMap` 아님)
+- 바꾼 뒤 확인: 로컬에서 위자드 단계 [화면 열기]가 맞는 화면·탭을 여는지 (`68단계 전부` 점검 스크립트 방식 — 2026-12-03 update_list)
+- '했어요' 체크는 그 PC 브라우저에만(localStorage) — 서버에 저장하지 않는다
