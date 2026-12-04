@@ -110,7 +110,7 @@ export async function apiFetchRaw(url, params = null, options = {}) {
 
   if (!res.ok) {
     // 세션 만료: /auth/me 는 최초 진입 시 정상적으로 401이 날 수 있어 조용히 처리
-    if (res.status === 401 && !url.includes('/auth/me') && !url.includes('/auth/login')) {
+    if (res.status === 401 && !url.includes('/auth/me') && !url.includes('/auth/login') && !url.includes('/client-error/')) {   // 오류 기록 요청은 세션 만료 처리를 하지 않음
       try { window.dispatchEvent(new CustomEvent('webcc:session-expired')); } catch {}
     }
     const err = await res.json().catch(() => ({}));

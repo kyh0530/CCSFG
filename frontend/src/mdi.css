@@ -756,3 +756,19 @@
 .help-step-opt { margin-left: 6px; font-size: 10.5px; font-weight: 600; color: #6b7280; background: #f1efe8; border-radius: 9px; padding: 1px 7px; vertical-align: 1px; }
 .help-step-why { font-size: 12px; color: #2f5d8a; background: #eef4fa; border-radius: 6px; padding: 5px 8px; margin: 6px 0 0 30px; line-height: 1.5; }
 @media (max-width: 900px) { .help-panel, .help-panel.wide { position: fixed; right: 0; top: 0; z-index: 900; width: 92vw; } }
+
+/* ── [CCSFG 2026-12-03] 메뉴 찾기 · 즐겨찾기 (Mdi.jsx, menuSearch.js) ── */
+.menu-search { padding: 2px 12px 8px; }
+.menu-search-result { padding-top: 2px; }
+.menu-search-empty { padding: 10px 18px; font-size: 12px; color: #9ca3af; }
+.menu-item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item-parent { color: #9ca3af; font-size: 11px; }
+.menu-item.menu-item-flat { padding-left: 24px; }
+.menu-fav-group { margin-bottom: 4px; border-bottom: 1px dashed #E6DFD2; padding-bottom: 4px; }
+.menu-fav-group .menu-item { padding-left: 24px; }
+.menu-fav-title { padding: 4px 18px 2px; font-size: 11px; font-weight: 700; color: #8a6d2f; letter-spacing: .5px; }
+.menu-fav-star { margin-left: auto; padding: 0 2px; font-size: 13px; line-height: 1; color: #c9b48a; opacity: 0; cursor: pointer; flex: 0 0 auto; }
+.menu-item:hover .menu-fav-star { opacity: .9; }
+.menu-fav-star.on { opacity: 1; color: #c99a2e; }
+.menu-fav-star:hover { color: #b7791f; transform: scale(1.15); }
+.webcc-sidebar.collapsed .menu-search { display: none; }

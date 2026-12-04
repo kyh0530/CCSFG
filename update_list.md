@@ -6,7 +6,25 @@
 
 ---
 
+## 2026-12-04
+
+### [2026-12-04.02] [CCSFG] 신규 서버 전환일 변경 12-07 → 12-14 (기록 정리)
+- **파일**: `docs/ccsfg-spec.md`(§4-1 전환일), `db_scripts/ccsfg_lock_watch.sql`(머리말), 메모리(이전 작업 메모)
+- **내용**: 사용자 알림 '전환일이 12월 14일로 변경'. 앞으로 할 일을 적은 문서·메모의 전환일을 12-14 로. 지난 수정 이력(2026-12-03.04·.07 등)의 12-07 은 당시 기록이라 그대로 둠. 신규 서버 전체 백업 작업의 첫 실행 예정(12-07 05:00)은 예약 작업 일정이라 전환일과 별개 — 전환 전 한 번 직접 돌려 백업 파일 확인 권장은 그대로.
+
+### [2026-12-04.01] [CCSFG] 매뉴얼 — 오류 자동 기록·화면 다시 불러오기 안내, 자주 묻는 질문 4개
+- **파일**: `frontend/public/manual/index.html`(3.6절, 5장), `frontend/public/manual/quick.html`(맨 위 안내), `backend/manual_history_data.py`
+- **내용**: 사용자 지시 '메뉴얼에도 반영'. 2026-12-03.11 기능 중 매장 사용자에게 보이는 것: 오류 안내 창이 관리자에게 저절로 기록됨·'화면을 불러오지 못했습니다' 때 [다시 불러오기](3.6), FAQ — 메뉴 빨리 찾기(초성·☆)·기간이 지난번 것으로 들어가 있는 이유·즐겨찾기/기억한 기간/했어요 표시는 이 컴퓨터에만·처음 등록 순서(도움말). 메뉴 찾기·즐겨찾기(2.1)·기간 기억(3.2)은 12-03 에 반영됨. DB 상태·오류 기록 화면은 주인 계정 전용이라 매뉴얼에 넣지 않고 개발 이력에만.
+
 ## 2026-12-03
+
+### [2026-12-03.11] [CCSFG] 화면 오류 자동 기록 · DB 상태(주인 계정) · 메뉴 찾기/즐겨찾기 · 조회 기간 기억
+- **파일**: `backend/client_error_router.py`·`client_error_db.py`·`db_status_router.py`·`db_status_db.py`(신규), `backend/main.py`(등록), `frontend/src/errorReport.js`·`screenContext.js`·`menuSearch.js`·`DbStatus.jsx`(신규), `frontend/src/Mdi.jsx`(ScreenContext·전체 오류 받기·메뉴 찾기·즐겨찾기·[DB 상태]), `frontend/src/AlertDialog.jsx`·`PageErrorBoundary.jsx`(오류 기록), `frontend/src/fetchUtils.js`(오류 기록 401 은 세션 만료 처리 안 함), `frontend/src/DevHistory.jsx`([오류 기록] 탭), `frontend/src/DateRangePicker.jsx`·`PageToolbar.jsx`(기간 기억), `frontend/src/mdi.css`, 매뉴얼 `index.html`(2.1·3.2)·`quick.html`, `backend/manual_history_data.py`, `backend/dev_history_data.py`, `CLAUDE.md`
+- **내용**: 사용자 지시 '1번부터 4번까지'. ① 오류 자동 기록 — 화면 멈춤·스크립트·비동기·오류 창을 서버 파일(backend/logs/client_errors.jsonl, 센터 DB 안 씀)에, 반복·과다 거름, 주인 계정 [개발 이력] › [오류 기록]. ② DB 상태 — 막힘 사슬·오래 열린 트랜잭션·접속·고객 표 잠금·예약 작업 결과(CC1 0.8초·신규 서버 2초, 읽기만). ③ 메뉴 찾기(이름·초성)·☆ 즐겨찾기. ④ 위쪽 툴바 기간 칸이 화면마다 기간 기억(목록 기간은 다시 계산, 직접 날짜는 같은 날만). 확인: 로컬 CCSFG — 테스트 오류가 [오류 기록]에 보임(로그인 때 실제 비동기 오류도 잡힘), DB 상태 신규 서버 카드·표·예약 작업, 'ㅊㅅ'→일 매출 상세·취소 분석·취소원인, ☆ → 즐겨찾기 묶음, 상품 분석 '어제' 고르고 새로고침 → '어제' 되살아남, 화면 빌드 통과. 발견: 신규 서버 전체 백업 작업이 아직 안 돌았음(첫 실행 12-07 05:00). 보강: 두 요청을 같이 보내고 하나씩 기다리는 화면(본사 대시보드 — 주인 계정은 본사가 없어 400)의 뒤 요청 실패가 잠깐 '처리 안 된 비동기 오류'로 잡혀 → 3초 기다려 그 사이 처리되면(rejectionhandled) 기록 안 함, 진짜 처리 안 된 오류만 남는 것 확인. 지침 §30·§4 표에 새 공용 모듈·규칙(오류 창 type error 는 진짜 오류만, 기간 기억 remember={false} 등).
+
+### [2026-12-03.10] [CCSFG] 등록 순서 안내 [체크 지우기] → [했어요 표시 지우기] + 안내
+- **파일**: `frontend/src/HelpPanel.jsx`, `frontend/public/manual/index.html`(3.8절)
+- **내용**: 사용자 질문 '체크는 뭐를 하는건가?' → 무엇을 지우는지 헷갈려 이름을 바꾸고 마우스를 올리면 '이 순서의 했어요 표시만 풉니다. 등록한 자료(데이터)는 지우지 않습니다.' 안내.
 
 ### [2026-12-03.09] [CCSFG] 지침에 도움말 칸·등록 순서 안내 절(§29) · 최종 확인
 - **파일**: `CLAUDE.md`(§29), `backend/stock/*.py` 4개(줄바꿈 LF 로 저장소와 맞춤)

@@ -3,16 +3,22 @@
  *
  * 전에는 화면 파일을 못 불러오거나(배포 직후 예전 화면을 띄워 둔 채 새 메뉴를 열 때, 개발 서버 첫 로딩) 화면이 그리다 멈추면
  * 프로그램 전체가 하얘졌다. 이제 그 탭에만 안내 + [다시 불러오기]가 나오고 다른 탭·메뉴·도움말 칸은 그대로 쓴다.
- * 사용: Mdi.jsx 업무 탭 내용 (resolvePage 결과를 감쌈)
+ * 사용: Mdi.jsx 업무 탭 내용 (resolvePage 결과를 감쌈) · 오류는 errorReport 로 서버에 기록(주인 계정 [오류 기록])
  */
 import React from 'react';
+import { reportClientError } from './errorReport';   // [2026-12-03] 화면 오류 자동 기록
 
 const isLoadFail = (e) => /dynamically imported module|Importing a module script failed|Loading chunk|Failed to fetch/i.test(String(e?.message || e));
 
 export default class PageErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error) { console.error('[화면 오류]', this.props.name, error); }
+  componentDidCatch(error, info) {
+    console.error('[화면 오류]', this.props.name, error);
+    reportClientError({ kind: 'render', message: error?.message || String(error),
+      stack: [error?.stack || '', info?.componentStack || ''].join('\n'),
+      screen: this.props.name, screenNm: this.props.title || '' });
+  }
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;

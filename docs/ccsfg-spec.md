@@ -248,7 +248,7 @@ SELECT h_id, s_id, s_nm, ISNULL(S_GOODS_ST, 'S') AS s_goods_st
 ### 4-1. 센터 이전 (CC1 → CCSFG)
 
 - 방식(2026-11-19 사용자 정정): **CC1 은 그대로 두고(다른 본사 매장이 계속 씀), 신규 서버 CCSFG 는 `h_id='SHINHWA'` 자료만 옮겨 새로 구축**한다. ~~CC1 CUBECENTER 전체 복제(2026-10-14)~~ 는 폐기.
-- **전환일: 2026-12-07 오픈부터 CCSFG 접속** (2026-11-19 사용자 확정, 그 전까지 웹은 CC1). 신규 DB 서버 = 웹서버와 같은 기계 SERVER247-59(211.172.247.59) SQL Server 포트 1198 — 서버 .env 연결은 `SERVER=127.0.0.1,1198` 권장. 신규 서버에 DB(스키마)를 만든 뒤부터는 CC1 과 테이블 구조가 따로 가므로, DDL 관리에서 두 서버에 같이 적용하려면 `.env WEBCC_DDL_EXTRA_IDS=CCSFG` + `WEBCC_CENTER_DB_CONN_STR_CCSFG` 를 넣는다(전환 뒤 CCSFG 가 WEBCC_CENTER_IDS 에 들어가면 EXTRA 줄은 지워도 됨)
+- **전환일: 2026-12-14 오픈부터 CCSFG 접속** (2026-12-04 사용자 변경 — 처음 확정은 2026-11-19 의 12-07. 그 전까지 웹은 CC1). 신규 DB 서버 = 웹서버와 같은 기계 SERVER247-59(211.172.247.59) SQL Server 포트 1198 — 서버 .env 연결은 `SERVER=127.0.0.1,1198` 권장. 신규 서버에 DB(스키마)를 만든 뒤부터는 CC1 과 테이블 구조가 따로 가므로, DDL 관리에서 두 서버에 같이 적용하려면 `.env WEBCC_DDL_EXTRA_IDS=CCSFG` + `WEBCC_CENTER_DB_CONN_STR_CCSFG` 를 넣는다(전환 뒤 CCSFG 가 WEBCC_CENTER_IDS 에 들어가면 EXTRA 줄은 지워도 됨)
 - 전체 복제가 아니므로 **저절로 따라가지 않는 것**을 옮길 때 챙긴다:
   - 본사 칸(H_ID)이 없는 공통 표(VAN·카드사·공통코드 등 전 본사 공용) — 확인 SQL: `SELECT t.name FROM sys.tables t WHERE NOT EXISTS (SELECT 1 FROM sys.columns c WHERE c.object_id = t.object_id AND c.name = 'H_ID') ORDER BY t.name`
   - `SYS_MENU H_ID='CCSFG'` 행(`db_scripts/ccsfg_menu.sql`, 메뉴 행이 없으면 프로그램 내장 메뉴를 쓰므로 필수는 아님)·`SECURITY_DISPLAY`(신화 보안그룹)

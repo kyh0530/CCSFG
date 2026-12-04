@@ -19,6 +19,8 @@ from business import routers as business_routers # 판매조회
 from pbdw.pbdw_router import router as pbdw_router  # [CCSFG] PB DataWindow 배치 사양 (영업일보 등 양식 화면)
 from sql_view import router as sql_view_router  # [CCSFG] CC 계정 [SQL 보기] (조회 SQL 기록·열람)
 from dev_history_router import router as dev_history_router  # [CCSFG] 개발 이력 (CC 계정 전용)
+from client_error_router import router as client_error_router  # [CCSFG 2026-12-03] 화면 오류 자동 기록
+from db_status_router import router as db_status_router  # [CCSFG 2026-12-03] DB 상태 (주인 계정)
 from mask_router import router as mask_router  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
@@ -80,6 +82,8 @@ app.include_router(ddl_change_mng_router)  # DB 변경관리(DDL 등록)
 app.include_router(pbdw_router)  # [CCSFG] PB DataWindow 배치 사양
 app.include_router(sql_view_router)  # [CCSFG] CC 계정 [SQL 보기]
 app.include_router(dev_history_router)  # [CCSFG] 개발 이력 (CC 계정 전용)
+app.include_router(client_error_router)  # [CCSFG] 화면 오류 자동 기록
+app.include_router(db_status_router)  # [CCSFG] DB 상태 (주인 계정)
 app.include_router(mask_router)  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 
 for r in business_routers:

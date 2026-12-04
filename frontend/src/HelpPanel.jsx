@@ -115,7 +115,8 @@ const HelpPanel = ({ mode, setMode, docMenu, setDocMenu, wizardId, setWizardId, 
                 <div className="help-sub">
                   <button type="button" className="tbtn" style={btn} onClick={() => setWizardId('')}>← 목록</button>
                   <span style={{ fontWeight: 700, fontSize: 14 }}>{wiz.title} 순서</span>
-                  <button type="button" className="tbtn" style={{ ...btn, marginLeft: 'auto' }} onClick={() => resetDone(wiz.id)}>체크 지우기</button>
+                  <button type="button" className="tbtn" style={{ ...btn, marginLeft: 'auto' }} onClick={() => resetDone(wiz.id)}
+                    title="이 순서의 '했어요' 표시만 풉니다. 등록한 자료(데이터)는 지우지 않습니다.">했어요 표시 지우기</button>
                 </div>
                 <div className="help-lead">{wiz.desc}</div>
                 <ol className="help-steps">

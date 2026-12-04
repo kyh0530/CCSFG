@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { friendlyError } from './errorText';
 import { captureScreen } from './screenCapture';
+import { reportClientError } from './errorReport';   // [2026-12-03] 오류 창 자동 기록 (주인 계정 [개발 이력] › [오류 기록])
+import { useScreen } from './screenContext';
 
 /**
  * AlertDialog – 화면 내 알림 다이얼로그 (확인 버튼만)
@@ -57,6 +59,10 @@ const AlertDialog = ({ show, message = '', onClose, confirmLabel = '확인', typ
   const [cap, setCap] = useState(null);       // null | 'busy' | { copied, fileName } | 'fail'
 
   useEffect(() => { if (show) { setOpenDetail(false); setCap(null); } }, [show, message]);
+  const scr = useScreen();
+  useEffect(() => {   // 오류 창이 뜨면 원문을 서버에 기록 (로그인한 화면 안에서만 — 로그인 화면 오류는 보내지 않음)
+    if (show && isErr && scr.user) reportClientError({ kind: 'alert', message: String(message ?? ''), screen: scr.screen, screenNm: scr.screenNm, detail: fe.text });
+  }, [show, message]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (show && btnRef.current) btnRef.current.focus();

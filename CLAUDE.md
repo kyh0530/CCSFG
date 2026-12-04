@@ -181,8 +181,8 @@ import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 
 | 구분 | 주요 공통 모듈 |
 |---|---|
-| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · [CCSFG] `if_ftp_db.py`+`if_ftp_router.py`(첨부파일 공용 — PB w_if_ftp_cret, FTP·IF_FTP, 종류는 `KINDS` 에 추가) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) |
-| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기), [CCSFG] `PbListOptions.jsx`(PB 등록 화면 [전체조회]·[세부내역] 체크 + `hideDetail`·`filterLive`), [CCSFG] `screenHelp.js`+`HelpPanel.jsx`(오른쪽 도움말 칸 — [❓ 이 화면 설명]·등록 순서 안내, 화면 안 탭 열기 `useWizardTab`), [CCSFG] `PageErrorBoundary.jsx`(화면 탭 오류를 그 탭에 가둠, Mdi) |
+| 백엔드 (PC·모바일 공용) | `common_db.py`(연결·`build_shop_filter`·그리드 설정·[CCSFG] `CC_AUTH_TYPES`/`is_cc_user`), [CCSFG] `sql_view.py`(CC 계정 조회 SQL 기록, →§27), `common_shop_db.py`(본사·브랜드·지사·매장 목록), `mask_utils.py`(개인정보 마스킹), `label_print/barcode_rule_db.py`(`generate_barcode`, →§18), `ai/core/`(AI 공통, →§20), [CCSFG] `pbdw/`(PB 양식 엔진, →§23), [CCSFG] `business/customer_rtv_common.py`(고객관리 조회 화면 인증·원본 보기·고객 매장 확인·고객 찾기, API `customer_pick_router.py`) · [CCSFG] `if_ftp_db.py`+`if_ftp_router.py`(첨부파일 공용 — PB w_if_ftp_cret, FTP·IF_FTP, 종류는 `KINDS` 에 추가) · `common_db.brand_ids_for_seek`(브랜드 비면 브랜드별로 나눠 조회) · `common_db.check_session_scope`(조회·저장 대상이 계정 범위인지 — 매장 계정 자기 매장만, 403) · [CCSFG] `client_error_db.py`(화면 오류 기록 파일, →§30) · `db_status_db.py`(DB 상태 DMV, →§30) |
+| PC 화면 `frontend/src/` | 위 §4 표 + [CCSFG] `inputLimit.jsx`(입력 바이트 한도·안내, →§25)·`excelMask.js`(고객 화면 엑셀 개인정보 가림, →§23)·`errorText.js`(오류 순화)·`screenCapture.js`(화면 캡처, →§16)·`ccUser.js`(CC 계정 판별 `isCcUser`)·`sqlView.js`+`SqlViewDialog.jsx`(SQL 보기, →§27) + `goodsSaveUtils.js`(상품 대량 저장·분배), `PanelFold.jsx`(상단·패널 접기), `shiftUtils.jsx`(근무 시프트 색·배지), `aiUtils.js`(AI 화면), `labelPrintUtils.js`(라벨 인쇄), `zipUtils.js`, [CCSFG] `pbdw/`(PbReport·PbGrid·pbExpr·pbFormat·pbPrint, →§23), [CCSFG] `CustomerPickRtv.jsx`(왼쪽 고객 찾기 + 탭 고객 화면 틀: 구매 내역 분석·고객 선/미수 현황·고객 포인트 현황), [CCSFG] `IfFtpDialog.jsx`(첨부 파일관리 창), `fileSavePerm.js`(엑셀 저장 권한), `excelImport.js`(엑셀 등록 읽기), [CCSFG] `PbListOptions.jsx`(PB 등록 화면 [전체조회]·[세부내역] 체크 + `hideDetail`·`filterLive`), [CCSFG] `screenHelp.js`+`HelpPanel.jsx`(오른쪽 도움말 칸 — [❓ 이 화면 설명]·등록 순서 안내, 화면 안 탭 열기 `useWizardTab`), [CCSFG] `PageErrorBoundary.jsx`(화면 탭 오류를 그 탭에 가둠, Mdi), [CCSFG] `screenContext.js`(지금 화면 메뉴ID·이름·계정 `useScreen`, 툴바 안 여부 `useInToolbar`)·`errorReport.js`(화면 오류 자동 기록, →§30)·`menuSearch.js`(메뉴 찾기·즐겨찾기) |
 | 모바일 `mobile-frontend/src/` | `fetchUtils.js`, `formatUtils.js`·`mobileUtils.js`, `MobileToolbar.jsx`, `VirtualList.jsx`, `AlertDialog.jsx`·`ConfirmDialog.jsx` |
 
 - 공용 파일 상단 주석에 **용도와 사용 화면**을 적는다 (`PanelFold.jsx`·`goodsSaveUtils.js` 형식). 공용 파일을 고칠 때는 사용처를 grep 으로 모두 찾아 영향 범위를 확인한다.
@@ -1149,3 +1149,15 @@ AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 
 - 메뉴ID 는 `db_scripts/ccsfg_menu.sql` 의 MENU_ID(별칭 화면이면 CCSFG 메뉴ID — `ccsfgMenuMap` 아님)
 - 바꾼 뒤 확인: 로컬에서 위자드 단계 [화면 열기]가 맞는 화면·탭을 여는지 (`68단계 전부` 점검 스크립트 방식 — 2026-12-03 update_list)
 - '했어요' 체크는 그 PC 브라우저에만(localStorage) — 서버에 저장하지 않는다
+
+---
+
+## 30. 화면 오류 자동 기록 · DB 상태 · 메뉴 찾기 · 조회 기간 기억 (2026-12-03 사용자 지시)
+
+| 기능 | 파일 | 규칙 |
+|---|---|---|
+| 화면 오류 자동 기록 | `errorReport.js` → `POST /api/client-error/log` → `backend/logs/client_errors.jsonl`(`client_error_db.py`, 5MB 넘으면 .1~.3) · 보기: 주인 계정 [개발 이력] › [오류 기록] | 화면 멈춤(PageErrorBoundary)·스크립트·비동기 오류·**오류 창(AlertDialog `type="error"`)** 이 저절로 남는다 → **입력 확인·권한 안내 같은 예상된 안내는 `warning`/`info` 로** 띄운다(`error` 는 진짜 오류만, 아니면 기록이 쌓임). 센터 DB 에 쓰지 않는다. 로그인 전 오류는 보내지 않음. 무시할 오류 문구는 `errorReport.IGNORE` |
+| DB 상태 (주인 계정) | `DbStatus.jsx` · `db_status_router.py`·`db_status_db.py` · 왼쪽 아래 [DB 상태] | **읽기만**. 쿼리를 더할 때는 시스템 정보(DMV·카탈로그, READ UNCOMMITTED)나 `WITH(NOLOCK)`+기본 키 앞부분만. 자동 새로고침은 [지금 상태](DMV)만, 표를 읽는 [예약 작업]은 누를 때만. 고른 센터로 짧게 연결(30초 제한) |
+| 메뉴 찾기·즐겨찾기 | `menuSearch.js` · Mdi `renderMenuItem` | 이름·초성 찾기, ☆ 즐겨찾기는 이 PC 계정별(localStorage). 메뉴 항목을 새로 그리는 곳은 `renderMenuItem` 을 쓴다(☆·미사용·🔒 표시가 같이 따라옴) |
+| 조회 기간 기억 | `DateRangePicker` `remember`(기본 켜짐) · `PageToolbar` 가 `ToolbarContext` 로 감쌈 · Mdi `ScreenContext` | **위쪽 툴바 안 기간 칸만** 계정·화면·라벨별 기억. 목록 기간(어제·지난달)은 라벨로 기억해 다시 계산, 직접 고친 날짜는 같은 날만. 기본 날짜가 꼭 정해져야 하는 화면(예: 마감·정산 기준일)은 `remember={false}`. 등록 창 안 날짜·`SingleDatePicker` 는 기억 안 함 |
+| 화면 정보 | `screenContext.js` (Mdi 가 업무 탭마다 Provider) | 오류 기록·기간 기억이 '어느 화면인지'를 이것으로 안다. Mdi 밖(로그인·대시보드)은 빈 값 |

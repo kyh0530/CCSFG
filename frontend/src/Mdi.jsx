@@ -9,6 +9,10 @@ import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView, MANUAL_SHOT_EVENT, open
 import { HELP_EVENT, HELP_CHANNEL, openScreenHelp, openWizardHelp, requestScreenTab } from './screenHelp';   // [2026-12-03] 도움말 칸
 import HelpPanel from './HelpPanel';
 import PageErrorBoundary from './PageErrorBoundary';
+import ClearableInput from './ClearableInput';
+import { matchMenu, loadFav, saveFav } from './menuSearch';   // [2026-12-03] 메뉴 찾기·즐겨찾기
+import { ScreenContext } from './screenContext';
+import { installGlobalErrorReport } from './errorReport';
 import { captureManualShot } from './screenCapture';
 import SqlViewDialog from './SqlViewDialog';
 import AlertDialog from './AlertDialog';
@@ -65,7 +69,8 @@ const ShopMoneyRtv = lazy(() => import('./ShopMoneyRtv'));  // [CCSFG] 시재금
 const ShopBankbookRtv = lazy(() => import('./ShopBankbookRtv'));  // [CCSFG] 통장거래 현황 (PB w_shop_bankbook_rtv)
 const SuserDtlRtv = lazy(() => import('./SuserDtlRtv'));  // [CCSFG] 직원 현황 (PB w_suser_dtl_rtv)
 const CardLoanCompare = lazy(() => import('./CardLoanCompare'));  // [CCSFG] 카드승인 입금 현황 (PB w_card_loan_compare)
-const DevHistory = lazy(() => import('./DevHistory'));  // [CCSFG] 개발 이력 (CC 계정 전용, 메뉴 DB 없음)  // [CCSFG] 레시피 분석 (PB w_bsn_goods_bom_rtv)
+const DevHistory = lazy(() => import('./DevHistory'));
+const DbStatus = lazy(() => import('./DbStatus'));  // [CCSFG 2026-12-03] DB 상태 (주인 계정, 메뉴 DB 없음)  // [CCSFG] 개발 이력 (CC 계정 전용, 메뉴 DB 없음)  // [CCSFG] 레시피 분석 (PB w_bsn_goods_bom_rtv)
 const BsnGdMngRtv = lazy(() => import('./BsnGdMngRtv'));  // [CCSFG] 상품 영업 분석 (PB w_bsn_gd_mng_rtv)
 const BsnDstTerm = lazy(() => import('./BsnDstTerm'));
 const SttBsnCrgCard = lazy(() => import('./SttBsnCrgCard'));
@@ -353,6 +358,7 @@ const PAGE_MAP = {
   m_goods_image_cret: GoodsImageCret,
   m_promotion_cret: PromotionCret,
   m_delivery_templete: BmTemplateConfig,
+  ccsfg_db_status: DbStatus,       // [CCSFG 2026-12-03] 사이드바 하단 [DB 상태](주인 계정만) — 메뉴 DB 없음
   ccsfg_dev_history: DevHistory,   // [CCSFG] 사이드바 하단 [개발 이력](CC 계정만)이 openSheet 로 직접 호출 — 메뉴 DB 없음
   m_ddl_change_mng: DdlChangeMng,  // 사이드바 메뉴 없음 — 대시보드 우상단 "DDL 관리" 버튼이 openSheet로 직접 호출
   m_qr_card_issue: QrCardIssue,    // 사이드바 메뉴 없음 — 대시보드 우상단 "QR 발행" 버튼이 openSheet로 직접 호출
@@ -559,6 +565,14 @@ const loadSavedActive = () => sessionStorage.getItem(SS_ACTIVE) || null;
 const MDI = ({ user, onLogout }) => {
   const { apiFetch } = useAbort();
   const [menus, setMenus] = useState([]);
+  /* [2026-12-03] 메뉴 찾기(이름·초성) · 즐겨찾기(☆, 이 PC 계정별) */
+  const [menuQuery, setMenuQuery] = useState('');
+  const [favIds, setFavIds] = useState(() => loadFav(user?.username));
+  const toggleFav = (id) => setFavIds((p) => {
+    const n = p.includes(id) ? p.filter((x) => x !== id) : [...p, id];
+    saveFav(user?.username, n);
+    return n;
+  });
   const [openTabs, setOpenTabs] = useState(loadSavedTabs);
   const [activeTabId, setActiveTabId] = useState(loadSavedActive);
   const [expandedMenu, setExpandedMenu] = useState(null);
@@ -628,6 +642,16 @@ const MDI = ({ user, onLogout }) => {
     };
     window.addEventListener(HELP_EVENT, on);
     return () => window.removeEventListener(HELP_EVENT, on);
+  }, []);
+
+  /* ── [2026-12-03] 화면 오류 자동 기록 — 스크립트 오류·처리 안 된 비동기 오류 (화면 그리다 멈춤은 PageErrorBoundary, 오류 창은 AlertDialog) ── */
+  const openTabsRef = useRef(openTabs);
+  openTabsRef.current = openTabs;
+  useEffect(() => {
+    installGlobalErrorReport(() => {
+      const id = activeIdRef.current || '';
+      return { screen: id, screenNm: (openTabsRef.current || []).find((x) => x.id === id)?.name || '' };
+    });
   }, []);
 
   // 대시보드 "기본 매장" (대리점·admin 전용) — 새로 여는 화면의 브랜드·매장 초기값으로 사용
@@ -843,6 +867,35 @@ const MDI = ({ user, onLogout }) => {
     </>
   );
 
+  /* [2026-12-03] 메뉴 찾기 결과 · 즐겨찾기 묶음 */
+  const menuHits = useMemo(() => {
+    if (!menuQuery.trim()) return [];
+    const out = [];
+    (menus || []).forEach((p) => (p.children || []).forEach((c) => {
+      if (matchMenu(c.name, menuQuery) || matchMenu(p.name, menuQuery)) out.push({ c, p });
+    }));
+    return out.slice(0, 60);
+  }, [menus, menuQuery]);
+  const favMenus = useMemo(() => favIds.map((id) => {
+    for (const p of menus || []) { const c = (p.children || []).find((x) => x.id === id); if (c) return { c, p }; }
+    return null;
+  }).filter(Boolean), [favIds, menus]);
+  const renderMenuItem = (c, parentName) => (
+    <div key={`${parentName || ''}${c.id}`}
+         className={`menu-item ${activeTabId === c.id ? 'active' : ''}${!resolvePage(c.id) ? ' not-ready' : ''}${CCSFG_UNUSED_MENUS.has(c.id) ? ' unused' : ''}${parentName ? ' menu-item-flat' : ''}`}
+         title={CCSFG_UNUSED_MENUS.has(c.id) ? '신화푸드 메뉴 사용 조사(2026-10-13)에서 미사용으로 답한 메뉴입니다.' : undefined}
+         onClick={() => openSheet(c)}>
+      <span className="menu-item-dot" />
+      <span className="menu-item-name">{parentName && <span className="menu-item-parent">{parentName} › </span>}{c.name}</span>
+      {CCSFG_UNUSED_MENUS.has(c.id)
+        ? <span className="menu-unused-badge">미사용</span>
+        : (!resolvePage(c.id) && <span className="menu-not-ready-icon">🔒</span>)}
+      <span role="button" tabIndex={-1} className={`menu-fav-star${favIds.includes(c.id) ? ' on' : ''}`}
+            title={favIds.includes(c.id) ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기 (메뉴 맨 위에 고정)'}
+            onClick={(e) => { e.stopPropagation(); toggleFav(c.id); }}>{favIds.includes(c.id) ? '★' : '☆'}</span>
+    </div>
+  );
+
   return (
     <div className="webcc-mdi-layout">
       {/* ── 좌측 사이드바 ── */}
@@ -910,9 +963,33 @@ const MDI = ({ user, onLogout }) => {
         )}
 
         {!sidebarCollapsed && <div className="sidebar-section-label">메뉴</div>}
+        {!sidebarCollapsed && (
+          <div className="menu-search">
+            <ClearableInput value={menuQuery} onChange={(e) => setMenuQuery(e.target.value)} onClear={() => setMenuQuery('')}
+              placeholder="메뉴 찾기 (예: 취소, ㅊㅅ)" className="placeholder-faint"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setMenuQuery('');
+                if (e.key === 'Enter') { const h = menuHits.find((x) => resolvePage(x.c.id)) || menuHits[0]; if (h) { openSheet(h.c); setMenuQuery(''); } }
+              }}
+              style={{ height: 28, fontSize: 12, width: '100%' }} />
+          </div>
+        )}
 
         <nav className="mdi-menu" ref={menuNavRef}>
-          {menus.map(p => (
+          {!sidebarCollapsed && menuQuery.trim() && (
+            <div className="menu-group menu-search-result">
+              {menuHits.length
+                ? menuHits.map(({ c, p }) => renderMenuItem(c, p.name))
+                : <div className="menu-search-empty">찾는 메뉴가 없습니다.</div>}
+            </div>
+          )}
+          {!sidebarCollapsed && !menuQuery.trim() && favMenus.length > 0 && (
+            <div className="menu-group menu-fav-group">
+              <div className="menu-fav-title">★ 즐겨찾기</div>
+              {favMenus.map(({ c }) => renderMenuItem(c))}
+            </div>
+          )}
+          {!(menuQuery.trim() && !sidebarCollapsed) && menus.map(p => (
             <div key={p.id} className="menu-group"
                  ref={expandedMenu === p.id ? expandedGroupRef : null}>
               {sidebarCollapsed ? (
@@ -947,16 +1024,8 @@ const MDI = ({ user, onLogout }) => {
                                && c.menu_group !== arr[i - 1].menu_group && (
                           <div className="menu-divider" />
                         )}
-                        <div className={`menu-item ${activeTabId === c.id ? 'active' : ''}${!resolvePage(c.id) ? ' not-ready' : ''}${CCSFG_UNUSED_MENUS.has(c.id) ? ' unused' : ''}`}
-                             title={CCSFG_UNUSED_MENUS.has(c.id) ? '신화푸드 메뉴 사용 조사(2026-10-13)에서 미사용으로 답한 메뉴입니다.' : undefined}
-                             onClick={() => openSheet(c)}>
-                          <span className="menu-item-dot" />
-                          {c.name}
-                          {/* [2026-10-23 사용자 지시] 메뉴 사용 조사 '미사용' 메뉴는 🔒 대신 '미사용' 표시 (ccsfgMenuMap.CCSFG_UNUSED_MENUS) */}
-                          {CCSFG_UNUSED_MENUS.has(c.id)
-                            ? <span className="menu-unused-badge">미사용</span>
-                            : (!resolvePage(c.id) && <span className="menu-not-ready-icon">🔒</span>)}
-                        </div>
+                        {/* [2026-10-23 사용자 지시] 메뉴 사용 조사 '미사용' 메뉴는 🔒 대신 '미사용' 표시 · [2026-12-03] ☆ 즐겨찾기 (renderMenuItem) */}
+                        {renderMenuItem(c)}
                       </React.Fragment>
                     ))}
                   </div>
@@ -981,6 +1050,22 @@ const MDI = ({ user, onLogout }) => {
               <div className="menu-parent-left">
                 <span className="menu-icon">🛠</span>
                 {!sidebarCollapsed && <span className="menu-label">개발 이력</span>}
+              </div>
+            </div>
+          )}
+          {/* [2026-12-03] DB 상태 — 막힘·오래 열린 트랜잭션·예약 작업 (주인 계정만, 서버도 403) */}
+          {isCcOwner && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => openSheet({ id: 'ccsfg_db_status', name: 'DB 상태' })}
+              onKeyDown={(e) => { if (e.key === 'Enter') openSheet({ id: 'ccsfg_db_status', name: 'DB 상태' }); }}
+              className={`menu-parent sidebar-manual-link${sidebarCollapsed ? ' collapsed-parent' : ''}`}
+              title="DB 상태 — 지금 막힘·오래 열린 트랜잭션·예약 작업 결과 (주인 계정 전용, 읽기만 함)"
+            >
+              <div className="menu-parent-left">
+                <span className="menu-icon">🩺</span>
+                {!sidebarCollapsed && <span className="menu-label">DB 상태</span>}
               </div>
             </div>
           )}
@@ -1119,7 +1204,8 @@ const MDI = ({ user, onLogout }) => {
                 <div className="page-header"><h2>{tab.name}</h2></div>
                 <div className="page-content" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   {PageComponent ? (
-                    <PageErrorBoundary name={tab.id}>{/* [2026-12-03] 화면 하나가 멈춰도 프로그램 전체가 하얘지지 않게 */}
+                    <ScreenContext.Provider value={{ screen: tab.id, screenNm: tab.name, user: user?.username || '' }}>{/* [2026-12-03] 화면 정보 — 오류 기록·조회 기간 기억 */}
+                    <PageErrorBoundary name={tab.id} title={tab.name}>{/* [2026-12-03] 화면 하나가 멈춰도 프로그램 전체가 하얘지지 않게 */}
                     <Suspense fallback={
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
                         화면 로딩 중...
@@ -1128,6 +1214,7 @@ const MDI = ({ user, onLogout }) => {
                       <PageComponent user={pageUser} onClose={() => closeSheet(null, tab.id)} />
                     </Suspense>
                     </PageErrorBoundary>
+                    </ScreenContext.Provider>
                   ) : (
                     <div style={{
                       flex: 1, display: 'flex', flexDirection: 'column',

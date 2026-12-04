@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetchRaw } from './fetchUtils';
 import ShopSearchBox from './ShopSearchBox';
+import { ToolbarContext } from './screenContext';
 import { isCcUser as isCcAccount } from './ccUser';
 
 /**
@@ -335,7 +336,8 @@ const PageToolbar = ({
         </div>
 
         {/* 화면별 추가 조건 */}
-        {children && <div className="toolbar-extra">{children}</div>}
+        {/* [2026-12-03] 툴바 안 표시 — 기간 칸(DateRangePicker)이 이 안에서만 조회 기간을 기억한다 */}
+        {children && <div className="toolbar-extra"><ToolbarContext.Provider value>{children}</ToolbarContext.Provider></div>}
       </div>
 
       {/* 우측: 버튼 영역 */}

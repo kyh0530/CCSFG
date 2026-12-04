@@ -12,6 +12,21 @@ dev_history_data.py  –  [CCSFG] 개발 이력 내용 (아이디 CC·CCSFG 전�
 ENTRIES = [
   {
     "date": "2026-12-03",
+    "kind": "공통",
+    "group": "공통",
+    "menu": "화면 오류 자동 기록 · DB 상태 · 메뉴 찾기/즐겨찾기 · 조회 기간 기억 (PB 에 없는 기능)",
+    "menu_id": "-",
+    "pb": "-",
+    "items": [
+      "화면 오류 자동 기록: 화면 그리다 멈춤(PageErrorBoundary)·스크립트 오류·처리 안 된 비동기 오류·오류 창(AlertDialog type error)을 errorReport.js 가 POST /api/client-error/log → backend/logs/client_errors.jsonl(5MB 넘으면 .1~.3 으로 밀기). 같은 계정·화면·내용 60초에 한 번, 계정당 1분 30건. 로그인 전 오류는 보내지 않음, 이 요청의 401 은 세션 만료 처리 안 함. 주인 계정 [개발 이력] › [오류 기록] (같은 오류 묶어 보기·줄 누르면 스택)",
+      "DB 상태(주인 계정, 왼쪽 아래 [DB 상태]): 센터 고르기(CC1·신규 서버…) · 막힘 사슬·10초 넘게 열린 트랜잭션·프로그램별 접속·고객 표 잠금 통계·잠금 대기 많은 표(DMV, 30초 자동 새로고침 가능) · [예약 작업] SQL Agent 마지막 결과·다음 실행 + TRACKING_SP(본사, 브랜드·매장 빈 줄 = 기본 키 앞부분). 고른 센터로 짧게 연결(DDL 관리와 같은 방식, 30초 제한)",
+      "메뉴 찾기·즐겨찾기(menuSearch.js): 이름 일부·초성(ㅊㅅ) 찾기, Enter 첫 화면, ☆ 즐겨찾기는 이 PC 계정별(localStorage)",
+      "조회 기간 기억(DateRangePicker remember): PageToolbar 안 기간 칸만, 계정·화면·라벨별 localStorage. 목록 기간(어제·지난달)은 라벨로 기억해 다시 계산, 직접 고친 날짜는 같은 날만. SingleDatePicker·등록 창 날짜는 기억 안 함. 화면 정보는 Mdi 의 ScreenContext(screenContext.js)",
+      "확인 중 발견: 신규 서버 SQL Agent 전체 백업 작업(fullBackup.cubecenter backup)이 아직 한 번도 안 돌았음 — 첫 실행 2026-12-07 05:00 예정",
+    ],
+  },
+  {
+    "date": "2026-12-03",
     "kind": "수정",
     "group": "기본환경관리",
     "menu": "고객통합 (잠금 점검)",

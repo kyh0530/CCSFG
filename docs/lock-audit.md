@@ -1,6 +1,6 @@
 # 잠금(LOCK)·쿼리 규칙 정적 점검 결과 (자동 생성 — docs/tools/lockaudit.py)
 
-> Python SQL 문자열 1476개 · PB 양식 SQL 316개 · 기본 키는 시스템 카탈로그
+> Python SQL 문자열 1486개 · PB 양식 SQL 316개 · 기본 키는 시스템 카탈로그
 
 ## N6 cp949 로 보낼 수 없는 글자가 든 SQL (그 조회 전체 실패) — 0건
 

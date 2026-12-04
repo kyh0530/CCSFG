@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import './DateRangePicker.css';
 import './page-common.css';
 import AlertDialog from './AlertDialog';
+import { useScreen, useInToolbar } from './screenContext';
 
 /**
  * DateRangePicker – PB의 uo_em_datetime_term에 해당하는 공통 날짜 범위 컴포넌트
@@ -16,6 +17,9 @@ import AlertDialog from './AlertDialog';
  *   - showPreset  : 프리셋 드롭다운 표시 여부 (기본 true)
  *   - hideToDate  : 종료일 숨김 여부 (기본 false)
  *   - maxDays     : 최대 조회 기간(일). 0이면 제한 없음 (기본 365)
+ *   - remember    : 조회 기간 기억 (기본 true) — [2026-12-03 사용자 요청] 위쪽 툴바(PageToolbar) 안의 기간 칸만, 계정·화면마다
+ *                   이름 있는 기간(오늘·어제·이번달·지난달 …)은 다시 열 때 그날 기준으로 다시 계산 / 직접 고른 날짜는 같은 날 안에서만 되살림
+ *                   (이 PC 브라우저 localStorage, 못 쓰면 기억만 안 됨). 등록 창·팝업 안 날짜(툴바 밖)·SingleDatePicker 는 기억하지 않음
  *
  * [2026-11-20 사용자 지시] 시작일·종료일 칸을 따로 두고 칸마다 달력(CalendarPopup)을 연다 — 위쪽 « ‹ [년▼] [월▼] › »,
  * 아래쪽 [오늘] · [취소] [확인]. 날짜를 누르면 고르기만 하고 [확인](또는 두 번 누르기·Enter)으로 정한다.
@@ -345,9 +349,30 @@ const DateRangePicker = ({
   showPreset = true,
   hideToDate = false,
   maxDays = 365,
+  remember = true,
 }) => {
   const [presetIdx, setPresetIdx] = useState(0);
   const [alertMsg, setAlertMsg] = useState('');
+
+  /* [2026-12-03] 조회 기간 기억 */
+  const scr = useScreen();
+  const inToolbar = useInToolbar();
+  const memKey = remember && inToolbar && scr.screen && scr.user ? `ccsfg_term:${scr.user}:${scr.screen}:${label}:${hideToDate ? 1 : 2}` : '';
+  const save = useCallback((res, presetLabel) => {
+    if (!memKey || !res) return;
+    try { localStorage.setItem(memKey, JSON.stringify({ p: presetLabel || '', f: res.fromDate, t: res.toDate, d: fmt(new Date()) })); } catch { /* 기억만 안 함 */ }
+  }, [memKey]);
+  useEffect(() => {   // 처음 그릴 때 한 번 — 기억한 기간을 되살림
+    if (!memKey) return;
+    let m = null;
+    try { m = JSON.parse(localStorage.getItem(memKey) || 'null'); } catch { m = null; }
+    if (!m) return;
+    let res = null;
+    const i = m.p ? presets.findIndex((x, k) => k > 0 && x.label === m.p) : -1;
+    if (i > 0) { setPresetIdx(i); res = presets[i].calc(); }
+    else if (m.d === fmt(new Date()) && m.f) res = { fromDate: m.f, toDate: hideToDate ? m.f : (m.t || m.f) };
+    if (res && (res.fromDate !== fromDate || res.toDate !== toDate)) onChange(res);
+  }, [memKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // maxDays 범위 체크
   const checkRange = useCallback((lo, hi) => {
@@ -365,34 +390,35 @@ const DateRangePicker = ({
     const idx = Number(e.target.value);
     setPresetIdx(idx);
     const result = presets[idx]?.calc();
-    if (result) onChange(result);
-  }, [presets, onChange]);
+    if (result) { onChange(result); save(result, idx > 0 ? presets[idx].label : ''); }
+  }, [presets, onChange, save]);
 
   // 날짜 직접 편집 콜백
   const handleDirectChange = useCallback(({ which, value }) => {
+    const emit = (r) => { onChange(r); save(r, ''); };
     setPresetIdx(0);
-    if (hideToDate) { onChange({ fromDate: value, toDate: value }); return; }
+    if (hideToDate) { emit({ fromDate: value, toDate: value }); return; }
     if (which === 'from') {
       const lo = parse(value);
       const hi = parse(toDate);
       if (lo > hi) {
         // from이 to보다 크면 to도 같이 맞춤
-        onChange({ fromDate: value, toDate: value });
+        emit({ fromDate: value, toDate: value });
         return;
       }
       if (!checkRange(lo, hi)) return;
-      onChange({ fromDate: value, toDate });
+      emit({ fromDate: value, toDate });
     } else {
       const lo = parse(fromDate);
       const hi = parse(value);
       if (hi < lo) {
-        onChange({ fromDate: value, toDate: value });
+        emit({ fromDate: value, toDate: value });
         return;
       }
       if (!checkRange(lo, hi)) return;
-      onChange({ fromDate, toDate: value });
+      emit({ fromDate, toDate: value });
     }
-  }, [fromDate, toDate, onChange, checkRange, hideToDate]);
+  }, [fromDate, toDate, onChange, checkRange, hideToDate, save]);
 
   return (
     <>
@@ -447,12 +473,13 @@ const DateRangePicker = ({
  * - value: 'yyyy-mm-dd' 문자열 / onChange: (dateStr) => void
  * - 디자인은 기간 달력과 동일(마스크 입력 + 달력 아이콘 팝업). raw <input type="date"> 대체용.
  */
-export const SingleDatePicker = ({ value, onChange, showPreset = false, ...rest }) => (
+export const SingleDatePicker = ({ value, onChange, showPreset = false, remember = false, ...rest }) => (
   <DateRangePicker
     fromDate={value}
     toDate={value}
     hideToDate
     showPreset={showPreset}
+    remember={remember}
     onChange={(r) => onChange(r.fromDate)}
     {...rest}
   />
