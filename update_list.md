@@ -8,6 +8,10 @@
 
 ## 2026-12-07
 
+### [2026-12-07.07] [CCSFG] '메뉴 성적표' → '상품 성적표'
+- **파일**: `frontend/src/SttBsnGd.jsx`(탭 이름·엑셀 파일 이름), `frontend/src/MenuMatrix.jsx`(제목·도움말), 매뉴얼 `frontend/public/manual/screens/m_stt_bsn_gd.html`, `backend/manual_history_data.py`
+- **내용**: 사용자 지시 '메뉴 성적표 명칭도 상품 성적표로'. 상품 분석 화면 마지막 탭·제목·엑셀 이름(상품분석_상품성적표_…)을 바꿈. 4칸 이름(대표·인기·고가·비인기 메뉴)과 코드 이름(MenuMatrix·/api/gd-matrix)은 그대로.
+
 ### [2026-12-07.06] [CCSFG] 메뉴 성적표 '다시 보기' → '💤 비인기 메뉴'
 - **파일**: `frontend/src/MenuMatrix.jsx`, 매뉴얼 `frontend/public/manual/screens/m_stt_bsn_gd.html`, `backend/manual_history_data.py`
 - **내용**: 사용자 지시 '돋보기가 어울리지 않음, 비인기메뉴 같은 것으로 — 너무 자극적이지 않지만 이해가 가게'. 4번째 칸 이름·아이콘을 🔍 다시 보기 → 💤 비인기 메뉴, 설명을 '바꾸거나 빼기 검토' → '구성·가격을 살펴보기'.

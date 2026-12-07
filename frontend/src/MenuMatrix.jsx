@@ -1,5 +1,5 @@
 /**
- * MenuMatrix.jsx – 메뉴 성적표 (메뉴 엔지니어링 4분면) — 상품 분석 화면의 마지막 탭  [CCSFG 2026-12-07 사용자 요청, PB 없음]
+ * MenuMatrix.jsx – 상품 성적표 (메뉴 엔지니어링 4분면) — 상품 분석 화면의 마지막 탭  [CCSFG 2026-12-07 사용자 요청, PB 없음]
  *
  *  잘 팔리는지(판매 비중) × 세로 기준으로 상품을 4칸에 나눈다. 세로 기준은 둘 중 하나:
  *    [1개당 남는 돈] = 공급가 단가 − 원가 (원가가 있는 상품만) — 메뉴 엔지니어링 본래 방식
@@ -34,7 +34,7 @@ const QUADS = {
   ],
 };
 
-const TIP = `[메뉴 성적표]
+const TIP = `[상품 성적표]
 상품마다 **잘 팔리는지**(가로)와 세로 기준을 함께 봅니다.
 · 잘 팔림 = 판매 비중이 (100% ÷ 상품 수) × 70% 이상
 [세로 기준]
@@ -60,7 +60,7 @@ const Tip = ({ active, payload, mode, qmap }) => {
   );
 };
 
-const MenuMatrix = ({ data, excelName = '메뉴성적표' }) => {
+const MenuMatrix = ({ data, excelName = '상품성적표' }) => {
   const [pick, setPick] = useState('');
   const [mode, setMode] = useState('price');
   const rows = data?.rows || [];
@@ -102,7 +102,7 @@ const MenuMatrix = ({ data, excelName = '메뉴성적표' }) => {
   return (
     <div className="mx-wrap">
       <div className="mx-head">
-        <span className="mx-title">메뉴 성적표</span>
+        <span className="mx-title">상품 성적표</span>
         <InfoTip text={TIP} width={400} />
         <div className="toolbar-radio-group" style={{ marginLeft: 6 }}>
           <label><input type="radio" name="mx_mode" checked={mode === 'margin'} onChange={() => { setMode('margin'); setPick(''); }} /><span>1개당 남는 돈</span></label>

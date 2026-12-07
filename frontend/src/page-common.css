@@ -1676,7 +1676,7 @@ button.dash-open-chip.active {
     font-size: 14px;
   }
 }
-/* ── [2026-12-07] 메뉴 성적표 (MenuMatrix.jsx — 상품 분석 마지막 탭) ── */
+/* ── [2026-12-07] 상품 성적표 (MenuMatrix.jsx — 상품 분석 마지막 탭) ── */
 .mx-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; }
 .mx-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .mx-title { font-size: 15px; font-weight: 800; color: #111827; }
