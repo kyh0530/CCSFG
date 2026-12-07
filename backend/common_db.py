@@ -303,6 +303,19 @@ def build_hq_shop_seek_filter(conn, h_id: str, s_id: str, alias: str = ""):
             sids + shops)
 
 
+def goods_report_shop(conn, h_id: str, s_id: str, shop_id: str) -> str:
+    """[CCSFG 2026-10-22 성능] 상품(GOODS)을 찾을 매장 — PB SQL 의 CASE ISNULL(SHOP.goods_report_st,'S') WHEN 'S' THEN 매장 ELSE 'ALL' END 와 같은 값.
+    매장 'ALL' 이면 'ALL'. 한 매장이면 그 매장의 goods_report_st 를 한 번 읽어 정한다(SHOP PK Seek).
+    사용: bsnManagement/bsn_mst_hq_rtv_db.py(_goods_shop) · menu_matrix_db.py (2026-12-07 공통으로 옮김)"""
+    if not shop_id or shop_id == 'ALL':
+        return 'ALL'
+    cur = conn.cursor()
+    cur.execute("SELECT ISNULL(goods_report_st, 'S') FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?",
+                h_id, s_id, shop_id)
+    r = cur.fetchone()
+    return shop_id if (r is None or str(r[0]).strip() == 'S') else 'ALL'
+
+
 def check_session_scope(session: dict, h_id: str, s_id: str, shop_id: str):
     """
     [CCSFG 2026-10-21] 조회·저장 대상(h_id/s_id/shop_id)이 로그인 사용자 범위인지 검증 — 벗어나면 403.

@@ -146,6 +146,21 @@
   border-top-right-radius: 5px;
   border-bottom-right-radius: 5px;
 }
+/* 창이 아주 좁으면(900px 이하) 브랜드·지사·매장 콤보까지 서로 다른 줄로 쌓인다 → 이어 붙인 묶음 대신
+   칸마다 둥근 독립 칸 + 4px 간격 (한 줄에 붙은 채 모서리만 각지게 남던 것, 2026-12-07 대시보드 기본 매장 바 600px·업무 화면 850px) */
+@media (max-width: 900px) {
+  .toolbar-filters {
+    column-gap: 4px;
+  }
+  .toolbar-filters .filter-label,
+  .toolbar-filters .filter-label.toolbar-shop-search {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .toolbar-filters .filter-label .filter-select {
+    border-radius: 5px;
+  }
+}
 .toolbar-shop-search button {
   z-index: 2;                 /* × 지우기 버튼이 focus 된 입력칸(z-index 1) 밑에 가려지지 않게 */
 }
@@ -1661,3 +1676,29 @@ button.dash-open-chip.active {
     font-size: 14px;
   }
 }
+/* ── [2026-12-07] 메뉴 성적표 (MenuMatrix.jsx — 상품 분석 마지막 탭) ── */
+.mx-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+.mx-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mx-title { font-size: 15px; font-weight: 800; color: #111827; }
+.mx-sub { font-size: 12px; color: #6b7280; }
+.mx-cards { display: flex; gap: 8px; flex-wrap: wrap; }
+.mx-card { flex: 1 1 180px; text-align: left; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; cursor: pointer; font-family: inherit; }
+.mx-card:hover { border-color: #9ca3af; }
+.mx-card.on { border-color: #111827; box-shadow: 0 0 0 1px #111827; }
+.mx-card.none { flex: 0 1 200px; background: #f9fafb; }
+.mx-card-top { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #111827; }
+.mx-card-top b { margin-left: auto; font-size: 14px; }
+.mx-card-desc { margin-top: 3px; font-size: 11px; color: #6b7280; }
+.mx-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; flex-shrink: 0; }
+.mx-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.mx-chart { flex: 0 0 44%; min-width: 320px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+.mx-table { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.mx-nocost { padding: 24px; font-size: 13px; color: #92400e; }
+.mx-tip { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #374151; box-shadow: 0 4px 12px rgba(0,0,0,.12); line-height: 1.6; }
+.mx-tip-nm { font-weight: 700; color: #111827; }
+@media (max-width: 1100px) { .mx-body { flex-direction: column; } .mx-chart { flex-basis: 320px; } }
+
+/* [2026-12-07] 대시보드 + 아래 '오늘 봐야 할 것'(InsightCards) 을 한 스크롤로 — 맨 아래까지 내려야 카드가 보인다 (사용자 지시)
+   대시보드(.dash-wrap)는 자체 스크롤 대신 내용 높이대로, 바깥 .dash-scroll 이 스크롤. 화면 맞춤(.dash-wrap-fit, 대리점)은 그대로 */
+.dash-scroll { overflow-y: auto; }
+.dash-scroll > .dash-wrap:not(.dash-wrap-fit) { height: auto; min-height: 100%; box-sizing: border-box; overflow: visible; flex-shrink: 0; }   /* 대시보드가 짧아도 카드는 첫 화면 아래 */

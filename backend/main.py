@@ -21,6 +21,8 @@ from sql_view import router as sql_view_router  # [CCSFG] CC 계정 [SQL 보기]
 from dev_history_router import router as dev_history_router  # [CCSFG] 개발 이력 (CC 계정 전용)
 from client_error_router import router as client_error_router  # [CCSFG 2026-12-03] 화면 오류 자동 기록
 from db_status_router import router as db_status_router  # [CCSFG 2026-12-03] DB 상태 (주인 계정)
+from insight_router import router as insight_router  # [CCSFG 2026-12-07] 이상 신호 카드
+from menu_matrix_router import router as menu_matrix_router  # [CCSFG 2026-12-07] 메뉴 성적표
 from mask_router import router as mask_router  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
@@ -84,6 +86,8 @@ app.include_router(sql_view_router)  # [CCSFG] CC 계정 [SQL 보기]
 app.include_router(dev_history_router)  # [CCSFG] 개발 이력 (CC 계정 전용)
 app.include_router(client_error_router)  # [CCSFG] 화면 오류 자동 기록
 app.include_router(db_status_router)  # [CCSFG] DB 상태 (주인 계정)
+app.include_router(insight_router)  # [CCSFG] 이상 신호 카드 (대시보드 위)
+app.include_router(menu_matrix_router)  # [CCSFG] 메뉴 성적표 (상품 분석 마지막 탭)
 app.include_router(mask_router)  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 
 for r in business_routers:

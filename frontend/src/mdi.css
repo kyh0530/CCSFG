@@ -772,3 +772,75 @@
 .menu-fav-star.on { opacity: 1; color: #c99a2e; }
 .menu-fav-star:hover { color: #b7791f; transform: scale(1.15); }
 .webcc-sidebar.collapsed .menu-search { display: none; }
+
+/* ── [2026-12-07] 🎤 말로 화면 찾기 (VoiceCommand.jsx) — 탭 바 오른쪽 끝 마이크 · 설명 팝업 · 입력 창 ── */
+.vc-anchor { position: relative; flex-shrink: 0; align-self: center; margin-left: 8px; }
+.vc-mic-btn {
+  width: 30px; height: 26px; display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 1px solid #a7f3d0; border-radius: 13px; background: #ecfdf5; color: #059669; cursor: pointer;
+}
+.vc-mic-btn:hover { background: #d1fae5; border-color: #34d399; }
+.vc-mic-btn.on { background: #ef4444; border-color: #ef4444; color: #fff; }
+.vc-tip {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 10000; width: 290px;
+  padding: 12px 14px; border-radius: 10px; background: #111827; color: #e5e7eb;
+  font-size: 12px; line-height: 1.6; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+}
+.vc-tip::before { content: ''; position: absolute; top: -6px; right: 10px; border: 6px solid transparent; border-top: 0; border-bottom-color: #111827; }
+.vc-tip-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #6ee7b7; margin-bottom: 4px; }
+.vc-tip b { color: #fff; }
+.vc-tip-sub { margin-top: 8px; color: #fbbf24; font-weight: 600; }
+.vc-tip ul { margin: 2px 0 0; padding-left: 16px; }
+.vc-tip-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid #374151; color: #9ca3af; font-size: 11px; }
+.vc-backdrop { position: fixed; inset: 0; z-index: 10000; background: rgba(17,24,39,.25); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 0; }
+.vc-panel { width: min(620px, 100%); background: #fff; border-radius: 14px; box-shadow: 0 20px 50px rgba(0,0,0,.25); padding: 14px 16px; }
+.vc-row { display: flex; align-items: center; gap: 8px; }
+.vc-mic-big {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 20px; border: none; cursor: pointer;
+  background: #059669; color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.vc-mic-big.on { background: #ef4444; animation: vc-pulse 1.2s ease-in-out infinite; }
+@keyframes vc-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,.45); } 50% { box-shadow: 0 0 0 8px rgba(239,68,68,0); } }
+.vc-input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; font-size: 16px; border: 1px solid #d1d5db; border-radius: 8px; outline: none; }
+.vc-input:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.15); }
+.vc-listening { margin-top: 8px; display: flex; align-items: center; gap: 3px; color: #ef4444; font-size: 12px; font-weight: 600; }
+.vc-listening span { width: 4px; height: 12px; background: #ef4444; border-radius: 2px; animation: vc-wave .9s ease-in-out infinite; }
+.vc-listening span:nth-child(2) { animation-delay: .15s; }
+.vc-listening span:nth-child(3) { animation-delay: .3s; margin-right: 4px; }
+@keyframes vc-wave { 0%, 100% { transform: scaleY(.4); } 50% { transform: scaleY(1); } }
+.vc-note { margin-top: 10px; font-size: 12px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 6px 10px; }
+.vc-result { margin-top: 12px; }
+.vc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vc-chip { padding: 4px 10px; border-radius: 14px; background: #f3f4f6; color: #374151; font-size: 13px; }
+.vc-chip.screen { background: #ecfdf5; color: #047857; font-weight: 700; }
+.vc-open { margin-left: auto; height: 30px; padding: 0 16px; border: none; border-radius: 6px; background: #059669; color: #fff; font-weight: 700; cursor: pointer; }
+.vc-open:hover { background: #047857; }
+.vc-bar { margin-top: 8px; height: 3px; background: #e5e7eb; border-radius: 2px; overflow: hidden; }
+.vc-bar i { display: block; height: 100%; background: #10b981; animation-name: vc-fill; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes vc-fill { from { width: 0; } to { width: 100%; } }
+.vc-others { margin-top: 10px; font-size: 12px; color: #6b7280; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vc-other { padding: 3px 10px; border: 1px solid #d1d5db; border-radius: 12px; background: #fff; color: #374151; font-size: 12px; cursor: pointer; }
+.vc-other:hover { border-color: #10b981; color: #047857; }
+.vc-hint { margin-top: 8px; font-size: 11px; color: #9ca3af; }
+
+/* ── [2026-12-07] '오늘 봐야 할 것' 이상 신호 카드 (InsightCards.jsx, 대시보드 위) ── */
+.insight-wrap { flex-shrink: 0; margin: 4px 24px 16px; padding: 8px 12px 10px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+.insight-head { display: flex; align-items: center; gap: 6px; }
+.insight-title { font-size: 14px; font-weight: 800; color: #111827; }
+.insight-sub { font-size: 11px; color: #9ca3af; margin-left: 4px; }
+.insight-fold { margin-left: auto; }
+.insight-empty { margin-top: 6px; font-size: 12px; color: #6b7280; }
+.insight-cards { margin-top: 8px; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.insight-card {
+  flex: 0 0 auto; min-width: 190px; max-width: 260px; text-align: left; padding: 8px 10px;
+  border: 1px solid; border-radius: 10px; cursor: pointer; font-family: inherit;
+}
+.insight-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,.12); transform: translateY(-1px); }
+.insight-shop { font-size: 12px; font-weight: 700; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.insight-msg { margin-top: 3px; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.insight-num { margin-top: 4px; font-size: 12px; font-weight: 700; color: #374151; }
+.insight-num span { font-weight: 400; color: #9ca3af; }
+.insight-more { align-self: center; flex-shrink: 0; white-space: nowrap; }
+.insight-cards.all { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); overflow-x: visible; }   /* [모두 보기] — 옆으로 넘기지 않고 여러 줄로 */
+.insight-cards.all .insight-card { min-width: 0; max-width: none; }
+.insight-cards.all .insight-more { justify-self: start; }

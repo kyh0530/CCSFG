@@ -8,6 +8,8 @@ import { isCcUser, isCcOwner as isCcOwnerUser } from './ccUser';
 import { setSqlViewContext, SQL_VIEW_EVENT, openSqlView, MANUAL_SHOT_EVENT, openManualShot } from './sqlView';
 import { HELP_EVENT, HELP_CHANNEL, openScreenHelp, openWizardHelp, requestScreenTab } from './screenHelp';   // [2026-12-03] 도움말 칸
 import HelpPanel from './HelpPanel';
+import VoiceCommand from './VoiceCommand';   // [2026-12-07] 🎤 말로 화면 찾기
+import InsightCards from './InsightCards';   // [2026-12-07] 오늘 봐야 할 것 (이상 신호)
 import PageErrorBoundary from './PageErrorBoundary';
 import ClearableInput from './ClearableInput';
 import { matchMenu, loadFav, saveFav } from './menuSearch';   // [2026-12-03] 메뉴 찾기·즐겨찾기
@@ -717,9 +719,9 @@ const MDI = ({ user, onLogout }) => {
   useEffect(() => {
     (async () => {
       try {
-        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-                         || window.innerWidth <= 768;
-        const platform = isMobile ? 'M' : 'P';
+        // [CCSFG 2026-12-07] 모바일 화면이 없어(App.jsx MOBILE_REDIRECT=false) 휴대폰도 PC 화면을 쓴다 → 메뉴도 늘 PC('P').
+        //   전에는 휴대폰이면 'M' 을 달라고 해서 메뉴가 하나도 오지 않았다(왼쪽 메뉴 비어 보임, 🎤 도 화면을 못 찾음)
+        const platform = 'P';
         const data = await apiFetch('/api/menu', { platform, ccu_st: user?.ccu_st || '' });
         if (!data) return; // aborted
         let menuData = Array.isArray(data) ? data : [];
@@ -836,6 +838,43 @@ const MDI = ({ user, onLogout }) => {
       ? { ...user, h_id: prefShop.h_id, s_id: prefShop.s_id, b_id: prefShop.b_id || '', shop_id: prefShop.shop_id || 'ALL' }
       : user
   ), [user, prefActive, prefShop]);
+
+  /* ── [2026-12-07] 🎤 말로 화면 찾기 — 연 탭에 매장·기간을 넣어 다시 그리고 [조회] 를 누른다 ──
+     tabVoice[메뉴ID] = { nonce, user, term } : user = 말한 매장으로 덮어쓴 pageUser, term = 기간(ScreenContext → DateRangePicker)
+     화면마다 고치지 않는다 — 화면은 원래대로 user 에서 매장을, 툴바 기간 칸이 term 을 받고, [조회] 는 툴바 버튼을 누른다 */
+  const [tabVoice, setTabVoice] = useState({});
+  const voiceMenus = useMemo(() => {
+    const out = [];
+    for (const p of menus || []) for (const c of p.children || []) {
+      if (resolvePage(c.id) && !CCSFG_UNUSED_MENUS.has(c.id)) out.push({ id: c.id, name: c.name, path: `${p.name} › ${c.name}` });
+    }
+    return out;
+  }, [menus]);
+  const canVoiceShop = !['S', 'U'].includes(user?.ccu_st || '') && !!pageUser?.h_id;
+  const getVoiceShops = useCallback(async () => {
+    if (!canVoiceShop) return null;
+    const subs = (await apiFetchRaw('/api/business/subsidiaries', { h_id: pageUser.h_id })) || [];
+    const lists = await Promise.all(subs.filter((b) => b.h_id === pageUser.h_id).map((b) =>
+      apiFetchRaw('/api/business/shops', { h_id: b.h_id, s_id: b.s_id, b_id: '' })
+        .then((d) => (d || []).map((x) => ({ ...x, h_id: b.h_id, s_id: b.s_id })))
+        .catch(() => [])));
+    return lists.flat();
+  }, [canVoiceShop, pageUser?.h_id]);
+  const runVoice = useCallback(({ id, term, shop }) => {
+    const base = pageUser || user;
+    const u = shop && canVoiceShop ? { ...base, h_id: shop.h_id, s_id: shop.s_id, b_id: '', shop_id: shop.value } : base;
+    const nonce = Date.now();
+    setTabVoice((prev) => ({ ...prev, [id]: { nonce, user: u, term: term || null } }));
+    if (!openMenuRef.current(id)) return;
+    // 화면이 다시 그려지고 매장·기간이 들어간 뒤 툴바 [조회] — 버튼이 켜질 때까지 최대 8초
+    const t0 = Date.now();
+    const tryClick = () => {
+      const b = document.querySelector(`[data-tab="${CSS.escape(id)}"] .page-content button.toolbar-btn.search`);
+      if (b && !b.disabled) { b.click(); return; }
+      if (Date.now() - t0 < 8000) setTimeout(tryClick, 300);
+    };
+    setTimeout(tryClick, 1500);
+  }, [pageUser, user, canVoiceShop]);
 
   const handlePrefShopChange = (f) => setPrefShop({
     h_id: f.h_id || '', s_id: f.s_id || '', b_id: f.b_id || '', shop_id: f.shop_id || 'ALL',
@@ -1124,6 +1163,7 @@ const MDI = ({ user, onLogout }) => {
               </div>
             ))}
           </div>
+          <VoiceCommand menus={voiceMenus} getShops={canVoiceShop ? getVoiceShops : null} onRun={runVoice} />
           {openTabs.length > 0 && (
             <button
               type="button"
@@ -1179,13 +1219,17 @@ const MDI = ({ user, onLogout }) => {
               </div>
             )}
             {/* 바 아래 남은 높이만 대시보드에 할당 (dash-wrap height:100% 넘침 방지) */}
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            {/* [2026-12-07] .dash-scroll — 대시보드와 아래 '오늘 봐야 할 것' 을 한 스크롤에 (page-common.css) */}
+            <div className="dash-scroll" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               {isPartnerDashboard
                 ? <DashboardPartner user={user} />
                 : isShopDashboard
                   ? <DashboardShop user={user} />
                   : <DashboardHQ user={user} />
               }
+              {/* [2026-12-07] 오늘 봐야 할 것 — 어제 마감을 같은 요일 4주 평균과 비교, 카드를 누르면 그 매장·날짜로 화면 열기
+                  사용자 지시(민감할 수 있음): 매장 계정(ccu_st S/U)에는 보이지 않고(서버도 403), 대시보드를 맨 아래까지 내려야 보인다 */}
+              {!isPartnerDashboard && !['S', 'U'].includes(user?.ccu_st || '') && <InsightCards user={pageUser} onOpen={runVoice} />}
             </div>
           </div>
 
@@ -1195,6 +1239,7 @@ const MDI = ({ user, onLogout }) => {
             return (
               <div
                 key={tab.id}
+                data-tab={tab.id}
                 style={{
                   display: activeTabId === tab.id ? 'flex' : 'none',
                   flexDirection: 'column',
@@ -1204,14 +1249,14 @@ const MDI = ({ user, onLogout }) => {
                 <div className="page-header"><h2>{tab.name}</h2></div>
                 <div className="page-content" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   {PageComponent ? (
-                    <ScreenContext.Provider value={{ screen: tab.id, screenNm: tab.name, user: user?.username || '' }}>{/* [2026-12-03] 화면 정보 — 오류 기록·조회 기간 기억 */}
+                    <ScreenContext.Provider value={{ screen: tab.id, screenNm: tab.name, user: user?.username || '', voiceTerm: tabVoice[tab.id]?.term || null }}>{/* [2026-12-03] 화면 정보 — 오류 기록·조회 기간 기억 */}
                     <PageErrorBoundary name={tab.id} title={tab.name}>{/* [2026-12-03] 화면 하나가 멈춰도 프로그램 전체가 하얘지지 않게 */}
                     <Suspense fallback={
                       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}>
                         화면 로딩 중...
                       </div>
                     }>
-                      <PageComponent user={pageUser} onClose={() => closeSheet(null, tab.id)} />
+                      <PageComponent key={tabVoice[tab.id]?.nonce || 0} user={tabVoice[tab.id]?.user || pageUser} onClose={() => closeSheet(null, tab.id)} />
                     </Suspense>
                     </PageErrorBoundary>
                     </ScreenContext.Provider>

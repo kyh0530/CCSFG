@@ -210,16 +210,8 @@ def fetch_branch_list(conn: pyodbc.Connection,
 # ──────────────────────────────────────────────
 # 탭3: 상품 합산 조회
 # ──────────────────────────────────────────────
-def _goods_shop(conn, h_id: str, s_id: str, shop_id: str) -> str:
-    """[CCSFG 2026-10-22 성능] 상품을 찾을 매장 — 전 SQL 의 CASE ISNULL(SHOP.goods_report_st,'S') WHEN 'S' THEN 매장 ELSE 'ALL' END 와 같은 값.
-    매장 'ALL' 이면 어느 쪽이든 'ALL'. 한 매장이면 그 매장의 goods_report_st 를 한 번 읽어 정한다(SHOP PK Seek)."""
-    if not shop_id or shop_id == 'ALL':
-        return 'ALL'
-    cur = conn.cursor()
-    cur.execute("SELECT ISNULL(goods_report_st, 'S') FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?",
-                h_id, s_id, shop_id)
-    r = cur.fetchone()
-    return shop_id if (r is None or str(r[0]).strip() == 'S') else 'ALL'
+# [CCSFG 2026-12-07] 공통으로 옮김 → common_db.goods_report_shop (메뉴 성적표가 같이 씀)
+from common_db import goods_report_shop as _goods_shop  # noqa: E402
 
 
 def fetch_goods_list(conn: pyodbc.Connection,

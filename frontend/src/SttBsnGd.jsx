@@ -8,6 +8,7 @@
  *   상품 시간대 분석 d_stt_bsn_gd_tm — 매장 1곳, 조회 기준상품(매장 등록 상품·본사 등록 상품), 상품명·시간대 검색, 분류 거르기
  *   매장별 전체 상품 [상품별][일자별] → d_stt_bsn_gd_shop / _shop_day, 상품명 검색(콤마로 여러 개)
  *   일자별 분류 분석 교차표(PbGrid 가 못 그림 → 펼쳐서 표) · 세트상품 분석(webCC 추가, 맨 끝) — 기존 API 그대로
+ *   메뉴 성적표(2026-12-07, PB 없음, 맨 끝) — MenuMatrix.jsx · /api/gd-matrix
  * 신화푸드 회신(2026-11-24): 상품원단가·주문할인 없음 / 분류 분석 할인 칸 없음 / ABC 불일치 / 조회기준상품 없음 / CC 기준 정렬 → PB 양식 그대로
  *   전에 있던 '선택 분류 제외'(webCC)는 PB 에 없어 뺐다.
  * API: /api/stt-bsn-gd-pb/list (PB 탭) · /api/stt_bsn_gd/(goods-higher·major·minor, tab-abc, tab-cross, tab5-gds)
@@ -23,6 +24,7 @@ import { useAbort, apiFetchRaw } from './fetchUtils';
 import { PbGrid } from './pbdw/PbReport';
 import usePbSpecs from './pbdw/usePbSpecs';
 import { pbTermPresets, firstOfMonth, todayStr } from './pbTerm';
+import MenuMatrix from './MenuMatrix';   // [2026-12-07] 메뉴 성적표 (PB 없음, 맨 끝 탭)
 
 const MENU_ID = 'stt_bsn_gd';
 const TABS = [   // PB tab_1 순서, 세트상품 분석(webCC)은 맨 끝
@@ -33,6 +35,7 @@ const TABS = [   // PB tab_1 순서, 세트상품 분석(webCC)은 맨 끝
   { key: 'shop', label: '매장별 전체 상품' },
   { key: 'cross', label: '일자별 분류 분석' },
   { key: 'gds', label: '세트상품 분석' },
+  { key: 'mx', label: '메뉴 성적표' },   // [2026-12-07 사용자 요청] PB 없음 — 잘 팔리는지 × 1개당 남는 돈 4칸
 ];
 const CLASS_DW = { gdh: 'd_stt_bsn_gdh', gdmj: 'd_stt_bsn_gdmj', gdmr: 'd_stt_bsn_gdmr' };
 const SHOP_DW = { shop: 'd_stt_bsn_gd_shop', shop_day: 'd_stt_bsn_gd_shop_day' };
@@ -139,6 +142,7 @@ const SttBsnGd = ({ user, onClose }) => {
         if (abcA === '' || abcB === '' || Number.isNaN(Number(abcA)) || Number.isNaN(Number(abcB))) { showMsg('A·B 그룹 기준은 숫자로 입력하세요.'); return; }
         d = await apiFetch('/api/stt_bsn_gd/tab-abc', { ...base, ...gdClass, a: abcA, b: abcB });
       } else if (tab === 'cross') { d = await apiFetch('/api/stt_bsn_gd/tab-cross', { ...base, ...gdClass, kind: crossKind }); key = `cross:${crossKind}`; }
+      else if (tab === 'mx') d = await apiFetch('/api/gd-matrix', { ...base, ...gdClass });
       else if (tab === 'gds') {
         const rows = await apiFetch('/api/stt_bsn_gd/tab5-gds', base);
         if (!rows) return;
@@ -274,6 +278,8 @@ const SttBsnGd = ({ user, onClose }) => {
             emptyMessage="조회 버튼을 눌러 데이터를 조회하세요." />
         </div>
       )}
+
+      {tab === 'mx' && <MenuMatrix data={res.mx} excelName={`상품분석_메뉴성적표_${dates.fromDate}_${dates.toDate}`} />}
 
       <LoadingOverlay show={loading} />
       <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />

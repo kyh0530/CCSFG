@@ -362,8 +362,17 @@ const DateRangePicker = ({
     if (!memKey || !res) return;
     try { localStorage.setItem(memKey, JSON.stringify({ p: presetLabel || '', f: res.fromDate, t: res.toDate, d: fmt(new Date()) })); } catch { /* 기억만 안 함 */ }
   }, [memKey]);
+  useEffect(() => {   // [2026-12-07] 🎤 말로 화면 찾기에서 말한 기간 — 기억한 기간보다 우선 (Mdi 가 탭을 새로 그리며 ScreenContext.voiceTerm 으로 넘김)
+    const v = inToolbar ? scr.voiceTerm : null;
+    if (!v?.fromDate) return;
+    setPresetIdx(0);
+    const res = hideToDate
+      ? { fromDate: v.toDate || v.fromDate, toDate: v.toDate || v.fromDate }   // 날짜 하나인 칸은 말한 기간의 끝 날
+      : { fromDate: v.fromDate, toDate: v.toDate || v.fromDate };
+    if (res.fromDate !== fromDate || res.toDate !== toDate) onChange(res);
+  }, [scr.voiceTerm]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // 처음 그릴 때 한 번 — 기억한 기간을 되살림
-    if (!memKey) return;
+    if (!memKey || (inToolbar && scr.voiceTerm?.fromDate)) return;
     let m = null;
     try { m = JSON.parse(localStorage.getItem(memKey) || 'null'); } catch { m = null; }
     if (!m) return;

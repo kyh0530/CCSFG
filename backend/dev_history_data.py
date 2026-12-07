@@ -11,6 +11,21 @@ dev_history_data.py  –  [CCSFG] 개발 이력 내용 (아이디 CC·CCSFG 전�
 
 ENTRIES = [
   {
+    "date": "2026-12-07",
+    "kind": "공통",
+    "group": "공통",
+    "menu": "🎤 말로 화면 찾기 · 오늘 봐야 할 것(이상 신호) · 메뉴 성적표 (PB 에 없는 기능, 사용자 요청)",
+    "menu_id": "-",
+    "pb": "-",
+    "items": [
+      "말로 화면 찾기: 탭 바 오른쪽 🎤(VoiceCommand.jsx, 숨은 단축키 Ctrl+K). 브라우저 Web Speech(ko-KR, https·localhost 만) → voiceParse.js 규칙 해석(AI·비용 없음): 기간 말(어제·지난주·N월·N월 N일부터 N일까지 …)·매장 이름(가장 긴 것, '점' 생략 가능)·화면 이름(두 글자 조각 겹침 + 흔한 표현 보정). 확실하면 1.5초 뒤 저절로 열기. Mdi tabVoice: 그 탭만 매장을 덮어쓴 user 로 다시 그리고(key=nonce) ScreenContext.voiceTerm → 툴바 DateRangePicker 가 기간을 받음(기억한 기간보다 우선) → 1.5초 뒤 툴바 [조회] 를 누름. 화면별 수정 없음. 매장 계정(S/U)은 매장 바꾸지 않음",
+      "오늘 봐야 할 것: 대시보드 맨 아래 InsightCards.jsx(사용자 지시: 민감할 수 있어 매장 계정 S/U 는 화면에서 숨기고 서버도 403, 처음엔 맨 위였음) → GET /api/insight/anomaly(insight_router·insight_db). STT_BSN_MST 를 기준일(어제)+같은 요일 앞 4주 5일만 한 번에 읽고(build_hq_shop_seek_filter + OPTION RECOMPILE, perfaudit SEEK) 파이썬에서 판정: 취소·반품 평소 2배·20만원↑, 매출 −40%/+60%(평소 30만원↑), 할인율 +5%p·5만원↑, 마감 없음. 최대 12장·종류별 4장, 서버 5분 캐시. 카드 누르면 🎤 와 같은 길(runVoice)로 일 매출 현황·취소 분석·할인 분석을 그 매장·날짜로. 처음 기준 10만원이면 한식사업부 73매장 중 취소 카드 9장이라 20만원으로 올림(12-06 기준 확인)",
+      "메뉴 성적표: 상품 분석(m_stt_bsn_gd) 마지막 탭 MenuMatrix.jsx → GET /api/gd-matrix(menu_matrix_router·menu_matrix_db). STT_BSN_GD 를 상품별로 먼저 줄이고(build_shop_seek_filter, SEEK) GOODS 는 common_db.goods_report_shop(이번에 bsn_mst_hq_rtv_db._goods_shop 을 공통으로 옮김) 규칙으로 상품 ID 찾기. 메뉴 엔지니어링: 인기 = 판매 비중 ≥ (1/N)×70%, 수익 = 1개당 공급가 − 원가(SBG_PCOST 정산값, 없으면 GOODS.GD_PCOST) ≥ 수량 가중 평균. 신화푸드 전 브랜드 원가 0건(2026-11 조회) → '1개 판매가' 기준(quad_p)도 같이 계산, 원가 등록률 50% 미만이면 판매가 기준으로 처음 보여 줌. 색은 dataviz 범주 1~4(색각 점검 통과)",
+      "휴대폰 메뉴: Mdi 가 휴대폰이면 메뉴를 platform M 으로 요청 → CCSFG 는 모바일 메뉴가 없어 0건(왼쪽 메뉴 비어 보임) → 늘 P. 휴대폰 마이크는 안드로이드 크롬·iOS 14.5+ 사파리(받아쓰기 켜짐)·https 에서만",
+      "파일 이름: VoiceCommand.jsx 와 voiceCommand.js 가 Windows 에서 같은 이름으로 겹쳐 빌드가 깨짐 → 해석 규칙은 voiceParse.js",
+    ],
+  },
+  {
     "date": "2026-12-03",
     "kind": "공통",
     "group": "공통",

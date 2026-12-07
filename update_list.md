@@ -6,6 +6,32 @@
 
 ---
 
+## 2026-12-07
+
+### [2026-12-07.05] [CCSFG] 휴대폰으로 들어오면 왼쪽 메뉴가 비어 보이던 것
+- **파일**: `frontend/src/Mdi.jsx`
+- **내용**: 휴대폰(또는 폭 768px 이하)이면 메뉴를 모바일용('M')으로 요청했는데 CCSFG 는 모바일 화면이 없어(App.jsx MOBILE_REDIRECT=false) 메뉴가 0건 → 왼쪽 메뉴가 비고 🎤 도 화면을 못 찾았다(사용자 질문 '모바일에서도 음성 기능이 되는가' 확인 중 발견). 늘 PC 메뉴('P')를 요청. 로컬 휴대폰 흉내(390px·안드로이드 크롬)로 메뉴 표시·🎤 '서현궁 어제 일 매출' 해석 확인. 휴대폰 화면 폭에 맞춘 정리는 하지 않음(PC 화면 그대로).
+
+### [2026-12-07.04] [CCSFG] '오늘 봐야 할 것' 스크롤 맨 아래에서만 보이게 · [모두 보기]
+- **파일**: `frontend/src/Mdi.jsx`, `frontend/src/InsightCards.jsx`, `frontend/src/mdi.css`, `frontend/src/page-common.css`(`.dash-scroll`), `backend/insight_db.py`, 매뉴얼 `frontend/public/manual/index.html`(3.10절), `backend/manual_history_data.py`, `CLAUDE.md`(§30)
+- **내용**: 사용자 요청 '페이지 스크롤 맨 아래로 내려야만 볼 수 있게 · 외 26건은 어떻게 보나'. 대시보드와 카드를 한 스크롤(.dash-scroll)에 넣고 대시보드 높이를 최소 한 화면으로 — 대시보드가 짧아도 카드는 첫 화면 아래(대리점 화면 맞춤 .dash-wrap-fit 은 그대로). 서버가 카드를 전부 보내고(first = 처음 12장, more = 나머지) [모두 보기 (외 N건)] 로 여러 줄 펼침·[처음 12건만 보기]. 로컬 확인: 첫 화면에 안 보이고 맨 아래로 내리면 보임, 모두 보기 16장 펼침. 데이터가 있는 본사 대시보드(차트 긴 화면)는 주인 계정으로 못 띄워 그 모양은 사용자 확인 필요.
+
+### [2026-12-07.03] [CCSFG] '오늘 봐야 할 것' 매장 계정 제외 · 대시보드 아래로
+- **파일**: `frontend/src/Mdi.jsx`, `frontend/src/InsightCards.jsx`, `frontend/src/mdi.css`, `backend/insight_router.py`, `backend/insight_db.py`(주석), 매뉴얼 `frontend/public/manual/index.html`(3.10절), `backend/manual_history_data.py`, `backend/dev_history_data.py`, `CLAUDE.md`(§30)
+- **내용**: 사용자 지시 '매장 계정은 보이지 않게 하고 위치도 하단으로 — 민감할 수도 있어서'. 매장 계정(ccu_st S/U)은 화면에서 숨기고 API 도 403(화면을 우회해 불러도 못 봄). 위치는 대시보드 위 → 대시보드 아래(바닥에 붙어 늘 보임, 접기 그대로).
+
+### [2026-12-07.02] [CCSFG] 🎤 말로 화면 찾기 · 오늘 봐야 할 것(이상 신호 카드) · 메뉴 성적표 (PB 없음, 사용자 요청)
+- **파일**: `frontend/src/VoiceCommand.jsx`·`voiceParse.js`(신규), `frontend/src/InsightCards.jsx`(신규), `frontend/src/MenuMatrix.jsx`(신규), `frontend/src/Mdi.jsx`, `frontend/src/DateRangePicker.jsx`, `frontend/src/SttBsnGd.jsx`, `frontend/src/mdi.css`, `frontend/src/page-common.css`, `backend/insight_db.py`·`insight_router.py`(신규), `backend/menu_matrix_db.py`·`menu_matrix_router.py`(신규), `backend/main.py`, `backend/common_db.py`(`goods_report_shop`), `backend/bsnManagement/bsn_mst_hq_rtv_db.py`, 매뉴얼 `frontend/public/manual/index.html`(3.9·3.10절)·`screens/m_stt_bsn_gd.html`, `backend/manual_history_data.py`, `backend/dev_history_data.py`, `CLAUDE.md`(§4·§30)
+- **내용**: 사용자 요청 '1번부터 3번까지 진행'.
+  - **말로 화면 찾기**: 탭 바 오른쪽 🎤(마우스 올리면 설명 팝업, 숨은 Ctrl+K). 크롬·엣지 음성 인식(https·localhost) → 규칙 해석(화면·매장·기간, AI 없음). 열면 그 탭만 매장을 바꿔 다시 그리고 툴바 기간 칸에 기간을 넣은 뒤 [조회] — 화면마다 고치지 않음(Mdi `tabVoice`·ScreenContext `voiceTerm`). 해석 테스트 11문장 모두 맞음, 로컬 헤드리스로 '서현궁 어제 일 매출'·'동백궁 어제 일 매출'·'지난주 취소 분석'·'11월 상품 분석' 열림·조회 확인.
+  - **오늘 봐야 할 것**: 대시보드 맨 위. 어제 마감(STT_BSN_MST)을 같은 요일 앞 4주 평균과 매장별 비교 → 취소·반품 급증, 매출 급감·급증, 할인율 상승, 마감 없음 카드. 누르면 그 매장·날짜로 일 매출 현황·취소 분석·할인 분석을 열어 조회(창동송도수라간 12-06 취소 1,314,300원 = 취소 분석 합계 일치). perfaudit SEEK.
+  - **메뉴 성적표**: 상품 분석 마지막 탭. 판매 비중 × 1개 판매가(또는 1개당 남는 돈 = 공급가 단가 − 원가)로 4칸 + 산점도 + 표. 신화푸드 전 브랜드 원가 0건이라 판매가 기준을 같이 둠(원가 등록률 50% 이상이면 남는 돈 기준으로 시작). perfaudit SEEK. GOODS 찾을 매장 규칙을 `common_db.goods_report_shop` 으로 공통화(상품 합산 조회와 같이 씀).
+  - Windows 에서 `VoiceCommand.jsx`·`voiceCommand.js` 이름이 겹쳐 빌드 실패 → 해석 규칙 파일 이름 `voiceParse.js`.
+
+### [2026-12-07.01] [CCSFG] 아주 좁은 창에서 브랜드·매장 콤보 모서리가 각지게 남던 것
+- **파일**: `frontend/src/page-common.css`
+- **내용**: 2026-12-04.04 매장 찾기 수정 뒤 대시보드 기본 매장 바를 폭별로 캡처(1,600·1,100·850·600px) — 600px(바)·850px(업무 화면 툴바)에서 브랜드·매장 콤보가 위아래로 쌓이면서 이어 붙인 묶음 모양(한쪽 모서리 각짐)이 남았다. 900px 이하에서는 묶음 대신 칸마다 둥근 독립 칸 + 4px 간격. 넓은 화면(1,000px 넘음)은 그대로 한 묶음. 로컬 헤드리스 캡처로 확인.
+
 ## 2026-12-04
 
 ### [2026-12-04.04] [CCSFG] 창이 좁을 때 툴바 '매장 찾기' 칸이 깨져 보이던 것
