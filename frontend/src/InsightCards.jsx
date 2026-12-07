@@ -25,7 +25,8 @@ const dayLabel = (s) => { const d = new Date(`${s}T00:00:00`); return `${s.slice
 
 const TIP = `[이상 신호]
 어제 마감 자료를 **같은 요일 앞 4주 평균**과 매장마다 비교해 평소와 다른 것만 보여 줍니다.
-{#f87171}🚨{/} 취소·반품 금액이 평소의 2배 넘고 10만원 넘음
+{#f87171}🚨{/} 취소·반품 금액이 평소의 2배 넘고 20만원 넘음
+{#f87171}🚨{/} 취소(10만원 넘는 날)의 70% 이상이 결제 담당자 한 명에게서 나옴 (3건 이상, 그날 담당자 2명 이상)
 {#fbbf24}⚠️{/} 매출이 평소보다 40% 넘게 적음 · 할인율이 평소보다 5%p 넘게 높음
 {#4ade80}📈{/} 매출이 평소보다 60% 넘게 많음
 ℹ️ 평소 매출이 있는데 마감 자료가 없음 (쉬는 날이면 괜찮습니다)
@@ -92,7 +93,7 @@ const InsightCards = ({ user, onOpen }) => {
                         <div className="insight-shop">{lv.icon} {c.shop_nm}</div>
                         <div className="insight-msg" style={{ color: lv.color }}>{c.title}</div>
                         {c.kind !== 'closed' && (
-                          <div className="insight-num">{numFmt(c.value)}원 <span>· 평소 {numFmt(c.usual)}원</span></div>
+                          <div className="insight-num">{numFmt(c.value)}원 <span>· {c.usual_label || '평소'} {numFmt(c.usual)}원</span></div>
                         )}
                       </button>
                     );

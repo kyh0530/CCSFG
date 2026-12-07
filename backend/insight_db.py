@@ -26,7 +26,12 @@ RTN_RATIO = 2.0               # 반품도 같은 기준
 RTN_MIN = 200_000
 DST_PT = 0.05                 # 할인율이 평소보다 5%p 넘게 높고
 DST_MIN = 50_000              #   할인 금액 5만원 넘으면
-MAX_CARDS = 12                # 처음 보이는 카드 수 (나머지는 [모두 보기])
+STAFF_CCL_MIN = 100_000       # [매장 체크] 그날 취소 금액이 이보다 큰 매장만 원장(BSN_MST)을 열어 담당자별로 본다
+STAFF_SHARE = 0.70            #   한 결제 담당자가 그 매장 취소 금액의 70% 이상이고
+STAFF_CNT = 3                 #   취소 3건 이상이며
+STAFF_MIN_PEOPLE = 2          #   그날 결제한 담당자가 2명 이상일 때 (혼자 일한 날은 몰림이 아님)
+STAFF_MAX_SHOPS = 20          #   원장을 여는 매장 수 상한 (취소 금액 큰 순) — 부하 제한
+MAX_CARDS = 12               # 처음 보이는 카드 수 (나머지는 [모두 보기])
 PER_KIND = 4                  # 한 종류(취소 등)가 카드를 다 차지하지 않게 종류마다 최대 4장
 
 MENU_DAY = "m_54"                         # 일 매출 현황
@@ -40,6 +45,36 @@ def _num(v):
     if isinstance(v, Decimal):
         return float(v)
     return v
+
+
+def _staff_cancel(cur, h_id: str, s_id: str, shop_id: str, bsn_dt: str):
+    """한 매장·하루 영수증(BSN_MST, 기본 키 H·S·SHOP·BSN_DT 로 Seek)을 결제 담당자별로 묶어 취소가 한 명에게 몰렸는지.
+    취소 = 취소 분석 화면(d_bsn_ccl_term_analysis)과 같은 조건: live_yn = 'N'(주문 통째 취소) 또는 b_ccl_amt > 0(상품 취소)
+    담당자 = 결제 담당자(b_crg_suser_id), 비면 판매 담당자(b_suser_id) — 취소 분석 화면의 같은 칸. 이름은 SUSER.if_id(POS 담당자 ID)"""
+    cur.execute("""
+        SELECT ISNULL(NULLIF(b_crg_suser_id, ''), ISNULL(b_suser_id, '')) AS staff,
+               COUNT(*) AS ord_cnt,
+               SUM(CASE WHEN live_yn = 'N' OR b_ccl_amt > 0 THEN 1 ELSE 0 END) AS ccl_cnt,
+               SUM(CASE WHEN live_yn = 'N' THEN CASE WHEN b_ccl_amt > 0 THEN b_ccl_amt ELSE b_amt END
+                        WHEN b_ccl_amt > 0 THEN b_ccl_amt ELSE 0 END) AS ccl_amt
+          FROM bsn_mst WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND bsn_dt = ?
+         GROUP BY ISNULL(NULLIF(b_crg_suser_id, ''), ISNULL(b_suser_id, ''))""", h_id, s_id, shop_id, bsn_dt)
+    rows = [(r[0], int(r[1] or 0), int(r[2] or 0), _num(r[3])) for r in cur.fetchall()]
+    people = [r for r in rows if r[0] and r[1] - r[2] > 0]          # 그날 정상 결제가 있었던 담당자
+    all_amt = sum(r[3] for r in rows)
+    all_cnt = sum(r[2] for r in rows)
+    if len(people) < STAFF_MIN_PEOPLE or all_amt <= 0:
+        return None
+    top = max(rows, key=lambda r: r[3])
+    if not top[0] or top[2] < STAFF_CNT or top[3] / all_amt < STAFF_SHARE:
+        return None
+    cur.execute("""SELECT TOP 1 suser_nm FROM suser WITH(NOLOCK)
+                    WHERE h_id = ? AND s_id = ? AND shop_id = ? AND (suser_id = ? OR if_id = ?)
+                    ORDER BY CASE WHEN suser_id = ? THEN 0 ELSE 1 END""", h_id, s_id, shop_id, top[0], top[0], top[0])
+    r = cur.fetchone()
+    nm = (r[0] if r and r[0] else "") or top[0]
+    return {"nm": nm, "cnt": top[2], "amt": top[3], "all_cnt": all_cnt, "all_amt": all_amt, "share": top[3] / all_amt}
 
 
 def fetch_anomalies(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, base_dt: str) -> dict:
@@ -116,6 +151,18 @@ def fetch_anomalies(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
         if t["dst"] >= DST_MIN and rate - avg_dst_rate >= DST_PT:
             add("discount", "warn", f"할인율 {rate * 100:.1f}% (평소 {avg_dst_rate * 100:.1f}%)", t["dst"], avg["dst"], MENU_DST,
                 2 + (rate - avg_dst_rate) * 10)
+
+    # [매장 체크] 결제 담당자 한 명에게 취소가 몰림 — 그날 취소가 큰 매장만(최대 STAFF_MAX_SHOPS) 원장을 매장·영업일 키로 연다
+    hot = sorted(((k, dd[days[0]]["ccl"]) for k, dd in by_shop.items()
+                  if days[0] in dd and dd[days[0]]["ccl"] >= STAFF_CCL_MIN), key=lambda x: -x[1])[:STAFF_MAX_SHOPS]
+    for k, _ in hot:
+        st = _staff_cancel(cur, h_id, k[0], k[1], base_dt)
+        if st:
+            cards.append({"s_id": k[0], "shop_id": k[1], "shop_nm": names.get(k, k[1]), "base_days": 0,
+                          "kind": "ccl_staff", "level": "bad",
+                          "title": f"취소 {st['all_cnt']}건 중 {st['cnt']}건이 결제 담당자 {st['nm']} 한 명에게서 나왔습니다",
+                          "value": round(st["amt"]), "usual": round(st["all_amt"]), "usual_label": "매장 전체 취소",
+                          "menu_id": MENU_CCL, "score": 3.5 + st["share"]})
 
     cards.sort(key=lambda c: -c["score"])
     picked, per = [], {}

@@ -8,6 +8,12 @@
 
 ## 2026-12-07
 
+### [2026-12-07.09] [CCSFG] 오늘 봐야 할 것 — '취소가 한 사람에게 몰림' 카드 (매장 체크 알림)
+- **파일**: `backend/insight_db.py`(`_staff_cancel`, STAFF_* 기준), `frontend/src/InsightCards.jsx`(도움말·'매장 전체 취소' 표기), 매뉴얼 `frontend/public/manual/index.html` 3.10, `backend/manual_history_data.py`, `backend/dev_history_data.py`
+- **내용**: 사용자 요청(추천 5번 매장 체크 알림). 어제 취소가 10만원 넘은 매장(큰 순 최대 20곳)만 BSN_MST 를 매장·영업일 키로 열어 결제 담당자별로 묶고, 한 명이 취소 금액 70% 이상·3건 이상·그날 결제 담당자 2명 이상이면 🚨 카드 → 누르면 취소 분석. 취소 조건은 취소 분석 화면(d_bsn_ccl_term_analysis)과 같음. 이름은 SUSER(suser_id·if_id).
+  - 마감 누락은 이미 있는 'ℹ️ 마감 자료가 없습니다' 카드로 됨. 포스 시재 불일치는 SH 일보 계산이 매장마다 7~8개 조회라 보류(금일마감시재 입력 여부 확인 뒤).
+  - 확인: 실행 계획 BSN_MST·SUSER Clustered Index Seek. 로컬 신화 12-06 — 카드 1장(판교우설화, 4건 모두 '관리자'), API 7초(첫 조회, 이후 5분 캐시).
+
 ### [2026-12-07.08] [CCSFG] 날씨 수집 — CCSFG 서버에서 직접 (센터 DB 날씨가 11-15 에서 멈춤)
 - **파일**: `backend/weather_collector.py`, `docs/deploy/server/weather_task.ps1`(신규), `docs/deploy/서버_설치_순서.md` 6장, `backend/.env.example`
 - **내용**: 사용자 확인 — `SYS_WEATHER_DAILY` 가 2026-11-15 까지만 있음. 개발 PC 에서 기상청 API 만 불러 본 결과(DB 연결 없음) 키는 정상, 다만 같은 요청이 가끔 500 `APPLICATION_ERROR` (11-15 하루는 실패·11-16 은 성공, 기간 묶음도 실패했다 성공) → 수집 예약(webCC 서버 D:\webCC)이 멈춘 것으로 봄. 신규 DB 서버 이전 뒤에도 CCSFG 가 직접 모아야 하므로 CCSFG 서버 예약으로.
