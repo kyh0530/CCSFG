@@ -24,13 +24,13 @@ const QUADS = {
     { key: 'star', icon: '⭐', label: '효자 메뉴', desc: '잘 팔리고 많이 남음 — 지금처럼 잘 보이게' },
     { key: 'horse', icon: '🐴', label: '박리다매', desc: '잘 팔리는데 적게 남음 — 원가·가격 점검' },
     { key: 'puzzle', icon: '🧩', label: '숨은 보석', desc: '많이 남는데 덜 팔림 — 메뉴판 위치·추천' },
-    { key: 'dog', icon: '🔍', label: '다시 보기', desc: '덜 팔리고 적게 남음 — 바꾸거나 빼기 검토' },
+    { key: 'dog', icon: '💤', label: '비인기 메뉴', desc: '덜 팔리고 적게 남음 — 구성·가격을 살펴보기' },   // 2026-12-07 사용자: '다시 보기'·돋보기 → 덜 자극적이고 알기 쉽게
   ],
   price: [
     { key: 'star', icon: '⭐', label: '대표 메뉴', desc: '잘 팔리고 단가도 높음 — 매출의 중심' },
     { key: 'horse', icon: '🐴', label: '인기 메뉴', desc: '잘 팔리는데 단가 낮음 — 곁들임·세트로 단가 올리기' },
     { key: 'puzzle', icon: '🧩', label: '고가 메뉴', desc: '단가 높은데 덜 팔림 — 추천·메뉴판 위치' },
-    { key: 'dog', icon: '🔍', label: '다시 보기', desc: '덜 팔리고 단가 낮음 — 바꾸거나 빼기 검토' },
+    { key: 'dog', icon: '💤', label: '비인기 메뉴', desc: '덜 팔리고 단가 낮음 — 구성·가격을 살펴보기' },
   ],
 };
 
