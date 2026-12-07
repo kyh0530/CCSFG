@@ -8,6 +8,10 @@
 
 ## 2026-12-07
 
+### [2026-12-07.11] [CCSFG] 안 팔리는 메뉴(판매부진 상품 분석) 조회 오류
+- **파일**: `backend/analysis/dead_stock_db.py`
+- **내용**: 사용자 신고 — 비즈니스 인사이트 › 안 팔리는 메뉴 [조회] 때 '조회 중 오류가 발생했습니다'. 원인: 기간 날짜를 파이썬 `date` 값 그대로 넘겨, 센터 DB 연결의 옛 ODBC 드라이버('SQL Server')가 바인딩을 못 함(HYC00 '선택 기능을 구현하지 않았습니다'). 날짜를 문자열(YYYY-MM-DD)로 넘기게 고침(2곳). 확인: 일식사업부 백현긴자 3개월 — C등급 20·미판매 20·분포 6·분류 11. 같은 모듈의 다른 A 화면 12개는 [조회] 때 서버 오류(500) 없음(로컬, 기본 기간).
+
 ### [2026-12-07.10] [CCSFG] 메뉴 분류 '비즈니스 인사이트' — 주인 계정(CC·CCSFG·CUBE)만
 - **파일**: `backend/bi_menu.py`(신규 — 메뉴 정의·`require_owner`), `backend/menu_router.py`(주인 세션이면 메뉴 끝에 붙임), `backend/bi_goal_db.py`·`bi_goal_router.py`, `bi_price_db.py`·`bi_price_router.py`, `bi_newgd_db.py`·`bi_newgd_router.py`, `bi_staff_db.py`·`bi_staff_router.py`(신규), `backend/main.py`, `frontend/src/BiParts.jsx`·`BiStoreCheck.jsx`·`BiGoalForecast.jsx`·`BiPriceEffect.jsx`·`BiNewGoods.jsx`·`BiStaffHour.jsx`(신규), `frontend/src/Mdi.jsx`(PAGE_MAP), 매뉴얼 `frontend/public/manual/screens/m_bi_*.html` 5개
 - **내용**: 사용자 지시 — 추천 A(이미 있는 webCC 분석 화면 13개)와 B(새 기능 5개)를 한 메뉴 분류로, 권한은 DDL 관리 버튼과 같은 아이디만.

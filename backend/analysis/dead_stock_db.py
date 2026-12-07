@@ -63,7 +63,8 @@ def _fetch_base_data(conn, h_id, s_id, shop_id, period_months):
     # [CCSFG 2026-10-26 성능] 기간을 서버 식(DATEADD(…, -?, GETDATE()))으로 넘기면 범위를 몰라 상품 순 인덱스로 브랜드 전 기간을 훑음
     #   → 날짜를 값으로 계산해 넘기고 기본 키(매장·일자 순, INDEX(1))로 찾게 한다
     today = date.today()
-    fm, to = _months_ago(today, period_months or 0), today + timedelta(days=1)
+    # [CCSFG 2026-12-07] 날짜는 문자열로 — 센터 DB 연결의 옛 ODBC 드라이버('SQL Server')는 date 값 바인딩을 못 해 HYC00 오류
+    fm, to = _months_ago(today, period_months or 0).isoformat(), (today + timedelta(days=1)).isoformat()
     cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_sales, [h_id, s_id, shop_id, shop_id, fm, to]))
     sales_map = {}
     for row in cur.fetchall():
@@ -82,7 +83,7 @@ def _fetch_base_data(conn, h_id, s_id, shop_id, period_months):
       AND BSN_DT >= ?
     GROUP BY GD_ID
     """
-    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_last, [h_id, s_id, shop_id, shop_id, _months_ago(today, 12)]))
+    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql_last, [h_id, s_id, shop_id, shop_id, _months_ago(today, 12).isoformat()]))
     last_sal_map = {}
     for row in cur.fetchall():
         val = row[1]
