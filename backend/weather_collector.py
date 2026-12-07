@@ -18,6 +18,12 @@ weather_collector.py
   프로그램: D:\\webCC\\backend\\venv\\Scripts\\python.exe
   인수:     D:\\webCC\\backend\\weather_collector.py
   시작위치: D:\\webCC\\backend
+
+[CCSFG 2026-12-07] 센터 DB 날씨가 11-15 에서 멈춤(webCC 서버 예약 작업이 돌지 않은 것으로 봄) → CCSFG 서버가 직접 수집
+  - 예약 등록: docs/deploy/server/weather_task.ps1 (작업 'CCSFG-Weather', E:\\CCSFG\\backend)
+  - 저장할 센터: .env WEBCC_WEATHER_CENTER_IDS (비우면 WEBCC_CENTER_IDS 전부)
+  - 기상청 API 가 가끔 500(APPLICATION_ERROR)을 내므로 3번까지 다시 시도, 기본 실행의 ASOS 는 7일 전~어제(빠진 날 메움, 저장은 날짜·관측소별 지우고 넣기라 겹쳐도 같음)
+  - 기록 파일: logs\\weather_collector.log
 """
 
 import os
@@ -65,7 +71,7 @@ STN_TO_GRID = {
 
 def _load_db_servers():
     servers = []
-    center_ids = os.getenv("WEBCC_CENTER_IDS", "")
+    center_ids = os.getenv("WEBCC_WEATHER_CENTER_IDS", "") or os.getenv("WEBCC_CENTER_IDS", "")
     for cid in center_ids.split(","):
         cid = cid.strip()
         if not cid:
@@ -79,6 +85,29 @@ def _load_db_servers():
 
 DB_SERVERS = _load_db_servers()
 
+_LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+os.makedirs(_LOG_DIR, exist_ok=True)
+_LOG_FILE = os.path.join(_LOG_DIR, "weather_collector.log")
+RETRY = 3
+
+
+def _get_json(url, params, timeout):
+    """기상청 API 호출 — 500·연결 오류는 2초·4초 쉬고 다시 (3번까지). 결과 코드가 00 이 아니면 None"""
+    last = None
+    for i in range(RETRY):
+        try:
+            resp = requests.get(url, params=params, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("response", {}).get("header", {}).get("resultCode") == "00":
+                return data
+            last = data.get("response", {}).get("header", {}).get("resultMsg", "결과 코드 오류")
+        except Exception as e:
+            last = e
+        if i < RETRY - 1:
+            time.sleep(2 * (i + 1))
+    raise RuntimeError(f"{RETRY}번 시도 실패: {str(last).split('?')[0]}")   # 주소 뒤(API 키)는 기록하지 않음
+
 # ============================================================
 # 로깅
 # ============================================================
@@ -87,7 +116,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.StreamHandler(),
-        logging.FileHandler("weather_collector.log", encoding="utf-8"),
+        logging.FileHandler(_LOG_FILE, encoding="utf-8"),
     ],
 )
 log = logging.getLogger(__name__)
@@ -145,12 +174,7 @@ def fetch_asos_api(stn_id, start_dt, end_dt):
         "startDt": start_dt, "endDt": end_dt, "stnIds": stn_id,
     }
     try:
-        resp = requests.get(ASOS_URL, params=params, timeout=30)
-        resp.raise_for_status()
-        data = resp.json()
-        header = data.get("response", {}).get("header", {})
-        if header.get("resultCode") != "00":
-            return []
+        data = _get_json(ASOS_URL, params, 30)
         items = data.get("response", {}).get("body", {}).get("items", {}).get("item", [])
         if isinstance(items, dict):
             items = [items]
@@ -215,12 +239,7 @@ def fetch_realtime_api(stn_id):
         "nx": grid["nx"], "ny": grid["ny"],
     }
     try:
-        resp = requests.get(ULTRA_SRT_URL, params=params, timeout=10)
-        resp.raise_for_status()
-        data = resp.json()
-        header = data.get("response", {}).get("header", {})
-        if header.get("resultCode") != "00":
-            return None
+        data = _get_json(ULTRA_SRT_URL, params, 10)
         items = data.get("response", {}).get("body", {}).get("items", {}).get("item", [])
         if not items:
             return None
@@ -374,10 +393,10 @@ def collect_all():
     # 1. 실시간 (오늘 현재 날씨)
     collect_realtime()
 
-    # 2. ASOS 확정 (2일 전 ~ 어제, 빠진 데이터 보완)
-    two_days_ago = (datetime.now() - timedelta(days=2)).strftime("%Y%m%d")
+    # 2. ASOS 확정 (7일 전 ~ 어제, 빠진 데이터 보완 — CCSFG 2026-12-07: 2일 → 7일, 며칠 못 돌아도 저절로 메움)
+    week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y%m%d")
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
-    collect_asos(two_days_ago, yesterday)
+    collect_asos(week_ago, yesterday)
 
     log.info(f"{'='*50}")
     log.info("수집 완료")

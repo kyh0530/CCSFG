@@ -8,6 +8,13 @@
 
 ## 2026-12-07
 
+### [2026-12-07.08] [CCSFG] 날씨 수집 — CCSFG 서버에서 직접 (센터 DB 날씨가 11-15 에서 멈춤)
+- **파일**: `backend/weather_collector.py`, `docs/deploy/server/weather_task.ps1`(신규), `docs/deploy/서버_설치_순서.md` 6장, `backend/.env.example`
+- **내용**: 사용자 확인 — `SYS_WEATHER_DAILY` 가 2026-11-15 까지만 있음. 개발 PC 에서 기상청 API 만 불러 본 결과(DB 연결 없음) 키는 정상, 다만 같은 요청이 가끔 500 `APPLICATION_ERROR` (11-15 하루는 실패·11-16 은 성공, 기간 묶음도 실패했다 성공) → 수집 예약(webCC 서버 D:\webCC)이 멈춘 것으로 봄. 신규 DB 서버 이전 뒤에도 CCSFG 가 직접 모아야 하므로 CCSFG 서버 예약으로.
+  - 수집기: API 호출 3번까지 다시 시도(2·4초 쉼), 오류 기록에 API 키가 든 주소를 남기지 않음, 기본 실행의 확정 자료를 2일 → 7일(며칠 못 돌아도 메움, 저장은 날짜·관측소별 지우고 넣기라 겹쳐도 같음), 저장 센터를 `.env WEBCC_WEATHER_CENTER_IDS` 로 좁힐 수 있게(비우면 `WEBCC_CENTER_IDS`), 기록 파일 `backend/logs/weather_collector.log`(git 제외 폴더)
+  - `weather_task.ps1`: 작업 'CCSFG-Weather'(SYSTEM, 매일 06:10·10:00·17:00) 등록 + `-Fill 20261116` 이면 그날~어제 한 번 채움. .env 기상청 키 2개 유무(값은 안 보임)·저장 센터 이름 확인.
+  - 확인: 개발 PC 에서 API 만 — 11-16~12-06 서울 21건, 실시간 12-07 10.0℃ 비. DB 저장은 하지 않음(절대금지 0 — 서버에서 사용자가 실행).
+
 ### [2026-12-07.07] [CCSFG] '메뉴 성적표' → '상품 성적표'
 - **파일**: `frontend/src/SttBsnGd.jsx`(탭 이름·엑셀 파일 이름), `frontend/src/MenuMatrix.jsx`(제목·도움말), 매뉴얼 `frontend/public/manual/screens/m_stt_bsn_gd.html`, `backend/manual_history_data.py`
 - **내용**: 사용자 지시 '메뉴 성적표 명칭도 상품 성적표로'. 상품 분석 화면 마지막 탭·제목·엑셀 이름(상품분석_상품성적표_…)을 바꿈. 4칸 이름(대표·인기·고가·비인기 메뉴)과 코드 이름(MenuMatrix·/api/gd-matrix)은 그대로.
