@@ -8,6 +8,15 @@
 
 ## 2026-12-07
 
+### [2026-12-07.10] [CCSFG] 메뉴 분류 '비즈니스 인사이트' — 주인 계정(CC·CCSFG·CUBE)만
+- **파일**: `backend/bi_menu.py`(신규 — 메뉴 정의·`require_owner`), `backend/menu_router.py`(주인 세션이면 메뉴 끝에 붙임), `backend/bi_goal_db.py`·`bi_goal_router.py`, `bi_price_db.py`·`bi_price_router.py`, `bi_newgd_db.py`·`bi_newgd_router.py`, `bi_staff_db.py`·`bi_staff_router.py`(신규), `backend/main.py`, `frontend/src/BiParts.jsx`·`BiStoreCheck.jsx`·`BiGoalForecast.jsx`·`BiPriceEffect.jsx`·`BiNewGoods.jsx`·`BiStaffHour.jsx`(신규), `frontend/src/Mdi.jsx`(PAGE_MAP), 매뉴얼 `frontend/public/manual/screens/m_bi_*.html` 5개
+- **내용**: 사용자 지시 — 추천 A(이미 있는 webCC 분석 화면 13개)와 B(새 기능 5개)를 한 메뉴 분류로, 권한은 DDL 관리 버튼과 같은 아이디만.
+  - 메뉴는 센터 DB `SYS_MENU` 에 넣지 않고 서버가 주인 세션(`common_db.is_cc_owner`)일 때만 메뉴 트리 끝에 붙인다(DB 쓰기 없음). B 화면 API 도 주인만(`bi_menu.require_owner`, 아니면 403). 일반 사용자에게 열 때는 `ccsfg_menu.sql` 로 옮기고 `require_owner` 를 뺀다.
+  - B: 오늘 봐야 할 것(매장 체크 — 대시보드 카드를 날짜 골라 표로) · 이달 목표 달성 예상(BSN_TARGET 목표매출, 남은 날 = 요일별 최근 4주 평균, 목표가 없어도 지난달 대비) · 가격 바꾼 효과(GOODS_HIST 판매가 변경 전·후 4주 하루 평균) · 신메뉴 성적(등록일 기준 새 상품 1~8주, 소분류 평균 대비 판정) · 시간대 인력 점검(STT_BSN_TM × SUSER_WORK 출퇴근, 1명당 매출).
+  - A(코드 그대로 메뉴만): 매장 벤치마크·시간대 분석·요일 분석·객단가 추이·기간 비교·날씨별 매출·ABC 메뉴·안 팔리는 메뉴·프로모션 효과·같이 팔리는 상품·고객 재방문·RFM·손익 시뮬레이션. **CCSFG 부하 점검(매장 Seek)은 아직** — 일반 사용자에게 열기 전에 perfaudit 필요.
+  - 속도(로컬 신화 한식사업부 전 매장): 목표 0.1초 · 가격 효과 18초 → 0.2초(상품 ID 로 찾을 때 매장 IN 을 빼서 (H,S,GD_ID,BSN_DT) 인덱스) · 인력 0.8초 · 신메뉴 130초 → 약 18초(비교 기준을 28일 상품별 합계 한 번으로, 새 상품 일별은 인덱스에 금액이 없어 17초 — 기본 키 경로는 28초로 더 느려 유지, 서버 10분 기억).
+  - 확인한 자료 상태: 신화 SH002 12·11월 목표 0건, 서현궁 11~12월 출퇴근 기록 0건(인원 칸 비고 안내 표시).
+
 ### [2026-12-07.09] [CCSFG] 오늘 봐야 할 것 — '취소가 한 사람에게 몰림' 카드 (매장 체크 알림)
 - **파일**: `backend/insight_db.py`(`_staff_cancel`, STAFF_* 기준), `frontend/src/InsightCards.jsx`(도움말·'매장 전체 취소' 표기), 매뉴얼 `frontend/public/manual/index.html` 3.10, `backend/manual_history_data.py`, `backend/dev_history_data.py`
 - **내용**: 사용자 요청(추천 5번 매장 체크 알림). 어제 취소가 10만원 넘은 매장(큰 순 최대 20곳)만 BSN_MST 를 매장·영업일 키로 열어 결제 담당자별로 묶고, 한 명이 취소 금액 70% 이상·3건 이상·그날 결제 담당자 2명 이상이면 🚨 카드 → 누르면 취소 분석. 취소 조건은 취소 분석 화면(d_bsn_ccl_term_analysis)과 같음. 이름은 SUSER(suser_id·if_id).

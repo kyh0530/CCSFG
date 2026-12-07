@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>이달 목표 달성 예상 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BiGoalForecast.jsx · PB 없음 (비즈니스 인사이트, 주인 계정만 — backend/bi_menu.py)
+     쉬운 말 원칙 (CLAUDE.md §21): 한 문장에 한 가지 · 화면에 보이는 이름 그대로 · 개발 용어(그리드·필터·조회 조건·PB·SQL·인덱스) 쓰지 않기
+     · 숫자 예를 들어 설명 · 코드에서 확인한 동작만
+     · 예전 프로그램(PB)과 달라진 점·개발 사정은 매뉴얼에 쓰지 않는다 → backend/dev_history_data.py (CC 계정 전용 '개발 이력') -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 비즈니스 인사이트</p>
+  <h1 class="title">이달 목표 달성 예상</h1>
+  <p class="title-sub">메뉴 위치: 비즈니스 인사이트 › 이달 목표 달성 예상 · 최종 수정 2026-12-07</p>
+  <div class="rule"><span>비즈니스 인사이트</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>이번 달 목표를 넘길 수 있을지 미리 알고 싶을 때</li>
+    <li>목표에 닿으려면 남은 날 하루에 얼마를 팔아야 하는지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드를 고릅니다. 매장을 비우면 모든 매장을 한 줄씩 봅니다.</li>
+    <li><b>연월</b>을 고릅니다. 처음에는 이번 달입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>목표</td><td>[영업 목표 분석] › 목표 등록에 넣은 목표매출</td></tr>
+    <tr><td>실적(어제까지)</td><td>이번 달 1일부터 어제까지 마감 매출(할인을 뺀 매출)</td></tr>
+    <tr><td>월말 예상</td><td>= 실적 + 남은 날마다 그 요일의 최근 4주 평균. 예: 남은 날에 토요일이 4번, 토요일 평균이 500만원이면 2,000만원을 더함</td></tr>
+    <tr><td>예상 달성률(%)</td><td>= 월말 예상 ÷ 목표 × 100. 100 이상이면 목표를 넘길 것으로 봄</td></tr>
+    <tr><td>남은 날 하루 필요</td><td>= (목표 − 실적) ÷ 남은 날 수</td></tr>
+    <tr><td>지난달 대비 예상(%)</td><td>= 월말 예상 ÷ 지난달 실적 × 100. 목표가 없어도 볼 수 있음</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>목표가 없는 매장은 달성률 칸이 비어 있습니다. 지난달 대비로 보세요.</li>
+    <li>지난 달을 고르면 남은 날이 없어 월말 예상 = 실적입니다.</li>
+    <li>쉬던 요일은 0원으로 계산합니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

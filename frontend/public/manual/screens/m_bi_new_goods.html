@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>신메뉴 성적 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BiNewGoods.jsx · PB 없음 (비즈니스 인사이트, 주인 계정만 — backend/bi_menu.py)
+     쉬운 말 원칙 (CLAUDE.md §21): 한 문장에 한 가지 · 화면에 보이는 이름 그대로 · 개발 용어(그리드·필터·조회 조건·PB·SQL·인덱스) 쓰지 않기
+     · 숫자 예를 들어 설명 · 코드에서 확인한 동작만
+     · 예전 프로그램(PB)과 달라진 점·개발 사정은 매뉴얼에 쓰지 않는다 → backend/dev_history_data.py (CC 계정 전용 '개발 이력') -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 비즈니스 인사이트</p>
+  <h1 class="title">신메뉴 성적</h1>
+  <p class="title-sub">메뉴 위치: 비즈니스 인사이트 › 신메뉴 성적 · 최종 수정 2026-12-07</p>
+  <div class="rule"><span>비즈니스 인사이트</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>새로 낸 메뉴가 자리를 잡았는지, 처음보다 덜 팔리는지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다.</li>
+    <li><b>상품 등록 기간</b>을 고릅니다. 처음에는 최근 90일입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다. 상품이 많으면 10~20초 걸립니다.</li>
+    <li>위 칸(자리 잡음·보통·부진…)을 누르면 그 상품만 남습니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>성적</td><td>⭐ 자리 잡음(소분류 평균 이상) · 🙂 보통(50% 이상) · 💤 부진(그 아래) · 📉 꺾임(최근 2주가 처음 2주의 60% 아래) · ⏳ 아직 일러요(판매 7일 미만)</td></tr>
+    <tr><td>최근 하루</td><td>최근 14일 하루 평균 판매 수량</td></tr>
+    <tr><td>소분류 평균</td><td>같은 소분류의 다른 상품이 최근 28일 하루에 팔린 수량(팔린 상품 평균)</td></tr>
+    <tr><td>평균 대비(%)</td><td>= 최근 하루 ÷ 소분류 평균 × 100</td></tr>
+    <tr><td>1주~8주</td><td>첫 판매일부터 7일씩 묶은 판매 수량</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>같은 조건으로 10분 안에 다시 조회하면 바로 나옵니다.</li>
+    <li>판매가 한 번도 없으면 '판매 없음'입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

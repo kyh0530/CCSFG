@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>시간대 인력 점검 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BiStaffHour.jsx · PB 없음 (비즈니스 인사이트, 주인 계정만 — backend/bi_menu.py)
+     쉬운 말 원칙 (CLAUDE.md §21): 한 문장에 한 가지 · 화면에 보이는 이름 그대로 · 개발 용어(그리드·필터·조회 조건·PB·SQL·인덱스) 쓰지 않기
+     · 숫자 예를 들어 설명 · 코드에서 확인한 동작만
+     · 예전 프로그램(PB)과 달라진 점·개발 사정은 매뉴얼에 쓰지 않는다 → backend/dev_history_data.py (CC 계정 전용 '개발 이력') -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 비즈니스 인사이트</p>
+  <h1 class="title">시간대 인력 점검</h1>
+  <p class="title-sub">메뉴 위치: 비즈니스 인사이트 › 시간대 인력 점검 · 최종 수정 2026-12-07</p>
+  <div class="rule"><span>비즈니스 인사이트</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>시간마다 일하는 사람 수에 비해 매출이 적거나 많은 시간을 찾을 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드와 <b>매장 하나</b>를 꼭 고릅니다.</li>
+    <li>기간을 고릅니다(두 달 안). 처음에는 최근 4주입니다.</li>
+    <li><b>평일 / 주말</b>을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>하루 평균 매출</td><td>그 시간의 하루 평균 매출(할인을 뺀 매출)</td></tr>
+    <tr><td>평균 인원</td><td>출근·퇴근 기록으로 센 그 시간 평균 인원. 한 시간 안에 30분 넘게 있었으면 1명</td></tr>
+    <tr><td>1명당 매출</td><td>= 하루 평균 매출 ÷ 평균 인원. 예: 60만원 ÷ 3명 = 20만원</td></tr>
+    <tr><td>점검</td><td>🔻 사람 대비 매출 적음(전체의 60% 아래) · 🔺 사람 대비 매출 많음(150% 위) · ❔ 근태 기록 없음</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>출근·퇴근 기록을 쓰는 매장에서만 인원이 나옵니다. 기록이 없으면 노란 안내가 보이고 매출만 나옵니다.</li>
+    <li>🔻 시간은 인원을 줄여도 되는 후보, 🔺 시간은 인원을 늘릴 후보입니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

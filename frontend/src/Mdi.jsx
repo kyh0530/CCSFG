@@ -85,6 +85,11 @@ const AbcMenuReport = lazy(() => import('./AbcMenuReport'));
 const DeadStock = lazy(() => import('./DeadStock'));
 const DayOfWeekRtv = lazy(() => import('./DayOfWeekRtv'));
 const WthrSales = lazy(() => import('./WthrSales'));
+const BiStoreCheck = lazy(() => import('./BiStoreCheck'));  // [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만 — bi_menu.py)
+const BiGoalForecast = lazy(() => import('./BiGoalForecast'));  // [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만 — bi_menu.py)
+const BiPriceEffect = lazy(() => import('./BiPriceEffect'));  // [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만 — bi_menu.py)
+const BiNewGoods = lazy(() => import('./BiNewGoods'));  // [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만 — bi_menu.py)
+const BiStaffHour = lazy(() => import('./BiStaffHour'));  // [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만 — bi_menu.py)
 /*본사경영분석*/
 const SssgAnalysis = lazy(() => import('./SssgAnalysis'));
 const BsnMstHqRtv = lazy(() => import('./BsnMstHqRtv'));
@@ -295,6 +300,11 @@ const PAGE_MAP = {
   m_deadstock_menu_rtv: DeadStock,
   m_day_of_week: DayOfWeekRtv,
   m_weather_bsn: WthrSales,
+  m_bi_store_check: BiStoreCheck,  // [CCSFG] 비즈니스 인사이트
+  m_bi_goal_forecast: BiGoalForecast,  // [CCSFG] 비즈니스 인사이트
+  m_bi_price_effect: BiPriceEffect,  // [CCSFG] 비즈니스 인사이트
+  m_bi_new_goods: BiNewGoods,  // [CCSFG] 비즈니스 인사이트
+  m_bi_staff_hour: BiStaffHour,  // [CCSFG] 비즈니스 인사이트
   m_sssgAnalysis: SssgAnalysis, 
   m_bsn_mst_hq_rtv: BsnMstHqRtv,
   m_rfm_analysis: RfmAnalysis,

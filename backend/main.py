@@ -23,6 +23,10 @@ from client_error_router import router as client_error_router  # [CCSFG 2026-12-
 from db_status_router import router as db_status_router  # [CCSFG 2026-12-03] DB 상태 (주인 계정)
 from insight_router import router as insight_router  # [CCSFG 2026-12-07] 이상 신호 카드
 from menu_matrix_router import router as menu_matrix_router  # [CCSFG 2026-12-07] 메뉴 성적표
+from bi_goal_router import router as bi_goal_router  # [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만, bi_menu.py)
+from bi_price_router import router as bi_price_router  # [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만, bi_menu.py)
+from bi_newgd_router import router as bi_newgd_router  # [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만, bi_menu.py)
+from bi_staff_router import router as bi_staff_router  # [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만, bi_menu.py)
 from mask_router import router as mask_router  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 from analysis import routers as analysis_routers # 비즈니스 인사이트
 from bsnManagement import routers as bsnManagement_routers # 본사경영분석
@@ -88,6 +92,10 @@ app.include_router(client_error_router)  # [CCSFG] 화면 오류 자동 기록
 app.include_router(db_status_router)  # [CCSFG] DB 상태 (주인 계정)
 app.include_router(insight_router)  # [CCSFG] 이상 신호 카드 (대시보드 위)
 app.include_router(menu_matrix_router)  # [CCSFG] 메뉴 성적표 (상품 분석 마지막 탭)
+app.include_router(bi_goal_router)  # [CCSFG] 비즈니스 인사이트
+app.include_router(bi_price_router)  # [CCSFG] 비즈니스 인사이트
+app.include_router(bi_newgd_router)  # [CCSFG] 비즈니스 인사이트
+app.include_router(bi_staff_router)  # [CCSFG] 비즈니스 인사이트
 app.include_router(mask_router)  # [CCSFG] 엑셀 내보내기 개인정보 가리기
 
 for r in business_routers:

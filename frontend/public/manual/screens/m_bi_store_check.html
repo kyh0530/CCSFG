@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>오늘 봐야 할 것(매장 체크) · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BiStoreCheck.jsx · PB 없음 (비즈니스 인사이트, 주인 계정만 — backend/bi_menu.py)
+     쉬운 말 원칙 (CLAUDE.md §21): 한 문장에 한 가지 · 화면에 보이는 이름 그대로 · 개발 용어(그리드·필터·조회 조건·PB·SQL·인덱스) 쓰지 않기
+     · 숫자 예를 들어 설명 · 코드에서 확인한 동작만
+     · 예전 프로그램(PB)과 달라진 점·개발 사정은 매뉴얼에 쓰지 않는다 → backend/dev_history_data.py (CC 계정 전용 '개발 이력') -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 비즈니스 인사이트</p>
+  <h1 class="title">오늘 봐야 할 것(매장 체크)</h1>
+  <p class="title-sub">메뉴 위치: 비즈니스 인사이트 › 오늘 봐야 할 것(매장 체크) · 최종 수정 2026-12-07</p>
+  <div class="rule"><span>비즈니스 인사이트</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>고른 날에 평소와 다른 매장(취소·반품·매출·할인·마감)을 한 번에 찾을 때</li>
+    <li>대시보드 아래 카드를 지난 날짜로 다시 보거나 엑셀로 받을 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다. 매장을 비우면 브랜드의 모든 매장을 봅니다.</li>
+    <li><b>기준일</b>을 고릅니다. 처음에는 어제입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>위 네 칸(바로 확인·살펴보기·좋은 소식·참고)을 누르면 그 줄만 남습니다. 다시 누르면 전체입니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>종류</td><td>무엇이 평소와 달랐는지</td></tr>
+    <tr><td>내용</td><td>얼마나 달랐는지. 예: 취소 금액이 평소의 3.2배입니다</td></tr>
+    <tr><td>그날 금액</td><td>기준일의 금액</td></tr>
+    <tr><td>비교 기준 · 비교 금액</td><td>보통은 같은 요일 앞 4주 평균. '취소가 한 사람에게 몰림'은 그 매장의 전체 취소 금액</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>평소 = 같은 요일 앞 4주 중 영업한 날의 평균입니다. 예: 12월 6일(토)이면 11월 8·15·22·29일(토).</li>
+    <li>🚨 취소·반품: 평소의 2배가 넘고 20만원이 넘을 때.</li>
+    <li>🚨 취소가 한 사람에게 몰림: 취소가 10만원 넘은 매장에서 70% 이상이 결제 담당자 한 명에게서 나왔을 때(3건 이상, 그날 결제한 사람 2명 이상).</li>
+    <li>⚠️ 매출이 평소보다 40% 넘게 적을 때(평소 30만원 넘는 매장만) · 할인율이 평소보다 5%p 넘게 높을 때.</li>
+    <li>오늘 날짜는 고를 수 없습니다. 마감된 날만 봅니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

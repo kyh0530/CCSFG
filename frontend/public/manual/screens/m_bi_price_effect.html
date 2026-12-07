@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>가격 바꾼 효과 · CCSFG 매뉴얼</title>
+<link rel="icon" href="../../favicon.ico?v=3">
+<link rel="stylesheet" href="../manual.css">
+<!-- 화면 코드: frontend/src/BiPriceEffect.jsx · PB 없음 (비즈니스 인사이트, 주인 계정만 — backend/bi_menu.py)
+     쉬운 말 원칙 (CLAUDE.md §21): 한 문장에 한 가지 · 화면에 보이는 이름 그대로 · 개발 용어(그리드·필터·조회 조건·PB·SQL·인덱스) 쓰지 않기
+     · 숫자 예를 들어 설명 · 코드에서 확인한 동작만
+     · 예전 프로그램(PB)과 달라진 점·개발 사정은 매뉴얼에 쓰지 않는다 → backend/dev_history_data.py (CC 계정 전용 '개발 이력') -->
+</head>
+<body>
+<main style="margin:0 auto">
+  <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 비즈니스 인사이트</p>
+  <h1 class="title">가격 바꾼 효과</h1>
+  <p class="title-sub">메뉴 위치: 비즈니스 인사이트 › 가격 바꾼 효과 · 최종 수정 2026-12-07</p>
+  <div class="rule"><span>비즈니스 인사이트</span><i></i></div>
+
+  <div class="box note"><b>이럴 때 씁니다</b>
+  <ul>
+    <li>판매가를 올리거나 내린 뒤 실제로 매출이 늘었는지 볼 때</li>
+  </ul>
+  </div>
+
+  <h2>따라 하기</h2>
+  <ol>
+    <li>브랜드·매장을 고릅니다.</li>
+    <li><b>가격 바꾼 기간</b>을 고릅니다. 처음에는 최근 6개월입니다.</li>
+    <li><span class="btn go">조회</span>를 누릅니다.</li>
+  </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>결과</td><td>👍 매출 늘어남(3% 넘게) · 👎 매출 줄어듦(3% 넘게) · ➖ 비슷함 · ⏳ 아직 일러요(바꾼 지 7일 안 됨) · ➖ 판매 없음</td></tr>
+    <tr><td>전 가격 · 바꾼 가격</td><td>상품 변경 이력에 남은 판매가</td></tr>
+    <tr><td>전 하루 수량 · 뒤 하루 수량</td><td>바꾸기 전 4주 / 바꾼 날부터 4주(어제까지)의 하루 평균 판매 수량</td></tr>
+    <tr><td>매출 변화(%)</td><td>= (뒤 하루 매출 − 전 하루 매출) ÷ 전 하루 매출 × 100. 예: 10만원 → 11만원이면 10%</td></tr>
+  </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>같은 때 행사·날씨·계절이 겹치면 그 영향도 함께 들어 있습니다.</li>
+    <li>상품 정보에서 판매가를 바꾼 기록만 나옵니다.</li>
+  </ul>
+  </div>
+
+  <footer>© 신화푸드그룹 · Cube-Center Web</footer>
+</main>
+</body>
+</html>

@@ -13,6 +13,21 @@ ENTRIES = [
   {
     "date": "2026-12-07",
     "kind": "공통",
+    "group": "비즈니스 인사이트",
+    "menu": "메뉴 분류 '비즈니스 인사이트' (PB 에 없음, 주인 계정 CC·CCSFG·CUBE 만)",
+    "menu_id": "m_bi",
+    "pb": "-",
+    "items": [
+      "메뉴: bi_menu.py 정의를 menu_router 가 주인 세션일 때만 붙임 — SYS_MENU·ccsfg_menu.sql 에 없음(매뉴얼 4장 메뉴 목록에도 안 나옴). B 화면 API 는 require_owner(403)",
+      "A 13개는 webCC 화면 그대로(PAGE_MAP 키). CCSFG 매장 Seek 점검 안 함 — 일반 공개 전 perfaudit·PB 기준 확인 필요",
+      "B 5개: BiStoreCheck(insight API 재사용)·BiGoalForecast(bi_goal)·BiPriceEffect(bi_price, GOODS_HIST)·BiNewGoods(bi_newgd)·BiStaffHour(bi_staff, SUSER_WORK). 공용 틀 BiParts.jsx",
+      "성능: STT_BSN_GD 를 상품 ID IN 으로 찾을 때 매장 IN 을 붙이면 매장마다 기간 전 상품을 읽어 느림 → 매장 'ALL' 이면 매장 조건 없이(bi_newgd_db.gd_shop_cond). 상품 인덱스에 금액이 없어 줄마다 원본을 다시 읽음 — 새 상품 214개·4달 17초(기본 키 강제 28초). 신메뉴는 서버 10분 기억",
+      "SUSER_WORK 는 기본 키가 (H,S,SHOP,SUSER_ID,SUW_DT,…) 라 날짜로 바로 못 찾아 매장 근무 기록 전체를 읽음 → 인력 점검은 한 매장·62일 제한",
+    ],
+  },
+  {
+    "date": "2026-12-07",
+    "kind": "공통",
     "group": "공통",
     "menu": "오늘 봐야 할 것 — 매장 체크 '취소가 한 사람에게 몰림' (PB 에 없는 기능, 사용자 요청)",
     "menu_id": "-",

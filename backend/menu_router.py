@@ -49,6 +49,11 @@ def get_menu(request: Request, platform: str = "P", ccu_st: str = "", db = Depen
             sct_id=current_sct_id,
             rtv_st=current_rtv_st,
         )
+        # [CCSFG 2026-12-07] 비즈니스 인사이트 — 주인 계정(CC·CCSFG·CUBE)에게만 (bi_menu.py)
+        from common_db import is_cc_owner
+        if platform == "P" and is_cc_owner(session):
+            from bi_menu import bi_menu_tree
+            menus = [m for m in menus if m.get("id") != "m_bi"] + [bi_menu_tree()]
         return menus
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
