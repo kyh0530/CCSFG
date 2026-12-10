@@ -8,6 +8,11 @@
 
 ## 2026-12-10
 
+### [2026-12-10.04] [CCSFG] 인건비 분석 — 구분 이름 한 번만·구분 선·요일 (PB 표 모양)
+- **파일**: `frontend/src/pbdw/PbReport.jsx`(PbGrid), `frontend/src/SuserSalaryRtv.jsx`, `backend/pbdw/srd_parser.py`·`srd_bundle.py`, 매뉴얼 `m_suser_salary_rtv.html`, `backend/manual_history_data.py`
+- **내용**: 사용자 지시(PB 화면 비교). 웹은 '매출액'·'인건비율' 등이 줄마다 반복돼 보기 어려웠음. PB 양식(d_suser_salary_rtv)의 sparse(같은 값 한 번만)·글자 없는 그룹 꼬리(노란 띠)·제목 두 줄(날짜/요일, 토 파랑·일 빨강)을 PbGrid 가 그리게 함. '구 분' 제목은 PB foreground 글자라 `headMerge` 로.
+  - sparse 는 PB 에 적힌 다른 표에도 적용: 일 매출 상세 현황 상품(매장·일자·번호·객수), 일 매출 통합 현황(일자), 카카오톡 상품권 세부내역(매장명·일자·번호·영수증 금액), 레시피 분석(단위). 엑셀은 값을 모두 채워 내보냄.
+
 ### [2026-12-10.03] [CCSFG] 카카오톡 상품권 현황 매장별 합계 — '사용 총 합계' 칸 제외
 - **파일**: `frontend/src/KakaoGiftRtv.jsx`, `backend/dev_history_data.py`
 - **내용**: 사용자 지시. PB 양식(d_kakao_bsn_crg_shop_sum compute_7)의 계산식이 주석 처리돼 늘 빈칸인 칸이라 PbGrid `hide` 로 뺌(제목·합계 줄 포함, 엑셀도 같음).

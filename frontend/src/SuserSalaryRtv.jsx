@@ -31,6 +31,7 @@ const GROUPS = [['sales', '매출액', ['매출액']], ['rate', '인건비율', 
 const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY_COLS = Array.from({ length: 31 }, (_, i) => `bsn_dt_${String(i + 1).padStart(2, '0')}`);
 // 줄마다 단위가 다른 지표(매출액·%·명·원) — 세로로 더하면 뜻이 없어 자동 합계를 끈다
+const HEAD_MERGE = [{ cols: ['title', 'bsn_name'], text: '구  분' }];   // PB foreground t_1
 const NO_SUM = [...DAY_COLS, 'cal_sum', 'asdf'];
 
 /** 쉼표로 나눈 검색어 중 하나라도 들어 있으면 (PB dw_6.ue_filter — like '%…%', 대문자) */
@@ -156,7 +157,7 @@ const SuserSalaryRtv = ({ user, onClose }) => {
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
         {tab === 'detail' && (detailSpec && det
-          ? <PbGrid spec={detailSpec} data={det} filter={detailFilter} hide={detailHide} noSum={NO_SUM} excelName="인건비내역" />
+          ? <PbGrid spec={detailSpec} data={det} filter={detailFilter} hide={detailHide} noSum={NO_SUM} headMerge={HEAD_MERGE} excelName="인건비내역" />
           : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>브랜드·매장과 기간(같은 달)을 고르고 조회 버튼을 누르세요.</div>)}
         {tab === 'all' && (
           <div style={{ display: 'inline-block', background: '#fff' }}>

@@ -209,7 +209,8 @@ def _parse(text: str, dw_name: str) -> dict:
             cols = [str(x[1]).strip('"').lower() for x in by] if isinstance(by, list) else []
             spec["groups"].append({"level": _num(kv.get("level")), "by": cols,
                                    "header": _num(kv.get("header.height")), "trailer": _num(kv.get("trailer.height")),
-                                   "newpage": kv.get("newpage") == "yes"})
+                                   "newpage": kv.get("newpage") == "yes",
+                                   "trailerColor": kv.get("trailer.color")})   # [2026-12-10] 글자 없는 꼬리 = 구분 띠 색 (인건비 분석 노란 선)
         elif name == "sparse":
             spec["sparse"] = [n.lower() for n in str(kv.get("names", "")).split("\t") if n]
         elif name in ("text", "column", "compute", "line", "rectangle", "report", "roundrectangle", "ellipse"):

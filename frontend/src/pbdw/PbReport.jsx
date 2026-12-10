@@ -566,10 +566,13 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
  *  - onCellClick(row, 칸이름) → PB clicked 의 dwo.name 처럼 누른 칸 (2026-10-27, 사용: SuwCret 월별 근태 코드 찍기)
  *  - onCellDblClick(row, 칸이름) → 입력 칸이 아닌 칸 더블클릭 (PB doubleclicked dwo.name, 2026-11-10 사용: DepartmentFixedPickDialog '+'·'-')
  *  - layout: useGridConfig 결과 — 사용자가 옮긴 순서·숨긴 칸·너비 (2026-12-10, PbGrid 가 넘김). 엑셀도 같은 모양
+ *  - sparse(PB Suppress Repeating Values): 윗줄과 같은 값은 빈칸 — 앞에 적힌 sparse 칸도 모두 같을 때만. 엑셀은 값을 채워 내보냄 (2026-12-10)
+ *  - 글자 없는 그룹 꼬리(trailer 높이·색만) = 그룹 사이 색 띠 · 제목이 위아래 두 줄이면(날짜/요일) 두 줄로, 줄마다 PB 글자색
+ *  - headMerge: [{ cols: [칸, 칸], text }] — PB 가 foreground 에 둔 묶음 제목. 두 칸이 붙어 있을 때 합쳐 그림 (사용: SuserSalaryRtv '구 분')
  *  - 줄이 많으면 1,000줄씩 이어 그린다(아래로 내리면 저절로). 합계·엑셀은 항상 전체 줄
  *  - 칸 배경·글자색이 PB 계산식(background.color / color 식)이면 줄마다 그 색으로 그린다(고정 색 칸은 전처럼) — 근태 코드 색 등
  */
-const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: rowActionIn, forExport, edit: editIn, onRowClick, selected, onCellClick, onCellDblClick, layout }) => {
+const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: rowActionIn, forExport, edit: editIn, onRowClick, selected, onCellClick, onCellDblClick, layout, headMerge }) => {
   const rowAction = forExport ? undefined : rowActionIn;   // 엑셀로 내보낼 때는 줄 버튼 칸 없음
   const edit = forExport ? undefined : editIn;
   const m = useMemo(() => makeModel(spec, data, {}), [spec, data]);
@@ -637,18 +640,46 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
   // 그룹 꼬리줄 (trailer.N — 그룹 소계) — 그룹의 마지막 줄 뒤에 한 줄, 안쪽 그룹부터
   const tLevels = (m.groups || []).filter((g) => g.trailer && (spec.objects || []).some((o) => o.band === `trailer.${g.level}`
     && ['text', 'compute', 'column'].includes(o.type) && visibleObj(m, o, 0))).map((g) => g.level).sort((a, b) => b - a);
+  // 글자 없는 꼬리 = 색 띠 (높이·색만 있는 trailer)
+  const bars = (m.groups || []).filter((g) => g.trailer && !tLevels.includes(g.level) && pbColor(g.trailerColor));
+  const barOf = (k) => {
+    const g = bars.find((x) => k === rowIdx.length - 1 || fm.gkey(x.level, k) !== fm.gkey(x.level, k + 1));
+    return g ? { borderBottom: `${Math.max(2, Math.round(PX_Y(g.trailer)))}px solid ${pbColor(g.trailerColor)}` } : null;
+  };
+  // sparse: 윗줄과 같은 값 숨김 (그룹 머리줄이 끼면 다시 보임)
+  const sparseCols = forExport ? [] : (spec.sparse || []);
+  const sparseHidden = (c, k) => {
+    const at = sparseCols.indexOf(c.type === 'column' ? (c.column || c.name) : c.name);
+    if (at < 0 || k === 0 || groupStarts(k).length) return false;
+    return sparseCols.slice(0, at + 1).every((n) => fm.get(n, k) === fm.get(n, k - 1));
+  };
+  // 제목: 같은 자리(x·너비)에 위아래로 놓인 글자는 모두
+  const headLines = (c) => {
+    const first = pick('header', c);
+    if (!first) return [];
+    const near = (o) => Math.abs(Number(o.x) - Number(c.x)) <= 30 && Math.abs(Number(o.width) - Number(c.width)) <= 40;
+    const more = near(first) ? (spec.objects || []).filter((o) => o !== first && o.band === 'header' && (o.type === 'text' || o.type === 'compute') && near(o)
+      && Number(o.y) < bandH('header') && Math.abs(Number(o.y) - Number(first.y)) >= 40 && visibleObj(m, o, 0)) : [];
+    return [first, ...more].sort((a, b) => Number(a.y) - Number(b.y));
+  };
   const groupEnds = (k) => tLevels.filter((lv) => k === rowIdx.length - 1 || fm.gkey(lv, k) !== fm.gkey(lv, k + 1));
   return (
     <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, fontFamily: FONT('맑은 고딕') }}>
       <thead><tr>{cols.map((c, i) => {
-        const h = pick('header', c);
+        const mg = (headMerge || []).find((x) => x.cols.includes(c.name));
+        const joined = mg && cols[i - mg.cols.indexOf(c.name)]?.name === mg.cols[0] && mg.cols.every((n, j) => cols[i - mg.cols.indexOf(c.name) + j]?.name === n);
+        if (joined && c.name !== mg.cols[0]) return null;   // 합친 제목의 둘째 칸
+        const hs = headLines(c);
+        const inkOf = (h) => {   // PB 제목 글자색 (카카오 정산: 파랑 = PAYS, 인건비: 토 파랑·일 빨강). 흰 글자(어두운 바탕용)·검정은 기본색
+          const x = h.type === 'text' ? pbColor(fm.attr(h, 'color', 0)) : null;
+          return x && !['#000000', 'rgb(0,0,0)', '#ffffff', 'rgb(255,255,255)'].includes(x) ? x : undefined;
+        };
         const hp = layout && !forExport ? layout.getHeaderProps({ key: c.name }) : null;
-        const hc = h?.type === 'text' ? pbColor(fm.attr(h, 'color', 0)) : null;   // PB 제목 글자색 (카카오 정산: 파랑 = PAYS). 흰 글자(어두운 바탕용)·검정은 기본색
-        const hcol = hc && !['#000000', 'rgb(0,0,0)', '#ffffff', 'rgb(255,255,255)'].includes(hc) ? hc : undefined;
         return (
-          <th key={hp ? c.name : i} {...hp} className={hp ? 'pbg-th' : undefined}
-            style={{ ...th, ...(hcol ? { color: hcol } : {}), minWidth: minW(c), maxWidth: maxW(c), ...(userW[c.name] ? { width: userW[c.name], overflow: 'hidden', textOverflow: 'ellipsis' } : {}) }}>
-            {h ? cellText(m, h, 0) : ''}
+          <th key={hp ? c.name : i} colSpan={joined ? mg.cols.length : undefined} {...hp} className={hp ? 'pbg-th' : undefined}
+            style={{ ...th, ...(joined ? {} : { minWidth: minW(c), maxWidth: maxW(c) }), ...(userW[c.name] && !joined ? { width: userW[c.name], overflow: 'hidden', textOverflow: 'ellipsis' } : {}) }}>
+            {mg && c.name === mg.cols[0] ? mg.text
+              : hs.map((h, j) => <span key={j} style={inkOf(h) ? { color: inkOf(h) } : undefined}>{j ? '\n' : ''}{cellText(m, h, 0)}</span>)}
             {hp && <span className="pbg-resize" onMouseDown={(e) => layout.onResizeStart(e, c.name, e.currentTarget.parentElement.offsetWidth)} onClick={(e) => e.stopPropagation()} />}
           </th>
         );
@@ -723,13 +754,13 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
               const isExpr = (v) => v && typeof v === 'object' && v.e;
               const bg = isExpr(c['background.color']) ? pbColor(fm.attr(c, 'background.color', k)) : null;
               const hid = inkHidden(c, k) && !bg;                                 // 칸 배경색이 있으면 흰 글자도 보이는 글자
-              const t = hid ? '' : cellText(fm, c, k);
+              const t = hid || sparseHidden(c, k) ? '' : cellText(fm, c, k);
               const fg = !hid && isExpr(c.color) ? pbColor(fm.attr(c, 'color', k)) : null;
               const ckey = c.type === 'column' ? String(c.column || c.name).toLowerCase() : c.name;
               return <td key={i} title={typeof t === 'string' && t.length > 12 ? t : undefined}
                 onClick={onCellClick && !forExport ? () => onCellClick(fm.rows[k], ckey) : undefined}
                 onDoubleClick={onCellDblClick && !forExport ? () => onCellDblClick(fm.rows[k], ckey) : undefined}
-                style={{ ...td, textAlign: alignOf(c), overflow: 'hidden', textOverflow: 'ellipsis', minWidth: minW(c), maxWidth: maxW(c),
+                style={{ ...td, ...barOf(k), textAlign: alignOf(c), overflow: 'hidden', textOverflow: 'ellipsis', minWidth: minW(c), maxWidth: maxW(c),
                   ...(bg ? { background: bg } : {}), ...(fg ? { color: fg } : {}),
                   cursor: (onRowClick || onCellClick) && !forExport ? 'pointer' : undefined }}>{t}</td>;
             })}{rowAction && (
