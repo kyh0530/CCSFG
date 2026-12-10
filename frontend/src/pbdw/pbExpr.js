@@ -85,8 +85,13 @@ const parse = (src) => {
         let level = 0;
         if (scope === 'group') level = eat().v;
         let distinct = false;
-        if (isKw('distinct')) { eat(); distinct = true; }
-        list.push({ k: 'agg', e, scope, level: Number(level), distinct });
+        let by = null;
+        if (isKw('distinct')) {
+          eat(); distinct = true;
+          // [2026-12-10] distinct 뒤 식 목록: 그 값이 같은 줄은 한 번만 (카카오 세부내역 '최종 영수증 금액' = 영수증마다 한 번)
+          if (!isOp(')')) { by = [expr()]; while (isOp(',')) { eat(); by.push(expr()); } }
+        }
+        list.push({ k: 'agg', e, scope, level: Number(level), distinct, by });
       } else list.push(e);
       if (isOp(',')) { eat(); continue; }
       eat(')');
@@ -218,8 +223,12 @@ const callFn = (node, ctx, rowIdx) => {
     const inner = a.k === 'agg' ? a.e : a;
     const [from, to] = aggRange(a, ctx, rowIdx);
     let vals = [];
-    for (let r = from; r <= to; r += 1) vals.push(ev(inner, r));
-    if (a.distinct) vals = [...new Set(vals.map((v) => (isNull(v) ? '\u0000' : v)))].map((v) => (v === '\u0000' ? null : v));
+    const seen = a.by ? new Set() : null;
+    for (let r = from; r <= to; r += 1) {
+      if (seen) { const k = a.by.map((x) => String(ev(x, r) ?? '')).join('\u0001'); if (seen.has(k)) continue; seen.add(k); }
+      vals.push(ev(inner, r));
+    }
+    if (a.distinct && !a.by) vals = [...new Set(vals.map((v) => (isNull(v) ? '\u0000' : v)))].map((v) => (v === '\u0000' ? null : v));
     const nn = vals.filter((v) => !isNull(v)).map(Number);
     switch (name) {
       case 'sum': return nn.reduce((s, v) => s + v, 0);

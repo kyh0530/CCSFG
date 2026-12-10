@@ -1,105 +1,38 @@
 """
-카카오선물하기 조회 - FastAPI 라우터
-화면명: KakaoGiftRtv (기타관리 - 카카오선물하기 조회)
-PB 원본: w_kakao_bsn_crg_rtv
+카카오톡 상품권 현황 - FastAPI 라우터  [CCSFG 2026-12-10 PB 양식]
+화면: frontend/src/KakaoGiftRtv.jsx · DB: KakaoGiftRtv_db.py · PB 원본: w_kakao_bsn_crg_rtv
+  GET /api/etcRtv/kakaoGift/list?kind=shopSum·detail·settlement·settlementDetail
 """
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from common_db import get_db
-from etcRtv.KakaoGiftRtv_db import (
-    fetch_gift_shop_sum,
-    fetch_gift_detail,
-    fetch_gift_settlement,
-    fetch_gift_settlement_detail,
-)
 
-router = APIRouter(prefix="/api/etcRtv/kakaoGift", tags=["카카오선물하기 조회"])
+from common_db import check_session_scope, get_db
+from etcRtv import KakaoGiftRtv_db as db
+
+router = APIRouter(prefix="/api/etcRtv/kakaoGift", tags=["카카오톡 상품권 현황"])
 
 
-def _get_username(request: Request) -> str:
-    """세션에서 사용자 ID 가져오기"""
-    from main import _get_current_session
+@router.get("/list")
+def get_list(
+    request: Request,
+    kind:    str = Query(...,   description="탭"),
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query("",    description="브랜드 ID"),
+    shop_id: str = Query("ALL", description="매장 ID"),
+    fm_dt:   str = Query(...,   description="시작일 YYYY-MM-DD"),
+    to_dt:   str = Query(...,   description="종료일 YYYY-MM-DD"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    from main import _get_current_session   # 순환 참조 방지
     session = _get_current_session(request)
     if not session:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return session.get("username", "")
-
-
-# ─────────────────────────────────────────────
-# 탭1: 매장별 합계
-# ─────────────────────────────────────────────
-@router.get("/shopSum")
-def get_shop_sum(
-    request: Request,
-    h_id:    str = Query(...,   description="본사 ID"),
-    s_id:    str = Query("",    description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID"),
-    fm_dt:   str = Query(...,   description="시작일 YYYY-MM-DD"),
-    to_dt:   str = Query(...,   description="종료일 YYYY-MM-DD"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
+    if kind not in db.DW:
+        raise HTTPException(status_code=400, detail="kind 값 오류")
+    if not h_id:
+        raise HTTPException(status_code=400, detail="본사를 선택하세요.")
+    check_session_scope(session, h_id, s_id, shop_id or "ALL")
     try:
-        return fetch_gift_shop_sum(conn, h_id, s_id, shop_id, fm_dt, to_dt)
+        return db.fetch(conn, kind, h_id, s_id, shop_id or "ALL", fm_dt, to_dt)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"매장별 합계 조회 오류: {e}") from e
-
-
-# ─────────────────────────────────────────────
-# 탭2: 세부내역
-# ─────────────────────────────────────────────
-@router.get("/detail")
-def get_detail(
-    request: Request,
-    h_id:    str = Query(...,   description="본사 ID"),
-    s_id:    str = Query("",    description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID"),
-    fm_dt:   str = Query(...,   description="시작일 YYYY-MM-DD"),
-    to_dt:   str = Query(...,   description="종료일 YYYY-MM-DD"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
-    try:
-        return fetch_gift_detail(conn, h_id, s_id, shop_id, fm_dt, to_dt)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"세부내역 조회 오류: {e}") from e
-
-
-# ─────────────────────────────────────────────
-# 탭3: 정산 집계 (SHINHWA 전용)
-# ─────────────────────────────────────────────
-@router.get("/settlement")
-def get_settlement(
-    request: Request,
-    h_id:    str = Query(...,   description="본사 ID"),
-    s_id:    str = Query("",    description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID"),
-    fm_dt:   str = Query(...,   description="시작일 YYYY-MM-DD"),
-    to_dt:   str = Query(...,   description="종료일 YYYY-MM-DD"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
-    try:
-        return fetch_gift_settlement(conn, h_id, s_id, shop_id, fm_dt, to_dt)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"정산 집계 조회 오류: {e}") from e
-
-
-# ─────────────────────────────────────────────
-# 탭4: 정산 상세 (SHINHWA 전용)
-# ─────────────────────────────────────────────
-@router.get("/settlementDetail")
-def get_settlement_detail(
-    request: Request,
-    h_id:    str = Query(...,   description="본사 ID"),
-    s_id:    str = Query("",    description="브랜드 ID"),
-    shop_id: str = Query("ALL", description="매장 ID"),
-    fm_dt:   str = Query(...,   description="시작일 YYYY-MM-DD"),
-    to_dt:   str = Query(...,   description="종료일 YYYY-MM-DD"),
-    conn: pyodbc.Connection = Depends(get_db),
-):
-    _get_username(request)
-    try:
-        return fetch_gift_settlement_detail(conn, h_id, s_id, shop_id, fm_dt, to_dt)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"정산 상세 조회 오류: {e}") from e
+        raise HTTPException(status_code=500, detail=f"조회 오류: {e}") from e

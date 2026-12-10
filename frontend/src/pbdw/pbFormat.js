@@ -128,7 +128,11 @@ export const pbFormat = (v, fmt, type = '') => {
   if (dateType || (!numericType && isDateLike(v) && f && !/^\[general\]$/i.test(f) && /[ymdh]|shortdate|time/i.test(f))) {
     const d = toDate(v);
     if (!d) return String(v);
-    if (!f || /^\[general\]$/i.test(f)) return t === 'time' ? TIME_KO(d) : (t === 'date' ? SHORT_DATE(d) : `${SHORT_DATE(d)} ${TIME_KO(d)}`);
+    if (!f || /^\[general\]$/i.test(f)) {
+      // [2026-12-10] 시각이 0시 0분 0초인 일시(영업일 등)는 날짜만 — PB 는 칸이 좁아 날짜까지만 보인다(결제 분석 일별 '결제일')
+      const day = t !== 'time' && !d.getHours() && !d.getMinutes() && !d.getSeconds();
+      return t === 'time' ? TIME_KO(d) : (t === 'date' || day ? SHORT_DATE(d) : `${SHORT_DATE(d)} ${TIME_KO(d)}`);
+    }
     return f.replace(/\[shortdate\]/ig, '\u0001').replace(/\[longdate\]/ig, '\u0002').replace(/\[time\]/ig, '\u0003')
       .split(/(\u0001|\u0002|\u0003)/).map((p) => {
         if (p === '\u0001') return SHORT_DATE(d);

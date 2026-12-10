@@ -15,6 +15,8 @@ from business.stt_bsn_crg_db import (
     fetch_crg_vat,
     fetch_crg_odr_st,
     fetch_cash_rct,
+    fetch_pb,
+    DW_PB,
 )
 
 router = APIRouter(prefix="/api/stt_bsn_crg", tags=["stt_bsn_crg"])
@@ -127,6 +129,32 @@ def get_crg_odr_st(
         return fetch_crg_odr_st(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"판매유형별 결제내역 조회 오류: {e}") from e
+
+
+# ── PB 탭 기간 분석·일별 분석·온라인 결제 분석 (2026-12-10, PB 양식) ──
+@router.get("/pb")
+def get_pb(
+    request: Request,
+    kind:    str = Query(...,   description="term·day·online"),
+    h_id:    str = Query(...,   description="본사 ID"),
+    s_id:    str = Query("",    description="브랜드 ID (기간 분석만 없어도 됨)"),
+    shop_id: str = Query("ALL", description="매장 ID (ALL=전체)"),
+    fm_dt:   str = Query(...,   description="시작일 (YYYY-MM-DD)"),
+    to_dt:   str = Query(...,   description="종료일 (YYYY-MM-DD)"),
+    conn: pyodbc.Connection = Depends(get_db),
+):
+    from main import _get_current_session   # 순환 참조 방지
+    from common_db import check_session_scope
+    _get_username(request)
+    if kind not in DW_PB:
+        raise HTTPException(status_code=400, detail="kind 값 오류")
+    if not s_id and kind != "term":
+        raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")
+    check_session_scope(_get_current_session(request), h_id, s_id or "", shop_id or "ALL")
+    try:
+        return fetch_pb(conn, kind, h_id, s_id, shop_id or "ALL", fm_dt, to_dt)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"결제 분석 조회 오류: {e}") from e
 
 
 # ── PB 탭 '현금영수증 조회' (2026-10-26) ──

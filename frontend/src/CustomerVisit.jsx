@@ -41,7 +41,7 @@ const CUST_COLS = [
 ];
 const SHOP_COLS = [
   { key: 'shop_nm', label: '매장', width: 160 },
-  { key: 'cust_cnt', label: '고객수', width: 80, type: 'num' },
+  { key: 'cust_cnt', label: '고객수', width: 80, type: 'num', noSum: true },   // 고유 회원 수 — 더하면 같은 회원이 겹침(위 카드 값이 맞음)
   { key: 'cust_pct', label: '고객비중%', width: 80, type: 'num', noSum: true },
   { key: 'visit_cnt', label: '방문수', width: 80, type: 'num' },
   { key: 'amt', label: '매출', width: 110, type: 'num' },
@@ -51,7 +51,7 @@ const SHOP_COLS = [
 ];
 const DAY_COLS = [
   { key: 'bsn_dt', label: '일자', width: 110, align: 'center' },
-  { key: 'cust_cnt', label: '고객수', width: 80, type: 'num' },
+  { key: 'cust_cnt', label: '고객수', width: 80, type: 'num', noSum: true },   // 고유 회원 수 — 더하면 같은 회원이 겹침(위 카드 값이 맞음)
   { key: 'visit_cnt', label: '방문수', width: 80, type: 'num' },
   { key: 'amt', label: '매출', width: 120, type: 'num' },
   { key: 'add_pnt', label: '적립P', width: 90, type: 'num' },

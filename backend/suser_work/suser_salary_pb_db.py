@@ -22,6 +22,10 @@ from pbdw.pbdw_db import retrieve
 
 DW_DETAIL = "d_suser_salary_rtv"
 DW_ALL = "d_suser_salary_rtv_all_ff"
+LINES = ([("매출액", x) for x in ("실적", "일목표", "달성률")] + [("인건비율", x) for x in ("일일", "누적", "목표", "목표차이", "T/O", "T/O차이")]
+         + [("인건비", x) for x in ("인건비", "잡급", "주차대행료", "합계")] + [("운용인원", x) for x in ("홀", "주방", "합계", "T/O")]
+         + [("접객현황", x) for x in ("고객수", "객단가", "빌수", "빌단가")] + [("좌석당", "일매출"), ("좌석당", "회전율"), ("테이블당", "일매출"),
+            ("테이블당", "회전율"), ("평당", "일매출"), ("평당", "회전율"), ("직원당", "일매출"), ("직원당", "인건비")])   # 줄 1~29 이름
 SUM_ROWS = (1, 2, 8, 9, 10, 11, 12, 13)   # 합계 칸 = 날짜 합 (나머지 줄은 날짜 수로 나눈 평균) — PB chg_dayname
 
 
@@ -39,8 +43,19 @@ def _div(a, b):
 def _recalc(rows: list, fm_day: int, to_day: int):
     """PB chg_dayname — 줄 번호(bsn_sort) 기준 다시 계산. 기간 밖 날짜는 화면이 숨긴다"""
     by = {int(_n(r.get("bsn_sort"))): r for r in rows}
-    if not all(i in by for i in range(1, 30)):
-        return   # 줄이 모자라면 계산하지 않음 (PB 는 줄 번호로 읽어 엉뚱한 줄을 고쳤을 것)
+    if not by:
+        return
+    # [2026-12-10 신화푸드 회신: 합계·좌석당·테이블당·평당 안 나옴] 근무 기록이 없으면 운용인원 '홀'·'주방' 줄이 SQL 결과에서 빠진다.
+    #   전에는 29줄이 아니면 계산을 통째로 건너뛰었다(서현궁: '주방' 줄 없음). 빠진 줄은 0 으로 채워 계산한다.
+    any_row = next(iter(by.values()))
+    for i in range(1, 30):
+        if i not in by:
+            title, name = LINES[i - 1]
+            r = {k: (0 if k.startswith("bsn_dt_") else None) for k in any_row}
+            r.update({"bsn_sort": i, "title": title, "bsn_name": name, "asdf": 0, **{k: any_row.get(k) for k in ("l22", "l24", "l26")}})
+            by[i] = r
+            rows.append(r)
+    rows.sort(key=lambda r: _n(r.get("bsn_sort")))
     g = lambda i, c: _n(by[i].get(c))   # noqa: E731
 
     def s(i, c, v):

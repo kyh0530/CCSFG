@@ -6,6 +6,30 @@
 
 ---
 
+## 2026-12-10
+
+### [2026-12-10.02] [CCSFG] 신화푸드 회신(14.카드사별 분석 ~ 46.DUZON I/F, 화면 구성 저장) 반영
+- **파일**: 공용 `frontend/src/useGridConfig.js`·`GridHeaderMenu.jsx`(신규)·`DataGrid.jsx`·`pbdw/PbReport.jsx`·`pbdw/pbExpr.js`·`pbdw/pbFormat.js`·`page-common.css`, `backend/pbdw/srd_parser.py`·`srd/`(PB 양식 29개 추가)·`srd_bundle.py`, `backend/mask_utils.py` / 화면 `SttBsnCrgCard.jsx`·`SttBsnCrg.jsx`·`BsnFreeform.jsx`·`BsnMstShopTerm.jsx`·`BsnAllGraphRtv.jsx`·`KakaoGiftRtv.jsx`·`PrepaidCardRtv.jsx`·`BsnTargetCret.jsx`·`IfErpRtv.jsx`, `backend/business/stt_bsn_crg_card_*.py`·`stt_bsn_crg_*.py`·`bsn_freeform_db.py`, `backend/etcRtv/KakaoGiftRtv_*.py`, `backend/suser_work/suser_salary_pb_db.py` / 메뉴 `db_scripts/ccsfg_menu.sql`·`backend/menu_bundle.py` / 매뉴얼 9개 화면·index.html
+- **내용**: 디지털혁신팀 회신(`신화푸드_CubeCenter_메뉴사용조사_20261013 (2026-12-10).xlsx`)과 메일 본문. PB 원본(SRW/SRD)과 대조해 PB 기준으로.
+  - **화면 구성 저장(리포트 저장)**: 11-26 에 PB 양식 표(PbGrid)로 바꾼 화면에 저장 기능이 없던 것 → 칸 끌어 옮기기·너비·숨기기·[화면 구성 저장]/[초기화](PB m_dw_menu 이름). DataGrid 는 조회 때 칸 배열을 다시 만드는 화면에서 옮긴 칸이 풀리던 것 고침(칸 key 목록으로 비교). 저장 실패 때 이유 표시.
+  - **14 카드사별 분석**: PB 양식 18개로 다시 짬. 웹이 결제 원장을 따로 집계해 카드사 개수·이름·금액이 달랐음 → PB SQL(마감 집계 STT_BSN_CRG).
+  - **15 결제 분석**: 기간·일별·온라인 PB 양식(건당 평균 합계). 현금영수증 식별번호는 이미 가려 저장된 값(010****1234)을 또 가려 뒤 4자리가 사라지던 것(`mask_tel`).
+  - **16 영업일보**: 양식 엔진 — N-Up(`row_in_detail`, 2단 표 오른쪽이 왼쪽과 같은 줄) · 옆 단이 늘어도 같이 밀지 않음(DR 전년대비·BJ 매출집계) · 글자 칸 자동 높이(DR 특이사항). ART·AK 하위 SQL 120초 초과 → 1초 안팎(`_fast_sql`, 실행 계획 키 탐색).
+  - **17 매장별 분석_본사용**: 4개 탭 PB 양식(본사·브랜드·매장 ID, 기타 페이·계좌 이름), 매장정보 검색. **21 통합 영업 분석**: 시간대 표 PB 양식(비율 2칸·건수 합계).
+  - **27 선불카드**: 상태 '정상', 생성 시각, PB 에 없는 탭 2개는 주인 계정만. **29 카카오톡 상품권**: PB 양식 4개(정상 = 취소 안 된 것, 대행사 COOP/PAYS, 정산 칸 순서).
+  - **36 영업 목표**: 탭 순서 PB. **38 인건비**: '주방' 줄이 없으면 계산을 건너뛰던 것. **45 UNIERP**: 영업일보 탭 뺌.
+  - **메뉴 순서**: 같은 SORT_NO 가 겹쳐 섞이던 것(영업분석·고객관리·입출금관리·재고관리·상품관리) → 조사표(PB) 순서로 다시 매김.
+  - 안 고친 것: 41 카드승인 입금 현황(ERP 연결 서버 SH_KRP 접속 불가 — PB 도 오류), 40 통장거래(고객 '진행중'), HIS·DSB 일보(PB 도 다른 본사 전용).
+  - 확인: 로컬 한식사업부·서현궁 11월 — 카드사별 매출 합계 552,632,020 = 결제 분석 카드 = 매장별 분석 카드결제(전 매장 17,799,608,625 도 같음). perfaudit 문제 SQL 0·서버 오류 0. 화면 구성 저장은 저장 요청을 브라우저에서 가로채 확인(DB 저장은 사용자 확인 필요), 저장 SQL 은 writecheck.
+
+### [2026-12-10.01] [CCSFG] 표 하단 합계 — 둘째 칸 금액 합계가 가려지던 것 (공용 DataGrid)
+- **파일**: `frontend/src/DataGrid.jsx`, `frontend/src/SttBsnCrgCard.jsx`·`SttBsnCrg.jsx`·`StockRtv.jsx`·`CustomerVisit.jsx`·`BiGoalForecast.jsx`, `CLAUDE.md` §26, `backend/manual_history_data.py`
+- **내용**: 사용자 신고 — 매장별 분석_본사용 › 일별 합산 매출[브랜드] 하단에 총금액 합계가 없음. 원인: '합계 (N건)' 글자가 항상 첫 두 칸을 차지해 둘째 칸 합계를 덮음. 둘째 칸에 합계가 있으면 글자를 첫 칸에만, 첫 칸이 합계 칸이면 값을 보이게 고침. 좁은 첫 칸은 '합계'만(마우스 올리면 건수).
+  - 칸 정의 246개를 정적 점검 — 같은 문제 표 18개(매장별 분석_본사용 일별 합산·시간대, 결제 분석 일별·판매유형별, 통합 영업 분석 시간대, 매장별 매입비율, SMS 발송 내역, 이달 목표 달성 예상 등). PB 양식 표(PbGrid) 212개는 해당 없음.
+  - 합계가 칸보다 길면 글자를 줄여 본문 칸과 어긋나지 않게. 엑셀 합계 줄은 화면과 같은 규칙(더하지 않는 비율·단가 칸이 0 으로 나오던 것 → 빈칸).
+  - 더하면 틀리는 칸은 합계에서 뺌: 카드사별 분석 영업 일수·결제 분석 결제일(날수, PB d_stt_bsn_crg_sum_all·acq·term footer 에도 없음), 재고 이력 재고(날마다 남은 수량), 고객 방문분석 고객수(고유 회원). 이달 목표 달성 예상 '요즘 하루 평균'은 합계 켬.
+  - 확인(로컬, 한식사업부 11월): 일별 합산 총금액 19,748,445,950 = 매장별 매출(기간) 합계와 같음.
+
 ## 2026-12-07
 
 ### [2026-12-07.11] [CCSFG] 안 팔리는 메뉴(판매부진 상품 분석) 조회 오류

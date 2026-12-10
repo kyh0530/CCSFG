@@ -9,7 +9,7 @@
  * 양식은 PB DataWindow 배치 그대로 그린다(pbdw/PbReport). 창 스크립트 동작:
  *   - SH: 노란 칸 클릭 → 세부 내역, '현금실잔액'·'기타 보고사항' 클릭 → 입력, [저장](마감된 날 거절), [마감]
  *   - ART: 제목·머릿말·꼬릿말 클릭 → 입력 · 제목이 없으면 이전 날짜 제목을 이어 받음(저장해야 남음)
- *   - CC 기본: 할인내역·상품분류·상품·근태·시재 체크한 것만 아래로 차례로 붙여 보여 줌(조회할 때 반영)
+ *   - CC 기본: 할인내역·상품분류·상품·근태·시재 체크한 것만 아래로 차례로 붙여 보여 줌(처음 모두 켬, 누르면 바로 — 2026-12-10)
  *   - DR: [영업일보 정보 입력] 날씨·기온·미세먼지·특이사항·월 목표금액
  *   - 기간별: HIS2 는 일자별/기간별 선택, PTM 은 분류 연동 ID 1·2 의 분류명을 제목 앞에 붙임, [엑셀]
  */
@@ -80,13 +80,12 @@ const BsnFreeform = ({ user, onClose }) => {
   const [form2, setForm2] = useState('');
   const [day, setDay] = useState(addDays(-1));          // PB em_fm: 어제
   const [dayTo, setDayTo] = useState(addDays(0));       // PB em_to: 오늘 (CC 기본 일보만)
-  const [cube, setCube] = useState({ dst: false, gdmr: false, gd: false, suser: false, cash: false });
+  const [cube, setCube] = useState({ dst: true, gdmr: true, gd: true, suser: true, cash: true });   // [2026-12-10] PB 는 꺼진 채 — 신화푸드 회신 '없음' → 처음부터 모두 보이게
   const [term, setTerm] = useState({ fromDate: addDays(-1), toDate: addDays(0) });
   const [hisTerm, setHisTerm] = useState(false);        // HIS2: false 일자별(rb_1 기본) / true 기간별
   const [specs, setSpecs] = useState({});
   const [res1, setRes1] = useState(null);
   const [res2, setRes2] = useState(null);
-  const [cubeApplied, setCubeApplied] = useState(cube);
   const [edits, setEdits] = useState({});
   const [loading, setLoading] = useState(false);
   const [alertMsg, setAlertMsg] = useState('');
@@ -144,7 +143,6 @@ const BsnFreeform = ({ user, onClose }) => {
           form: form1, h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL', fm_dt: day, to_dt: dayTo,
         });
         if (!d) return;
-        setCubeApplied(cube);
         const carried = {};
         const r0 = d.report?.rows?.[0];
         if (r0?._carried) ['sb_user_memo_1', 'sb_user_memo_2', 'sb_user_memo_3', 'sb_user_memo_4', 'sb_user_memo_5'].forEach((k) => { if (k in r0) carried[k] = r0[k]; });
@@ -184,8 +182,8 @@ const BsnFreeform = ({ user, onClose }) => {
   /* 화면용 사양: CC 기본(체크 반영) · PTM(분류명 접두) */
   const specs1 = useMemo(() => {
     if (form1 !== 'FORM_CUBE' || !specs.d_form_cube_main) return specs;
-    return { ...specs, d_form_cube_main: cubeSpec(specs.d_form_cube_main, cubeApplied) };
-  }, [specs, form1, cubeApplied]);
+    return { ...specs, d_form_cube_main: cubeSpec(specs.d_form_cube_main, cube) };
+  }, [specs, form1, cube]);
   const specs2 = useMemo(() => {
     const pre = res2?.textPrefix?.dw_2;
     if (!pre || !specs.d_form_ptm_crg) return specs;

@@ -8,6 +8,8 @@
  *   3) 매장별 매출(일)        – d_bsn_mst_shop  (em_to 숨김, 단일날짜)
  *   4) 일별 합산 매출[브랜드]  – d_bsn_mst_sum_term (매장메모 검색)
  *   + 매장별 시간대 매출 – d_bsn_mst_shop_tm_term(기간합계)·_day(일자별), 결제시간/주문시간 (2026-10-26 복원, PB 3번째 탭 자리)
+ *   [2026-12-10 신화푸드 회신] 시간대 매출을 뺀 4개 탭은 PB 양식(PbGrid) — 칸 이름·순서·합계 PB 그대로
+ *     (본사 ID·브랜드ID·매장ID 칸, '기타 페이'·'계좌' 이름). 매장정보 검색(PB sle_1): 기간·일 탭은 조회한 줄 거르기('!' = 제외), 일별 합산은 조회 조건
  *     PB 교차표(열 = 시간대 분류, 값 10개) → /api/bsn-mst-shop-term/shop-tm 이 펼쳐 보냄
  */
 
@@ -15,211 +17,35 @@ import { useState, useCallback, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
 import DateRangePicker, { getDefaultDates } from './DateRangePicker';
 import DataGrid from './DataGrid';
+import { PbGrid } from './pbdw/PbReport';
+import usePbSpecs from './pbdw/usePbSpecs';
+import ClearableInput, { INPUT_STYLE } from './ClearableInput';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import { useAbort } from './fetchUtils';
 
 const MENU_ID = 'm_bsn_mst_shop_term';
 
-/* ─── 날짜 포맷 유틸 ─── */
-const dateFmt = (v) => {
-  if (!v) return '';
-  return String(v).substring(0, 10);
-};
-
-/* ─── 탭1: 매장별 매출(기간) 컬럼 ─── */
-const COLS_TAB1 = [
-  { key: 's_nm',            label: '본사',       width: 100 },
-  { key: 'shop_nm',         label: '매장명',     width: 120 },
-  { key: 'day_cnt',         label: '판매일',     width:  70, type: 'num' },
-  { key: 'day_min',         label: '최초판매일', width: 100, align: 'center', format: dateFmt },
-  { key: 'day_max',         label: '최종판매일', width: 100, align: 'center', format: dateFmt },
-  { key: 'sb_amt',          label: '총금액',     width: 110, type: 'num' },
-  { key: 'sb_rtn_amt',      label: '반품금액',   width: 100, type: 'num' },
-  { key: 'sb_ccl_amt',      label: '취소금액',   width: 100, type: 'num' },
-  { key: 'sb_gd_dst_amt',   label: '상품할인',   width: 100, type: 'num' },
-  { key: 'sb_dst_amt',      label: '주문할인',   width: 100, type: 'num' },
-  { key: 'cal_real_amt',    label: '매출금액',   width: 120, type: 'num', highlight: true },
-  { key: 'sb_vos_amt',      label: '공급가액',   width: 110, type: 'num' },
-  { key: 'sb_tax_amt',      label: '부가세액',   width: 100, type: 'num' },
-  { key: 'sb_taxf_amt',     label: '면세금액',   width: 100, type: 'num' },
-  { key: 'sb_trd_amt',      label: '절사금액',   width:  90, type: 'num' },
-  { key: 'sb_svc_crg_amt',  label: '봉사료',     width: 100, type: 'num' },
-  { key: 'sb_rcb_amt',      label: '결제금액',   width: 120, type: 'num' },
-  { key: 'sb_cash_amt',     label: '현금결제',   width: 110, type: 'num' },
-  { key: 'sb_crt_amt',      label: '카드결제',   width: 110, type: 'num' },
-  { key: 'sbc_real_amt',    label: 'POS 승인금액', width: 120, type: 'num' },
-  { key: 'sb_cash_rct_amt', label: '현금영수금액', width: 120, type: 'num' },
-  { key: 'sb_vcr_amt',      label: '상품권',     width: 100, type: 'num' },
-  { key: 'sb_tick_amt',     label: '미수/선수',  width: 100, type: 'num' },
-  { key: 'sb_mlt_amt',      label: '식권',       width: 100, type: 'num' },
-  { key: 'sb_etc_amt',      label: '선불카드',   width: 100, type: 'num' },
-  { key: 'sb_oln_amt',      label: '온라인',     width:  90, type: 'num' },
-  { key: 'sb_pnt_amt',      label: '간편결제',   width: 100, type: 'num' },
-  { key: 'sb_cs_pnt_amt',   label: '고객포인트', width: 100, type: 'num' },
-  { key: 'sb_vcr_in_amt',   label: '상품권 판매', width: 110, type: 'num' },
-  { key: 'sb_tick_in_amt',  label: '미수/선수금 입금', width: 120, type: 'num' },
-  { key: 'sb_etc_in_amt',   label: 'PP카드 판매', width: 110, type: 'num' },
-  { key: 'sb_env_amt',      label: '환경분담금', width: 100, type: 'num' },
-  { key: 'sb_tb_trv_per',   label: '회전율',     width:  90, type: 'num' },
-  { key: 'sb_ccl_cnt',      label: '취소횟수',   width:  80, type: 'num' },
-  { key: 'sb_rtn_cnt',      label: '반품횟수',   width:  80, type: 'num' },
-  { key: 'sb_ord_cnt',      label: '주문총수',   width:  80, type: 'num' },
-  { key: 'sb_shop_cnt',     label: '매장주문',   width:  80, type: 'num' },
-  { key: 'sb_pkg_cnt',      label: '포장수',     width:  80, type: 'num' },
-  { key: 'sb_dlr_cnt',      label: '배달수',     width:  80, type: 'num' },
-  { key: 'sb_cash_rct_cnt', label: '현금영수증수', width: 100, type: 'num' },
-  { key: 'sb_to_cash_amt',  label: '마감 현금 시재', width: 120, type: 'num' },
-  { key: 'sbm_h_id',        label: '본사 ID',    width:  80, align: 'center', visible: false },
-  { key: 'sbm_s_id',        label: '브랜드ID',   width:  80, align: 'center', visible: false },
-  { key: 'sbm_shop_id',     label: '매장ID',     width:  80, align: 'center', visible: false },
-  { key: 'shop_memo',       label: '매장정보',   width: 130 },
-];
-
-/* ─── 탭2: 본사 매출[브랜드] 컬럼 ─── */
-const COLS_TAB2 = [
-  { key: 's_nm',            label: '본사',       width: 120 },
-  { key: 's_id',            label: '브랜드ID',   width:  80, align: 'center' },
-  { key: 'day_cnt',         label: '판매일',     width:  70, type: 'num' },
-  { key: 'shop_cnt',        label: '매장수',     width:  70, type: 'num' },
-  { key: 'day_min',         label: '최초판매일', width: 100, align: 'center', format: dateFmt },
-  { key: 'day_max',         label: '최종판매일', width: 100, align: 'center', format: dateFmt },
-  { key: 'sb_amt',          label: '총금액',     width: 120, type: 'num' },
-  { key: 'sb_rtn_amt',      label: '반품금액',   width: 100, type: 'num' },
-  { key: 'sb_ccl_amt',      label: '취소금액',   width: 100, type: 'num' },
-  { key: 'sb_gd_dst_amt',   label: '상품할인',   width: 100, type: 'num' },
-  { key: 'sb_dst_amt',      label: '주문할인',   width: 100, type: 'num' },
-  { key: 'cal_real_amt',    label: '매출금액',   width: 120, type: 'num', highlight: true },
-  { key: 'sb_vos_amt',      label: '공급가액',   width: 110, type: 'num' },
-  { key: 'sb_tax_amt',      label: '부가세액',   width: 100, type: 'num' },
-  { key: 'sb_taxf_amt',     label: '면세금액',   width: 100, type: 'num' },
-  { key: 'sb_trd_amt',      label: '절사금액',   width:  90, type: 'num' },
-  { key: 'sb_env_amt',      label: '환경분담금', width: 100, type: 'num' },
-  { key: 'sb_svc_crg_amt',  label: '봉사료',     width: 100, type: 'num' },
-  { key: 'sb_rcb_amt',      label: '결제금액',   width: 120, type: 'num' },
-  { key: 'sb_cash_amt',     label: '현금결제',   width: 110, type: 'num' },
-  { key: 'sb_crt_amt',      label: '카드결제',   width: 110, type: 'num' },
-  { key: 'sb_vcr_amt',      label: '상품권',     width: 100, type: 'num' },
-  { key: 'sb_tick_amt',     label: '미수/선수',  width: 100, type: 'num' },
-  { key: 'sb_pnt_amt',      label: '간편결제',   width: 100, type: 'num' },
-  { key: 'sb_cs_pnt_amt',   label: '고객포인트', width: 100, type: 'num' },
-  { key: 'sb_oln_amt',      label: '온라인',     width:  90, type: 'num' },
-  { key: 'sb_tb_trv_per',   label: '회전율',     width:  90, type: 'num' },
-  { key: 'sb_ccl_cnt',      label: '취소횟수',   width:  80, type: 'num' },
-  { key: 'sb_rtn_cnt',      label: '반품횟수',   width:  80, type: 'num' },
-  { key: 'sb_ord_cnt',      label: '주문총수',   width:  80, type: 'num' },
-  { key: 'sb_shop_cnt',     label: '매장주문',   width:  80, type: 'num' },
-  { key: 'sb_pkg_cnt',      label: '포장수',     width:  80, type: 'num' },
-  { key: 'sb_dlr_cnt',      label: '배달수',     width:  80, type: 'num' },
-  { key: 'sb_cash_rct_cnt', label: '현금영수증수', width: 100, type: 'num' },
-  { key: 'sb_cash_rct_amt', label: '현금영수금액', width: 120, type: 'num' },
-];
-
-/* ─── 탭3: 매장별 매출(일) 컬럼 ─── */
-const COLS_TAB3 = [
-  { key: 's_nm',            label: '본사',       width: 100 },
-  { key: 'shop_nm',         label: '매장명',     width: 120 },
-  { key: 'sb_amt',          label: '총금액',     width: 110, type: 'num' },
-  { key: 'sb_rtn_amt',      label: '반품금액',   width: 100, type: 'num' },
-  { key: 'sb_ccl_amt',      label: '취소금액',   width: 100, type: 'num' },
-  { key: 'sb_gd_dst_amt',   label: '상품할인',   width: 100, type: 'num' },
-  { key: 'sb_dst_amt',      label: '주문할인',   width: 100, type: 'num' },
-  { key: 'cal_real_amt',    label: '매출금액',   width: 120, type: 'num', highlight: true },
-  { key: 'sb_vos_amt',      label: '공급가액',   width: 110, type: 'num' },
-  { key: 'sb_tax_amt',      label: '부가세액',   width: 100, type: 'num' },
-  { key: 'sb_taxf_amt',     label: '면세금액',   width: 100, type: 'num' },
-  { key: 'sb_trd_amt',      label: '절사금액',   width:  90, type: 'num' },
-  { key: 'sb_svc_crg_amt',  label: '봉사료',     width: 100, type: 'num' },
-  { key: 'sb_rcb_amt',      label: '결제금액',   width: 120, type: 'num' },
-  { key: 'sb_cash_amt',     label: '현금결제',   width: 110, type: 'num' },
-  { key: 'sb_crt_amt',      label: '카드결제',   width: 110, type: 'num' },
-  { key: 'sbc_real_amt',    label: 'POS 승인금액', width: 120, type: 'num' },
-  { key: 'sb_cash_rct_amt', label: '현금영수금액', width: 120, type: 'num' },
-  { key: 'sb_vcr_amt',      label: '상품권',     width: 100, type: 'num' },
-  { key: 'sb_tick_amt',     label: '미수/선수',  width: 100, type: 'num' },
-  { key: 'sb_mlt_amt',      label: '식권',       width: 100, type: 'num' },
-  { key: 'sb_etc_amt',      label: '선불카드',   width: 100, type: 'num' },
-  { key: 'sb_oln_amt',      label: '온라인',     width:  90, type: 'num' },
-  { key: 'sb_pnt_amt',      label: '간편결제',   width: 100, type: 'num' },
-  { key: 'sb_cs_pnt_amt',   label: '고객포인트', width: 100, type: 'num' },
-  { key: 'sb_vcr_in_amt',   label: '상품권 판매', width: 110, type: 'num' },
-  { key: 'sb_tick_in_amt',  label: '미수/선수금 입금', width: 120, type: 'num' },
-  { key: 'sb_etc_in_amt',   label: 'PP카드 판매', width: 110, type: 'num' },
-  { key: 'sb_env_amt',      label: '환경분담금', width: 100, type: 'num' },
-  { key: 'sb_tb_trv_per',   label: '회전율',     width:  90, type: 'num' },
-  { key: 'sb_ccl_cnt',      label: '취소횟수',   width:  80, type: 'num' },
-  { key: 'sb_rtn_cnt',      label: '반품횟수',   width:  80, type: 'num' },
-  { key: 'sb_ord_cnt',      label: '주문총수',   width:  80, type: 'num' },
-  { key: 'sb_shop_cnt',     label: '매장주문',   width:  80, type: 'num' },
-  { key: 'sb_pkg_cnt',      label: '포장수',     width:  80, type: 'num' },
-  { key: 'sb_dlr_cnt',      label: '배달수',     width:  80, type: 'num' },
-  { key: 'sb_cash_rct_cnt', label: '현금영수증수', width: 100, type: 'num' },
-  { key: 'sb_to_cash_amt',  label: '마감 현금 시재', width: 120, type: 'num' },
-  { key: 'shop_memo',       label: '매장정보',   width: 130 },
-  { key: 'info',            label: '비고',       width: 130 },
-];
-
-/* ─── 탭4: 일별 합산 매출[브랜드] 컬럼 ─── */
-const COLS_TAB4 = [
-  { key: 'bsn_dt',          label: '영업일',     width: 100, align: 'center', format: dateFmt },
-  { key: 'sb_amt',          label: '총금액',     width: 110, type: 'num' },
-  { key: 'sb_rtn_amt',      label: '반품금액',   width: 100, type: 'num' },
-  { key: 'sb_ccl_amt',      label: '취소금액',   width: 100, type: 'num' },
-  { key: 'sb_gd_dst_amt',   label: '상품할인',   width: 100, type: 'num' },
-  { key: 'sb_dst_amt',      label: '주문할인',   width: 100, type: 'num' },
-  { key: 'cal_real_amt',    label: '매출금액',   width: 120, type: 'num', highlight: true },
-  { key: 'sb_vos_amt',      label: '공급가액',   width: 110, type: 'num' },
-  { key: 'sb_tax_amt',      label: '부가세액',   width: 100, type: 'num' },
-  { key: 'sb_taxf_amt',     label: '면세금액',   width: 100, type: 'num' },
-  { key: 'sb_trd_amt',      label: '절사금액',   width:  90, type: 'num' },
-  { key: 'sb_svc_crg_amt',  label: '봉사료',     width: 100, type: 'num' },
-  { key: 'sb_rcb_amt',      label: '결제금액',   width: 120, type: 'num' },
-  { key: 'sb_cash_amt',     label: '현금결제',   width: 110, type: 'num' },
-  { key: 'sb_crt_amt',      label: '카드결제',   width: 110, type: 'num' },
-  { key: 'sbc_real_amt',    label: 'POS 승인금액', width: 120, type: 'num' },
-  { key: 'sb_cash_rct_amt', label: '현금영수금액', width: 120, type: 'num' },
-  { key: 'sb_vcr_amt',      label: '상품권',     width: 100, type: 'num' },
-  { key: 'sb_tick_amt',     label: '미수/선수',  width: 100, type: 'num' },
-  { key: 'sb_mlt_amt',      label: '식권',       width: 100, type: 'num' },
-  { key: 'sb_etc_amt',      label: '선불카드',   width: 100, type: 'num' },
-  { key: 'sb_oln_amt',      label: '온라인',     width:  90, type: 'num' },
-  { key: 'sb_pnt_amt',      label: '간편결제',   width: 100, type: 'num' },
-  { key: 'sb_cs_pnt_amt',   label: '고객포인트', width: 100, type: 'num' },
-  { key: 'sb_vcr_in_amt',   label: '상품권 판매', width: 110, type: 'num' },
-  { key: 'sb_tick_in_amt',  label: '미수/선수금 입금', width: 120, type: 'num' },
-  { key: 'sb_etc_in_amt',   label: 'PP카드 판매', width: 110, type: 'num' },
-  { key: 'sb_env_amt',      label: '환경분담금', width: 100, type: 'num' },
-  { key: 'sb_tb_trv_per',   label: '회전율',     width:  90, type: 'num' },
-  { key: 'sb_ccl_cnt',      label: '취소횟수',   width:  80, type: 'num' },
-  { key: 'sb_rtn_cnt',      label: '반품횟수',   width:  80, type: 'num' },
-  { key: 'sb_ord_cnt',      label: '주문총수',   width:  80, type: 'num' },
-  { key: 'sb_shop_cnt',     label: '매장주문',   width:  80, type: 'num' },
-  { key: 'sb_pkg_cnt',      label: '포장수',     width:  80, type: 'num' },
-  { key: 'sb_dlr_cnt',      label: '배달수',     width:  80, type: 'num' },
-  { key: 'sb_cash_rct_cnt', label: '현금영수증수', width: 100, type: 'num' },
-  { key: 'sb_to_cash_amt',  label: '마감 현금 시재', width: 120, type: 'num' },
-];
-
-/* ─── 탭 정의 ─── */
-// PB 탭 이름의 값 10개 (d_bsn_mst_shop_tm_term values 순서)
 const TM_VALUES = [['sbt_real_amt', '매출금액'], ['sbt_ord_cnt', '빌수'], ['sbt_vst_cnt', '객수'], ['sbt_ccl_cnt', '취소건수'],
   ['sbt_rcb_amt', '결제금액'], ['sbt_cash_amt', '현금금액'], ['sbt_crt_amt', '카드금액'], ['sbt_etc_amt', '기타금액'],
   ['sbt_ccl_amt', '취소금액'], ['dst_amt', '할인금액']];
 
 const TABS = [
-  { key: 'shop_term',  label: '매장별 매출(기간)',     gridId: 'dw_1' },
-  { key: 'brand_term', label: '본사 매출[브랜드]',     gridId: 'dw_2' },
+  { key: 'shop_term',  label: '매장별 매출(기간)',     dw: 'd_bsn_mst_shop_term' },
+  { key: 'brand_term', label: '본사 매출[브랜드]',     dw: 'd_bsn_mst_s_term' },
   { key: 'shop_tm',    label: '매장별 시간대 매출',     gridId: 'dw_3' },
-  { key: 'shop_daily', label: '매장별 매출(일)',       gridId: 'dw_4' },
-  { key: 'daily_sum',  label: '일별 합산 매출[브랜드]', gridId: 'dw_5' },
+  { key: 'shop_daily', label: '매장별 매출(일)',       dw: 'd_bsn_mst_shop' },
+  { key: 'daily_sum',  label: '일별 합산 매출[브랜드]', dw: 'd_bsn_mst_sum_term' },
 ];
 
-/* ─── 계산 필드 추가 (매출금액 = sb_real_amt - sb_dst_amt) ─── */
-const addCalcFields = (rows) =>
-  rows.map((r) => ({
-    ...r,
-    cal_real_amt: (Number(r.sb_real_amt) || 0) - (Number(r.sb_dst_amt) || 0),
-  }));
+const DWS = TABS.filter((x) => x.dw).map((x) => x.dw);
+/* 날수·회전율·매장수는 더하지 않는다 (PB 에 합계가 있는 칸은 PB 그대로) */
+const NO_SUM = ['day_cnt', 'shop_cnt'];
+
+/* API 칸 이름 → PB 양식 칸 이름 */
+const toPb = (rows) => rows.map((r) => ({
+  ...r, sbd_s_nm: r.s_nm, shop_shop_nm: r.shop_nm, sbm_h_id: r.h_id, sbm_s_id: r.s_id, sbm_shop_id: r.shop_id, sbm_bsn_dt: r.bsn_dt, sbm_info: r.info,
+}));
 
 /* ====================================================================
    메인 컴포넌트
@@ -253,8 +79,8 @@ const BsnMstShopTerm = ({ user, onClose }) => {
   const [searched3, setSearched3] = useState(false);
   const [searched4, setSearched4] = useState(false);
 
-  // 탭4 매장검색어
-  const [shopSearch] = useState('');
+  const [shopSearch, setShopSearch] = useState('');   // PB sle_1 매장정보 검색
+  const specs = usePbSpecs(DWS);
 
   // 매장별 시간대 매출 (PB rb_1 주문시간 / rb_2 결제시간(기본), rb_3 기간합계(기본) / rb_4 일자별)
   const [tmSt, setTmSt] = useState('STS');
@@ -293,14 +119,14 @@ const BsnMstShopTerm = ({ user, onClose }) => {
           setSearched1(true);
           const json = await apiFetch('/api/bsn-mst-shop-term/shop-term', { ...base, shop_id: filters.shop_id });
           if (!json) return;
-          setData1(addCalcFields(json));
+          setData1(toPb(json));
           break;
         }
         case 'brand_term': { // 본사 매출[브랜드]
           setSearched2(true);
           const json = await apiFetch('/api/bsn-mst-shop-term/brand-term', base);
           if (!json) return;
-          setData2(addCalcFields(json));
+          setData2(toPb(json));
           break;
         }
         case 'shop_daily': { // 매장별 매출(일)  — fm_dt만 사용
@@ -311,7 +137,7 @@ const BsnMstShopTerm = ({ user, onClose }) => {
             fm_dt: dates.fromDate,
           });
           if (!json) return;
-          setData3(addCalcFields(json));
+          setData3(toPb(json));
           break;
         }
         case 'daily_sum': { // 일별 합산 매출[브랜드]
@@ -319,7 +145,7 @@ const BsnMstShopTerm = ({ user, onClose }) => {
           const memo = shopSearch.trim() ? `%${shopSearch.trim()}%` : '%%';
           const json = await apiFetch('/api/bsn-mst-shop-term/daily-sum', { ...base, memo });
           if (!json) return;
-          setData4(addCalcFields(json));
+          setData4(toPb(json));
           break;
         }
         default:
@@ -350,13 +176,23 @@ const BsnMstShopTerm = ({ user, onClose }) => {
 
   /* ── 현재 탭 데이터/컬럼/searched ── */
   const tabConfig = {
-    shop_term:  { data: data1, cols: COLS_TAB1, searched: searched1 },
-    brand_term: { data: data2, cols: COLS_TAB2, searched: searched2 },
+    shop_term:  { data: data1, searched: searched1 },
+    brand_term: { data: data2, searched: searched2 },
     shop_tm:    { data: tmData.rows, cols: tmCols, searched: tmSearched },
-    shop_daily: { data: data3, cols: COLS_TAB3, searched: searched3 },
-    daily_sum:  { data: data4, cols: COLS_TAB4, searched: searched4 },
+    shop_daily: { data: data3, searched: searched3 },
+    daily_sum:  { data: data4, searched: searched4 },
   };
   const cur = tabConfig[tabKey];
+  const curDw = TABS[activeTab].dw;
+  const pbData = useMemo(() => ({ dw: curDw, args: {}, rows: cur.data, nested: {} }), [curDw, cur.data]);
+  /* PB ue_filter_all — 매장정보(대문자), '!' 로 시작하면 제외. 기간·일 탭만 */
+  const memoFilter = useMemo(() => {
+    const q = shopSearch.trim();
+    if (!q || !['shop_term', 'shop_daily'].includes(tabKey)) return undefined;
+    const not = q.startsWith('!');
+    const k = (not ? q.slice(1) : q).toUpperCase();
+    return (r) => String(r.shop_memo ?? '').toUpperCase().includes(k) !== not;
+  }, [shopSearch, tabKey]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh',
@@ -378,6 +214,10 @@ const BsnMstShopTerm = ({ user, onClose }) => {
             label="기간"
             hideToDate={tabKey === 'shop_daily'}
           />
+          {['shop_term', 'shop_daily', 'daily_sum'].includes(tabKey) && (
+            <ClearableInput value={shopSearch} onChange={(e) => setShopSearch(e.target.value)} onClear={() => setShopSearch('')}
+              placeholder="매장정보 검색" className="placeholder-faint" style={{ ...INPUT_STYLE, width: 130 }} />
+          )}
           {tabKey === 'shop_tm' && (
             <>
               <span className="filter-label">방식</span>
@@ -411,20 +251,19 @@ const BsnMstShopTerm = ({ user, onClose }) => {
         ))}
       </div>
 
-      {/* ── 그리드 ── */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <DataGrid
-          menuId={MENU_ID}
-          gridId={tabKey === 'shop_tm' ? `dw_3_${tmKind}` : TABS[activeTab].gridId}
-          columns={cur.cols}
-          data={cur.data}
-          showFooter
-          excelName={TABS[activeTab].label}
-          emptyMessage={cur.searched
-            ? '조회 결과가 없습니다.'
-            : '조회 버튼을 눌러 데이터를 조회하세요.'}
-        />
-      </div>
+      {/* ── 표: 시간대 매출은 교차표(DataGrid), 나머지는 PB 양식 ── */}
+      {tabKey === 'shop_tm' ? (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+          <DataGrid menuId={MENU_ID} gridId={`dw_3_${tmKind}`} columns={cur.cols} data={cur.data} showFooter excelName={TABS[activeTab].label}
+            emptyMessage={cur.searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
+        </div>
+      ) : (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
+          {specs[curDw] && cur.searched
+            ? <PbGrid key={curDw} spec={specs[curDw]} data={pbData} filter={memoFilter} noSum={NO_SUM} excelName={TABS[activeTab].label} />
+            : <div style={{ padding: 20, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
+        </div>
+      )}
 
       <LoadingOverlay show={loading} />
       <AlertDialog show={!!alertMsg} message={alertMsg} onClose={() => setAlertMsg('')} />

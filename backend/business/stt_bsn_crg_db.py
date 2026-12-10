@@ -259,6 +259,26 @@ def fetch_crg_odr_st(conn, h_id, s_id, shop_id, fm_dt, to_dt):
 
 
 # ──────────────────────────────────────────────
+# [CCSFG 2026-12-10] PB 탭 기간 분석·일별 분석·온라인 결제 분석 - PB 양식 SQL 그대로 (PbGrid)
+#   신화푸드 회신: 기간분석 '건당 평균' 소계 없음 -> PB footer avg(sbc_real_amt / sbc_gnr_cnt for all).
+#   기간 분석은 웹이 결제 원장(BSN_CRG)을 다시 집계하던 것을 PB 처럼 마감 집계(STT_BSN_CRG)로 (한식사업부 전 매장 한 달 118초 -> 1초 안팎).
+#   모바일은 예전 fetch_crg_term 을 그대로 쓴다.
+# ──────────────────────────────────────────────
+DW_PB = {"term": "d_stt_bsn_crg_term", "day": "d_stt_bsn_crg_day", "online": "d_bsn_crg_online_dtl"}
+
+
+def fetch_pb(conn, kind, h_id, s_id, shop_id, fm_dt, to_dt):
+    from common_db import brand_ids_for_seek
+    from pbdw import pbdw_db
+    dw = DW_PB[kind]
+    rows = []
+    for sid in brand_ids_for_seek(conn, h_id, s_id):   # 기간 분석은 PB 처럼 브랜드 없이도 조회 - 브랜드별로 나눠 키로 찾는다(매장별 줄이라 이어 붙여도 같음)
+        args = {"h_id": h_id, "s_id": sid, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt}
+        rows += pbdw_db.retrieve(conn, dw, args, seek_shops=pbdw_db.seek_shops_for(conn, dw, h_id, sid, shop_id))
+    return {"dw": dw, "args": {"h_id": h_id, "s_id": s_id, "shop_id": shop_id, "fm_dt": fm_dt, "to_dt": to_dt}, "rows": rows, "nested": {}}
+
+
+# ──────────────────────────────────────────────
 # PB 탭 '현금영수증 조회' (d_bsn_crg_cash_rct_rtv) — 2026-10-26, docs/ccsfg-compare-bsn.md #15
 #   PB ue_retrieve: 브랜드 필수, Retrieve(h, s, shop, 시작, 끝). PbGrid 로 그대로 그린다.
 #   식별번호(bc_card_nb)는 고객 휴대폰·사업자 번호 → 가린다(mask_utils.mask_tel, 고객 화면 cs_cash_rct_nb 와 같은 규칙).

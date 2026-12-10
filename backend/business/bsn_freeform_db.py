@@ -71,6 +71,40 @@ MEMO_FIELDS = {
 }
 
 
+# ── 느린 원본 SQL 바꿔 끼우기 (결과 같음) ──
+def _fast_sql():
+    """[2026-12-10 신화푸드 회신: ART·AK 일보 조회 안 됨] 두 양식의 하위 SQL 이 120초를 넘겨 끊겼다.
+      · ART 판매점 수입: 직전 영업일 = MAX(bsn_dt) 를 STT_BSN_GD × SHOP 조인 전체에서 구함 → 매장마다 키로 마지막 1줄만(TOP 1)
+      · AK 카드사별·전표: 인자에 브랜드가 없어 (본사, 브랜드, 매장, 일자) 키를 본사까지만 씀 → 매장의 브랜드를 SHOP 에서 찾아 조건 추가"""
+    import re
+    src = {k: load_spec(k)["retrieve"] for k in ("d_form_busan_art_sub2", "d_form_ak_sub1", "d_form_ak_sub3")}
+    out = {}
+    s, n = re.subn(r"\(\s*select\s+Max\(bsn_dt\).*?BSN_DT\s*<\s*:fm_dt\s*\)", """(select max(m.bsn_dt)
+                          from SHOP s1 with(nolock)
+                         cross apply (select top 1 g1.bsn_dt from STT_BSN_GD g1 with(nolock)
+                                       where g1.h_id = s1.h_id and g1.s_id = s1.s_id and g1.shop_id = s1.shop_id and g1.bsn_dt < :fm_dt
+                                       order by g1.bsn_dt desc) m
+                         where s1.h_id = :h_id and s1.s_id = :s_id
+                           and s1.shop_id = CASE ISNULL(:shop_id, 'ALL') WHEN 'ALL' THEN s1.shop_id ELSE :shop_id END)""",
+                   src["d_form_busan_art_sub2"], flags=re.S | re.I)
+    assert n == 1, "d_form_busan_art_sub2"
+    out["d_form_busan_art_sub2"] = s + "\nOPTION (RECOMPILE)"
+    brand = "(SELECT S2.S_ID FROM SHOP S2 WITH(NOLOCK) WHERE S2.H_ID = :h_id AND S2.SHOP_ID = :shop_id)"
+    s, n = re.subn(r"AND SBM\.SHOP_ID = :shop_id", f"AND SBM.SHOP_ID = :shop_id AND SBM.S_ID IN {brand} AND SHOP.H_ID = :h_id AND SHOP.SHOP_ID = :shop_id",
+                   src["d_form_ak_sub1"])
+    s, n2 = re.subn(r"AND SBC\.SBC_ST = 'SDB'", f"AND SBC.SBC_ST = 'SDB' AND SBC.H_ID = :h_id AND SBC.SHOP_ID = :shop_id AND SBC.S_ID IN {brand}"
+                                               " AND SBC.BSN_DT Between :fm_dt and :to_dt", s)
+    assert n == 7 and n2 == 1, f"d_form_ak_sub1 {n} {n2}"
+    out["d_form_ak_sub1"] = s + "\nOPTION (RECOMPILE)"
+    s, n = re.subn(r"AND SBC\.SHOP_ID = :shop_id", f"AND SBC.SHOP_ID = :shop_id AND SBC.S_ID IN {brand}", src["d_form_ak_sub3"])
+    assert n == 1, "d_form_ak_sub3"
+    out["d_form_ak_sub3"] = s + "\nOPTION (RECOMPILE)"
+    return out
+
+
+pbdw_db.OVERRIDE_SQL.update(_fast_sql())
+
+
 def form_of(tab: int, form_id: str) -> dict:
     lst = FORMS_DAY if tab == 1 else FORMS_TERM
     for f in lst:

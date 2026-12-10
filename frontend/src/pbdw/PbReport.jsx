@@ -15,7 +15,7 @@
  * 클릭: onObjectClick(객체이름, 행번호, dw이름, 줄 자료) — 영업일보의 세부 내역 팝업·메모 입력용, 취소 양식 취소 상세사유(2026-11-26)
  * 사용: BsnFreeform.jsx (영업일보)
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compile, evaluate } from './pbExpr';
 import { pbFormat, pbEditMask } from './pbFormat';
@@ -26,6 +26,10 @@ import { maskRowsForExport } from '../excelMask';
 import { sqlViewOn, openSqlView, openManualShot } from '../sqlView';
 import { openScreenHelp } from '../screenHelp';   // [2026-12-03] 오른쪽 버튼 [❓ 이 화면 설명]
 import AlertDialog from '../AlertDialog';
+import ConfirmDialog from '../ConfirmDialog';
+import useGridConfig from '../useGridConfig';
+import GridHeaderMenu from '../GridHeaderMenu';
+import { useScreen } from '../screenContext';
 import { autoExcelName } from '../excelName';
 import { limitBytes, limitText } from '../inputLimit';
 
@@ -189,7 +193,9 @@ const makeModel = (spec, data, specs) => {
     return v;
   };
 
-  return { spec, data, specs, rows, groups, gkey, get, attr, ctxFor, colTypes, colValues, dddw, lookupDisplay };
+  // [2026-12-10] N-Up: detail 한 칸에 여러 줄(row_in_detail=1,2,…) — 오른쪽 단은 다음 줄 값. 계산식은 PB 가 [0]·[1] 로 적어 둔다
+  const nup = Math.max(1, ...(spec.objects || []).filter((o) => o.band === 'detail').map((o) => Number(o.row_in_detail) || 1));
+  return { spec, data, specs, rows, groups, gkey, get, attr, ctxFor, colTypes, colValues, dddw, lookupDisplay, nup };
 };
 
 /** 밴드 목록 펼치기 → [{band, row, height}] */
@@ -202,7 +208,7 @@ const bandList = (m) => {
     groups.forEach((g) => {
       if (g.header && (i === 0 || gkey(g.level, i) !== gkey(g.level, i - 1))) out.push({ band: `header.${g.level}`, row: i, h: g.header });
     });
-    if (H('detail')) out.push({ band: 'detail', row: i });
+    if (H('detail') && i % m.nup === 0) out.push({ band: 'detail', row: i });
     groups.slice().reverse().forEach((g) => {
       if (g.trailer && (i === rows.length - 1 || gkey(g.level, i) !== gkey(g.level, i + 1))) out.push({ band: `trailer.${g.level}`, row: i, h: g.trailer });
     });
@@ -228,6 +234,18 @@ const reportHeightPBU = (spec, data, specs) => {
   return bandList(m).reduce((s, b) => s + layoutBand(m, b).height, 0);
 };
 
+/** 글자 칸에 내용이 다 들어가는 높이(PBU) — 줄바꿈을 글자 폭으로 계산 (그리기의 lineHeight 1.25 와 같게) */
+function textHeightPBU(m, o, r) {
+  const txt = String(cellText(m, o, r) ?? '');
+  if (!txt) return 0;
+  const fh = Number(m.attr(o, 'font.height', r) || -9);
+  const px = fh < 0 ? (-fh * 4) / 3 : fh / 4;
+  const font = `${Number(m.attr(o, 'font.weight', r) || 400) >= 700 ? 700 : 400} ${px}px ${FONT(o['font.face'])}`;
+  const avail = Math.max(20, PX_X(o.width) - 8);
+  const lines = txt.split(/\r?\n/).reduce((n, l) => n + Math.max(1, Math.ceil((textWidth(l, font) * 1.04) / avail)), 0);
+  return Math.ceil((lines * px * 1.25 + 6) * 4);
+}
+
 /** 밴드 안 객체 배치 → { height, items:[{o, y, h, shift}] }
  *  - autosize 하위 양식이 늘면(줄면) 그 아래 객체를 밀고(slideup 이면 당김), 밀린 하위 양식이 또 늘면 누적
  *  - 그리는 순서: 도형(사각형·타원)을 먼저 깔고 글자·값·하위 양식·선을 위에 (SH 일보의 노란 클릭 칸처럼
@@ -237,15 +255,23 @@ function layoutBand(m, b) {
   const objs = (m.spec.objects || []).filter((o) => o.band === b.band && visibleObj(m, o, b.row));
   const top = (o) => Number(o.type === 'line' ? Math.min(o.y1, o.y2) : o.y) || 0;
   const declH = (o) => (o.type === 'line' ? Math.abs(Number(o.y2) - Number(o.y1)) : Number(o.height) || 0);
-  const grows = objs.filter((o) => o.type === 'report' && o['height.autosize'] === 'yes').map((o) => {
-    const sub = m.specs[subName(m, o)];
-    const real = reportHeightPBU(sub, m.data?.nested?.[o.name], m.specs);
-    return { o, top: top(o), bottom: top(o) + declH(o), delta: real - declH(o), real, shift: 0 };
+  const span = (o) => (o.type === 'line' ? [Math.min(Number(o.x1), Number(o.x2)), Math.max(Number(o.x1), Number(o.x2))]
+    : [Number(o.x) || 0, (Number(o.x) || 0) + (Number(o.width) || 0)]);
+  const beside = (o, g) => { const [a, b2] = span(o); const [c, d] = span(g); return b2 <= c + 4 || a >= d - 4; };   // 가로로 겹치지 않음
+  // [2026-12-10] 좌우 두 단 양식: 늘어난 표와 가로로 겹치지 않는 옆 단은 밀지 않는다. 두 단을 가로지르는 표(전체 너비)와 그 제목·아래만 같이 민다
+  //   (DR 일보 '전년대비' 줄만 아래로 밀려나 상자가 깨지고, BJ 일보 '매출 집계 내역' 표가 갈라지던 것 — 신화푸드 회신)
+  const grows = objs.filter((o) => o['height.autosize'] === 'yes' && (o.type === 'report' || (o.type === 'column' && Number(o.height) > 100))).map((o) => {
+    // [2026-12-10] 글자 칸(height.autosize, 예: DR 일보 특이사항)도 내용만큼 늘린다 — 전에는 칸 높이에서 잘림. 줄어들지는 않음
+    const real = o.type === 'report' ? reportHeightPBU(m.specs[subName(m, o)], m.data?.nested?.[o.name], m.specs)
+      : Math.max(declH(o), textHeightPBU(m, o, b.row));
+    const bottom = top(o) + declH(o);
+    return { o, top: top(o), bottom, delta: real - declH(o), real, shift: 0 };
   }).sort((a, b2) => a.top - b2.top);
   const shiftOf = (o, y) => {
     let s = 0;
     grows.forEach((g) => {
       if (g.o === o || y < g.bottom - 4) return;
+      if (beside(o, g.o) && !objs.some((x) => x !== o && x !== g.o && x.type !== 'text' && top(x) >= g.bottom - 4 && top(x) <= y + 120 && !beside(x, g.o) && !beside(x, o))) return;
       const total = g.shift + g.delta;
       if (total > 0) s = Math.max(s, total);
       else if (o.slideup) s = Math.min(s, total);
@@ -362,7 +388,7 @@ const ObjView = ({ m, it, r, grid, onObjectClick, clickable, sparseHide, bandH }
       </div>
     );
   }
-  const txt = sparseHide ? '' : cellText(m, o, r);
+  const txt = sparseHide ? '' : cellText(m, o, o.type === 'column' && o.row_in_detail ? r + Number(o.row_in_detail) - 1 : r);   // N-Up 오른쪽 단 = 다음 줄
   const align = { 0: 'left', 1: 'right', 2: 'center', 3: 'justify' }[String(m.attr(o, 'alignment', r) ?? '0')] || 'left';
   const bgMode = String(m.attr(o, 'background.mode', r) ?? '1');
   const bg = bgMode === '1' ? null : pbColor(m.attr(o, 'background.color', r));
@@ -539,9 +565,11 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
  *  - onRowClick(row) · selected(row) → 줄 고르기·강조 (PB GetRow) — 엑셀로 내보낼 때는 edit·선택 모두 빠짐
  *  - onCellClick(row, 칸이름) → PB clicked 의 dwo.name 처럼 누른 칸 (2026-10-27, 사용: SuwCret 월별 근태 코드 찍기)
  *  - onCellDblClick(row, 칸이름) → 입력 칸이 아닌 칸 더블클릭 (PB doubleclicked dwo.name, 2026-11-10 사용: DepartmentFixedPickDialog '+'·'-')
+ *  - layout: useGridConfig 결과 — 사용자가 옮긴 순서·숨긴 칸·너비 (2026-12-10, PbGrid 가 넘김). 엑셀도 같은 모양
+ *  - 줄이 많으면 1,000줄씩 이어 그린다(아래로 내리면 저절로). 합계·엑셀은 항상 전체 줄
  *  - 칸 배경·글자색이 PB 계산식(background.color / color 식)이면 줄마다 그 색으로 그린다(고정 색 칸은 전처럼) — 근태 코드 색 등
  */
-const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: rowActionIn, forExport, edit: editIn, onRowClick, selected, onCellClick, onCellDblClick }) => {
+const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: rowActionIn, forExport, edit: editIn, onRowClick, selected, onCellClick, onCellDblClick, layout }) => {
   const rowAction = forExport ? undefined : rowActionIn;   // 엑셀로 내보낼 때는 줄 버튼 칸 없음
   const edit = forExport ? undefined : editIn;
   const m = useMemo(() => makeModel(spec, data, {}), [spec, data]);
@@ -550,6 +578,25 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
   const cols = (spec.objects || [])
     .filter((o) => o.band === 'detail' && (o.type === 'column' || o.type === 'compute') && !hidden.has(o.name) && visibleObj(m, o, 0))
     .sort((a, b) => Number(a.x) - Number(b.x));
+  const userW = {};   // 사용자가 정한 칸 너비(PB 너비와 다를 때만)
+  if (layout) {
+    const pos = new Map(layout.visibleColumns.map((c, i) => [c.key, i]));
+    for (let i = cols.length - 1; i >= 0; i -= 1) if (layout.hiddenCols.has(cols[i].name)) cols.splice(i, 1);
+    cols.sort((a, b) => (pos.get(a.name) ?? 9999) - (pos.get(b.name) ?? 9999));
+    layout.defaultColumns.forEach((c) => { const w = layout.colWidths[c.key]; if (w && Math.abs(w - c.width) > 1) userW[c.key] = w; });
+  }
+  const PAGE = 1000;
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [data]);
+  const moreRef = useRef(null);
+  const shownIdx = forExport || rowIdx.length <= limit ? rowIdx : rowIdx.slice(0, limit);
+  const hasMore = shownIdx.length < rowIdx.length;
+  useEffect(() => {
+    if (!hasMore || !moreRef.current) return undefined;
+    const ob = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setLimit((n) => n + PAGE); }, { rootMargin: '600px' });
+    ob.observe(moreRef.current);
+    return () => ob.disconnect();
+  }, [hasMore, limit]);
   const overlap = (o, c) => Math.max(0, Math.min(Number(o.x) + Number(o.width), Number(c.x) + Number(c.width)) - Math.max(Number(o.x), Number(c.x)));
   // 밴드 높이 밖(y ≥ 높이)에 둔 객체는 PB 에서 안 보임 → 고르지 않음 (예: footer 의 '선택 줄 수' 계산 칸)
   const bandH = (band) => {
@@ -574,7 +621,8 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
   const td = { borderRight: '1px solid #e6e9ef', borderBottom: '1px solid #eef0f4', padding: '3px 6px', whiteSpace: 'pre' };
   const alignOf = (o) => ({ 0: 'left', 1: 'right', 2: 'center' }[String(o.alignment ?? '0')] || 'left');
   // [CCSFG §24] PB 칸 너비는 최소값 — 글자가 넘치면 칸을 넓힘(일시 '2026-10-02 오전 10:05:00' 등). 긴 메모는 상한에서 … + 마우스 올리면 전체
-  const maxW = (c) => Math.max(PX_X(c.width) * 2, 240);
+  const maxW = (c) => userW[c.name] || Math.max(PX_X(c.width) * 2, 240);
+  const minW = (c) => userW[c.name] || PX_X(c.width);
   // 화면 그리드는 거른 행만 — 합계식도 거른 행 기준 (PB Filter 후 sum 과 같음)
   const fm = useMemo(() => (filter ? makeModel(spec, { ...data, rows: rowIdx.map((i) => m.rows[i]), dddw: data?.dddw }, {}) : m), [filter, spec, data, rowIdx, m]);
   // [CCSFG 2026-10-16] PB 가 상품명·판매액 등을 detail 에도 두되 흰 글자(바탕과 같은 색)로 숨기고 그룹 머리줄에만 보이게 한 경우 → 빈칸
@@ -592,16 +640,28 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
   const groupEnds = (k) => tLevels.filter((lv) => k === rowIdx.length - 1 || fm.gkey(lv, k) !== fm.gkey(lv, k + 1));
   return (
     <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, fontFamily: FONT('맑은 고딕') }}>
-      <thead><tr>{cols.map((c, i) => { const h = pick('header', c); return <th key={i} style={{ ...th, minWidth: PX_X(c.width), maxWidth: maxW(c) }}>{h ? cellText(m, h, 0) : ''}</th>; })}{rowAction && <th style={th} />}</tr></thead>
+      <thead><tr>{cols.map((c, i) => {
+        const h = pick('header', c);
+        const hp = layout && !forExport ? layout.getHeaderProps({ key: c.name }) : null;
+        const hc = h?.type === 'text' ? pbColor(fm.attr(h, 'color', 0)) : null;   // PB 제목 글자색 (카카오 정산: 파랑 = PAYS). 흰 글자(어두운 바탕용)·검정은 기본색
+        const hcol = hc && !['#000000', 'rgb(0,0,0)', '#ffffff', 'rgb(255,255,255)'].includes(hc) ? hc : undefined;
+        return (
+          <th key={hp ? c.name : i} {...hp} className={hp ? 'pbg-th' : undefined}
+            style={{ ...th, ...(hcol ? { color: hcol } : {}), minWidth: minW(c), maxWidth: maxW(c), ...(userW[c.name] ? { width: userW[c.name], overflow: 'hidden', textOverflow: 'ellipsis' } : {}) }}>
+            {h ? cellText(m, h, 0) : ''}
+            {hp && <span className="pbg-resize" onMouseDown={(e) => layout.onResizeStart(e, c.name, e.currentTarget.parentElement.offsetWidth)} onClick={(e) => e.stopPropagation()} />}
+          </th>
+        );
+      })}{rowAction && <th style={th} />}</tr></thead>
       <tbody>
-        {rowIdx.map((ri, k) => (
+        {shownIdx.map((ri, k) => (
           <React.Fragment key={k}>
             {groupStarts(k).map((lv) => (
               <tr key={`g${lv}`}>{cols.map((c, i) => {
                 const g = pick(`header.${lv}`, c);
                 const t = g ? cellText(fm, g, k) : '';
                 return <td key={i} title={typeof t === 'string' && t.length > 12 ? t : undefined}
-                  style={{ ...td, background: '#eef4ff', fontWeight: 700, textAlign: g ? alignOf(g) : 'left', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: PX_X(c.width), maxWidth: maxW(c) }}>{t}</td>;
+                  style={{ ...td, background: '#eef4ff', fontWeight: 700, textAlign: g ? alignOf(g) : 'left', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: minW(c), maxWidth: maxW(c) }}>{t}</td>;
               })}{rowAction && <td style={{ ...td, background: '#f7f8fa' }} />}</tr>
             ))}
             <tr onClick={onRowClick && !forExport ? () => onRowClick(fm.rows[k]) : undefined}
@@ -619,7 +679,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                 };
                 const box = { width: '100%', boxSizing: 'border-box', height: 22, fontSize: 12, border: '1px solid #cbd5e1', borderRadius: 2, padding: '0 4px' };
                 const wrap = (child) => (
-                  <td key={i} style={{ ...td, padding: '1px 2px', minWidth: PX_X(c.width), maxWidth: maxW(c), background: '#fffdf2', textAlign: 'center' }}
+                  <td key={i} style={{ ...td, padding: '1px 2px', minWidth: minW(c), maxWidth: maxW(c), background: '#fffdf2', textAlign: 'center' }}
                     onClick={(e) => e.stopPropagation()} onDoubleClick={edit.onDblClick ? () => edit.onDblClick(row, ek) : undefined}>{child}</td>
                 );
                 // 목록 고르기 · 체크 · 날짜 · 시각 (2026-10-26, 사용: SuaCret)
@@ -649,7 +709,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                 }
                 // 글자 칸 더블클릭은 dbl: true 인 칸만 (2026-11-06, 기안 관리 결제방식·기안문서번호 — 다른 화면 글자 칸은 그대로)
                 return (
-                  <td key={i} style={{ ...td, padding: '1px 2px', minWidth: PX_X(c.width), maxWidth: maxW(c), background: '#fffdf2' }}
+                  <td key={i} style={{ ...td, padding: '1px 2px', minWidth: minW(c), maxWidth: maxW(c), background: '#fffdf2' }}
                     onDoubleClick={ec.dbl && edit.onDblClick ? () => edit.onDblClick(row, ek) : undefined}>
                     <input key={`${k}:${v ?? ''}`} defaultValue={v ?? ''} inputMode={ec.num ? 'decimal' : 'text'} type={ec.password ? 'password' : 'text'} autoComplete={ec.password ? 'new-password' : undefined}
                       title={ec.maxBytes ? `${limitText(ec.maxBytes)} 입력할 수 있습니다` : undefined}
@@ -669,7 +729,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
               return <td key={i} title={typeof t === 'string' && t.length > 12 ? t : undefined}
                 onClick={onCellClick && !forExport ? () => onCellClick(fm.rows[k], ckey) : undefined}
                 onDoubleClick={onCellDblClick && !forExport ? () => onCellDblClick(fm.rows[k], ckey) : undefined}
-                style={{ ...td, textAlign: alignOf(c), overflow: 'hidden', textOverflow: 'ellipsis', minWidth: PX_X(c.width), maxWidth: maxW(c),
+                style={{ ...td, textAlign: alignOf(c), overflow: 'hidden', textOverflow: 'ellipsis', minWidth: minW(c), maxWidth: maxW(c),
                   ...(bg ? { background: bg } : {}), ...(fg ? { color: fg } : {}),
                   cursor: (onRowClick || onCellClick) && !forExport ? 'pointer' : undefined }}>{t}</td>;
             })}{rowAction && (
@@ -682,11 +742,12 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                 const g = pick(`trailer.${lv}`, c);
                 const t = g ? cellText(fm, g, k) : '';
                 return <td key={i} title={typeof t === 'string' && t.length > 12 ? t : undefined}
-                  style={{ ...td, background: '#f5f7fb', fontWeight: 700, textAlign: g ? alignOf(g) : 'left', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: PX_X(c.width), maxWidth: maxW(c) }}>{t}</td>;
+                  style={{ ...td, background: '#f5f7fb', fontWeight: 700, textAlign: g ? alignOf(g) : 'left', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: minW(c), maxWidth: maxW(c) }}>{t}</td>;
               })}{rowAction && <td style={{ ...td, background: '#f7f8fa' }} />}</tr>
             ))}
           </React.Fragment>
         ))}
+        {hasMore && <tr ref={moreRef}><td colSpan={cols.length || 1} style={{ ...td, color: '#6b7280', textAlign: 'center' }}>{`${shownIdx.length.toLocaleString()} / ${rowIdx.length.toLocaleString()}줄 — 아래로 내리면 이어서 나옵니다`}</td></tr>}
         {!rowIdx.length && <tr><td colSpan={cols.length || 1} style={{ ...td, color: '#9ca3af', textAlign: 'center', padding: 16 }}>조회 결과가 없습니다.</td></tr>}
       </tbody>
       {/* 맨 아래 합계: summary·footer 밴드 중 높이가 있는 것 (PB 그리드는 footer 에 합계를 두는 경우가 많다) */}
@@ -797,10 +858,33 @@ const CtxMenu = ({ ctx, items }) => (
 // 화면이 이름을 주지 않으면 '메뉴 이름-서브 탭 날짜' (excelName.js, 2026-10-23 사용자 지시)
 const fileNameOf = (name, el) => String(name || autoExcelName(el)).replace(/[\\/:*?"<>|]/g, '_');
 
-/** PB 그리드 (표) + 오른쪽 버튼 [엑셀 전환] */
+/** 칸 배치 저장용 칸 목록 — detail 밴드 칸(이름·제목·PB 너비), 항상 숨긴 칸은 뺌 */
+const layoutCols = (spec) => {
+  const objs = spec?.objects || [];
+  const heads = objs.filter((o) => o.band === 'header' && o.type === 'text');
+  const seen = new Set();
+  return objs.filter((o) => o.band === 'detail' && (o.type === 'column' || o.type === 'compute') && o.name && o.visible !== '0' && !seen.has(o.name) && seen.add(o.name))
+    .sort((a, b) => Number(a.x) - Number(b.x))
+    .map((c) => {
+      const mid = Number(c.x) + Number(c.width) / 2;
+      const h = heads.find((t) => Number(t.x) <= mid && Number(t.x) + Number(t.width) >= mid);
+      const label = h ? (typeof h.text === 'object' ? h.text?.v : h.text) : '';
+      return { key: c.name, label: label || 'No', width: Math.round(PX_X(c.width)) };
+    });
+};
+
+/** PB 그리드 (표) + 오른쪽 버튼 [엑셀 전환] · [화면 구성 저장]·[화면 구성 초기화] (PB m_dw_menu)
+ *  [2026-12-10] 머리줄 끌기 = 칸 순서, 머리줄 오른쪽 끝 끌기 = 너비, 머리줄 오른쪽 버튼 = 칸 숨기기. 저장은 계정·화면·양식마다(SYS_USER_GRID, DataGrid 와 같은 API) */
 export const PbGrid = (props) => {
   const { spec, data, excelMask, excelName } = props;
   const ctx = useCtxMenu();
+  const { screen } = useScreen();
+  const [ask, setAsk] = useState(null);
+  const [note, setNote] = useState({ msg: '', type: 'info' });
+  const onAlert = useCallback((msg, type = 'info') => setNote({ msg, type }), []);
+  const onConfirm = useCallback((msg, onOk) => setAsk({ msg, onOk }), []);
+  const lcols = useMemo(() => layoutCols(spec), [spec]);
+  const grid = useGridConfig(screen, `pb_${spec?.name || ''}`.slice(0, 50), lcols, { onAlert, onConfirm });
   const wrapRef = useRef(null);
   const doExcel = async () => {
     if (!spec || !data?.rows?.length) { ctx.setMsg('엑셀로 바꿀 자료가 없습니다. 먼저 조회하세요.'); return; }
@@ -808,13 +892,17 @@ export const PbGrid = (props) => {
     if (excelMask) {
       try { rows = await maskRowsForExport(rows, excelMask); } catch (e) { ctx.setMsg(e?.message || '개인정보 가리기에 실패했습니다.'); return; }
     }
-    const html = renderToStaticMarkup(<PbGridTable {...props} data={{ ...data, rows }} forExport />);
+    const html = renderToStaticMarkup(<PbGridTable {...props} data={{ ...data, rows }} layout={grid} forExport />);
     htmlTableToExcel(html, fileNameOf(excelName, wrapRef.current));
   };
   return (
     <div ref={wrapRef} style={{ display: 'contents' }} onContextMenu={ctx.onContextMenu}>
-      <PbGridTable {...props} />
-      <CtxMenu ctx={ctx} items={[{ label: '📄 엑셀 전환', onClick: doExcel }]} />
+      <PbGridTable {...props} layout={grid} />
+      <CtxMenu ctx={ctx} items={[{ label: '📄 엑셀 전환', onClick: doExcel },
+        ...(screen ? [{ label: '💾 화면 구성 저장', onClick: grid.saveConfig }, { label: '↺ 화면 구성 초기화', onClick: grid.resetConfig }] : [])]} />
+      <GridHeaderMenu grid={grid} columns={lcols} noFreeze />
+      <AlertDialog show={!!note.msg} message={note.msg} type={note.type} onClose={() => setNote({ msg: '', type: 'info' })} />
+      <ConfirmDialog show={!!ask} message={ask?.msg} onConfirm={() => { const f = ask?.onOk; setAsk(null); f?.(); }} onCancel={() => setAsk(null)} />
     </div>
   );
 };

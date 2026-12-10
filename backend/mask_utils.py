@@ -38,6 +38,9 @@ def mask_tel(v) -> str:
     s = _s(v).strip()
     if not s:
         return ''
+    # [2026-12-10] 이미 가려서 저장된 번호(010****1234 — 카드·현금영수증 승인 값)는 그대로. 숫자만 세면 뒤 4자리까지 또 가려졌다
+    if s.count('*') >= 3:
+        return s
     digits = ''.join(c for c in s if c.isdigit())
     n = len(digits)
     if n == 0:

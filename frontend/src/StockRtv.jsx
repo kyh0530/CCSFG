@@ -35,7 +35,7 @@ const CURRENT_COLUMNS = [
 
 const HISTORY_COLUMNS = [
   { key: 'stk_dt',       label: '날짜',      width: 100, align: 'center', dateFmt: 'YYYY-MM-DD' },
-  { key: 'stk_qty',      label: '재고',      width: 80,  align: 'right', type: 'num' },
+  { key: 'stk_qty',      label: '재고',      width: 80,  align: 'right', type: 'num', noSum: true },   // 날마다 남은 수량 — 더하지 않음
   { key: 'stk_bf_qty',   label: '전일재고',  width: 90,  align: 'right', type: 'num', noSum: true },
   { key: 'stk_bsn_qty',  label: '판매',      width: 80,  align: 'right', type: 'num' },
   { key: 'stk_prs_qty',  label: '구매',      width: 80,  align: 'right', type: 'num' },

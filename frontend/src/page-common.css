@@ -1702,3 +1702,10 @@ button.dash-open-chip.active {
    대시보드(.dash-wrap)는 자체 스크롤 대신 내용 높이대로, 바깥 .dash-scroll 이 스크롤. 화면 맞춤(.dash-wrap-fit, 대리점)은 그대로 */
 .dash-scroll { overflow-y: auto; }
 .dash-scroll > .dash-wrap:not(.dash-wrap-fit) { height: auto; min-height: 100%; box-sizing: border-box; overflow: visible; flex-shrink: 0; }   /* 대시보드가 짧아도 카드는 첫 화면 아래 */
+
+/* ── [2026-12-10] PbGrid 머리줄: 끌어서 칸 순서, 오른쪽 끝 끌어서 너비 (pbdw/PbReport.jsx) ── */
+th.pbg-th { cursor: grab; user-select: none; }
+th.pbg-th.dragging { opacity: 0.5; }
+th.pbg-th.drag-over { box-shadow: inset 0 0 0 2px #00c896; }
+.pbg-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+.pbg-resize:hover { background: #00c896; }

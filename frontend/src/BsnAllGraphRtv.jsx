@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell, ReferenceLine, LabelList,
@@ -10,6 +10,8 @@ import DataGrid from './DataGrid';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
 import MonthPicker from './MonthPicker';
+import { PbGrid } from './pbdw/PbReport';
+import usePbSpecs from './pbdw/usePbSpecs';
 import { apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import './page-common.css';
@@ -29,6 +31,8 @@ import './page-common.css';
  */
 
 const MENU_ID = 'm_bsn_all_graph_rtv';
+const DW_TM = 'd_bsn_all_graph_tm';
+const DWS = [DW_TM];
 const MONTHS = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
 
 const COLORS = [
@@ -83,6 +87,8 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
 
   const [monthData, setMonthData] = useState([]);
   const [tmData, setTmData] = useState([]);
+  const specs = usePbSpecs(DWS);
+  const tmPb = useMemo(() => ({ dw: DW_TM, args: {}, rows: tmData, nested: {} }), [tmData]);
   const [gdmrData, setGdmrData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -291,20 +297,6 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
   /* ═══════════════════════════════════════════
      Tab 2: 시간대별 매출
      ═══════════════════════════════════════════ */
-  const TM_COLUMNS = [
-    { key: 'tm_id',        label: '시간대',   width: 65,  align: 'center',
-      format: (v) => v !== null && v !== undefined ? `${String(v).padStart(2,'0')}시` : '' },
-    { key: 'real_cnt',     label: '건수',     width: 70,  type: 'num' },
-    { key: 'cal_real_amt', label: '실매출',   width: 110, type: 'num' },
-    { key: 'sbt_rcb_amt',  label: '결제금액',   width: 110, type: 'num' },
-    { key: 'sbt_cash_amt', label: '현금',     width: 100, type: 'num' },
-    { key: 'sbt_crt_amt',  label: '카드',     width: 100, type: 'num' },
-    { key: 'sbt_vcr_amt',  label: '상품권',   width: 90,  type: 'num' },
-    { key: 'sbt_pnt_amt',  label: '간편결제', width: 90,  type: 'num' },
-    { key: 'sbt_oln_amt',  label: '온라인',   width: 90,  type: 'num' },
-    { key: 'sbt_vst_cnt',  label: '방문수',   width: 70,  type: 'num' },
-  ];
-
   const renderTab2 = () => {
     if (tmData.length === 0) {
       return <div className="grid-empty">시간대별 매출 데이터가 없습니다.</div>;
@@ -336,15 +328,9 @@ const BsnAllGraphRtv = ({ user, onClose }) => {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <DataGrid
-              menuId={MENU_ID}
-              gridId="dw_2"
-              columns={TM_COLUMNS}
-              data={tmData}
-              excelName={`시간대별매출_${yearMonth}`}
-              showFooter
-            />
+          {/* [2026-12-10 신화푸드 회신] PB 표 그대로 — 매출 금액·건수 비율과 건수 합계 */}
+          <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+            {specs[DW_TM] && <PbGrid spec={specs[DW_TM]} data={tmPb} excelName={`시간대별매출_${yearMonth}`} />}
           </div>
         </div>
       </div>

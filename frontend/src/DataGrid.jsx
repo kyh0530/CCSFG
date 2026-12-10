@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import AlertDialog from './AlertDialog';
 import ConfirmDialog from './ConfirmDialog';
 import useGridConfig from './useGridConfig';
+import GridHeaderMenu from './GridHeaderMenu';
 import InfoTip from './InfoTip';
 import './page-common.css';
 import { limitBytes, limitText } from './inputLimit';
@@ -175,6 +176,16 @@ const CustomDropdownCell = ({ col, value, onChange, onClose }) => {
 
 /* [CCSFG 2026-10-15] 하단 합계 — 비율·단가·평균·번호 칸은 자동 제외 (sumRule.js, CLAUDE.md §26) */
 const isSumCol = (col) => col.type === 'num' && !isNonSumCol(col);
+/* 하단 합계 줄에 값이 나오는 칸인지 — 화면 합계 줄·엑셀 합계 줄·'합계 (N건)' 글자 자리가 같이 쓴다 */
+const hasFooter = (col) => !!col.footerValue || isSumCol(col) || (col.type === 'num' && !col.noSum && !!col.footerType);
+/* 합계 글자(12.5px 굵게)의 대략 너비(px) — 칸보다 길면 글자를 줄여 본문 칸과 어긋나지 않게 (잘림 금지, CLAUDE.md §24) */
+const FOOT_PX = 12.5;
+const footTextW = (s) => [...s].reduce((w, ch) => w + (/[,.\s()]/.test(ch) ? 4 : /[\d-]/.test(ch) ? 7.8 : 12.5), 0);
+const footFit = (s, colW) => {
+  const avail = (colW || 80) - 17;            // 좌우 여백 8+8
+  const w = footTextW(s);
+  return w > avail ? { fontSize: Math.max(8, Math.floor(FOOT_PX * avail / w * 10) / 10) } : null;
+};
 
 /* ── 인라인 편집 셀 ── */
 
@@ -454,9 +465,10 @@ const DataGrid = ({
 }) => {
   const [internalAlertMsg, setInternalAlertMsg] = useState('');
   const [internalConfirm, setInternalConfirm] = useState({ show: false, message: '', onOk: null });
-  const showAlert = useCallback((msg) => {
-    if (onAlert) onAlert(msg);
-    else setInternalAlertMsg(msg);
+  const [internalAlertType, setInternalAlertType] = useState('info');
+  const showAlert = useCallback((msg, type = 'info') => {
+    if (onAlert) onAlert(msg, type);
+    else { setInternalAlertMsg(msg); setInternalAlertType(type); }
   }, [onAlert]);
   const showConfirm = useCallback((msg, onOk) => {
     setInternalConfirm({ show: true, message: msg, onOk });
@@ -554,7 +566,7 @@ const DataGrid = ({
     const sum = {};
     let live = 0;
     if (showFooter) {
-      const numCols = cols.filter(c => (isSumCol(c) || (c.type === 'num' && !c.noSum && c.footerType)));
+      const numCols = cols.filter(c => c.type === 'num' && hasFooter(c));
       const numKeys = numCols.map(c => c.key);
       for (const row of data) {
         if (row[cancelField] !== 'N' && !row._isSubtotal) {
@@ -716,10 +728,9 @@ const DataGrid = ({
     );
     if (showFooter) {
       rows.push(cols.map((col, i) => {
-        if (i === 0) return `합계 (${liveCount}건)`;
+        if (i === 0 && !hasFooter(col)) return `합계 (${liveCount}건)`;
         if (col.footerValue) return col.footerValue(totals, liveCount);
-        if (col.type === 'num') return totals[col.key] || 0;
-        return '';
+        return hasFooter(col) ? (totals[col.key] || 0) : '';   // 비율·단가처럼 더하지 않는 칸은 빈칸(화면과 같게)
       }));
     }
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
@@ -874,12 +885,18 @@ const DataGrid = ({
                 <tr>
                   {cols.map((col, i) => {
                     const freezeS = getFreezeStyle(i);
-                    if (i === 0) {
-                      const col1 = cols[1];
+                    // '합계 (N건)' 글자는 첫 칸. 둘째 칸에 합계가 없을 때만 두 칸에 걸친다
+                    // (2026-12-10 사용자 신고: 둘째 칸이 금액인 표에서 그 합계가 가려짐). 첫 칸 자체가 합계 칸이면 값을 보인다
+                    const labelOn0 = !hasFooter(cols[0]);
+                    const span2 = labelOn0 && cols[1] && !hasFooter(cols[1]);
+                    if (i === 0 && labelOn0) {
+                      const col1 = span2 ? cols[1] : null;
                       const w0 = grid.colWidths[cols[0].key] || cols[0].width;
                       const w1 = col1 ? (grid.colWidths[col1.key] || col1.width) : 0;
+                      const label = `합계 (${liveCount}건)`;
+                      const short = !col1 && footTextW(label) > w0 - 17;   // 좁은 첫 칸(시간대 등)은 '합계'만
                       return (
-                        <td key={col.key} colSpan={col1 ? 2 : 1}
+                        <td key={col.key} colSpan={col1 ? 2 : 1} title={short ? label : undefined}
                           className={`center ${freezeS ? 'frozen-col' : ''}`}
                           style={{
                             width: w0 + w1,
@@ -887,16 +904,18 @@ const DataGrid = ({
                             ...(freezeS || {}),
                             ...(col.headerStyle || {}),
                           }}>
-                          합계 ({liveCount}건)
+                          {short ? '합계' : label}
                         </td>
                       );
                     }
-                    if (i === 1) return null;
+                    if (i === 1 && span2) return null;
+                    const sumText = !col.footerValue && hasFooter(col) ? numFmt(totals[col.key]) : '';
                     return (
                       <td key={col.key}
                         className={`${colAlignCls(col)} ${freezeS ? 'frozen-col' : ''}`}
                         style={{
                           width: grid.colWidths[col.key], minWidth: grid.colWidths[col.key],
+                          ...(sumText ? footFit(String(sumText), grid.colWidths[col.key] || col.width) : null),
                           ...(freezeS || {}),
                           ...(col.headerStyle || {}),
                         }}>
@@ -904,7 +923,7 @@ const DataGrid = ({
                           /* 비율처럼 합산·단순평균이 틀리는 열은 화면이 합계값을 직접 준다.
                              예) 사용률 = 사용 합계 ÷ 발행 합계 (행별 % 를 더하거나 평균 내면 틀림) */
                           ? col.footerValue(totals, liveCount)
-                          : (isSumCol(col) || (col.type === 'num' && !col.noSum && col.footerType)) ? numFmt(totals[col.key]) : ''}
+                          : sumText}
                       </td>
                     );
                   })}
@@ -937,13 +956,13 @@ const DataGrid = ({
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
               </svg>
-              리포트 저장
+              화면 구성 저장
             </div>
             <div className="context-menu-item" onClick={() => { closeContextMenu(); grid.resetConfig(); }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 105.16-10.49L1 10"/>
               </svg>
-              리포트 초기화
+              화면 구성 초기화
             </div>
             <div className="context-menu-divider" />
             <div className="context-menu-item" onClick={() => { closeContextMenu(); openScreenHelp(); }}>❓ 이 화면 설명</div>
@@ -958,63 +977,9 @@ const DataGrid = ({
       )}
 
       {/* ── 헤더 우클릭 메뉴 ── */}
-      {grid.headerMenu && (
-        <>
-          <div className="context-menu-overlay" onClick={grid.closeHeaderMenu} />
-          <div className="context-menu header-col-menu" style={{ left: grid.headerMenu.x, top: grid.headerMenu.y }}>
-            {grid.freezeColKey === grid.headerMenu.colKey ? (
-              <div className="context-menu-item" onClick={() => grid.unfreezeColumn()}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="1" y1="1" x2="23" y2="23"/><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
-                </svg>
-                고정 해제
-              </div>
-            ) : (
-              <div className="context-menu-item" onClick={() => grid.freezeColumn(grid.headerMenu.colKey)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
-                </svg>
-                여기까지 고정
-              </div>
-            )}
-            <div className="context-menu-divider" />
-            <div className="context-menu-item danger" onClick={() => grid.hideColumn(grid.headerMenu.colKey)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="1" y1="1" x2="23" y2="23"/>
-                <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/>
-                <path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/>
-              </svg>
-              이 컬럼 숨기기
-            </div>
-            {grid.hiddenCols.size > 0 && (
-              <>
-                <div className="context-menu-divider" />
-                <div className="context-menu-sub-title">숨겨진 컬럼</div>
-                {[...grid.hiddenCols].map(key => {
-                  const c = columns.find(d => d.key === key);
-                  return c ? (
-                    <div key={key} className="context-menu-item" onClick={() => grid.showColumn(key)}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                      </svg>
-                      {c.label} 표시
-                    </div>
-                  ) : null;
-                })}
-                <div className="context-menu-divider" />
-                <div className="context-menu-item" onClick={grid.showAllColumns}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                  </svg>
-                  전체 컬럼 표시
-                </div>
-              </>
-            )}
-          </div>
-        </>
-      )}
+      <GridHeaderMenu grid={grid} columns={columns} />
 
-      {!onAlert && <AlertDialog show={!!internalAlertMsg} message={internalAlertMsg} onClose={() => setInternalAlertMsg('')} />}
+      {!onAlert && <AlertDialog show={!!internalAlertMsg} message={internalAlertMsg} type={internalAlertType} onClose={() => setInternalAlertMsg('')} />}
       <ConfirmDialog
         show={internalConfirm.show}
         message={internalConfirm.message}

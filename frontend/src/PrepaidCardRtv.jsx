@@ -23,7 +23,7 @@ import AlertDialog from './AlertDialog';
 import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 import ClearableInput, { INPUT_STYLE } from './ClearableInput';
-import { isCcUser as isCcAccount } from './ccUser';
+import { isCcUser as isCcAccount, isCcOwner } from './ccUser';
 
 const MENU_ID = 'PrepaidCardRtv';
 
@@ -113,11 +113,11 @@ const COLS_TAB3 = [
 const COLS_TAB4 = [
   { key: 'shop_shop_nm',    label: '발급매장명',  width: 120 },
   { key: 'pc_ppc_no',       label: '카드번호',    width: 150, align: 'center' },
-  { key: 'pc_ppc_st',       label: '상태',        width: 60,  align: 'center' },
+  { key: 'pc_ppc_st',       label: '상태',        width: 60,  align: 'center', format: (v) => (String(v ?? '').trim() === '' ? '정상' : v) },   // PB 코드표: 빈 값 = 정상
   { key: 'pc_ppc_add_amt',  label: '적립누적액',  width: 100, type: 'num' },
   { key: 'pc_ppc_use_amt',  label: '사용누적액',  width: 100, type: 'num' },
   { key: 'pc_ppc_avb_amt',  label: '가용누적액',  width: 100, type: 'num' },
-  { key: 'pc_ppc_cret_dt',  label: '카드생성일자', width: 100, type: 'date', format: fmtDate },
+  { key: 'pc_ppc_cret_dt',  label: '카드생성일자', width: 145, type: 'date', format: fmtDtm },
   { key: 'live_yn',         label: '사용',        width: 50,  align: 'center' },
   { key: 'pc_ppc_avb_dt',   label: '가용일자',    width: 100, type: 'date', format: fmtDate },
   { key: 'pc_memo',         label: '메모',        width: 150 },
@@ -350,6 +350,8 @@ const PrepaidCardRtv = ({ user, onClose }) => {
   const canPpcard = isCcUser || user?.ppcard_admin_yn === 'Y';
   const isBrandLevel = isCcUser || !['R', 'S', 'U'].includes(user?.ccu_st || '');
   const canRegister = isBrandLevel && canPpcard;
+  // [2026-12-10 신화푸드 회신 '웹에만 보임'] PB 에 없는 탭(선불카드 등록·잔액 조정)은 주인 계정(CC·CCSFG·CUBE)에만
+  const ownerTabs = isCcOwner(user);
 
   /* 원본 데이터 (프론트 필터용) */
   const [rawTab2, setRawTab2] = useState([]);
@@ -1479,7 +1481,7 @@ const PrepaidCardRtv = ({ user, onClose }) => {
       {/* ── 탭 바 ── */}
       <div className="tab-header">
         {/* PB ue_security: 선불카드 관리 권한(ppcard_admin_yn)이 없으면 '매장별 환경 설정' 탭을 숨김 */}
-        {TAB_LIST.filter(t => t.key !== 'config' || canPpcard).map(t => (
+        {TAB_LIST.filter(t => (t.key !== 'config' || canPpcard) && (ownerTabs || !['cret', 'adjust'].includes(t.key))).map(t => (
           <button type="button" key={t.key} className={`tab-btn ${activeTab === t.key ? 'active' : ''}`} onClick={() => handleTabChange(t.key)}>
             {t.label}
           </button>

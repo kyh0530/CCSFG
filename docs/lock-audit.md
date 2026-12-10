@@ -1,6 +1,6 @@
 # 잠금(LOCK)·쿼리 규칙 정적 점검 결과 (자동 생성 — docs/tools/lockaudit.py)
 
-> Python SQL 문자열 1486개 · PB 양식 SQL 316개 · 기본 키는 시스템 카탈로그
+> Python SQL 문자열 1491개 · PB 양식 SQL 345개 · 기본 키는 시스템 카탈로그
 
 ## N6 cp949 로 보낼 수 없는 글자가 든 SQL (그 조회 전체 실패) — 0건
 
@@ -84,12 +84,14 @@
 ## N4 SELECT * — 0건
 
 
-## 참고: PB 양식 SQL NOLOCK 없는 테이블 (pbdw_db.retrieve 가 READ UNCOMMITTED 로 실행) — 9건
+## 참고: PB 양식 SQL NOLOCK 없는 테이블 (pbdw_db.retrieve 가 READ UNCOMMITTED 로 실행) — 11건
 
 | 양식 | 테이블 | 최대 행 수 |
 |---|---|---|
+| d_stt_bsn_crg_sum_all | BSN_MST | 52263137 |
 | d_unierp_if_no1 | GOODS | 1218421 |
 | d_bsn_mst_stb_rpt | stable_minor | 1043 |
+| d_bsn_crg_online_dtl | common | 475 |
 | d_bsn_mst_term_avg_rpt_prt_shinhwa | SUSER_WORK_SKD | 422 |
 | d_goods_rbk_cret_dtl | goods_rbk_cret_dtl | 131 |
 | d_form_his_crg3 | SYS_NUMBER | 31 |

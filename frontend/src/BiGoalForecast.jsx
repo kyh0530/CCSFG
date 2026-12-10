@@ -54,7 +54,7 @@ const BiGoalForecast = ({ user, onClose }) => {
     { key: 'fc_rate', label: '예상 달성률(%)', width: 100, type: 'num', format: pctFmt, footerValue: (t) => (t.target ? pctFmt(t.forecast / t.target * 100) : '') },
     { key: 'gap', label: '예상 − 목표', width: 110, type: 'num' },
     { key: 'need_day', label: '남은 날 하루 필요', width: 115, type: 'num' },
-    { key: 'usual_day', label: '요즘 하루 평균', width: 110, type: 'num' },
+    { key: 'usual_day', label: '요즘 하루 평균', width: 110, type: 'num', sum: true },
     { key: 'prev', label: '지난달 실적', width: 115, type: 'num' },
     { key: 'vs_prev', label: '지난달 대비 예상(%)', width: 120, type: 'num', format: pctFmt, footerValue: (t) => (t.prev ? pctFmt(t.forecast / t.prev * 100) : '') },
   ], []);

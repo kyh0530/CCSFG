@@ -2,7 +2,8 @@
  * IfErpRtv – ERP 연동 자료 조회 (경영관리 > UNIERP I/F · DUZON I/F)  [CCSFG 2026-11-16]
  * PB 원본: w_if_unierp · w_if_duzon (ccBussiness_Etc.pbl) — 두 메뉴가 이 화면을 sys 로 나눠 씀(IfUnierpRtv.jsx · IfDuzonRtv.jsx)
  * API: backend/business/if_erp_router.py (/api/if-erp/list?kind=) · 표 배치 /api/pbdw/specs (PbGrid — PB 칸·순서 그대로)
- *   UNIERP: 매출현황(결제) d_unierp_if_no1 · 근태관리 d_unierp_if_no2 · 영업일보 d_unierp_if_no3
+ *   UNIERP: 매출현황(결제) d_unierp_if_no1 · 근태관리 d_unierp_if_no2
+ *     (영업일보 d_unierp_if_no3 탭은 2026-12-10 뺌 — 신화푸드 회신 '웹에만 영업일보가 나옴'. 서버 kind=unierp3 은 남아 있어 탭 한 줄로 되살릴 수 있다)
  *   DUZON : 출고현황(헤더) d_duzon_if_no1 · 출고현황(디테일) d_duzon_if_no2_j153
  * 조회는 선택된 탭만, 본사만 필수(PB). 기간 처음 7일 전 ~ 오늘, 목록 '사용자 선택·오늘·어제·이번달·지난달'(PB ddlb_term)
  * 표에서 오른쪽 버튼 → 엑셀 전환 (ERP 에 올릴 자료를 엑셀로 받는 용도)
@@ -22,7 +23,6 @@ const SYS = {
   unierp: { title: 'UNIERP I/F', tabs: [
     { key: 'unierp1', label: '매출현황(결제)', dw: 'd_unierp_if_no1' },
     { key: 'unierp2', label: '근태관리', dw: 'd_unierp_if_no2' },
-    { key: 'unierp3', label: '영업일보', dw: 'd_unierp_if_no3' },
   ] },
   duzon: { title: 'DUZON I/F', tabs: [
     { key: 'duzon1', label: '출고현황(헤더)', dw: 'd_duzon_if_no1' },

@@ -164,8 +164,8 @@ const BsnTargetCret = ({ user, onClose }) => {
 
       <div className="tab-header">
         <button type="button" className={`tab-btn ${tab === 'target' ? 'active' : ''}`} onClick={() => setTab('target')}>목표 조회</button>
-        <button type="button" className={`tab-btn ${tab === 'repair' ? 'active' : ''}`} onClick={() => setTab('repair')}>소모품 분석</button>
         {canReg && <button type="button" className={`tab-btn ${tab === 'reg' ? 'active' : ''}`} onClick={() => setTab('reg')}>목표 등록</button>}
+        <button type="button" className={`tab-btn ${tab === 'repair' ? 'active' : ''}`} onClick={() => setTab('repair')}>소모품 분석</button>
       </div>
 
       {canReg && (

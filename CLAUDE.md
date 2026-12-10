@@ -1017,6 +1017,8 @@ CCSFG 매뉴얼은 사이트 안에 함께 배포된다: `frontend/public/manual
 - 새 양식을 붙이면 `docs/tools/pbdw_check.py <이름>` 으로 FMTONLY(컬럼 수 일치)·SHOWPLAN(Seek) 확인 후 완료 보고에 적는다(§22).
 - PB SQL 의 매장 조건 `X.shop_id = CASE ISNULL(:shop_id,'ALL') … END` 는 그대로 두지 말고 `pbdw_db.retrieve(…, seek_shops=common_db.shop_ids_for_seek(…))` 로 매장 목록 IN 으로 바꿔 실행한다(결과 동일, 원장 Seek). 패턴이 없으면 오류가 나므로 바로 알 수 있다.
 - 그리드형(processing=1) DataWindow 는 `PbGrid`(헤더·합계(summary/footer)·정렬·비율 식 그대로, 숨긴 칸 당김, 그룹 머리·꼬리줄, 체크박스 ☑/☐, 줄 버튼 `rowAction`, 입력 칸 `edit`(글자·숫자·목록 options·체크 check·날짜 date·시각 time·줄 조건 when — 2026-10-26)·줄 고르기 `onRowClick`/`selected` — 2026-10-23)로 그린다 — 조회 전용 PB 그리드 화면은 대부분 이것으로 전환된다(예: 방문객 유형 분석).
+- **화면 구성 저장(2026-12-10 신화푸드 회신)**: 표는 DataGrid·PbGrid 모두 칸 옮기기·숨기기·너비 + 오른쪽 버튼 [화면 구성 저장]·[초기화](PB m_dw_menu 이름, 계정·메뉴·표마다 SYS_USER_GRID). 배치 훅은 `useGridConfig.js` 하나, 머리줄 메뉴는 `GridHeaderMenu.jsx`. PbGrid 는 `useScreen()` 의 메뉴ID + `pb_<양식 이름>` 으로 저장하므로 화면은 할 일 없음
+- PbReport 배치: N-Up(`row_in_detail`)·글자 칸 `height.autosize` 지원. 좌우 두 단 양식은 늘어난 표 옆 단을 밀지 않는다(두 단을 가로지르는 표와 그 아래만) — `layoutBand`
 - 교차표(processing=4)는 PbGrid 가 못 그린다 → `pbdw_db.retrieve(…, by_name=True)`(SQL 결과 칸 이름으로 읽기)로 받아 화면 db 모듈에서 펼치고 DataGrid 로 (예: 매장별 매입비율, 매장 선/미수 현황 월별 내역).
 - 개인정보 화면은 `pbdw_db.visible_columns(dw)`(보이는 칸 + 계산식이 쓰는 칸 + 정렬 키)만 응답하고 `mask_utils.mask_customer_cols` 로 가린다(고객관리 화면들).
 - **오른쪽 버튼 메뉴(2026-10-23 사용자 지시)**: 모든 리포트 화면은 우클릭 → [엑셀 전환]이 되어야 한다. DataGrid·PbGrid(보이는 표 모양 그대로)·PbReport([엑셀 전환]·[인쇄])는 자동 — 새 리포트는 이 셋 중 하나로 그린다(직접 그린 표면 자체 메뉴 필수, 예: 월별 분석 달력).
@@ -1081,7 +1083,7 @@ AI 는 운영 DB 에 쓰기를 실행하지 않으므로(절대금지 0) 아래 
 - 판별 규칙 하나: `frontend/src/sumRule.js` `isNonSumCol()` — 칸 제목 우선, 그다음 key
   - 빼는 칸: 비율·단가·평균(제목 `% 율 비율 비중 구성비 단가 평균`, key `_per _pct _rate ratio percent _avg avg_ _uc uprc`), 식별 번호(제목 `번호 순번 순위 순서 No ID 코드 월 년`, key `_no sort_no seq _id mon year`)
   - 단, 제목이 `금액·수량·건수·횟수·…액·객수·인원·시간` 이면 key 와 상관없이 더한다
-- `DataGrid`: `showFooter` 기본 켜짐, `type:'num'` 칸을 위 규칙으로 더함. 화면 지정이 우선 — `sum:true`(강제 합계), `noSum:true`(제외), `footerType:'avg'`(평균), `footerValue(totals, n)`(비율을 합계로 다시 계산, 예: 사용률 = 사용 합 ÷ 발행 합)
+- `DataGrid`: `showFooter` 기본 켜짐, `type:'num'` 칸을 위 규칙으로 더함. 화면 지정이 우선 — `sum:true`(강제 합계), `noSum:true`(제외), `footerType:'avg'`(평균), `footerValue(totals, n)`(비율을 합계로 다시 계산, 예: 사용률 = 사용 합 ÷ 발행 합). '합계 (N건)' 글자는 첫 칸(둘째 칸에 합계가 없을 때만 두 칸) — 합계 칸 판정은 화면·엑셀 모두 `hasFooter` 하나(2026-12-10). 날수·남은 재고·고유 인원처럼 줄끼리 겹치는 값은 규칙이 못 거르므로 화면에서 `noSum:true`
 - `PbGrid`(PB 그리드): PB 원본 합계(summary/footer)는 그대로 두고, **원본 합계가 없는 숫자 칸**은 자동 합계를 같은 줄에 채운다. 계산식 칸 중 `percent(`·나누기(`/`)·`getrow()` 는 제외(`isNonSumExpr`). 합계 줄이 아예 없으면 '합계 (N건)' 줄을 만든다. 그룹 머리줄 값이 있는 칸은 그룹마다 한 번만 더하고, 흰 글자(숨김) 칸은 뺀다. 단위가 섞인 수량·줄마다 반복된 값은 화면에서 `noSum={['객체이름']}` 으로 뺀다(예: 레시피 분석).
 
 ### 규칙
