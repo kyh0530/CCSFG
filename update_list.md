@@ -8,6 +8,29 @@
 
 ## 2026-12-10
 
+### [2026-12-10.07] [CCSFG] DB 상태 — 막힘·오래 걸린 실행 10일 기록
+- **파일**: `backend/db_watch.py`(신규), `backend/main.py`(lifespan), `backend/common_db.py`(`get_db`·`ConnectionPool.spid`), `backend/db_status_router.py`(GET /log), `frontend/src/DbStatus.jsx`([기록 (10일)] 탭), `backend/.env.example`, `CLAUDE.md` §30, `backend/dev_history_data.py`
+- **내용**: 사용자 지시 — 직원이 영업시간에 고객 전체를 찾아 DB 가 막히고 매장이 멈춘 적이 있어, 그런 실행을 남기고 당사자에게 알리려 함.
+  - 웹 서버가 10초마다 시스템 정보(DMV)만 읽는다(CC1 한 번 약 8ms). 막힘 = 다른 작업을 5초 넘게 기다리게 한 맨 앞 세션, 오래 실행 = 30초 넘게 돈 요청(남을 기다린 시간 제외). 아무것도 끊지 않음.
+  - 남기는 것: 시작·끝·걸린 시간, 기다린 수·PC, 막힌 표, PC 이름·IP, SQL 과 그 안의 매장. 웹이면 아이디·주소까지. 전화번호와 고객 검색어는 가림. 예전 프로그램은 DB 계정이 같아 사람 이름은 안 나옴.
+  - 저장 `backend/logs/db_watch/날짜.jsonl`, 오늘 포함 10일치만(센터 DB 에 쓰지 않음). 줄을 누르면 자세히 + [알림 글 복사].
+  - 센터 = `WEBCC_DB_WATCH_CC`, 비우면 `WEBCC_CCSFG_CC_ID`, 그것도 비면 CC1. 끄기 `WEBCC_DB_WATCH=N`.
+  - 확인: 신규 서버에서 우리 접속끼리 만든 막힘·긴 계산이 각각 한 건으로 시작~끝 기록됨.
+
+### [2026-12-10.06] [CCSFG] DB 상태 — 세션 [끊기] (일반 사용자 접속만)
+- **파일**: `backend/db_status_db.py`(`_judge`·`kill_session`), `backend/db_status_router.py`(POST /kill), `frontend/src/DbStatus.jsx`, `CLAUDE.md` §30, `backend/dev_history_data.py`
+- **내용**: 사용자 지시 — 막힘 사슬(막는 세션)과 '10초 넘게 열린 트랜잭션'에서 KILL. 서버 작업 등 중요한 작업은 제외. 주인 계정(CC·CCSFG·CUBE)만.
+  - 끊을 수 있는 것: 프로그램 이름이 없는 접속(포스·예전 프로그램)과 CCSFG-WEB. 나머지(SQLAgent·SSMS·연결 서버·Python·PHP 등)는 보호.
+  - 그중에서도 보호: 윈도우 계정·DB 서버에서 직접 실행 / 백업·복원·인덱스·구조 변경 / 저장 프로시저 실행 중(마감·집계) / 쓴 양 50MB 초과(되돌리기 오래 걸림) / 되돌리는 중 / 다른 세션에 막혀 있는 중간 세션(맨 앞을 끊어야 풀림).
+  - 끊기 직전에 서버가 세션 번호 + 접속 시각으로 같은 접속인지, 지금도 막거나 10초 넘게 열려 있는지 다시 확인. 누가 무엇을 끊었는지 `backend/logs/db_kill.jsonl`.
+
+### [2026-12-10.05] [CCSFG] 인건비 분석 › 전체 인건비 조회가 오래 걸림
+- **파일**: `backend/suser_work/suser_salary_pb_db.py`
+- **내용**: 사용자 신고. 원인: PB SQL(d_suser_salary_rtv_all_ff) 10개 부분 중 운용인원 부분이 직원 1만여 명마다 근태(SUSER_WORK 500만 줄)를 한 번씩 찾아, DB 메모리에 없는 첫 조회 때 그 부분만 101초(다시 조회하면 0.4초). 실행 계획은 모두 Seek 라 점검 도구로는 보이지 않았음.
+  - 그 달 근태를 기존 인덱스 IX_SUSER_WORK_SUW_SHOP (본사, 파견 매장, 일자)로 한 번만 읽고, 급여·근무 형태·직종 목록과 서버에서 합쳐 원본 SQL 의 급여·운용인원 부분을 대신함. 나머지 계산식은 PB 그대로. 인덱스가 없는 서버는 원본 SQL.
+  - 확인: 원본과 145매장 전 칸 비교 — 2021-03·2022-10(5~20일)·2022-12·2023-01·2026-12 다른 값 0. 조회 0.9~2.7초.
+  - 참고: 신화 급여 자료(SUSER_SALARY)는 2023-01 이 마지막, 최근 근태는 한 달 수십 건이라 인건비·운용인원은 0 에 가깝게 나옴.
+
 ### [2026-12-10.04] [CCSFG] 인건비 분석 — 구분 이름 한 번만·구분 선·요일 (PB 표 모양)
 - **파일**: `frontend/src/pbdw/PbReport.jsx`(PbGrid), `frontend/src/SuserSalaryRtv.jsx`, `backend/pbdw/srd_parser.py`·`srd_bundle.py`, 매뉴얼 `m_suser_salary_rtv.html`, `backend/manual_history_data.py`
 - **내용**: 사용자 지시(PB 화면 비교). 웹은 '매출액'·'인건비율' 등이 줄마다 반복돼 보기 어려웠음. PB 양식(d_suser_salary_rtv)의 sparse(같은 값 한 번만)·글자 없는 그룹 꼬리(노란 띠)·제목 두 줄(날짜/요일, 토 파랑·일 빨강)을 PbGrid 가 그리게 함. '구 분' 제목은 PB foreground 글자라 `headMerge` 로.

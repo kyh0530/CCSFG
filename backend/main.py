@@ -66,7 +66,10 @@ from weather_router import router as weather_router #날씨
 async def lifespan(app: FastAPI):
     from ai.brief import brief_push   # AI 매출 브리핑 알림 시각 확인 (1분마다, .env WEBCC_BRIEF_PUSH=N 이면 끔)
     brief_push.start()
+    import db_watch   # [CCSFG 2026-12-10] 막힘·오래 걸린 실행 10일 기록 (10초마다, .env WEBCC_DB_WATCH=N 이면 끔)
+    db_watch.start()
     yield
+    db_watch.stop()
     brief_push.stop()
     shutdown_pool()
 

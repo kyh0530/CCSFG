@@ -14,11 +14,21 @@ PB 원본: w_suser_salary_rtv (ccsuser_work.pbl, 제목 '인건비분석')
 - 전체 인건비의 브랜드·매장 거르기(PB 화면 거르기)를 서버에서 한다 — 매장 계정이 다른 매장 자료를 받지 않게 (결과 같음)
 
 DB 부하 (CLAUDE.md §22): pbdw_check — d_suser_salary_rtv 는 SYS_NUMBER(1~31 숫자 표)만 훑음(작은 표, PB 동일) · all_ff 는 Seek
+- [2026-12-10 전체 인건비가 오래 걸림] all_ff 의 급여·운용인원 부분은 본사 직원 1만여 명마다 근태(SUSER_WORK 500만 줄)를 한 번씩 찾아,
+  한동안 안 읽은 달은 디스크 읽기만 100초가 넘었다(실행 계획은 모두 Seek 라 perfaudit 로는 안 보임).
+  → 그 달 근태를 IX_SUSER_WORK_SUW_SHOP (본사, 파견 매장, 일자) 로 한 번만 읽어 매장별 값을 먼저 구하고(_work_sums),
+    원본 SQL 의 그 두 부분을 구한 값(VALUES)으로 바꿔 끼운다. 나머지 계산식은 PB 그대로. 인덱스가 없는 서버는 원본 SQL 로 조회.
 """
+
+import calendar
+import re
+from datetime import datetime
+from decimal import Decimal
 
 import pyodbc
 
 from pbdw.pbdw_db import retrieve
+from pbdw.srd_parser import load_spec
 
 DW_DETAIL = "d_suser_salary_rtv"
 DW_ALL = "d_suser_salary_rtv_all_ff"
@@ -102,9 +112,99 @@ def fetch_detail(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm
     return {"dw": DW_DETAIL, "args": args, "rows": rows, "nested": {}}
 
 
+# ── 전체 인건비: 그 달 근태를 한 번만 읽기 ──
+# 파견 매장 값 = 본사 매장 · 빈 값 · NULL (2026-12-10 CC1 확인: 그 밖에는 없어진 시험 매장 SSTEST 2줄뿐)
+_WORK = """(SELECT W.S_ID, W.SHOP_ID, W.SUSER_ID, W.SUWS_ID, COUNT(*) AS N
+              FROM (SELECT SHOP_ID AS V FROM SHOP WITH(NOLOCK) WHERE H_ID = ? UNION SELECT '') K
+             CROSS APPLY (SELECT S_ID, SHOP_ID, SUSER_ID, ISNULL(SUWS_ID, '') AS SUWS_ID
+                            FROM SUSER_WORK WITH(NOLOCK, INDEX(IX_SUSER_WORK_SUW_SHOP), FORCESEEK)
+                           WHERE H_ID = ? AND SUW_SHOP_ID = K.V AND SUW_DT BETWEEN ? AND ?) W
+             GROUP BY W.S_ID, W.SHOP_ID, W.SUSER_ID, W.SUWS_ID
+             UNION ALL
+            SELECT S_ID, SHOP_ID, SUSER_ID, ISNULL(SUWS_ID, ''), COUNT(*)
+              FROM SUSER_WORK WITH(NOLOCK, INDEX(IX_SUSER_WORK_SUW_SHOP), FORCESEEK)
+             WHERE H_ID = ? AND SUW_SHOP_ID IS NULL AND SUW_DT BETWEEN ? AND ?
+             GROUP BY S_ID, SHOP_ID, SUSER_ID, ISNULL(SUWS_ID, ''))"""
+_SQL_WORK = f"""
+SELECT W.S_ID, W.SHOP_ID, W.SUWS_ID, U.IF_ID, ISNULL(U.SUSER_ATTB_ID1, '') AS ATTB,
+       CASE WHEN U.LIVE_YN = 'Y' OR (U.LIVE_YN = 'N' AND DATEADD(MONTH, 1, ISNULL(U.SUSER_TO_DT, '2099-12-31')) >= ?) THEN 1 ELSE 0 END AS PAY_OK, W.N
+  FROM {_WORK} W
+  JOIN SUSER U WITH(NOLOCK) ON U.H_ID = ? AND U.S_ID = W.S_ID AND U.SHOP_ID = W.SHOP_ID AND U.SUSER_ID = W.SUSER_ID
+OPTION (RECOMPILE)"""
+
+
+def _all_sql() -> tuple:
+    """PB SQL 을 (앞, 부분 10개, 뒤) 로 나눈다 - 부분 2 = 급여(SS_AMT), 5 = 운용인원(WORK_HALL_CNT)"""
+    sql = load_spec(DW_ALL)["retrieve"]
+    i = re.search(r"SUBSIDIARY WITH\(NOLOCK\),\s*\(", sql).end()
+    j = sql.rindex(") AS M")
+    parts = re.split(r"\n\s*UNION ALL\s*\n", sql[i:j])
+    assert len(parts) == 10 and "AS SS_AMT" in parts[2] and "SUW_DT BETWEEN" in parts[5] and "AS WORK_HALL_CNT" in parts[5], "d_suser_salary_rtv_all_ff 구조가 바뀜"
+    return sql[:i], parts, sql[j:]
+
+
+_ALL = _all_sql()
+
+
+def _work_sums(conn, h_id: str, fm_dt: str, to_dt: str):
+    """매장별 (급여, 홀, 주방) - {(s_id, shop_id): [급여, 홀, 주방]}. 인덱스가 없는 서버면 None"""
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM sys.indexes WITH(NOLOCK) WHERE object_id = OBJECT_ID('dbo.SUSER_WORK') AND name = 'IX_SUSER_WORK_SUW_SHOP' AND is_disabled = 0")
+    if not cur.fetchone():
+        return None
+    f, t = datetime.strptime(fm_dt, "%Y-%m-%d"), datetime.strptime(to_dt, "%Y-%m-%d")
+    first = f.replace(day=1)
+    month_days, days = calendar.monthrange(f.year, f.month)[1], t.day - f.day + 1
+    key = lambda v: str(v or "").rstrip().upper()   # noqa: E731  (DB 비교와 같게: 대소문자·뒤 빈칸 무시)
+    # 급여·근무 형태·직종은 작은 목록으로 받아 여기서 합친다 - 한 SQL 로 조인하면 달에 따라 DB 가 나쁜 계획을 골라 16초가 걸렸다
+    cur.execute("SELECT SUSER_ID, SUM(ISNULL(SUS_STT_AMT, 0)) FROM SUSER_SALARY WITH(NOLOCK) WHERE H_ID = ? AND SUS_DT = ? AND SUS_NO = 100 GROUP BY SUSER_ID",
+                h_id, first)
+    pay = {key(r[0]): Decimal(r[1] or 0) for r in cur.fetchall()}
+    cur.execute("SELECT S_ID, SUWS_ID, SUWS_ST, ISNULL(SUWS_PAY_YN, 'Y'), SUWS_WORK_DAY FROM SUSER_WORK_SKD WITH(NOLOCK) WHERE H_ID = ? AND SHOP_ID = 'ALL'", h_id)
+    skd = {(key(s), key(w)): (st == "D", py == "Y", wd) for s, w, st, py, wd in cur.fetchall()}
+    cur.execute("""SELECT CMN_ID, INFO FROM COMMON WITH(NOLOCK) WHERE H_ID = ? AND S_ID = 'ALL' AND SHOP_ID = 'ALL'
+                      AND CMNM_ID = 'SUSER_ATTB1' AND INFO IN ('SALARY_14', 'SALARY_15')""", h_id)
+    attb = {}
+    for c, info in cur.fetchall():
+        attb.setdefault(key(c), []).append(1 if info == "SALARY_14" else 2)
+    out = {}
+    cur.execute(_SQL_WORK, (t, h_id, h_id, f, t, h_id, f, t, h_id))
+    for s, sh, suws, if_id, at, pay_ok, n in cur.fetchall():
+        k = skd.get((key(s), key(suws)))
+        v = out.setdefault((s, sh), [Decimal(0), Decimal(0), Decimal(0)])
+        if pay_ok and if_id is not None and key(if_id) in pay:   # PB 3번째 부분: 근태 1건마다 급여 / 그 달 날수 x 인정일수
+            wd = 1 if k is None else 0 if k[0] else 1 if k[1] else (k[2] or 0)
+            v[0] += n * pay[key(if_id)] / month_days * wd
+        for pos in attb.get(key(at), ()):                        # PB 6번째 부분: 홀 SALARY_14 · 주방 SALARY_15 근무 일수 합 / 조회 날수
+            wd = 1 if k is None else 0 if k[0] else (1 if k[2] is None else k[2])
+            v[pos] += Decimal(n) * wd / days
+    return out
+
+
+def _retrieve_all(conn, args: dict) -> list:
+    sums = _work_sums(conn, args["h_id"], args["fm_dt"], args["to_dt"])
+    if sums is None:
+        return retrieve(conn, DW_ALL, args)
+    head, parts, tail = _ALL
+    parts = [x for i, x in enumerate(parts) if i not in (2, 5)]
+    a, ty = dict(args), {}
+    vals = []
+    for i, ((s, sh), v) in enumerate(sorted((k, v) for k, v in sums.items() if any(v))):
+        a.update({f"vs{i}": s, f"vh{i}": sh})
+        ty.update({f"vs{i}": "string", f"vh{i}": "string"})
+        # 값은 DB 가 준 숫자라 그대로 적는다 (인자 2,100개 한도)
+        vals.append(f"(:vs{i}, :vh{i}, " + ", ".join(f"CONVERT(DECIMAL(28, 10), {float(x):.10f})" for x in v) + ")")
+    if vals:
+        parts.append(f"""SELECT SHOP.H_ID, SHOP.S_ID, SHOP.SHOP_ID, SHOP.SORT_NO, SHOP_NM, 0, 0, V.PAY, 0, 0, V.HALL, V.BACK, 0, 0, 0, 0, 0, 0, 0
+          FROM SHOP WITH(NOLOCK) JOIN (VALUES {", ".join(vals)}) AS V(S_ID, SHOP_ID, PAY, HALL, BACK)
+            ON SHOP.S_ID = V.S_ID AND SHOP.SHOP_ID = V.SHOP_ID
+         WHERE SHOP.H_ID = :h_id AND SHOP.LIVE_YN = 'Y'""")
+    return retrieve(conn, DW_ALL, a, sql=head + "\n UNION ALL \n".join(parts) + tail, arg_types=ty)
+
+
 def fetch_all(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, fm_dt: str, to_dt: str) -> dict:
     args = {"h_id": h_id, "fm_dt": fm_dt, "to_dt": to_dt}
-    rows = retrieve(conn, DW_ALL, args)
+    rows = _retrieve_all(conn, args)
     if s_id:   # PB dw_6.ue_filter — 위쪽 브랜드·매장
         rows = [r for r in rows if str(r.get("s_id") or "").strip() == s_id]
     if shop_id and shop_id != "ALL":

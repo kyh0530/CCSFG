@@ -551,6 +551,10 @@ class ConnectionPool:
         self._pool = queue.Queue(maxsize=max_size)
         self._size = 0
         self._lock = threading.Lock()
+        self._spids = {}   # id(conn) -> SQL Server 세션 번호 (db_watch 가 막힘 기록에 웹 사용자를 적을 때)
+
+    def spid(self, conn):
+        return self._spids.get(id(conn))
 
     def _create_conn(self) -> pyodbc.Connection:
         conn = get_conn(self._conn_str, self._timeout)
@@ -562,6 +566,7 @@ class ConnectionPool:
             cur = conn.cursor()
             cur.execute(f"SET LOCK_TIMEOUT {_lock_timeout_ms()}")
             cur.execute("SET DEADLOCK_PRIORITY LOW")
+            self._spids[id(conn)] = cur.execute("SELECT @@SPID").fetchone()[0]
             cur.close()
         except Exception as e:   # 설정 실패가 연결을 막지 않게
             logger.warning(f"[db] 잠금 설정 실패 (계속 진행): {e}")
@@ -746,10 +751,13 @@ def get_db(request: Request) -> Generator:
     # [CCSFG] CC 계정의 조회(GET) 요청만 실행 SQL 을 기록 → 화면 오른쪽 버튼 [SQL 보기] (sql_view.py). 그 외 요청은 None
     from sql_view import start_recording
     rec = start_recording(request)
+    import db_watch   # [CCSFG 2026-12-10] 이 세션을 지금 누가 쓰는지 (막힘·오래 걸린 실행 기록용, 메모리에만)
+    who = db_watch.note(pool._conn_str, pool.spid(conn), request)
     try:
         conn.timeout = QUERY_TIMEOUT  # 쿼리 실행 타임아웃 (초과 시 자동 취소)
         yield conn if rec is None else rec.wrap(conn)
     finally:
+        db_watch.forget(who)
         if rec is not None:
             rec.finish()
         try:

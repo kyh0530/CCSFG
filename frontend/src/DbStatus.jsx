@@ -5,16 +5,20 @@
  *  - 위: 센터 고르기(CC1·신규 서버 등 연결 문자열이 있는 것) · [새로고침] · 30초마다 자동
  *  - [지금 상태] 막힘 사슬 · 오래 열린 트랜잭션 · 프로그램별 접속 · 고객 표 잠금 통계 · 잠금 대기 많은 표 (시스템 정보만 읽어 가벼움)
  *  - [예약 작업] SQL Agent 작업 마지막 결과·다음 실행 · 예약 작업 기록(TRACKING_SP, 본사 작업 줄) — 누를 때만 불러옴
+ *  - [기록 (10일)] (2026-12-10 사용자 지시) 막힘·오래 걸린 실행 — 웹 서버가 10초마다 살펴 남긴 것(backend/db_watch.py). 줄을 누르면 자세히 + [알림 글 복사]
  *  - 줄을 누르면 아래에 그 세션의 SQL
+ *  - [끊기] (2026-12-10 사용자 지시): 막힘 사슬의 막는 세션 · 오래 열린 트랜잭션. 포스·예전 프로그램·이 웹 같은 일반 사용자 접속만,
+ *    예약 작업·SSMS·서버 작업·프로시저 실행 중·많이 쓴 세션은 '보호'(마우스를 올리면 이유). 판단은 서버(db_status_db._judge)가 하고 끊기 직전에 다시 확인, logs/db_kill.jsonl 기록
  * 웹 연결은 프로그램 이름 'CCSFG-WEB' (common_db.get_conn) — 막는 쪽이 웹인지 바로 보인다
  * API: backend/db_status_router.py (/api/db-status, 주인 계정 아니면 403)
  * 표는 기록·목록이라 합계 줄 없음(행끼리 더하는 의미 없음, §26 예외)
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import LoadingOverlay from './LoadingOverlay';
 import AlertDialog from './AlertDialog';
+import ConfirmDialog from './ConfirmDialog';
 import DataGrid from './DataGrid';
-import { useAbort } from './fetchUtils';
+import { useAbort, apiFetchRaw } from './fetchUtils';
 import { numFmt } from './formatUtils';
 
 const MENU_ID = 'ccsfg_db_status';
@@ -80,6 +84,34 @@ const COLS_TRACK = [
   { key: 'TSP_DT', label: '기준일', width: 140, align: 'center' },
 ];
 
+const COLS_LOG = [
+  { key: 'begin', label: '시작', width: 160, align: 'center' },
+  { key: 'kind', label: '구분', width: 75, align: 'center', cellStyle: (r) => ({ color: r.kind === '막힘' ? '#dc2626' : '#b45309', fontWeight: 700 }) },
+  { key: 'sec_txt', label: '걸린 시간', width: 85, align: 'right' },
+  { key: 'waiters', label: '기다린 수', width: 72, type: 'num', noSum: true },
+  { key: 'who_kind', label: '실행한 곳', width: 125 },
+  { key: 'who', label: '사용자·PC', width: 170 },
+  { key: 'ip', label: 'IP', width: 110 },
+  { key: 'shop_txt', label: '매장(조건)', width: 130 },
+  { key: 'what', label: '무엇을', width: 260 },
+  { key: 'locked', label: '막힌 표', width: 130 },
+  { key: 'state', label: '상태', width: 70, align: 'center', cellStyle: (r) => (r.state === '진행 중' ? { color: '#dc2626', fontWeight: 700 } : undefined) },
+  { key: 'cc_id', label: '센터', width: 60, align: 'center' },
+];
+const fmtLen = (s) => { const n = Number(s || 0); return n < 60 ? `${n}초` : n < 3600 ? `${Math.floor(n / 60)}분 ${n % 60}초` : `${Math.floor(n / 3600)}시간 ${Math.floor((n % 3600) / 60)}분`; };
+const logRow = (r) => ({
+  ...r, sec_txt: fmtLen(r.sec),
+  who: r.user ? `${r.user}${r.user_nm ? ` (${r.user_nm})` : ''}` : (r.host || '-'),
+  shop_txt: r.shop_nm || r.shop_id || '',
+  what: r.path || r.proc || r.tables || r.command || '',
+});
+/* 그 PC 를 쓰는 사람에게 보낼 글 */
+const noticeText = (r) => [
+  `${r.begin.slice(0, 16)}에 ${r.user ? `${r.who} 계정` : `PC ${r.host || '-'}`}${r.shop_nm ? ` (${r.shop_nm})` : ''}에서 실행한 작업이 ${fmtLen(r.sec)} 동안 이어졌습니다.`,
+  r.waiters > 0 ? `그동안 다른 작업 ${r.waiters}건이 기다려 매장 포스나 프로그램이 느려지거나 멈췄을 수 있습니다.` : '이런 작업이 길어지면 매장 포스가 느려질 수 있습니다.',
+  '영업시간에는 전체를 한꺼번에 조회하지 마시고 매장이나 기간, 찾을 조건을 좁혀서 조회해 주세요. 전체 자료가 필요하면 영업이 끝난 뒤에 부탁드립니다.',
+].join('\n');
+
 const Card = ({ label, value, sub, color = '#184221', warn }) => (
   <div style={{ background: '#fff', border: '1px solid rgba(0,0,0,.06)', borderRadius: 10, padding: '10px 12px', position: 'relative', minWidth: 0 }}>
     <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, borderRadius: '10px 10px 0 0', background: warn ? '#dc2626' : color }} />
@@ -107,8 +139,16 @@ const DbStatus = ({ onClose }) => {
   const [at, setAt] = useState('');
   const [sel, setSel] = useState(null);       // 줄을 누르면 SQL 보기
   const [loading, setLoading] = useState(false);
-  const [alertMsg, setAlertMsg] = useState('');
+  const [alertMsg, setAlertMsgRaw] = useState('');
+  const [alertType, setAlertType] = useState('error');
+  const setAlertMsg = useCallback((m, t = 'error') => { setAlertMsgRaw(m); setAlertType(t); }, []);
+  const [ask, setAsk] = useState(null);       // 끊기 확인 { sid, login_time, message }
   const busy = useRef(false);
+  const logAbort = useAbort();
+  const [logs, setLogs] = useState(null);
+  const [logFlt, setLogFlt] = useState({ day: '', kind: '', who: '' });
+  const [logSel, setLogSel] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/db-status/servers').then((d) => {
@@ -141,6 +181,23 @@ const DbStatus = ({ onClose }) => {
     } finally { setLoading(false); }
   }, [cc, jobsAbort]);
 
+  const loadLog = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await logAbort.apiFetch('/api/db-status/log');
+      if (d) { setLogs({ ...d, rows: (d.rows || []).map(logRow) }); setLogSel(null); }
+    } catch (e) {
+      setAlertMsg('기록 조회 오류: ' + e.message);
+    } finally { setLoading(false); }
+  }, [logAbort, setAlertMsg]);
+  useEffect(() => { if (tab === 'log') loadLog(); }, [tab]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const logRows = useMemo(() => (logs?.rows || []).filter((r) => (!logFlt.day || r.begin.startsWith(logFlt.day)) && (!logFlt.kind || r.kind === logFlt.kind) && (!logFlt.who || r.who_kind === logFlt.who)), [logs, logFlt]);
+  const logDays = useMemo(() => [...new Set((logs?.rows || []).map((r) => r.begin.slice(0, 10)))], [logs]);
+  const copyNotice = async () => {
+    try { await navigator.clipboard.writeText(noticeText(logSel)); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { setAlertMsg('복사하지 못했습니다. 글을 마우스로 끌어 복사해 주세요.', 'warning'); }
+  };
+
   useEffect(() => { setSum(null); setJobs(null); setSel(null); if (cc) loadNow(); }, [cc]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tab === 'jobs' && !jobs && cc) loadJobs(); }, [tab, cc, jobs]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -148,6 +205,36 @@ const DbStatus = ({ onClose }) => {
     const t = setInterval(() => { if (tab === 'now') loadNow(true); }, 30000);
     return () => clearInterval(t);
   }, [auto, tab, loadNow]);
+
+  /* ── 세션 끊기 ── */
+  const askKill = useCallback((r) => {
+    const blk = r.block_sid !== undefined;
+    const prog = (blk ? r.block_program : r.program) || '포스·예전 프로그램';
+    const idle = !blk && !Number(r.log_kb) && !Number(r.locks);
+    setAsk({
+      sid: r.kill_sid, login_time: r.kill_login_time,
+      message: `[${cc}] 세션 ${r.kill_sid} 를 끊으시겠습니까?\n\n${prog} · PC ${(blk ? r.block_host : r.host) || '-'}${blk ? '' : ` · ${fmtSec(r.open_sec)}째 열림`}\n\n`
+        + (idle ? '조회만 하고 쉬는 연결이라 그대로 두어도 괜찮습니다.\n' : '그 PC 에서 저장하던 내용은 취소됩니다.\n')
+        + '끊긴 PC 는 프로그램을 다시 켜야 할 수 있습니다.',
+    });
+  }, [cc]);
+  const doKill = async () => {
+    const k = ask;
+    setAsk(null); setLoading(true);
+    try {
+      const d = await apiFetchRaw('/api/db-status/kill', null, { method: 'POST', body: JSON.stringify({ cc_id: cc, sid: k.sid, login_time: k.login_time }) });
+      setAlertMsg(d?.message || '끊었습니다.', 'success');
+    } catch (e) {
+      setAlertMsg(e.message, 'warning');
+    } finally { setLoading(false); setSel(null); loadNow(true); }
+  };
+  const [colsBlock, colsTran] = useMemo(() => {
+    const kill = { key: 'kill_sid', label: '끊기', width: 62, align: 'center', format: (v, r) => (r?.kill_why
+      ? <span title={r.kill_why} style={{ color: '#9ca3af', fontSize: 11, cursor: 'help' }}>🔒 보호</span>
+      : <button type="button" className="tbtn" style={{ height: 20, padding: '0 8px', fontSize: 11, color: '#dc2626', borderColor: '#fca5a5' }}
+          onClick={(e) => { e.stopPropagation(); askKill(r); }}>끊기</button>) };
+    return [[kill, ...COLS_BLOCK], [kill, ...COLS_TRAN]];
+  }, [askKill]);
 
   const s = sum?.server?.[0] || {};
   const oc = sum?.open_tran_cnt?.[0] || {};
@@ -163,11 +250,11 @@ const DbStatus = ({ onClose }) => {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative', background: '#fff' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: '1px solid #e5e7eb', flexWrap: 'wrap' }}>
         <b style={{ fontSize: 15 }}>🩺 DB 상태</b>
-        <span style={{ fontSize: 12, color: '#64748b' }}>주인 계정 전용 · 읽기만 함</span>
+        <span style={{ fontSize: 12, color: '#64748b' }}>주인 계정 전용</span>
         <select value={cc} onChange={(e) => setCc(e.target.value)} style={{ height: 26, fontSize: 12 }}>
           {servers.map((x) => <option key={x.cc_id} value={x.cc_id}>{x.cc_id === 'CCSFG' ? 'CCSFG (신규 서버)' : x.cc_id}</option>)}
         </select>
-        {[['now', '지금 상태'], ['jobs', '예약 작업']].map(([k, label]) => (
+        {[['now', '지금 상태'], ['log', '기록 (10일)'], ['jobs', '예약 작업']].map(([k, label]) => (
           <button key={k} type="button" className="tbtn" onClick={() => { setTab(k); setSel(null); }}
             style={{ ...btn, fontWeight: tab === k ? 800 : 400, borderColor: tab === k ? '#184221' : undefined, color: tab === k ? '#184221' : undefined }}>{label}</button>
         ))}
@@ -178,7 +265,7 @@ const DbStatus = ({ onClose }) => {
           </label>
         )}
         {at && tab === 'now' && <span style={{ fontSize: 11, color: '#9ca3af' }}>{at} 기준</span>}
-        <button type="button" className="tbtn" style={btn} onClick={() => (tab === 'now' ? loadNow() : loadJobs())}>새로고침</button>
+        <button type="button" className="tbtn" style={btn} onClick={() => (tab === 'now' ? loadNow() : tab === 'log' ? loadLog() : loadJobs())}>새로고침</button>
         <button type="button" className="tbtn" style={btn} onClick={onClose}>닫기</button>
       </div>
 
@@ -192,14 +279,14 @@ const DbStatus = ({ onClose }) => {
             <Card label="DB 크기" value={dataF.size_mb ? `${numFmt(Math.round(dataF.size_mb / 1024))}GB` : '-'} sub={logF.size_mb ? `로그 ${numFmt(logF.used_mb)}/${numFmt(logF.size_mb)}MB 사용` : ''} />
             <Card label="고객 표 잠금 (서버 시작 뒤)" value={sum ? `${numFmt(custWait)}초` : '-'} sub={sum ? `표 잠금 확대 ${custEsc}번 · 시작 ${String(s.started || '').slice(0, 16)}` : ''} warn={custEsc > 0} />
           </div>
-          <Sec title="막힘 사슬" note="막는 세션의 프로그램·PC 가 원인 — 'CCSFG-WEB' 이면 이 웹, 이름이 비면 포스·예전 프로그램 · 줄을 누르면 SQL" h={sum?.blocking?.length ? 150 : 40}>
+          <Sec title="막힘 사슬" note="막는 세션의 프로그램·PC 가 원인 — 'CCSFG-WEB' 이면 이 웹, 이름이 비면 포스·예전 프로그램 · 줄을 누르면 SQL · [끊기]는 막는 세션을 끊음" h={sum?.blocking?.length ? 150 : 40}>
             {sum?.blocking?.length
-              ? <DataGrid menuId={MENU_ID} gridId="blocking" columns={COLS_BLOCK} data={sum.blocking} showFooter={false} onRowClick={(r) => setSel({ title: `세션 ${r.wait_sid} ← 막는 세션 ${r.block_sid}`, a: r.wait_sql, b: r.block_sql })} />
+              ? <DataGrid menuId={MENU_ID} gridId="blocking" columns={colsBlock} data={sum.blocking} showFooter={false} onRowClick={(r) => setSel({ title: `세션 ${r.wait_sid} ← 막는 세션 ${r.block_sid}`, a: r.wait_sql, b: r.block_sql, why: r.kill_why })} />
               : <div style={{ padding: '10px 6px', fontSize: 12.5, color: '#15803d' }}>{sum ? '✓ 지금 막힌 요청이 없습니다.' : '불러오는 중…'}</div>}
           </Sec>
-          <Sec title="10초 넘게 열린 트랜잭션 (위 30개)" note="쓰기(KB)·잡은 잠금이 0 이면 조회만 하고 쉬는 연결이라 해가 없음 · 쓰는 중인 것이 위로" h={200}>
-            <DataGrid menuId={MENU_ID} gridId="open_tran" columns={COLS_TRAN} data={trans} showFooter={false}
-              onRowClick={(r) => setSel({ title: `세션 ${r.sid} · ${r.program_nm} · ${r.host}`, b: r.last_sql })} emptyMessage={sum ? '없음' : '불러오는 중…'} />
+          <Sec title="10초 넘게 열린 트랜잭션 (위 30개)" note="쓰기(KB)·잡은 잠금이 0 이면 조회만 하고 쉬는 연결이라 해가 없음 · 쓰는 중인 것이 위로 · 🔒 는 예약 작업·서버 작업 등이라 끊을 수 없음" h={200}>
+            <DataGrid menuId={MENU_ID} gridId="open_tran" columns={colsTran} data={trans} showFooter={false}
+              onRowClick={(r) => setSel({ title: `세션 ${r.sid} · ${r.program_nm} · ${r.host}`, b: r.last_sql, why: r.kill_why })} emptyMessage={sum ? '없음' : '불러오는 중…'} />
           </Sec>
           {sel && (
             <div style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', marginBottom: 10, fontSize: 12 }}>
@@ -207,6 +294,7 @@ const DbStatus = ({ onClose }) => {
                 <b>{sel.title}</b><span style={{ flex: 1 }} />
                 <button type="button" className="tbtn" style={{ padding: '2px 8px' }} onClick={() => setSel(null)}>닫기</button>
               </div>
+              {sel.why && <div style={{ color: '#92400e', background: '#fffbeb', padding: '4px 6px', marginBottom: 6 }}>🔒 끊을 수 없음: {sel.why}</div>}
               {sel.a !== undefined && <><div style={{ color: '#64748b' }}>기다리는 SQL</div><pre style={{ whiteSpace: 'pre-wrap', margin: '2px 0 8px', fontSize: 11, background: '#f8fafc', padding: 6 }}>{sel.a || '(없음)'}</pre></>}
               <div style={{ color: '#64748b' }}>{sel.a !== undefined ? '막는 세션의 마지막 SQL' : '마지막 SQL'}</div>
               <pre style={{ whiteSpace: 'pre-wrap', margin: '2px 0 0', fontSize: 11, background: '#f8fafc', padding: 6 }}>{sel.b || '(없음)'}</pre>
@@ -225,6 +313,51 @@ const DbStatus = ({ onClose }) => {
           </Sec>
         </>)}
 
+        {tab === 'log' && (<>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 12, flexWrap: 'wrap' }}>
+            <select value={logFlt.day} onChange={(e) => setLogFlt((p) => ({ ...p, day: e.target.value }))} style={{ height: 26, fontSize: 12 }}>
+              <option value="">모든 날짜</option>{logDays.map((d) => <option key={d}>{d}</option>)}
+            </select>
+            {[['kind', '모든 구분', ['막힘', '오래 실행']], ['who', '모든 곳', ['웹', '포스·예전 프로그램', '서버 작업·기타']]].map(([k, all, opts]) => (
+              <select key={k} value={logFlt[k]} onChange={(e) => setLogFlt((p) => ({ ...p, [k]: e.target.value }))} style={{ height: 26, fontSize: 12 }}>
+                <option value="">{all}</option>{opts.map((o) => <option key={o}>{o}</option>)}
+              </select>
+            ))}
+            <b>{numFmt(logRows.length)}건</b>
+            <span style={{ flex: 1 }} />
+            {logs && !logs.on && <span style={{ color: '#dc2626', fontWeight: 700 }}>지금은 기록하지 않습니다 (WEBCC_DB_WATCH=N)</span>}
+            {logs?.on && (logs.centers || []).map((c) => (
+              <span key={c.cc_id} title={c.error} style={{ color: c.error ? '#dc2626' : '#15803d' }}>{c.error ? `⚠ ${c.cc_id} 확인 못 함` : `● ${c.cc_id} 살펴보는 중`}{c.ok ? ` · ${c.ok.slice(11)}` : ''}</span>
+            ))}
+          </div>
+          <Sec title="막힘 · 오래 걸린 실행" note={`센터 고르기와 상관없음 · 막힘 = 다른 작업을 ${logs?.rule?.block ?? 5}초 넘게 기다리게 함 · 오래 실행 = ${logs?.rule?.long ?? 30}초 넘게 돎 · ${logs?.rule?.interval ?? 10}초마다 확인해 그보다 짧은 것은 빠질 수 있음`} h={logSel ? 300 : 520}>
+            <DataGrid menuId={MENU_ID} gridId="watch_log" columns={COLS_LOG} data={logRows} showFooter={false} excelName="DB_막힘_오래걸린실행"
+              onRowClick={(r) => { setLogSel(r); setCopied(false); }} emptyMessage={logs ? '기록이 없습니다.' : '불러오는 중…'} />
+          </Sec>
+          {logSel && (
+            <div style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 10px', marginBottom: 10, fontSize: 12, lineHeight: 1.6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
+                <b>{logSel.kind} · {logSel.who} · {logSel.begin}{logSel.end ? ` ~ ${logSel.end.slice(11)}` : ''} ({logSel.sec_txt})</b><span style={{ flex: 1 }} />
+                <button type="button" className="tbtn" style={{ padding: '2px 8px' }} onClick={() => setLogSel(null)}>닫기</button>
+              </div>
+              <div>PC {logSel.host || '-'} · IP {logSel.ip || '-'} · 프로그램 {logSel.program || '(이름 없음)'} · 로그인 {logSel.login} · 세션 {logSel.sid}{logSel.h_id ? ` · 본사 ${logSel.h_id}` : ''}{logSel.s_id ? ` · 브랜드 ${logSel.s_id}` : ''}</div>
+              {logSel.path && <div style={{ wordBreak: 'break-all' }}>웹 주소 {logSel.path}{logSel.query ? `?${logSel.query}` : ''}</div>}
+              {logSel.kind === '막힘'
+                ? <div>가장 오래 기다린 시간 {fmtLen(logSel.wait_max)} · 한꺼번에 기다린 수 최대 {logSel.waiters} · 기다린 PC {(logSel.wait_hosts || []).join(', ') || '-'}{logSel.idle ? ' · 실행은 끝났는데 저장을 마무리하지 않고 잡고 있던 연결' : ''}</div>
+                : <div>CPU {fmtLen(logSel.cpu_sec)} · 읽은 양 {numFmt(logSel.reads)}쪽{logSel.wait_type ? ` · 대기 ${logSel.wait_type}` : ''}</div>}
+              {logSel.who_kind !== '서버 작업·기타' && (
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 8px', margin: '6px 0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center' }}><b>알림 글</b><span style={{ flex: 1 }} />
+                    <button type="button" className="tbtn" style={{ padding: '2px 8px' }} onClick={copyNotice}>{copied ? '복사했습니다' : '알림 글 복사'}</button></div>
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{noticeText(logSel)}</div>
+                </div>
+              )}
+              <div style={{ color: '#64748b' }}>실행한 SQL{logSel.proc ? ` (프로시저 ${logSel.proc})` : ''}</div>
+              <pre style={{ whiteSpace: 'pre-wrap', margin: '2px 0 0', fontSize: 11, background: '#f8fafc', padding: 6 }}>{logSel.sql || '(없음)'}</pre>
+            </div>
+          )}
+        </>)}
+
         {tab === 'jobs' && (<>
           <Sec title="SQL Agent 예약 작업" note="마지막 결과 · 걸린 시간 · 다음 실행" h={300}>
             {jobs?.jobs_error
@@ -238,7 +371,8 @@ const DbStatus = ({ onClose }) => {
       </div>
 
       <LoadingOverlay show={loading} />
-      <AlertDialog show={!!alertMsg} message={alertMsg} type="error" onClose={() => setAlertMsg('')} />
+      <ConfirmDialog show={!!ask} type="warning" message={ask?.message} onConfirm={doKill} onCancel={() => setAsk(null)} />
+      <AlertDialog show={!!alertMsg} message={alertMsg} type={alertType} onClose={() => setAlertMsg('')} />
     </div>
   );
 };

@@ -1,12 +1,19 @@
 """
 db_status_db.py  -  [CCSFG 2026-12-03] DB 상태 (주인 계정 전용 화면 DbStatus.jsx)
 
-읽기만 한다. 데이터를 바꾸지 않는다. 시스템 정보(DMV·카탈로그)는 READ UNCOMMITTED, 표는 WITH(NOLOCK)·기본 키로.
+조회는 읽기만 한다. 데이터를 바꾸지 않는다. 예외: kill_session (2026-12-10 사용자 지시) - 일반 사용자 접속만 끊기. 시스템 정보(DMV·카탈로그)는 READ UNCOMMITTED, 표는 WITH(NOLOCK)·기본 키로.
   summary(conn) : 지금 상태 - 서버·메모리·DB 크기 / 프로그램별 접속 / 막힘 사슬 / 오래 열린 트랜잭션 / 고객 표 잠금 통계 / 잠금 대기 많은 표
                   (db_scripts/ccsfg_lock_watch.sql 과 같은 내용 — SSMS 대신 웹에서) — 가벼워서 자동 새로고침 가능
   jobs(conn, h_id) : SQL Agent 작업 마지막 결과·다음 실행 (msdb) + 예약 작업 기록 TRACKING_SP (본사, 브랜드·매장 빈 값 = 작업 줄, 기본 키 앞부분으로 찾음)
+  kill_session(conn, …) : 일반 사용자 접속 하나를 끊는다(KILL). 허용 규칙 = _judge, 끊기 직전에 서버가 다시 판단하고 logs/db_kill.jsonl 에 남긴다
 연결: 라우터가 고른 센터로 짧게 열고 닫는다 (주인 계정 도구 — DDL 관리와 같은 방식)
 """
+
+import json
+import os
+import re
+import time
+from datetime import datetime
 
 import pyodbc
 
@@ -31,6 +38,113 @@ def _rows(cur) -> list:
 def _q(cur, sql, *params) -> list:
     cur.execute(_RU + sql, *params)
     return _rows(cur)
+
+
+# ── 세션 끊기 (KILL) 허용 규칙 ──
+# 허용 목록 방식: 아래 프로그램 이름만. 포스·예전 프로그램(PB)은 이름 없이(ODBC) 들어온다.
+# 그래서 SQLAgent(예약 작업)·SSMS·연결 서버('Microsoft SQL Server')·다른 웹 서버('Python'·'PHP freetds') 등은 모두 보호된다.
+_USER_PROGRAMS = {"", "CCSFG-WEB"}
+_MAX_LOG_KB = 50 * 1024   # 쓰던 양이 이보다 크면 되돌리기(롤백)가 오래 걸려 더 막힌다
+_HEAVY_CMD = re.compile(r"BACKUP|RESTORE|DBCC|ALTER|CREATE|DROP|TRUNCATE|BULK|STATISTICS|INDEX", re.I)
+_HEAVY_SQL = re.compile(r"\b(BACKUP|RESTORE|DBCC|TRUNCATE|BULK\s+INSERT|UPDATE\s+STATISTICS|sp_updatestats|"
+                        r"(ALTER|CREATE|DROP)\s+(UNIQUE\s+|CLUSTERED\s+|NONCLUSTERED\s+)*(TABLE|INDEX|DATABASE|PROC\w*|FUNCTION|VIEW|TRIGGER|LOGIN|USER))\b", re.I)
+
+
+def _sessions(cur, sids) -> dict:
+    """세션 정보 {sid: 줄} - 시스템 정보만 읽는다"""
+    ids = sorted({int(x) for x in sids if x is not None and int(x) > 0})
+    if not ids:
+        return {}
+    rows = _q(cur, f"""
+        SELECT s.session_id AS sid, CONVERT(VARCHAR(23), s.login_time, 121) AS login_time, CAST(s.is_user_process AS INT) AS is_user,
+               ISNULL(s.program_name, '') AS program, s.host_name AS host, s.login_name AS login, s.status, r.command, r.blocking_session_id AS blocked_by,
+               CASE WHEN s.host_name = CAST(SERVERPROPERTY('MachineName') AS NVARCHAR(128)) THEN 1 ELSE 0 END AS on_server,
+               CASE WHEN s.session_id = @@SPID THEN 1 ELSE 0 END AS is_me, t.objectid AS obj, LEFT(t.text, 4000) AS sql_text,
+               (SELECT ISNULL(SUM(d.database_transaction_log_bytes_used), 0) / 1024 FROM sys.dm_tran_session_transactions x
+                  JOIN sys.dm_tran_database_transactions d ON d.transaction_id = x.transaction_id WHERE x.session_id = s.session_id) AS log_kb,
+               (SELECT MAX(DATEDIFF(SECOND, a.transaction_begin_time, GETDATE())) FROM sys.dm_tran_session_transactions x
+                  JOIN sys.dm_tran_active_transactions a ON a.transaction_id = x.transaction_id WHERE x.session_id = s.session_id) AS open_sec,
+               (SELECT COUNT(*) FROM sys.dm_exec_requests w WHERE w.blocking_session_id = s.session_id AND w.session_id <> s.session_id) AS blocking
+          FROM sys.dm_exec_sessions s
+          LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
+          LEFT JOIN sys.dm_exec_connections c ON c.session_id = s.session_id AND c.parent_connection_id IS NULL
+          OUTER APPLY sys.dm_exec_sql_text(ISNULL(r.sql_handle, c.most_recent_sql_handle)) t
+         WHERE s.session_id IN ({", ".join(map(str, ids))})""")
+    return {r["sid"]: r for r in rows}
+
+
+def _judge(s: dict) -> str:
+    """끊으면 안 되는 이유 (빈 글자 = 끊어도 됨)"""
+    if not s:
+        return "이미 끝난 세션입니다"
+    prog, cmd = (s["program"] or "").strip(), (s["command"] or "")
+    if not s["is_user"]:
+        return "SQL Server 내부 작업입니다"
+    if s["is_me"]:
+        return "지금 이 화면이 쓰는 연결입니다"
+    if prog not in _USER_PROGRAMS:
+        return f"일반 사용자 접속이 아닙니다 ({prog})"
+    if "\\" in (s["login"] or ""):
+        return "윈도우 계정(서버 작업) 접속입니다"
+    if s["on_server"] and prog != "CCSFG-WEB":   # 신규 서버는 웹과 DB 가 같은 PC
+        return "DB 서버에서 직접 실행한 작업입니다"
+    if "ROLLBACK" in cmd.upper() or "KILLED" in cmd.upper():
+        return "이미 끊겨 되돌리는 중입니다. 끝날 때까지 기다려 주세요"
+    if _HEAVY_CMD.search(cmd) or (not s["obj"] and _HEAVY_SQL.search(s["sql_text"] or "")):
+        return "백업·구조 변경 같은 서버 작업입니다"
+    if s["obj"] and s["status"] == "running" or (s["obj"] and cmd):
+        return "저장 프로시저(마감·집계 등) 실행 중입니다"
+    if (s["log_kb"] or 0) > _MAX_LOG_KB:
+        return f"쓴 양이 많아({int(s['log_kb'] / 1024)}MB) 끊으면 되돌리는 데 오래 걸립니다"
+    if (s["blocked_by"] or 0) not in (0, s["sid"]):
+        return f"이 세션도 세션 {s['blocked_by']} 때문에 기다리는 중입니다. 맨 앞 세션을 끊으세요"
+    return ""
+
+
+def _mark(cur, rows: list, key: str):
+    """줄마다 끊기 가능 여부 - kill_sid · kill_login_time · kill_why"""
+    info = _sessions(cur, [r[key] for r in rows])
+    for r in rows:
+        s = info.get(r[key])
+        r["kill_sid"], r["kill_login_time"], r["kill_why"] = r[key], (s or {}).get("login_time"), _judge(s)
+
+
+_KILL_LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs", "db_kill.jsonl")
+
+
+def _log_kill(rec: dict):
+    os.makedirs(os.path.dirname(_KILL_LOG), exist_ok=True)
+    with open(_KILL_LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+
+
+def kill_session(conn: pyodbc.Connection, sid: int, login_time: str, who: str, cc_id: str) -> str:
+    """세션 하나 끊기. 화면에서 본 세션과 같은지(접속 시각)·지금도 끊어도 되는지 다시 확인한 뒤 KILL. 안 되면 ValueError(이유)"""
+    conn.autocommit = True   # KILL 은 트랜잭션 안에서 실행할 수 없다
+    cur = conn.cursor()
+    sid = int(sid)
+    s = _sessions(cur, [sid]).get(sid)
+    if not s or s["login_time"] != login_time:
+        raise ValueError("그 세션은 이미 끝났습니다. 새로고침해 주세요.")
+    why = _judge(s)
+    if why:
+        raise ValueError(f"끊을 수 없습니다: {why}")
+    if not s["blocking"] and (s["open_sec"] or 0) <= 10:
+        raise ValueError("지금은 막고 있지도, 오래 열려 있지도 않습니다. 새로고침해 주세요.")
+    rec = {"at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "who": who, "cc_id": cc_id,
+           **{k: s[k] for k in ("sid", "login_time", "program", "host", "login", "status", "command", "log_kb", "open_sec", "blocking")}, "sql": (s["sql_text"] or "")[:1000]}
+    _log_kill({**rec, "result": "요청"})   # 기록을 못 남기면 끊지 않는다
+    # 같은 번호를 다른 접속이 이어받았을 수 있어, 접속 시각을 한 문장 안에서 다시 확인하고 끊는다 (번호는 정수만)
+    cur.execute(f"IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE session_id = {sid} AND is_user_process = 1 AND CONVERT(VARCHAR(23), login_time, 121) = ?) "
+                f"EXEC('KILL {sid}')", login_time)
+    for _ in range(6):
+        time.sleep(0.5)
+        n = _sessions(cur, [sid]).get(sid)
+        if not n or n["login_time"] != login_time:
+            _log_kill({**rec, "result": "끊김"})
+            return f"세션 {sid} 를 끊었습니다."
+    _log_kill({**rec, "result": "되돌리는 중"})
+    return f"세션 {sid} 를 끊도록 했습니다. 쓰던 내용을 되돌리는 중이니 잠시 뒤 새로고침해 주세요."
 
 
 def summary(conn: pyodbc.Connection) -> dict:
@@ -71,6 +185,7 @@ def summary(conn: pyodbc.Connection) -> dict:
           OUTER APPLY sys.dm_exec_sql_text(bc.most_recent_sql_handle) bt
          WHERE r.blocking_session_id <> 0
          ORDER BY r.wait_time DESC""")
+    _mark(cur, out["blocking"], "block_sid")
     out["open_tran"] = _q(cur, """
         SELECT TOP 30 st.session_id AS sid, s.program_name AS program, s.host_name AS host, s.login_name AS login, s.status,
                at.transaction_begin_time AS began, DATEDIFF(SECOND, at.transaction_begin_time, GETDATE()) AS open_sec,
@@ -85,6 +200,7 @@ def summary(conn: pyodbc.Connection) -> dict:
           OUTER APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
          WHERE DATEDIFF(SECOND, at.transaction_begin_time, GETDATE()) > 10
          ORDER BY CASE WHEN ISNULL(dt.database_transaction_log_bytes_used, 0) > 0 THEN 0 ELSE 1 END, at.transaction_begin_time""")
+    _mark(cur, out["open_tran"], "sid")
     out["open_tran_cnt"] = _q(cur, """
         SELECT COUNT(*) AS total,
                SUM(CASE WHEN ISNULL(dt.database_transaction_log_bytes_used, 0) > 0 THEN 1 ELSE 0 END) AS writing
