@@ -8,6 +8,10 @@
 
 ## 2026-12-10
 
+### [2026-12-10.03] [CCSFG] 카카오톡 상품권 현황 매장별 합계 — '사용 총 합계' 칸 제외
+- **파일**: `frontend/src/KakaoGiftRtv.jsx`, `backend/dev_history_data.py`
+- **내용**: 사용자 지시. PB 양식(d_kakao_bsn_crg_shop_sum compute_7)의 계산식이 주석 처리돼 늘 빈칸인 칸이라 PbGrid `hide` 로 뺌(제목·합계 줄 포함, 엑셀도 같음).
+
 ### [2026-12-10.02] [CCSFG] 신화푸드 회신(14.카드사별 분석 ~ 46.DUZON I/F, 화면 구성 저장) 반영
 - **파일**: 공용 `frontend/src/useGridConfig.js`·`GridHeaderMenu.jsx`(신규)·`DataGrid.jsx`·`pbdw/PbReport.jsx`·`pbdw/pbExpr.js`·`pbdw/pbFormat.js`·`page-common.css`, `backend/pbdw/srd_parser.py`·`srd/`(PB 양식 29개 추가)·`srd_bundle.py`, `backend/mask_utils.py` / 화면 `SttBsnCrgCard.jsx`·`SttBsnCrg.jsx`·`BsnFreeform.jsx`·`BsnMstShopTerm.jsx`·`BsnAllGraphRtv.jsx`·`KakaoGiftRtv.jsx`·`PrepaidCardRtv.jsx`·`BsnTargetCret.jsx`·`IfErpRtv.jsx`, `backend/business/stt_bsn_crg_card_*.py`·`stt_bsn_crg_*.py`·`bsn_freeform_db.py`, `backend/etcRtv/KakaoGiftRtv_*.py`, `backend/suser_work/suser_salary_pb_db.py` / 메뉴 `db_scripts/ccsfg_menu.sql`·`backend/menu_bundle.py` / 매뉴얼 9개 화면·index.html
 - **내용**: 디지털혁신팀 회신(`신화푸드_CubeCenter_메뉴사용조사_20261013 (2026-12-10).xlsx`)과 메일 본문. PB 원본(SRW/SRD)과 대조해 PB 기준으로.

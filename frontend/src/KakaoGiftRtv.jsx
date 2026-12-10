@@ -7,7 +7,7 @@
  *   위쪽 매장정보 검색: 모든 탭 ('!' 로 시작하면 제외), 전체·상품권(COOP)·금액권(PAYS): 세부내역만 (PB 다른 탭은 주석 처리)
  *   세부내역 전체·정상(처음)·취소 = 취소 여부(live_yn Y/N) — 승인 상태(L/C)가 아니다
  * 신화푸드 회신(2026-12-10): 세부내역 '정상' 한 건 더·대행사 이름·정산 자료 항목 순서·정산 세부에 없는 칸 → PbGrid 로 PB 그대로
- *   매장별 합계 '사용 총 합계' 칸은 PB 양식에서 계산식이 주석 처리돼 있어 CC 와 같이 빈칸이다.
+ *   매장별 합계 '사용 총 합계'(compute_7)는 PB 양식의 계산식이 주석 처리돼 늘 빈칸이라 뺐다 (2026-12-10 사용자 지시)
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import PageToolbar from './PageToolbar';
@@ -21,7 +21,7 @@ import usePbSpecs from './pbdw/usePbSpecs';
 import { pbTermPresets, firstOfMonth, todayStr } from './pbTerm';
 
 const TABS = [
-  { key: 'shopSum', label: '매장별 합계', dw: 'd_kakao_bsn_crg_shop_sum' },
+  { key: 'shopSum', label: '매장별 합계', dw: 'd_kakao_bsn_crg_shop_sum', hide: ['compute_7'] },
   { key: 'detail', label: '세부내역', dw: 'd_kakao_bsn_crg' },
   { key: 'settlement', label: '정산 자료', dw: 'd_kakao_stt_bsn_crg', sh: true },
   { key: 'settlementDetail', label: '정산 세부 자료', dw: 'd_kakao_bsn_crg_dtl', sh: true },
@@ -99,7 +99,7 @@ const KakaoGiftRtv = ({ user, onClose }) => {
       {cur.sh && <div style={{ padding: '6px 10px', fontSize: 12, color: '#4b5563' }}>※ 표 제목이 파란색이면 PAYS, 검은색이면 큐브 자료입니다.</div>}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 8 }}>
         {specs[cur.dw] && res[tab]
-          ? <PbGrid key={tab} spec={specs[cur.dw]} data={res[tab]} filter={rowFilter} excelName={`카카오톡상품권_${cur.label}_${dates.fromDate}_${dates.toDate}`} />
+          ? <PbGrid key={tab} spec={specs[cur.dw]} data={res[tab]} hide={cur.hide} filter={rowFilter} excelName={`카카오톡상품권_${cur.label}_${dates.fromDate}_${dates.toDate}`} />
           : <div style={{ padding: 20, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
       </div>
       <LoadingOverlay show={loading} />
