@@ -7,7 +7,7 @@ stt_bsn_crg_router.py  –  결제분석 API 라우터
 
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.stt_bsn_crg_db import (
     fetch_crg_term,
     fetch_crg_day,
@@ -104,7 +104,7 @@ def get_crg_vat(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """결제별 면과세 분석 조회"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_crg_vat(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:

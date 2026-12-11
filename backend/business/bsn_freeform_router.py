@@ -8,7 +8,7 @@ import re
 import pyodbc
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business import bsn_freeform_db as db
 
 router = APIRouter(prefix="/api/bsn-freeform", tags=["영업일보"])
@@ -78,7 +78,7 @@ def get_term(
     fm_dt: str = Query(...), to_dt: str = Query(...),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     _need(h_id, s_id)
     if form not in ("FORM_PTM", "FORM_BJG", "FORM_HIS", "FORM_HIS2"):
         _shop(shop_id)

@@ -10,7 +10,7 @@ SQL Server 는 지난 막힘을 저절로 남기지 않으므로 웹 서버가 1
   · 전화번호·카드번호, 고객 SQL 의 한글 검색어는 * 로 가린다
 웹에서 실행한 것은 common_db.get_db 가 note()/forget() 으로 세션 번호에 아이디·주소를 적어 두어 사용자까지 나온다.
 포스·예전 프로그램은 DB 계정이 모두 같아 PC 이름·IP 와 SQL 속 매장으로 알아본다.
-켜고 끄기: .env WEBCC_DB_WATCH=N 이면 돌지 않는다(기본 Y). 센터: WEBCC_DB_WATCH_CC(쉼표로 여러 개), 비우면 WEBCC_CCSFG_CC_ID, 그것도 비면 CC1
+켜고 끄기: .env WEBCC_DB_WATCH=N 이면 돌지 않는다(기본 Y). 센터: WEBCC_DB_WATCH_CC(쉼표로 여러 개), 비우면 WEBCC_CCSFG_CC_ID, 그것도 비면 WEBCC_CENTER_IDS 첫 센터
 사용: main.py lifespan start()/stop() · common_db.get_db · db_status_router.py GET /api/db-status/log (화면 DbStatus.jsx [기록])
 """
 
@@ -357,7 +357,9 @@ def _finish(key, state: str):
 
 # ── 반복 ──
 def _centers() -> list:
-    ids = os.getenv("WEBCC_DB_WATCH_CC") or os.getenv("WEBCC_CCSFG_CC_ID") or "CC1"
+    # 비면 웹이 접속하는 첫 센터 (전환 뒤 WEBCC_CENTER_IDS=CCSFG 면 저절로 CCSFG)
+    first = (os.getenv("WEBCC_CENTER_IDS") or "CC1").split(",")[0].strip()
+    ids = os.getenv("WEBCC_DB_WATCH_CC") or os.getenv("WEBCC_CCSFG_CC_ID") or first or "CC1"
     return [x.strip().upper() for x in ids.split(",") if x.strip()]
 
 

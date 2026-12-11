@@ -8,7 +8,7 @@ import re
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.stt_bsn_mst_shop_day_db import fetch_shop_day
 
 router = APIRouter(prefix="/api/stt-bsn-mst-shop-day", tags=["매장별 일자분석"])
@@ -31,7 +31,7 @@ def get_list(
     ym:      str = Query(...,   description="조회월 YYYY-MM"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     if not re.fullmatch(r"\d{4}-\d{2}", ym):
         raise HTTPException(status_code=400, detail="조회월 형식 오류 (YYYY-MM)")
     try:

@@ -255,7 +255,7 @@ SELECT h_id, s_id, s_nm, ISNULL(S_GOODS_ST, 'S') AS s_goods_st
   - **옮기는 대상(2026-11-19 사용자 결정): `SHINHWA` + 테스트 본사 `SFGTEST` + `CUBE`** — CUBE 계정(큐브개발용, 일반 CC 사용자, 지금 로그인 시 h_id SHINHWA)도 인증 DB 센터를 CCSFG 로. 저장 확인(§25)은 전환 뒤에도 SFGTEST 로
   - 그 사이 CC1 에 적용한 DDL·인덱스가 신규 서버에도 있는지
 - 이전 후 체크리스트
-  1. CCSFG 운영 `.env`: `WEBCC_CENTER_IDS=CCSFG`, `WEBCC_CENTER_DB_CONN_STR_CCSFG=<새 서버>` (CC1 항목 제거)
+  1. CCSFG 운영 `.env`: `WEBCC_CENTER_IDS=CCSFG`, `WEBCC_CENTER_DB_CONN_STR_CCSFG=<새 서버>` (CC1 항목 제거) + **`WEBCC_CCSFG_CC_ID=CCSFG`**(아이디 CCSFG 의 접속 센터, 비우면 CC1 로 가려 함 — 2026-12-11 점검) · `WEBCC_DDL_EXTRA_IDS` 줄 삭제 → 백엔드 다시 켜기. [DB 상태] › [기록 (10일)] 오른쪽 위가 '● CCSFG 살펴보는 중' 인지 확인
   2. 인증 DB `CCA_USER.CC_ID`가 **SHINHWA·SFGTEST 계정과 CUBE 계정만** `CCSFG`로 바뀌었는지 확인 (로그인 시 센터 결정 — 다른 본사 계정은 CC1 그대로)
   3. 코드 안 `CC1` 고정 분기 점검 (PB 원본 `gs_cc_id <> 'CC1'` → 매장 정보 조회 등, `main.py`의 규칙 계정 센터 매핑)
   4. 새 서버의 Windows 코드페이지 확인 → 한글 인코딩(§4 문자 인코딩)

@@ -168,6 +168,21 @@ async def _restrict_suser_attend_session(request: Request, call_next):
                 )
     return await call_next(request)
 
+# [CCSFG 2026-12-11 오픈 전 점검] 주소의 본사·브랜드·매장이 로그인 범위인지 — 매장 계정이 다른 매장 자료를 받지 못하게 (common_db.scope_violation)
+@app.middleware("http")
+async def _scope_guard(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/auth/") and request.query_params             and (os.getenv("WEBCC_SCOPE_GUARD", "Y") or "Y").strip().upper() != "N":
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        session = _sessions.get(token) if token else None
+        if session:
+            from common_db import scope_violation
+            why = scope_violation(session, request.query_params)
+            if why:
+                from fastapi.responses import JSONResponse
+                return JSONResponse(status_code=403, content={"detail": why})
+    return await call_next(request)
+
 SESSION_COOKIE_NAME = "ccsfg_session"   # [CCSFG] webCC 와 같은 도메인·PC 에서 세션이 섞이지 않도록
 
 # 세션 무활동 만료 시간(초) — 롤링 방식: 요청이 들어올 때마다 갱신

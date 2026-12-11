@@ -180,11 +180,12 @@ export default function ShopCfgShopDialog({ show, selectedId, onSelect, onClose 
               )}
             </div>
           )}
-          {rows.map(r => {
+          {rows.map((r, i) => {
             const on = r.accdt_id === pickedId;
             return (
               <div
-                key={r.accdt_id}
+                // 인증 DB 에 같은 인증 아이디가 두 번 등록된 매장이 있어(2026-12-11 점검) 줄 번호까지 붙인다 — 겹친 줄이 빠지거나 꼬이지 않게
+                key={`${r.accdt_id}|${r.biz_no}|${r.split_no}|${i}`}
                 onClick={() => setPickedId(r.accdt_id)}
                 onDoubleClick={() => confirmPick(r)}
                 style={{

@@ -6,6 +6,34 @@
 
 ---
 
+## 2026-12-11
+
+### [2026-12-11.03] [CCSFG] 매장 계정이 다른 매장 자료를 받지 못하게 (매장 계정 jj005 점검)
+- **파일**: `backend/common_db.py`(`scope_violation`·`require_session_scope`), `backend/main.py`(미들웨어 `_scope_guard`), `backend/business/` stt_bsn_gd·bsn_mst_term_analysis·bsn_mst_month·bsn_ccl_term_analysis·stt_bsn_crg·bsn_freeform·stt_bsn_mst_shop_day·bsn_gap_analisys·bsn_mst_custom_bill_rtv·customer_style_rtv·sorder_bsn_mst_mix `_router.py`, `backend/bsnManagement/bsn_mst_shop_term_router.py`, `CLAUDE.md` §4
+- **내용**: 사용자 지시(매장 계정 jj005 = 올킹 구미자작나무로 다시 점검). 로컬에서 그 계정 메뉴 52개·탭 전부 [조회] — 오류 없음(카드승인 입금 현황 503 은 개발 PC 예외). 화면이 부른 조회 주소 92종의 매장만 바꿔 다시 불러 봄.
+  - 문제: 주소의 매장을 다른 브랜드 매장(서현궁)으로 바꾸면 상품 분석(ABC·교차·상품별·분류 목록)·기간 대비·월별 분석·반품 조회가 그 매장 자료를 돌려줬다(화면에서는 매장이 잠겨 있어 보통은 안 보임). 매장을 ALL 로 바꾸면 같은 브랜드 다른 매장 매출이 나오는 곳도 있었다(매장별 일자분석·차이 분석·육류빌·매장별 매입비율·결제 분석 부가세·영업일보 기간·방문객 유형 등).
+  - 고침 ① 모든 API 앞 공통 검사: 주소의 h_id·s_id·shop_id 가 로그인 범위를 벗어나면 403 (`common_db.scope_violation`, 끄기 `.env WEBCC_SCOPE_GUARD=N`). 'ALL' 은 통과 — 고객·분류처럼 브랜드 공통 자료를 매장 계정도 ALL 로 부르기 때문. 매장 계정 화면이 실제로 부른 주소 674개 중 걸리는 것 0.
+  - 고침 ② 매출 조회 API 21곳은 매장 계정의 ALL 까지 막음(`common_db.require_session_scope` = 로그인 확인 + check_session_scope). 앞서 파일마다 넣었던 `_scope` 도움 함수는 이 공통 함수로 합침.
+  - 확인: 다른 브랜드 매장 92종 모두 403, 내 매장 모두 정상, ALL 로 나오는 것은 분류·코드·고객·매장 이름 목록과 매장별 분석_본사용 브랜드 합계 2개 탭뿐. 매장 계정으로 고친 화면 13개 다시 열어 정상, 주인 계정 브랜드 전체 조회 11개 화면 403 없음. 주인 계정 전용(DB 상태·개발 이력·SQL 보기·오류 기록·DDL·이상 신호·비즈니스 인사이트) 14개 API 는 매장 계정에서 모두 403, 메뉴에도 없음.
+  - 남김: 기안 관리·전자계산서 관리는 매장 계정에 메뉴가 보이지만 서버가 막아 '매장 권한이 없습니다' 안내가 뜸(본사 단위 자료로 설계). 육류빌/식사빌 현황 브랜드 전체 11일 41초(PB SQL 실행 자체, 한 매장은 2.4초) — 오픈 뒤 검토.
+
+### [2026-12-11.02] [CCSFG] 오픈 전 최종 점검 (전체 화면·API·잠금·권한)
+- **파일**: `frontend/src/ShopCfgShopDialog.jsx`, `backend/common_db.py`, `backend/db_watch.py`, `backend/.env.example`, `docs/ccsfg-spec.md`(4-1), `CLAUDE.md` §30, `docs/perf-audit.md`·`docs/tools/perfaudit_out.json`(다시 생성)
+- **내용**: 사용자 지시(일요일 오픈 전 막바지 점검). 운영 DB 쓰기 없음.
+  - 화면: 로컬에서 CCSFG·한식사업부 서현궁으로 메뉴 117개·탭 254개를 열고 [조회]만 눌러 봄(저장·삭제 안 누름) — 오류 창·서버 오류·화면 멈춤 0. 예외 2건은 정상: 카드승인 입금 현황 503(개발 PC 에서 ERP 연결 서버 SH_KRP 안 됨 → 실서버에서 확인), SMS 400(시험 계정에 SMS 환경등록 없음 — 안내 문구가 나옴).
+  - 고침: 화면 디자인 관리의 매장 고르기 창 — 인증 DB 에 같은 인증 아이디가 두 번 등록된 매장(2건)이 있어 React 키가 겹침 → 줄마다 다른 키. 풀 연결 때 세션 번호 읽기를 잠금 설정과 분리(실패해도 '잠금 설정 실패' 경고와 섞이지 않게). 막힘 기록 센터 기본값을 CC1 고정 → `WEBCC_CENTER_IDS` 첫 센터. 전환 체크리스트·설정 예시에 `WEBCC_CCSFG_CC_ID=CCSFG` 추가(빠뜨리면 아이디 CCSFG 가 CC1 로 가려 함).
+  - API 전수(perfaudit, 실행 없이 계획만): 문제 SQL 21 → 19, 새로 생긴 것 없음. 서버 오류 12·컴파일 실패 3 은 신화푸드 메뉴에 없는 webCC 화면과 점검 방식(빈 결과) 탓, SH_KRP 는 개발 PC 예외.
+  - 잠금 정적 점검(lockaudit): 어제와 같음(N1·N2·N4 0). 로그인 확인 없는 API 는 864개 중 5개 — 첫 화면·상태 확인·로그아웃·출퇴근 매장 확인·알림 키(모두 의도).
+  - 빌드·백엔드 문법·라우트 중복 정상. 화면 코드: 브라우저 alert/confirm 0(AI 관리 화면의 confirm 은 자체 확인 창 함수).
+  - 속도: 영업일보 ART·AK 1.2초(12-10 오전 120초 시간 초과 → 같은 날 고친 것 확인). 통장거래 현황 첫 조회 23초는 '최종 반영 시간'(본사 통장 거래 전체 MAX, PB 그대로)이 디스크에서 처음 읽을 때만 — 다시 0.3초. 고객 포인트 소멸 4초·계좌별 잔액 7.6초(PB SQL, NOLOCK). 일 매출 상세 현황 상품 탭 한 매장 한 달(2만 줄) 34초 — PB 양식 SQL 그대로라 오픈 뒤 검토.
+
+### [2026-12-11.01] [CCSFG] 매뉴얼 전체 점검
+- **파일**: `frontend/public/manual/screens/` 19개(m_63·m_bsn_close·m_bsn_close_suw·m_card_info_cret·m_commoncd_mng·m_component_cret·m_cs_pnt_check·m_customer_merge_cret·m_customer_style_cret·m_pos_printer_cret·m_print_event_amt·m_shoppt_cret·m_shop_asset_cret·m_shop_sv_cret·m_shpo_cret·m_van_cret·m_매장정보조회·m_직원현황·m_etax_cret), `frontend/public/manual/quick.html`, `frontend/scripts/gen-manual-menu.mjs`, `backend/manual_history_data.py`
+- **내용**: 사용자 지시. 메뉴·설명 페이지·그림 짝, 페이지 절, 링크·앵커, 등록 순서 안내 68단계, 개발 용어, 글자 깨짐, 화면 코드가 설명보다 나중에 바뀐 것을 점검.
+  - 고침: 18곳의 메뉴 위치·대메뉴 표시가 「환경관리」였음 → 실제 대메뉴(기본환경관리 11 · 매장관리 7). 고객통합·고객포인트 검증에 「이럴 때 씁니다」가 없어 화면 안내서 한 줄 설명이 비어 있었음. 생성기가 「따라 하기」 아래 작은 제목이 있으면 단계를 못 읽어 봉사료 분석·영업일보 안내서가 비어 있었음. 전자계산서 설명의 '공급가액' 풀이. 화면 안내서 맨 위에 화면 구성 저장.
+  - 이상 없음: 깨진 링크·앵커 0, 깨진 글자 0, 위자드 단계 모두 화면·탭 연결. 코드가 나중에 바뀐 64곳은 분리 커밋(11-05)·도움말 연결(12-03)·같은 작업에서 설명도 고친 경우, 또는 화면에 안 보이는 정리라 내용 수정 필요 없음.
+  - 남김: 재고관리 3화면(기간별 재고 분석·재고조정 원인등록·재고조정/폐기 등록)은 설명 페이지·그림 없음 — 신화푸드는 재고관리 메뉴가 꺼져 있어 보이지 않음. 31페이지는 「화면 보는 법」 또는 「알아 두세요」 절이 없음(내용이 짧은 등록 화면 위주).
+
 ## 2026-12-10
 
 ### [2026-12-10.07] [CCSFG] DB 상태 — 막힘·오래 걸린 실행 10일 기록

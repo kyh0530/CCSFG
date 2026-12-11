@@ -8,7 +8,7 @@ stt_bsn_gd_router.py  –  상품 분석 API 라우터
 
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.stt_bsn_gd_db import (
     fetch_goods_higher,
     fetch_goods_major,
@@ -106,7 +106,7 @@ def get_tab1_gd(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """상품 분석 목록 조회"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_tab1_gd(conn, h_id, s_id, shop_id, fm_dt, to_dt,
                              gdh_id, gdmj_id, gdmr_id)
@@ -131,7 +131,7 @@ def get_tab2_class(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """상품 분류 분석 조회 (view_type으로 분기)"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         fn_map = {
             "gdmr": fetch_tab2_gdmr,
@@ -163,7 +163,7 @@ def get_tab3_tm(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """상품 시간대 분석 조회 (매장 필수, 결제시간 기준)"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_tab3_tm(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:
@@ -187,7 +187,7 @@ def get_tab4_shop(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """매장별 전체 상품 조회"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         if view_type == "shop_day":
             return fetch_tab4_shop_day(conn, h_id, s_id, shop_id, fm_dt, to_dt,
@@ -214,7 +214,7 @@ def get_tab5_gds(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """세트상품 분석 조회 (메인상품 기준)"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_tab5_gds(conn, h_id, s_id, shop_id, fm_dt, to_dt,
                               gdh_id, gdmj_id, gdmr_id)
@@ -237,7 +237,7 @@ def get_tab_abc(
     b:       str = Query("90", description="B 그룹 기준 % (PB 기본 90)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     if not s_id:
         raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")   # PB f_msg(402)
     for v in (a, b):
@@ -263,7 +263,7 @@ def get_tab_cross(
     kind:    str = Query("day", pattern="^(day|sum)$", description="day 일자별 / sum 합계 (PB rb_7·rb_8)"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     if not s_id:
         raise HTTPException(status_code=400, detail="브랜드를 선택하세요.")
     try:

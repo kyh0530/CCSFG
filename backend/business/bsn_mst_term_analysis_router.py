@@ -6,7 +6,7 @@ PB 원본: w_bsn_mst_term_analysis / DB: bsn_mst_term_analysis_db.py
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.bsn_mst_term_analysis_db import fetch_term
 
 router = APIRouter(prefix="/api/bsn-mst-term-analysis", tags=["기간 대비 분석"])
@@ -30,7 +30,7 @@ def get_list(
     base_dt: str = Query(...,   description="기준일 YYYY-MM-DD"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     if kind not in ("week", "month", "year"):
         raise HTTPException(status_code=400, detail="기간 종류 오류")
     if not s_id:

@@ -9,7 +9,7 @@ PB 원본: w_bsn_ccl_term_analysis (6개 탭)
 
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.bsn_ccl_term_analysis_db import (
     fetch_ccl_analysis,
     fetch_ccl_analysis_dtl,
@@ -142,7 +142,7 @@ def get_rtn_rtv(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """반품별 내역 조회"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_rtn_rtv(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:
@@ -161,7 +161,7 @@ def get_rtn_gd_rtv(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """상품별 반품 내역 조회"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_rtn_gd_rtv(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:

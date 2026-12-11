@@ -7,7 +7,7 @@ bsn_mst_shop_term_router.py  –  본사 기간매출 조회 API 라우터
 
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from bsnManagement.bsn_mst_shop_term_db import (
     fetch_shop_tm,
     fetch_shop_term,
@@ -41,7 +41,7 @@ def get_shop_term(
     conn: pyodbc.Connection = Depends(get_db),
 ):
     """매장별 기간매출 조회"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_shop_term(conn, h_id, s_id, b_id, shop_id, fm_dt, to_dt)
     except Exception as e:

@@ -8,7 +8,7 @@ import re
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business import customer_style_rtv_db as db
 
 router = APIRouter(prefix="/api/customer-style", tags=["방문객 유형 분석"])
@@ -37,7 +37,7 @@ def _check(h_id: str, s_id: str, fm_dt: str = None, to_dt: str = None):
 def get_list(request: Request, h_id: str = Query(...), s_id: str = Query(""), shop_id: str = Query("ALL"),
              fm_dt: str = Query(...), to_dt: str = Query(...), conn: pyodbc.Connection = Depends(get_db)):
     """탭1 방문 유형 분석 (매장 전체 가능)"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     _check(h_id, s_id, fm_dt, to_dt)
     try:
         return db.fetch_style(conn, h_id, s_id, shop_id or "ALL", fm_dt, to_dt)
@@ -50,7 +50,7 @@ def get_goods(request: Request, h_id: str = Query(...), s_id: str = Query(""), s
               fm_dt: str = Query(...), to_dt: str = Query(...), css_id: str = Query("", description="방문 유형 ID"),
               conn: pyodbc.Connection = Depends(get_db)):
     """탭2 구매 상품 분석 (매장 1곳 필수 — PB f_msg 401)"""
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     _check(h_id, s_id, fm_dt, to_dt)
     if not shop_id or shop_id == "ALL" or "," in shop_id:
         raise HTTPException(status_code=400, detail="매장을 선택하세요.")

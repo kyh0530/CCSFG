@@ -8,7 +8,7 @@ import re
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.sorder_bsn_mst_mix_db import fetch_mix
 
 router = APIRouter(prefix="/api/sorder-mix", tags=["매장별 매입비율"])
@@ -28,7 +28,7 @@ def get_list(request: Request,
              kind: str = Query("mj", description="mj=중분류, mr=소분류"),
              h_id: str = Query(...), s_id: str = Query(""), b_id: str = Query(""), shop_id: str = Query("ALL"),
              fm_dt: str = Query(...), to_dt: str = Query(...), conn: pyodbc.Connection = Depends(get_db)):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     if kind not in ("mj", "mr"):
         raise HTTPException(status_code=400, detail="분류 구분 오류")
     if not h_id:

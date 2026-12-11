@@ -6,7 +6,7 @@ bsn_mst_month_router.py  –  월별 매출 분석 API 라우터
 
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.bsn_mst_month_db import fetch_monthly_sales, fetch_weekly_sales
 
 router = APIRouter(prefix="/api/bsn-mst-month", tags=["bsn_mst_month"])
@@ -35,7 +35,7 @@ def get_monthly(
     탭1 – 월별 달력형 매출 조회
     월의 첫날~말일 사이 일별 매출·건수를 반환한다.
     """
-    _get_username(request)  # 인증 확인
+    require_session_scope(request, h_id, s_id, shop_id)  # 인증 확인
     try:
         data = fetch_monthly_sales(conn, h_id, s_id, shop_id, fm_date, to_date)
         return {"data": data}
@@ -57,7 +57,7 @@ def get_weekly(
     탭2 – 주간 매출 분석 조회
     기간 내 일별 실매출(할인 차감)을 반환한다.
     """
-    _get_username(request)  # 인증 확인
+    require_session_scope(request, h_id, s_id, shop_id)  # 인증 확인
     try:
         data = fetch_weekly_sales(conn, h_id, s_id, shop_id, fm_date, to_date)
         return {"data": data}

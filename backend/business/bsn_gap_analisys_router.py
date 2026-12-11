@@ -6,7 +6,7 @@ PB 원본: w_bsn_gap_analisys / DB: bsn_gap_analisys_db.py
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.bsn_gap_analisys_db import fetch_gap
 
 router = APIRouter(prefix="/api/bsn-gap-analisys", tags=["마감&실시간 차이 분석"])
@@ -30,7 +30,7 @@ def get_list(
     to_dt:   str = Query(...,   description="종료일 YYYY-MM-DD"),
     conn: pyodbc.Connection = Depends(get_db),
 ):
-    _get_username(request)
+    require_session_scope(request, h_id, s_id, shop_id)
     try:
         return fetch_gap(conn, h_id, s_id, shop_id, fm_dt, to_dt)
     except Exception as e:

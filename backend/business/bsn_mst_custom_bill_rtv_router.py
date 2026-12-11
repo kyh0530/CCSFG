@@ -8,7 +8,7 @@ import re
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from common_db import get_db
+from common_db import get_db, require_session_scope
 from business.bsn_mst_custom_bill_rtv_db import fetch_list
 
 router = APIRouter(prefix="/api/bsn-custom-bill", tags=["육류빌/식사빌 현황"])
@@ -27,7 +27,7 @@ def _get_session(request: Request) -> dict:
 @router.get("/list")
 def get_list(request: Request, h_id: str = Query(...), s_id: str = Query(""), shop_id: str = Query("ALL"),
              fm_dt: str = Query(...), to_dt: str = Query(...), conn: pyodbc.Connection = Depends(get_db)):
-    session = _get_session(request)
+    session = require_session_scope(request, h_id, s_id, shop_id)
     if not h_id:
         raise HTTPException(status_code=400, detail="본사를 선택하세요.")     # PB f_msg(403)
     if not s_id:

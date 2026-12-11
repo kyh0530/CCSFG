@@ -339,6 +339,45 @@ def check_session_scope(session: dict, h_id: str, s_id: str, shop_id: str):
         raise HTTPException(status_code=403, detail="매장 권한이 없습니다.")
 
 
+def require_session_scope(request, h_id: str, s_id: str, shop_id: str) -> dict:
+    """
+    [CCSFG 2026-12-11 오픈 전 점검] 라우터용: 로그인 확인(401) + check_session_scope(매장 계정은 자기 매장만 — 'ALL'·빈 값도 403). 세션을 돌려준다.
+    매장 계정이 shop_id=ALL 로 같은 브랜드 다른 매장 매출을 받던 조회 API 에 쓴다 (상품 분석·기간 대비·월별·매장별 분석 등).
+    """
+    from fastapi import HTTPException
+    from main import _get_current_session   # 순환 참조 방지
+    session = _get_current_session(request)
+    if not session:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    check_session_scope(session, h_id, s_id, shop_id or "ALL")
+    return session
+
+
+def scope_violation(session: dict, params) -> str:
+    """
+    [CCSFG 2026-12-11 오픈 전 점검] 모든 API 앞(main.py 미들웨어)에서 주소의 h_id·s_id·shop_id 가 로그인 범위인지 본다 — 벗어나면 이유, 아니면 ''.
+    매장 계정이 주소의 매장만 바꿔 다른 매장 매출을 받을 수 있던 API 가 있어(상품 분석 일부 탭·기간 대비·월별 분석 등) 한 곳에서 막는다.
+    check_session_scope 와 같은 규칙이되 'ALL' 은 통과 — 상품·코드처럼 브랜드 공통 자료(shop_id='ALL')를 찾는 조회가 있어서.
+    매장 계정의 'ALL'(브랜드 전체)을 막아야 하는 화면은 라우터에서 check_session_scope 를 부른다.
+    CC 계정 종류는 검사하지 않는다. 끄기: .env WEBCC_SCOPE_GUARD=N
+    """
+    if not session or session.get("auth_type", "") in CC_AUTH_TYPES:
+        return ""
+    get = lambda k: (params.get(k) or "").strip()   # noqa: E731
+    ccu_st = session.get("ccu_st", "")
+    u_hid = (session.get("h_id") or "").strip()
+    u_sid = (session.get("s_id") or "").strip()
+    u_shop = (session.get("shop_id") or "").strip()
+    h, s, shop = get("h_id"), get("s_id"), get("shop_id")
+    if h and u_hid and h != u_hid:
+        return "본사 권한이 없습니다."
+    if ccu_st in ("B", "R", "S", "U") and s and s != "ALL" and u_sid and s != u_sid:
+        return "브랜드 권한이 없습니다."
+    if ccu_st in ("S", "U") and shop and shop != "ALL" and u_shop and shop != u_shop:
+        return "매장 권한이 없습니다."
+    return ""
+
+
 def pb_shop_st(conn, session: dict, h_id: str, s_id: str, shop_id: str) -> str:
     """
     [CCSFG 2026-11-27] PB dw_shop.shop_st (uo_ss_shop_dddw_rtv) — 상품(goods)을 찾을 매장. 매장 ID 가 아니다.
@@ -566,10 +605,15 @@ class ConnectionPool:
             cur = conn.cursor()
             cur.execute(f"SET LOCK_TIMEOUT {_lock_timeout_ms()}")
             cur.execute("SET DEADLOCK_PRIORITY LOW")
-            self._spids[id(conn)] = cur.execute("SELECT @@SPID").fetchone()[0]
             cur.close()
         except Exception as e:   # 설정 실패가 연결을 막지 않게
             logger.warning(f"[db] 잠금 설정 실패 (계속 진행): {e}")
+        try:   # 세션 번호 (db_watch 막힘 기록용) - 못 읽어도 그냥 넘어간다
+            row = conn.cursor().execute("SELECT @@SPID").fetchone()
+            if row:
+                self._spids[id(conn)] = row[0]
+        except Exception:
+            pass
         return conn
 
     def _is_alive(self, conn: pyodbc.Connection) -> bool:

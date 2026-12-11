@@ -47,7 +47,7 @@ function screenBrief(id) {
   const box = h.match(/<div class="box note"><b>이럴 때 씁니다<\/b>([\s\S]*?)<\/div>/);
   const li = box && box[1].match(/<li>([\s\S]*?)<\/li>/);
   // 첫 '따라 하기' 의 번호 목록 — 최대 5줄 (화면 위주 간략판, 2026-11-18 사용자 지시)
-  const ol = h.match(/<h2>따라 하기[^<]*<\/h2>\s*<ol>([\s\S]*?)<\/ol>/);
+  const ol = h.match(/<h2>따라 하기[^<]*<\/h2>\s*(?:<h3>[^<]*<\/h3>\s*)?<ol>([\s\S]*?)<\/ol>/);   // 작은 제목(h3) 하나는 건너뜀
   const steps = ol ? [...ol[1].matchAll(/<li>([\s\S]*?)<\/li>/g)].map(x => txt(x[1])).filter(Boolean).slice(0, 5) : [];
   return { desc: li ? txt(li[1]) : '', steps };
 }
