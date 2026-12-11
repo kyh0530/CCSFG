@@ -588,6 +588,23 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
     cols.sort((a, b) => (pos.get(a.name) ?? 9999) - (pos.get(b.name) ?? 9999));
     layout.defaultColumns.forEach((c) => { const w = layout.colWidths[c.key]; if (w && Math.abs(w - c.width) > 1) userW[c.key] = w; });
   }
+  // [2026-12-11] 감싼 스크롤 칸에 위·아래 안쪽 여백(padding)이 있으면 고정 머리줄·합계 줄이 그 여백 안쪽에 붙어
+  //   틈이 생기고 그 사이로 데이터가 비쳤다(일 매출 현황 등 'overflow:auto + padding:8' 로 감싼 화면 39곳).
+  //   붙는 위치를 당기면 맨 위·맨 아래에서 8px 흔들리므로, 스크롤 칸의 위·아래 여백만 0 으로 한다(좌우는 그대로, 화면을 닫으면 되돌림)
+  const tableRef = useRef(null);
+  useEffect(() => {
+    if (forExport) return undefined;
+    for (let el = tableRef.current?.parentElement; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowY)) {
+        if (!parseFloat(cs.paddingTop) && !parseFloat(cs.paddingBottom)) return undefined;
+        const prev = [el.style.paddingTop, el.style.paddingBottom];
+        el.style.paddingTop = '0px'; el.style.paddingBottom = '0px';
+        return () => { el.style.paddingTop = prev[0]; el.style.paddingBottom = prev[1]; };
+      }
+    }
+    return undefined;
+  }, [forExport]);
   const PAGE = 1000;
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => setLimit(PAGE), [data]);
@@ -664,7 +681,7 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
   };
   const groupEnds = (k) => tLevels.filter((lv) => k === rowIdx.length - 1 || fm.gkey(lv, k) !== fm.gkey(lv, k + 1));
   return (
-    <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, fontFamily: FONT('맑은 고딕') }}>
+    <table ref={tableRef} style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, fontFamily: FONT('맑은 고딕') }}>
       <thead><tr>{cols.map((c, i) => {
         const mg = (headMerge || []).find((x) => x.cols.includes(c.name));
         const joined = mg && cols[i - mg.cols.indexOf(c.name)]?.name === mg.cols[0] && mg.cols.every((n, j) => cols[i - mg.cols.indexOf(c.name) + j]?.name === n);

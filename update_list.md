@@ -8,6 +8,11 @@
 
 ## 2026-12-11
 
+### [2026-12-11.04] [CCSFG] PB 표 머리줄 위·합계 줄 아래 틈으로 데이터가 비치던 것
+- **파일**: `frontend/src/pbdw/PbReport.jsx`(PbGridTable)
+- **내용**: 사용자 신고(일 매출 현황 캡처). 표를 감싼 스크롤 칸에 안쪽 여백(padding 8px)이 있으면 고정 머리줄(sticky top)·합계 줄(sticky bottom)이 그 여백 안쪽에 붙어 위·아래 8px 틈이 생기고, 스크롤할 때 그 틈으로 데이터가 보였다. 같은 모양으로 PbGrid 를 감싼 화면이 여럿이라 공용 표에서 고침 — 화면이 뜰 때 가장 가까운 스크롤 칸의 위·아래 여백만 0 으로 한다(좌우 여백은 그대로, 화면을 닫으면 되돌림, 엑셀 내보내기 때는 안 함). 처음에는 붙는 위치를 여백만큼 당겼는데(top: -8px) 맨 위·맨 아래에서 머리줄·합계 줄이 8px 흔들려(사용자 지적) 이 방식으로 바꿈.
+  - 확인: 로컬 일 매출 현황(서현궁 12-11, 28줄), 창 높이를 줄여 스크롤 0·1·4·8·12px·중간·끝 직전·끝에서 머리줄 위 틈과 합계 줄 아래 틈이 모두 0px(움직임 없음), 맨 위·맨 아래 캡처로도 확인.
+
 ### [2026-12-11.03] [CCSFG] 매장 계정이 다른 매장 자료를 받지 못하게 (매장 계정 jj005 점검)
 - **파일**: `backend/common_db.py`(`scope_violation`·`require_session_scope`), `backend/main.py`(미들웨어 `_scope_guard`), `backend/business/` stt_bsn_gd·bsn_mst_term_analysis·bsn_mst_month·bsn_ccl_term_analysis·stt_bsn_crg·bsn_freeform·stt_bsn_mst_shop_day·bsn_gap_analisys·bsn_mst_custom_bill_rtv·customer_style_rtv·sorder_bsn_mst_mix `_router.py`, `backend/bsnManagement/bsn_mst_shop_term_router.py`, `CLAUDE.md` §4
 - **내용**: 사용자 지시(매장 계정 jj005 = 올킹 구미자작나무로 다시 점검). 로컬에서 그 계정 메뉴 52개·탭 전부 [조회] — 오류 없음(카드승인 입금 현황 503 은 개발 PC 예외). 화면이 부른 조회 주소 92종의 매장만 바꿔 다시 불러 봄.
