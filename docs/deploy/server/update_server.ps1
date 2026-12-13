@@ -4,8 +4,7 @@
 # 서버_설치_순서.md 2장 '업데이트' 를 한 번에 한다.
 # 쓰는 법:
 #   1) 배포 zip 을 E:\kyh 에 복사 → 그 자리에 압축 풀기 → E:\kyh\ccsfg_<날짜_시각>\
-#   2) 간단히: E:\kyh\ccsfg_<날짜_시각>\server\update_server.bat 더블클릭 → [예] (관리자 권한으로 이 스크립트를 실행, 2026-12-14)
-#      또는 관리자 PowerShell 에서 (폴더 이름은 실제 이름으로):
+#   2) 관리자 PowerShell 에서 (폴더 이름은 실제 이름으로):
 #        powershell -ExecutionPolicy Bypass -File E:\kyh\ccsfg_<날짜_시각>\server\update_server.ps1
 #      화면만 바뀌었으면 끝에 -FrontOnly (백엔드를 끄지 않고 frontend\dist 만 바꿈)
 # 하는 일
