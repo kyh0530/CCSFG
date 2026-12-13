@@ -8,6 +8,10 @@
 
 ## 2026-12-14
 
+### [2026-12-14.04] [CCSFG] 서버 적용을 더블클릭으로 — update_server.bat
+- **파일**: `docs/deploy/server/update_server.bat`(새로), `docs/deploy/server/update_server.ps1`(사용법 주석)
+- **내용**: 배포 묶음 `server\update_server.bat` 를 더블클릭하면 관리자 권한으로 다시 열어(UAC [예]) 같은 폴더의 `update_server.ps1` 을 실행하고, 성공·실패를 알려 준 뒤 창을 멈춰 둔다. 관리자 PowerShell 을 열어 경로를 입력하던 단계를 없앰. 파일 이름은 영문(서버 코드 페이지와 상관없이 관리자 재실행 경로가 깨지지 않게), 내용은 cp949·CRLF.
+
 ### [2026-12-14.03] [CCSFG] 첨부파일 미리보기·다운로드가 'cp949 codec can't decode' 오류로 실패하던 것
 - **파일**: `backend/if_ftp_db.py`
 - **내용**: 매장 정보 조회에서 한글 이름 첨부파일(예: 신화케이푸드_서현궁백현점.pdf)을 [미리보기]·[다운로드] 하면 오류가 났다. FTP(FileZilla, ccftp)는 cp949 이름으로 요청해도 파일은 보내면서 응답 줄 `150 … "/SHINHWA/SHOP/신화….pdf"` 의 경로를 UTF-8 로 돌려주는데, ftplib 가 응답을 cp949 로 엄격히 읽다 UnicodeDecodeError 로 받기 전체를 실패 처리했다. 응답 줄만 못 읽는 글자를 바꿔 읽는 `_FTP`(getline) 로 연결 — 보내는 명령의 파일 이름 글자 방식(cp949 먼저, 안 되면 utf-8)은 그대로. 공용 첨부 모듈이라 입출금 내역·기안·매장 등록·일용직 첨부 받기·지우기도 같이 바로잡힘. 확인: 한글 이름 3개 받기 OK, 없는 파일은 550 으로 '파일 없음' 안내.
