@@ -115,9 +115,29 @@ def check_upload_name(name: str) -> str:
 
 
 # ── FTP (PB nvo_ftp) ──
+class _FTP(ftplib.FTP):
+    """서버 응답 줄을 못 읽는 글자가 있어도 멈추지 않게 읽는다 [2026-12-14]
+    FileZilla 서버는 cp949 이름으로 받아도 '150 … "/SHINHWA/SHOP/신화….pdf"' 처럼 응답 속 경로를 UTF-8 로 돌려준다.
+    ftplib 기본은 응답을 cp949 로 엄격히 읽어 UnicodeDecodeError → 파일은 오는데 받기가 실패했다(매장 정보 조회 미리보기·다운로드).
+    응답 줄은 상태 코드만 쓰므로 못 읽는 글자는 바꿔 넣는다. 보내는 명령(파일 이름)의 글자 방식은 그대로(enc)."""
+
+    def getline(self):
+        raw = self.file.buffer.readline(self.maxline + 1)
+        if len(raw) > self.maxline:
+            raise ftplib.Error("got more than %d bytes" % self.maxline)
+        if not raw:
+            raise EOFError
+        line = raw.decode(self.encoding, "replace")
+        if line[-2:] == "\r\n":
+            line = line[:-2]
+        elif line[-1:] in "\r\n":
+            line = line[:-1]
+        return line
+
+
 def _open(cfg: dict, enc: str) -> ftplib.FTP:
     port = int(cfg["port"]) if cfg["port"].isdigit() else 21
-    ftp = ftplib.FTP(timeout=FTP_TIMEOUT, encoding=enc)
+    ftp = _FTP(timeout=FTP_TIMEOUT, encoding=enc)
     ftp.connect(cfg["host"], port)
     ftp.login(cfg["user"], cfg["pw"])
     return ftp

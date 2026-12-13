@@ -417,11 +417,11 @@ export default function ShopCret({ user, onClose }) {
   }, [doNew, doSearch, doSave, doDelete, onClose]);
 
   /* ── 행 클릭 ── */
-  const handleRowClick = useCallback((row, idx) => {
-    // filteredData에서의 idx → 원본 data에서의 idx
-    const realIdx = data.findIndex(r => r._uid === filteredData[idx]?._uid);
-    setSelectedIdx(realIdx >= 0 ? realIdx : idx);
-  }, [data, filteredData]);
+  const handleRowClick = useCallback((row) => {
+    // 누른 줄 자체(_uid)로 원본 data 번호를 찾는다 — 표 정렬·거르기와 상관없이 (2026-12-14 매장ID 정렬 뒤 다른 매장이 나오던 것)
+    const realIdx = data.findIndex(r => r._uid === row?._uid);
+    if (realIdx >= 0) setSelectedIdx(realIdx);
+  }, [data]);
 
   /* ── QR API 토큰: 선택 매장 변경 시 자동 조회 ── */
   useEffect(() => {
@@ -707,7 +707,7 @@ export default function ShopCret({ user, onClose }) {
             columns={LIST_COLUMNS}
             data={filteredData}
             onRowClick={handleRowClick}
-            selectedRow={selectedIdx >= 0 ? filteredData.findIndex(r => r._uid === data[selectedIdx]?._uid) : -1}
+            selectedRowIndex={selectedIdx >= 0 ? filteredData.findIndex(r => r._uid === data[selectedIdx]?._uid) : -1}
             emptyMessage={searched ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'}
             cancelField=""
             showFooter={false}

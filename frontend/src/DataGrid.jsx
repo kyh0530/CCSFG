@@ -475,10 +475,7 @@ const DataGrid = ({
   }, []);
   const grid = useGridConfig(menuId, gridId, columns, { onAlert: showAlert, onConfirm: showConfirm });
 
-  const [selectedRow, setSelectedRow] = useState(null);
-  useEffect(() => {
-    if (selectedRowIndex !== undefined && selectedRowIndex !== null) setSelectedRow(selectedRowIndex);
-  }, [selectedRowIndex]);
+  const [selectedRow, setSelectedRow] = useState(null);   // 정렬된 자리 번호 (화면 강조용)
   const [selectedCell, setSelectedCell] = useState(null); // { row, col }
   const [sortConfig, setSortConfig]   = useState({ key: null, dir: null });
   const [contextMenu, setContextMenu] = useState(null);
@@ -543,7 +540,27 @@ const DataGrid = ({
     return sorted;
   }, [data, sortConfig, columns]);
 
-  /* ── 정렬 인덱스 → 원본 data 인덱스 변환 래퍼 ── */
+  /* ── 정렬 인덱스 ↔ 원본 data 인덱스 ── */
+  // [CCSFG 2026-12-14] 줄 클릭(onRowClick·onRowDblClick)도 칸 편집처럼 원본 data 번호로 넘긴다.
+  //   정렬된 번호를 넘기면 화면이 data[번호] 로 찾을 때 다른 줄이 골라졌다(매장 등록: 매장ID 정렬 뒤 다른 매장 정보).
+  //   selectedRowIndex(화면이 주는 원본 번호)도 정렬된 자리로 바꿔 강조한다.
+  const toOrigIdx = useCallback((sortedIdx) => {
+    if (!sortConfig.key || sortedData === data) return sortedIdx;
+    const row = sortedData[sortedIdx];
+    const uid = row?._uid;
+    const i = uid != null ? data.findIndex(r => r._uid === uid) : data.indexOf(row);
+    return i >= 0 ? i : sortedIdx;
+  }, [sortConfig.key, sortedData, data]);
+  const toSortedIdx = useCallback((origIdx) => {
+    if (!sortConfig.key || sortedData === data || origIdx == null || origIdx < 0) return origIdx;
+    const row = data[origIdx];
+    const i = sortedData.indexOf(row);
+    return i >= 0 ? i : origIdx;
+  }, [sortConfig.key, sortedData, data]);
+  useEffect(() => {
+    if (selectedRowIndex !== undefined && selectedRowIndex !== null) setSelectedRow(toSortedIdx(selectedRowIndex));
+  }, [selectedRowIndex, toSortedIdx]);
+
   const wrappedCellChange = useCallback((sortedIdx, key, value) => {
     if (!onCellChange) return;
     if (!sortConfig.key) return onCellChange(sortedIdx, key, value);
@@ -683,9 +700,9 @@ const DataGrid = ({
       setSelectedCell({ row: nextRow, col: nextCol });
       setSelectedRow(nextRow);
       // 키보드로 행이 바뀌면 부모에 알림 (마스터-디테일 동기화: 클릭과 동일하게 onRowClick 호출)
-      if (nextRow !== row) { scrollRowIntoView(nextRow); onRowClick?.(sortedData[nextRow], nextRow); }
+      if (nextRow !== row) { scrollRowIntoView(nextRow); onRowClick?.(sortedData[nextRow], toOrigIdx(nextRow)); }
     }
-  }, [selectedCell, sortedData, cols, onRowClick, scrollRowIntoView]);
+  }, [selectedCell, sortedData, cols, onRowClick, scrollRowIntoView, toOrigIdx]);
 
   // 상하 이동 후 자동 편집 진입
   useEffect(() => {
@@ -761,12 +778,12 @@ const DataGrid = ({
   /* ── 행 클릭 ── */
   const handleRowClick = useCallback((row, idx, e) => {
     setSelectedRow(idx);
-    onRowClick?.(row, idx, e);
-  }, [onRowClick]);
+    onRowClick?.(row, toOrigIdx(idx), e);
+  }, [onRowClick, toOrigIdx]);
 
   const handleRowDblClick = useCallback((row, idx) => {
-    onRowDblClick?.(row, idx);
-  }, [onRowDblClick]);
+    onRowDblClick?.(row, toOrigIdx(idx));
+  }, [onRowDblClick, toOrigIdx]);
 
   const handleCellClick = useCallback((rowIdx, colIdx) => {
     setSelectedCell({ row: rowIdx, col: colIdx });

@@ -6,6 +6,21 @@
 
 ---
 
+## 2026-12-14
+
+### [2026-12-14.03] [CCSFG] 첨부파일 미리보기·다운로드가 'cp949 codec can't decode' 오류로 실패하던 것
+- **파일**: `backend/if_ftp_db.py`
+- **내용**: 매장 정보 조회에서 한글 이름 첨부파일(예: 신화케이푸드_서현궁백현점.pdf)을 [미리보기]·[다운로드] 하면 오류가 났다. FTP(FileZilla, ccftp)는 cp949 이름으로 요청해도 파일은 보내면서 응답 줄 `150 … "/SHINHWA/SHOP/신화….pdf"` 의 경로를 UTF-8 로 돌려주는데, ftplib 가 응답을 cp949 로 엄격히 읽다 UnicodeDecodeError 로 받기 전체를 실패 처리했다. 응답 줄만 못 읽는 글자를 바꿔 읽는 `_FTP`(getline) 로 연결 — 보내는 명령의 파일 이름 글자 방식(cp949 먼저, 안 되면 utf-8)은 그대로. 공용 첨부 모듈이라 입출금 내역·기안·매장 등록·일용직 첨부 받기·지우기도 같이 바로잡힘. 확인: 한글 이름 3개 받기 OK, 없는 파일은 550 으로 '파일 없음' 안내.
+
+### [2026-12-14.02] [CCSFG] 표를 정렬한 뒤 줄을 누르면 다른 줄이 골라지던 것 (매장 등록 등)
+- **파일**: `frontend/src/DataGrid.jsx`, `frontend/src/ShopCret.jsx`
+- **내용**: 매장 등록에서 왼쪽 목록을 매장ID로 정렬한 뒤 매장을 누르면 오른쪽에 다른 매장 정보가 나왔다. DataGrid 가 칸 편집(onCellChange)·칸 더블클릭은 정렬 전(원본 data) 번호로 바꿔 넘기면서 줄 클릭(onRowClick·onRowDblClick·키보드 위아래)만 정렬된 자리 번호를 넘겨, 번호로 `data[번호]` 를 찾는 화면(매장 등록·고객 등록·상품 분류·근무 등록 등 19곳)이 정렬 뒤 다른 줄을 골랐다. DataGrid 에서 줄 클릭도 원본 번호로 넘기고(`toOrigIdx`), 화면이 주는 `selectedRowIndex`(원본 번호)는 정렬된 자리로 바꿔 강조한다(`toSortedIdx`) — 화면 수정 없이 모두 바로잡힘. 매장 등록은 누른 줄의 `_uid` 로 찾게 하고, DataGrid 에 없는 `selectedRow` 대신 `selectedRowIndex` 로 강조를 넘김.
+
+### [2026-12-14.01] [CCSFG] 서버 기록 출력에서 줄표 등 글자 때문에 처리가 멈추던 것
+- **파일**: `backend/main.py`
+- **내용**: 신규 DB 서버 전환 중 실서버 service.log 에서 발견 — CCSFG 로그인 때 `[WARN] cc_user 정보 조회 실패: UnicodeEncodeError: 'cp949' codec can't encode character '\u2014'`. 실서버는 기록 출력이 cp949 라 print 문구의 줄표(—)를 찍다가 예외가 나 그 처리가 중간에 끊겼다(이번 경우는 cc_user 에 없는 주인 계정 안내 줄이라 결과 영향 없음, 일반 계정 로그인은 그 문구를 찍지 않아 영향 없음). 백엔드 시작 때 stdout·stderr 를 errors="backslashreplace" 로 바꿔, 출력할 수 없는 글자는 \uXXXX 로 찍고 처리는 계속되게 함.
+  - 확인: cp949 출력에서 줄표가 든 문구를 찍어도 오류 없이 \u2014 로 나옴, main.py 문법 확인. 실서버 반영은 다음 배포 때.
+
 ## 2026-12-11
 
 ### [2026-12-11.04] [CCSFG] PB 표 머리줄 위·합계 줄 아래 틈으로 데이터가 비치던 것

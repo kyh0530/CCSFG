@@ -1,5 +1,14 @@
 import os
 import secrets
+import sys
+
+# [CCSFG 2026-12-14] 실서버는 기록(service.log) 출력이 cp949 라 print 에 줄표 같은 글자가 있으면 UnicodeEncodeError 로
+#   그 처리가 중간에 멈췄다(로그인 때 cc_user 정보 조회 실패 경고). 출력할 수 없는 글자는 역슬래시 코드로 바꿔 찍는다
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(errors="backslashreplace")
+    except Exception:
+        pass
 import time
 
 from menu_router import router as menu_router # 메뉴 관련 API 라우터 등록
