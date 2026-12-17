@@ -55,7 +55,7 @@ const SuwRtvTerm = ({ user, onClose }) => {
     apiFetchRaw('/api/pbdw/specs', { dws: `${DW},${DW_SUM}` }).then((d) => d && setSpecs(d)).catch((e) => showMsg('화면 구성 오류: ' + (e?.message || e), 'error'));
   }, []);
   /* 매장이 바뀌면 직원 목록을 비움 (PB itemchanged) */
-  useEffect(() => { setSusers(null); setSel(null); setTerm(null); setSum(null); }, [filters.h_id, filters.s_id, filters.shop_id]);
+  useEffect(() => { termCtrl.current?.abort(); setSusers(null); setSel(null); setTerm(null); setSum(null); }, [filters.h_id, filters.s_id, filters.shop_id]);
 
   const scope = () => ({ h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL' });
   const edited = () => (term?.rows || []).some((r) => r.chg?.length);

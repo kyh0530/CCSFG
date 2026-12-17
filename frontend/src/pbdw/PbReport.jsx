@@ -758,7 +758,10 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                 if (ec.datetime) {
                   const val = String(v ?? '').slice(0, 16);
                   return wrap(<input type="datetime-local" key={`${k}:${val}`} defaultValue={val} onFocus={() => onRowClick?.(row)}
-                    onBlur={(e) => { if (e.target.value !== val) edit.onChange(row, ek, e.target.value ? `${e.target.value}:00` : null); }} style={{ ...box, minWidth: 168 }} />);
+                    onBlur={(e) => {
+                      if (e.target.validity?.badInput) { e.target.value = ''; e.target.value = val; return; }   // 날짜·시각을 덜 넣은 채 나가면 원래 값으로(빈 값으로 저장되지 않게)
+                      if (e.target.value !== val) edit.onChange(row, ek, e.target.value ? `${e.target.value}:00` : null);
+                    }} style={{ ...box, minWidth: 168 }} />);
                 }
                 // 글자 칸 더블클릭은 dbl: true 인 칸만 (2026-11-06, 기안 관리 결제방식·기안문서번호 — 다른 화면 글자 칸은 그대로)
                 return (

@@ -97,7 +97,7 @@ def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
 
     # TOP 건수는 서버 상수(사용자 입력 아님) → 인라인 (레거시 드라이버 TOP 파라미터 회피)
     # 매장명은 줄마다 찾지 않고 브랜드 매장 목록을 한 번 읽어 붙인다
-    all_shops = not shop_id or shop_id == 'ALL'
+    all_shops = shop_id == 'ALL'     # 빈 값은 전체가 아님(결과 없음) — 매장이 빠진 요청이 브랜드 전체를 받지 않게
     shop_cond = '' if all_shops else 'AND c.shop_id = ?'     # (H_ID, S_ID, SHOP_ID) 인덱스를 매장까지 쓰게 — CASE 식이면 브랜드까지만 찾음
     detail_cols = '' if pick else """,
         c.cs_card_nb,
