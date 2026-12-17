@@ -87,6 +87,9 @@ export async function apiFetchRaw(url, params = null, options = {}) {
     fetchOpts.headers = { ...(fetchOpts.headers || {}), ...sv };
   }
 
+  // [CCSFG 2026-12-17] 지금 화면 메뉴 ID — 주인 계정 [DB 상태] › [지금 접속자] 의 '지금 화면' (backend/online_users.py)
+  fetchOpts.headers = { ...(fetchOpts.headers || {}), 'X-Page-Id': encodeURIComponent(activeScreen || 'main') };
+
   // 조회 중단용 등록 — 호출한 쪽의 signal 도 그대로 따른다
   const ctrl = new AbortController();
   const outer = options.signal;

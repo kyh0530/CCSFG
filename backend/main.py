@@ -30,6 +30,7 @@ from sql_view import router as sql_view_router  # [CCSFG] CC 계정 [SQL 보기]
 from dev_history_router import router as dev_history_router  # [CCSFG] 개발 이력 (CC 계정 전용)
 from client_error_router import router as client_error_router  # [CCSFG 2026-12-03] 화면 오류 자동 기록
 from db_status_router import router as db_status_router  # [CCSFG 2026-12-03] DB 상태 (주인 계정)
+import online_users  # [CCSFG 2026-12-17] 지금 접속자 (로그인 세션에 IP·화면 기록)
 from insight_router import router as insight_router  # [CCSFG 2026-12-07] 이상 신호 카드
 from menu_matrix_router import router as menu_matrix_router  # [CCSFG 2026-12-07] 메뉴 성적표
 from bi_goal_router import router as bi_goal_router  # [CCSFG 2026-12-07] 비즈니스 인사이트 (주인 계정만, bi_menu.py)
@@ -175,6 +176,19 @@ async def _restrict_suser_attend_session(request: Request, call_next):
                     status_code=403,
                     content={"detail": "근태 전용 계정은 이 API를 사용할 수 없습니다."},
                 )
+    return await call_next(request)
+
+# [CCSFG 2026-12-17] 지금 접속자 — 세션에 IP·지금 화면을 적어 둔다 (online_users.py, 메모리만). 실패해도 요청은 그대로
+@app.middleware("http")
+async def _online_mark(request: Request, call_next):
+    if request.url.path.startswith("/api/"):
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        session = _sessions.get(token) if token else None
+        if session:
+            try:
+                online_users.mark_use(session, request)
+            except Exception:
+                pass
     return await call_next(request)
 
 # [CCSFG 2026-12-11 오픈 전 점검] 주소의 본사·브랜드·매장이 로그인 범위인지 — 매장 계정이 다른 매장 자료를 받지 못하게 (common_db.scope_violation)
@@ -459,6 +473,7 @@ def login(payload: LoginRequest, response: Response, request: Request):
 
     # 롤링 세션: 마지막 활동 시각 기록 (이후 요청마다 갱신)
     session_user["_last_activity"] = time.time()
+    online_users.mark_login(session_user, request)   # 로그인 시각·IP·기기 ([DB 상태] 지금 접속자)
     _sessions[token] = session_user
 
     # HTTP only 쿠키로 세션 전달 (현재 HTTP 환경이라 secure=False)
@@ -746,6 +761,7 @@ def suser_login(payload: SuserLoginRequest, response: Response, request: Request
     }
 
     token = secrets.token_urlsafe(32)
+    online_users.mark_login(session_user, request)
     _sessions[token] = session_user
 
     response.set_cookie(

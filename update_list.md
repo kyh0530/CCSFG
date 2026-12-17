@@ -8,6 +8,10 @@
 
 ## 2026-12-17
 
+### [2026-12-17.02] [CCSFG] DB 상태 [지금 접속자] 탭 — 웹에 로그인한 사람 보기 (주인 계정만)
+- **파일**: `backend/online_users.py`(신규)·`main.py`·`db_status_router.py`, `frontend/src/DbStatus.jsx`·`fetchUtils.js`
+- **내용**: 사용자 지시. 로그인 세션(서버 메모리)에 로그인 시각·IP·기기·지금 화면을 더 적고 `GET /api/db-status/online`(CC·CCSFG·CUBE 외 403)으로 보여 줌 — DB 조회 없음, 세션 토큰은 응답에 없음. 상태 = 5분 안에 사용 '사용 중', 넘으면 '쉬는 중', 30분 지나면 빠짐. 지금 화면은 모든 요청에 붙는 `X-Page-Id` 머리말, IP 는 Nginx 의 X-Real-IP(프록시에서 온 요청만). 30초마다 새로고침 가능. 로컬 확인(미로그인 401).
+
 ### [2026-12-17.01] [CCSFG] 신화푸드 회신(47.ECOUNT I/F ~ 117.근태 기초정보 등록) 반영 — 고객관리·입출금관리·근태관리
 - **파일**: 공용 `frontend/src/page-common.css`·`DataGrid.jsx`·`pbdw/PbReport.jsx`·`ccsfgMenuMap.js`·`Mdi.jsx`, `backend/pbdw/srd_parser.py`·`srd/`(3개 추가)·`srd_bundle.py` / 근태 `SuwRtvTermAll.jsx`·`SuwRtvTerm.jsx`·`SuwRtvDay.jsx`(신규), `backend/suser_work/suw_rtv_pb_db.py`·`suw_rtv_pb_router.py`(신규), `SuserSalaryAnalysis.jsx`·`suser_salary_analysis_*.py` / 입출금 `ExpensePbCret.jsx`·`ExpenseMinorCret.jsx`(신규)·`ExpenseCret.jsx`, `backend/expense/expense_cret_*.py` / 고객 `CustomerCret.jsx`·`CustomerMinorCret.jsx`·`CustomerPickRtv.jsx`·`CustomerShopTickRtv.jsx`, `backend/master_data/customer_cret_db.py`, `backend/business/customer_rtv_common.py`·`customer_pnt_rtv_db.py` / 매뉴얼 11개 화면·`wizards.json`
 - **내용**: 디지털혁신팀 회신(`신화푸드_CubeCenter_메뉴사용조사_2026-12-17.xlsx`, 새 비고 16건 중 95번은 '진행중'). PB 원본(SRW/SRD)과 대조.

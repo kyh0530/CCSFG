@@ -6,6 +6,7 @@
  *  - [지금 상태] 막힘 사슬 · 오래 열린 트랜잭션 · 프로그램별 접속 · 고객 표 잠금 통계 · 잠금 대기 많은 표 (시스템 정보만 읽어 가벼움)
  *  - [예약 작업] SQL Agent 작업 마지막 결과·다음 실행 · 예약 작업 기록(TRACKING_SP, 본사 작업 줄) — 누를 때만 불러옴
  *  - [기록 (10일)] (2026-12-10 사용자 지시) 막힘·오래 걸린 실행 — 웹 서버가 10초마다 살펴 남긴 것(backend/db_watch.py). 줄을 누르면 자세히 + [알림 글 복사]
+ *  - [지금 접속자] (2026-12-17 사용자 지시) 웹에 로그인해 있는 사람 — 서버 메모리의 로그인 정보만 읽음(DB 조회 없음, backend/online_users.py), 센터 고르기와 상관없음
  *  - 줄을 누르면 아래에 그 세션의 SQL
  *  - [끊기] (2026-12-10 사용자 지시): 막힘 사슬의 막는 세션 · 오래 열린 트랜잭션. 포스·예전 프로그램·이 웹 같은 일반 사용자 접속만,
  *    예약 작업·SSMS·서버 작업·프로시저 실행 중·많이 쓴 세션은 '보호'(마우스를 올리면 이유). 판단은 서버(db_status_db._judge)가 하고 끊기 직전에 다시 확인, logs/db_kill.jsonl 기록
@@ -84,6 +85,21 @@ const COLS_TRACK = [
   { key: 'TSP_DT', label: '기준일', width: 140, align: 'center' },
 ];
 
+const COLS_ONLINE = [
+  { key: 'state', label: '상태', width: 75, align: 'center', cellStyle: (r) => ({ color: r.state === '사용 중' ? '#15803d' : '#9ca3af', fontWeight: 700 }) },
+  { key: 'user_id', label: '아이디', width: 110, format: (v, r) => (r?.me ? `${v} (나)` : v) },
+  { key: 'user_nm', label: '이름', width: 120 },
+  { key: 'kind', label: '권한', width: 85, align: 'center' },
+  { key: 's_nm', label: '브랜드', width: 130 },
+  { key: 'shop_nm', label: '매장', width: 130 },
+  { key: 'screen', label: '지금 화면', width: 170 },
+  { key: 'idle_txt', label: '마지막 사용', width: 95, align: 'right' },
+  { key: 'login', label: '로그인 시각', width: 155, align: 'center' },
+  { key: 'device', label: '기기', width: 125 },
+  { key: 'ip', label: 'IP', width: 115 },
+  { key: 'h_id', label: '본사', width: 80 },
+  { key: 'cc_id', label: '센터', width: 65, align: 'center' },
+];
 const COLS_LOG = [
   { key: 'begin', label: '시작', width: 160, align: 'center' },
   { key: 'kind', label: '구분', width: 75, align: 'center', cellStyle: (r) => ({ color: r.kind === '막힘' ? '#dc2626' : '#b45309', fontWeight: 700 }) },
@@ -145,6 +161,8 @@ const DbStatus = ({ onClose }) => {
   const [ask, setAsk] = useState(null);       // 끊기 확인 { sid, login_time, message }
   const busy = useRef(false);
   const logAbort = useAbort();
+  const onAbort = useAbort();
+  const [online, setOnline] = useState(null);
   const [logs, setLogs] = useState(null);
   const [logFlt, setLogFlt] = useState({ day: '', kind: '', who: '' });
   const [logSel, setLogSel] = useState(null);
@@ -190,6 +208,19 @@ const DbStatus = ({ onClose }) => {
       setAlertMsg('기록 조회 오류: ' + e.message);
     } finally { setLoading(false); }
   }, [logAbort, setAlertMsg]);
+  const loadOnline = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    try {
+      const d = await onAbort.apiFetch('/api/db-status/online');
+      if (d) {
+        setOnline({ ...d, rows: d.rows.map((r) => ({ ...r, idle_txt: r.idle_sec < 10 ? '방금' : `${fmtSec(r.idle_sec)} 전` })) });
+        setAt(new Date().toLocaleTimeString('ko-KR'));
+      }
+    } catch (e) {
+      if (!quiet) setAlertMsg('접속자 조회 오류: ' + e.message);
+    } finally { if (!quiet) setLoading(false); }
+  }, [onAbort, setAlertMsg]);
+  useEffect(() => { if (tab === 'online') loadOnline(); }, [tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tab === 'log') loadLog(); }, [tab]);   // eslint-disable-line react-hooks/exhaustive-deps
   const logRows = useMemo(() => (logs?.rows || []).filter((r) => (!logFlt.day || r.begin.startsWith(logFlt.day)) && (!logFlt.kind || r.kind === logFlt.kind) && (!logFlt.who || r.who_kind === logFlt.who)), [logs, logFlt]);
   const logDays = useMemo(() => [...new Set((logs?.rows || []).map((r) => r.begin.slice(0, 10)))], [logs]);
@@ -202,9 +233,9 @@ const DbStatus = ({ onClose }) => {
   useEffect(() => { if (tab === 'jobs' && !jobs && cc) loadJobs(); }, [tab, cc, jobs]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!auto) return undefined;
-    const t = setInterval(() => { if (tab === 'now') loadNow(true); }, 30000);
+    const t = setInterval(() => { if (tab === 'now') loadNow(true); else if (tab === 'online') loadOnline(true); }, 30000);
     return () => clearInterval(t);
-  }, [auto, tab, loadNow]);
+  }, [auto, tab, loadNow, loadOnline]);
 
   /* ── 세션 끊기 ── */
   const askKill = useCallback((r) => {
@@ -254,18 +285,18 @@ const DbStatus = ({ onClose }) => {
         <select value={cc} onChange={(e) => setCc(e.target.value)} style={{ height: 26, fontSize: 12 }}>
           {servers.map((x) => <option key={x.cc_id} value={x.cc_id}>{x.cc_id === 'CCSFG' ? 'CCSFG (신규 서버)' : x.cc_id}</option>)}
         </select>
-        {[['now', '지금 상태'], ['log', '기록 (10일)'], ['jobs', '예약 작업']].map(([k, label]) => (
+        {[['now', '지금 상태'], ['online', '지금 접속자'], ['log', '기록 (10일)'], ['jobs', '예약 작업']].map(([k, label]) => (
           <button key={k} type="button" className="tbtn" onClick={() => { setTab(k); setSel(null); }}
             style={{ ...btn, fontWeight: tab === k ? 800 : 400, borderColor: tab === k ? '#184221' : undefined, color: tab === k ? '#184221' : undefined }}>{label}</button>
         ))}
         <span style={{ flex: 1 }} />
-        {tab === 'now' && (
+        {(tab === 'now' || tab === 'online') && (
           <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />30초마다 새로고침
           </label>
         )}
-        {at && tab === 'now' && <span style={{ fontSize: 11, color: '#9ca3af' }}>{at} 기준</span>}
-        <button type="button" className="tbtn" style={btn} onClick={() => (tab === 'now' ? loadNow() : tab === 'log' ? loadLog() : loadJobs())}>새로고침</button>
+        {at && (tab === 'now' || tab === 'online') && <span style={{ fontSize: 11, color: '#9ca3af' }}>{at} 기준</span>}
+        <button type="button" className="tbtn" style={btn} onClick={() => (tab === 'now' ? loadNow() : tab === 'online' ? loadOnline() : tab === 'log' ? loadLog() : loadJobs())}>새로고침</button>
         <button type="button" className="tbtn" style={btn} onClick={onClose}>닫기</button>
       </div>
 
@@ -310,6 +341,18 @@ const DbStatus = ({ onClose }) => {
           </div>
           <Sec title="고객 표(CUSTOMER · CUSTOMER_ENTRY) 잠금 통계" note="서버 시작 뒤 누적 · 표 잠금 확대가 늘면 대량 작업(예: 매월 1일 포인트 소멸)이 표 전체를 잠근 것" h={190}>
             <DataGrid menuId={MENU_ID} gridId="customer_locks" columns={COLS_CUST} data={cust} showFooter={false} emptyMessage={sum ? '없음' : '불러오는 중…'} />
+          </Sec>
+        </>)}
+
+        {tab === 'online' && (<>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 220px))', gap: 8, marginBottom: 10 }}>
+            <Card label="지금 쓰는 중" value={online ? `${numFmt(online.using)}곳` : '-'} sub={online ? `최근 ${online.idle_min}분 안에 사용` : ''} />
+            <Card label="로그인되어 있음" value={online ? `${numFmt(online.total)}곳` : '-'} sub={online ? `${online.timeout_min}분 동안 안 쓰면 저절로 로그아웃` : ''} />
+            <Card label="아이디 수" value={online ? `${numFmt(online.people)}개` : '-'} sub="한 아이디로 여러 곳에서 접속할 수 있음" />
+          </div>
+          <Sec title="지금 접속자" note="이 웹에 로그인한 사람만(포스·예전 프로그램은 [지금 상태]의 프로그램별 접속) · 센터 고르기와 상관없음 · 창을 그냥 닫은 사람은 잠시 남아 보임" h={560}>
+            <DataGrid menuId={MENU_ID} gridId="online" columns={COLS_ONLINE} data={online?.rows || []} showFooter={false} cancelField="" excelName="지금접속자"
+              emptyMessage={online ? '없음' : '불러오는 중…'} />
           </Sec>
         </>)}
 

@@ -5,6 +5,7 @@ db_status_router.py  -  [CCSFG 2026-12-03] DB 상태 API (주인 계정 CC·CCSF
   GET /api/db-status/jobs?cc_id=&h_id=  : SQL Agent 작업·예약 작업 기록 (누를 때만)
   POST /api/db-status/kill              : 일반 사용자 접속 하나 끊기 (2026-12-10 사용자 지시) - 규칙·재확인·기록은 db.kill_session, 안 되면 400 과 이유
   GET /api/db-status/log?days=          : 막힘·오래 걸린 실행 기록 10일 (2026-12-10 사용자 지시) - 서버 파일만 읽음, 기록은 db_watch.py
+  GET /api/db-status/online             : 지금 웹에 접속한 사람 (2026-12-17 사용자 지시) - 서버 메모리의 로그인 세션만 읽음(DB 조회 없음), online_users.py
 연결: get_db 가 아니라 고른 센터로 짧게 열고 닫는다(주인 계정 도구 — 로그인 센터와 다른 서버도 봄, DDL 관리와 같은 방식).
       쿼리 제한 30초.
 """
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 
 import db_status_db as db
 import db_watch
+import online_users
 from common_db import get_conn, is_cc_owner
 from ddl_change_mng_db import _server_conn_str, list_servers
 
@@ -68,6 +70,13 @@ def get_log(request: Request, days: int = Query(10, ge=1, le=10)):
         return db_watch.read(days)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"기록 조회 오류: {e}") from e
+
+
+@router.get("/online")
+def get_online(request: Request):
+    me = _owner(request)
+    from main import SESSION_TIMEOUT_SEC, _sessions   # 순환 참조 방지
+    return online_users.listing(_sessions, SESSION_TIMEOUT_SEC, me)
 
 
 class KillBody(BaseModel):
