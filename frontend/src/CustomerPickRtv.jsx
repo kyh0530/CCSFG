@@ -5,7 +5,7 @@
  * API: 공통 /api/customer-pick (customers·goods — backend/business/customer_pick_router.py) + 화면별 cfg.entriesUrl
  *      분류 목록 /api/customer-cret-rtv/minor-options
  *
- * 왼쪽: 고객 찾기 — 고객 분류·고객명·전화번호(+ cfg.idSearch 고객ID, cfg.liveRadio 전체/가입/탈퇴)로 서버에서 찾음(가린 값, 최대 1만 명).
+ * 왼쪽: 고객 찾기 — 고객 분류·고객명·전화번호(+ cfg.idSearch 고객ID, cfg.liveRadio 전체/가입/탈퇴)로 서버에서 찾음(가린 값, 최대 10만 명 — 서버 MAX_PICK_ROWS).
  *       PB 는 브랜드 고객 전부를 불러와 화면에서 거름. 한 명만 나오면 바로 선택(PB ue_setfilter). 줄을 누르면 오른쪽 탭 조회.
  * 오른쪽 탭1 cfg.tab1Label : 고객 한 줄(cfg.dwOne) + 내역(cfg.dwEntry)
  *       탭2 '구매 상품 합계' : 기간 동안 산 상품, 매장별 소계(d_customer_entry_goods_rtv)
@@ -185,7 +185,7 @@ const CustomerPickRtv = ({ user, onClose, cfg }) => {
                 </label>
               )}
             </div>
-            {truncated && <div style={{ fontSize: 12, color: '#b45309' }}>고객이 많아 1만 명까지만 보입니다. 이름·전화번호로 좁혀 주세요.</div>}
+            {truncated && <div style={{ fontSize: 12, color: '#b45309' }}>고객이 많아 10만 명까지만 보입니다. 이름·전화번호로 좁혀 주세요.</div>}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
             <DataGrid excelMask menuId={cfg.menuId} gridId="dw_cs" columns={CS_COLS} data={customers} showFooter={false}
@@ -216,7 +216,10 @@ const CustomerPickRtv = ({ user, onClose, cfg }) => {
                 <PbGrid excelMask spec={specs[cfg.dwEntry]} data={res[1].entry} />
               </>
             )}
-            {sel && tab === 2 && specs[DW_GOODS] && res[2] && <PbGrid excelMask spec={specs[DW_GOODS]} data={res[2]} />}
+            {sel && tab === 2 && res[2] && !res[2].rows?.length && (
+              <div style={{ padding: 24, color: '#6b7280', fontSize: 13 }}>이 기간에 산 상품이 없습니다. 산 날짜가 들어가도록 기간을 바꿔 주세요. (포인트만 소멸·적립된 날은 산 상품이 없습니다)</div>
+            )}
+            {sel && tab === 2 && specs[DW_GOODS] && res[2]?.rows?.length > 0 && <PbGrid excelMask spec={specs[DW_GOODS]} data={res[2]} />}
           </div>
         </div>
       </div>

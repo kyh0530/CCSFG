@@ -8,7 +8,7 @@
  * 사용: <PbListOptions liveAll={liveAll} onLiveAll={setLiveAll} detail={detail} onDetail={setDetail} />
  *       columns = hideDetail(COLUMNS, detail)            // 세부내역 꺼지면 DETAIL_KEYS 칸 빼기
  *       rows    = filterLive(rows, liveAll)               // 전체조회 꺼지면 사용 중만
- * 사용 화면: ExpenseCret(입출금 계정·분류 등록) · VoucherCret(상품권 등록) · CustomerMinorCret(고객 분류 등록) · SuserMinorCret(직원 분류 등록) · ShopCret(매장 등록)
+ * 사용 화면: ExpensePbCret(입출금 계정·분류 등록) · VoucherCret(상품권 등록) · CustomerMinorCret(고객 분류 등록) · SuserMinorCret(직원 분류 등록) · ShopCret(매장 등록)
  */
 import React from 'react';
 

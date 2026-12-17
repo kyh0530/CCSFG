@@ -6,6 +6,30 @@
 
 ---
 
+## 2026-12-17
+
+### [2026-12-17.01] [CCSFG] 신화푸드 회신(47.ECOUNT I/F ~ 117.근태 기초정보 등록) 반영 — 고객관리·입출금관리·근태관리
+- **파일**: 공용 `frontend/src/page-common.css`·`DataGrid.jsx`·`pbdw/PbReport.jsx`·`ccsfgMenuMap.js`·`Mdi.jsx`, `backend/pbdw/srd_parser.py`·`srd/`(3개 추가)·`srd_bundle.py` / 근태 `SuwRtvTermAll.jsx`·`SuwRtvTerm.jsx`·`SuwRtvDay.jsx`(신규), `backend/suser_work/suw_rtv_pb_db.py`·`suw_rtv_pb_router.py`(신규), `SuserSalaryAnalysis.jsx`·`suser_salary_analysis_*.py` / 입출금 `ExpensePbCret.jsx`·`ExpenseMinorCret.jsx`(신규)·`ExpenseCret.jsx`, `backend/expense/expense_cret_*.py` / 고객 `CustomerCret.jsx`·`CustomerMinorCret.jsx`·`CustomerPickRtv.jsx`·`CustomerShopTickRtv.jsx`, `backend/master_data/customer_cret_db.py`, `backend/business/customer_rtv_common.py`·`customer_pnt_rtv_db.py` / 매뉴얼 11개 화면·`wizards.json`
+- **내용**: 디지털혁신팀 회신(`신화푸드_CubeCenter_메뉴사용조사_2026-12-17.xlsx`, 새 비고 16건 중 95번은 '진행중'). PB 원본(SRW/SRD)과 대조.
+  - **88·101·103 선택 표시 없음**: 공용 CSS 가 라디오 동그라미를 숨기고 글자를 `<span>` 으로 감싼 것만 강조 → span 없는 라디오도 강조(같은 모양을 쓰는 다른 화면도 함께).
+  - **88·96 가입 매장이 코드로**: PB SQL 에 `shop_id` 칸이 둘(매장명·코드)인데 뒤의 값이 덮어씀 → `srd_parser` 가 둘째 칸을 `shop_id_1` 로(PB 객체 이름과 같음).
+  - **89 1만 명 제한 · 97 조회 제한**: 고객 찾기 10만 명·고객 관리 5만 명. 고객 찾기는 쓰는 칸만 읽고 매장명은 한 번에, 매장을 고르면 (H_ID,S_ID,SHOP_ID) 인덱스를 매장까지. 서현궁 1만 7천 명 전부 나옴.
+  - **93 매장 선/미수 월별 내역**: 정상(매장 전체 11월 13개 매장 나옴). 서현궁은 2026-11 에 선수금 거래만 있고 PB SQL 도 선수금을 빼서 빈 것 → 안내 문구 추가.
+  - **96 구매 상품 합계**: 24-03-01 의 23,520 은 매출이 아니라 포인트 자동 소멸 23,520P. 실제 구매는 23-02-13(784,000원, 그 기간으로 조회하면 8개 상품) → 안내 문구 추가. 포인트 내역 Memo 는 사유라 가리지 않음.
+  - **97 고객 관리**: PB d_customer_cret 칸 이름·순서 그대로(기념월일·가입유형·주소2~4·H/S/Shop Id·매장명 추가, '사용'→'탈퇴'), [원본 보기], 분류명(분류는 SHOP_ID 'ALL' 로 저장되는데 고른 매장만 찾아 비던 것).
+  - **98 고객 분류**: webCC 칸(유료회원·금액·유효기간·기본회원분류) 숨김(값은 유지), H Id·S Id 추가.
+  - **107·108 입출금 계정·분류**: webCC 통합 화면 → PB 화면 두 개(d_expense_cret·d_expense_minor_cret). 전 화면은 [신규]가 없는 함수(setLiveFilter)를 불러 멈추던 결함도 있었음.
+  - **110·111·112 근태 조회**: webCC 화면 연결을 빼고 PB 화면 3개. 기간별은 매장 전체 하루 204초 → 2.4초(조인 순서 고정, 1,212건 같음).
+  - **113 일용직 근태조회**: 재현 안 됨(브랜드 125개 고르기·조회 정상, 11월 한식사업부 2건). 회신 계정·화면 확인 필요.
+  - **115 추가 비용 내역 탭**: PB 에서 꺼진 탭으로 잘못 보고 뺐던 것 → 추가(엑셀등록·양식·매장 ID 내려받기·저장·전체 삭제, INTERFACE_DATA 'SALARY_ETC').
+  - 점검: pbdw_check 3개 Seek, perfaudit 16개 GET 문제 2(고객 목록 매장 조건 → 고침), writecheck EXPENSE·EXPENSE_MINOR·SUSER_WORK·INTERFACE_DATA·CUSTOMER 저장 키 Seek + 막는 경로(길이·퇴근<출근·사용 중 삭제), lockaudit N1·N2·N4 0. 로컬 서현궁 조회 확인.
+  - 저장 확인(사용자, SFGTEST 로 · SSMS):
+    - S-121 입출금 계정·분류 추가·수정·삭제: `SELECT EPS_ID, EPS_NM, EPSMR_ID, EPS_DPS_YN, LIVE_YN, CRET_USRID, CRET_DT, MOD_USRID, MOD_DT FROM EXPENSE WITH(NOLOCK) WHERE H_ID='SFGTEST' AND S_ID='<브랜드>' AND SHOP_ID='ALL' ORDER BY EPS_ID DESC` (분류는 EXPENSE_MINOR) — 새 줄 A+5자리, 삭제면 줄 없음
+    - S-122 직원별 근태조회 저장: `SELECT SUW_DT, SUWS_ID, SUW_SHOP_ID, SUW_ABS_YN, MEMO, CRET_USRID, MOD_USRID FROM SUSER_WORK WITH(NOLOCK) WHERE H_ID='SFGTEST' AND S_ID='<브랜드>' AND SHOP_ID='<매장>' AND SUSER_ID='<직원>' AND SUW_DT BETWEEN '<시작>' AND '<끝>'` — 기록 없던 날은 S00015·Q 로 새 줄
+    - S-123 기간별 근태조회 저장: 위와 같은 조건으로 `SUW_FM_TM, SUW_TO_TM, SUW_TOT_TM, MEMO` — 분 다시 계산, 메모 '관리자 ID: …'
+    - S-124 추가 비용 내역: `SELECT SHOP_ID, IFD_AMT1, IFD_AMT2, IFD_AMT3, IFD_AMT4, CRET_USRID, MOD_USRID FROM INTERFACE_DATA WITH(NOLOCK) WHERE H_ID='SFGTEST' AND IFD_DT='<월 1일>' AND IFD_NO='SALARY_ETC'` — 삭제면 줄 없음
+    - S-125 고객 관리 주소2~4: `SELECT CS_2ND_ADS_INFO, CS_3RD_ADS_INFO, CS_4TH_ADS_INFO, MOD_USRID, MOD_DT FROM CUSTOMER WITH(NOLOCK) WHERE H_ID='SFGTEST' AND CS_ID='<고객>'`
+
 ## 2026-12-14
 
 ### [2026-12-14.03] [CCSFG] 첨부파일 미리보기·다운로드가 'cp949 codec can't decode' 오류로 실패하던 것

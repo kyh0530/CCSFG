@@ -6,38 +6,48 @@
 <title>입출금 분류 등록 · CCSFG 매뉴얼</title>
 <link rel="icon" href="../../favicon.ico?v=3">
 <link rel="stylesheet" href="../manual.css">
-<!-- 화면 코드: frontend/src/ExpenseCret.jsx (입출금 계정 등록과 같은 화면) · 예전 화면 w_expense_minor_cret · 2026-11-13 작성 -->
+<!-- 화면 코드: frontend/src/ExpenseMinorCret.jsx · 공통 ExpensePbCret.jsx · 예전 화면 w_expense_minor_cret · 2026-12-17 다시 작성 -->
 </head>
 <body>
 <main style="margin:0 auto">
   <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 입출금관리</p>
   <h1 class="title">입출금 분류 등록</h1>
-  <p class="title-sub">메뉴 위치: 입출금관리 › 입출금 분류 등록 · 최종 수정 2026-11-18</p>
+  <p class="title-sub">메뉴 위치: 입출금관리 › 입출금 분류 등록 · 최종 수정 2026-12-17</p>
   <div class="rule"><span>입출금관리</span><i></i></div>
 
   <div class="box note"><b>이럴 때 씁니다</b>
   <ul>
-    <li>입출금 계정을 묶는 분류를 만들 때</li>
+    <li>입출금 계정을 묶는 분류(예: 지출, 입금)를 만들거나 고칠 때</li>
   </ul>
   </div>
 
   <div class="box warn"><b>알고 시작하세요</b>
   <ul>
-    <li>이 메뉴는 <b>입출금 계정 등록</b>과 같은 화면입니다. 왼쪽 표가 분류입니다.</li>
+    <li>브랜드를 꼭 골라야 합니다.</li>
+    <li>매장을 <b>전체</b>로 두면 모든 매장이 같이 쓰는 분류입니다.</li>
   </ul>
   </div>
 
   <h2>따라 하기</h2>
   <ol>
-    <li>브랜드를 고르고 <span class="btn go">조회</span>를 누릅니다. <b>전체조회</b>를 끄면 사용 중인 것만 보입니다. <b>세부내역</b>을 켜면 메모·등록/수정 칸이 보입니다.</li>
-    <li>왼쪽 <b>분류</b> 표에서 <span class="btn">+ 추가</span>로 줄을 더하고 <b>분류명</b>을 넣습니다. 꼭 넣어야 합니다.</li>
+    <li>브랜드를 고르고 <span class="btn go">조회</span>를 누릅니다.</li>
+    <li><span class="btn">신규</span>를 누르고 <b>지출/수입 명칭</b>을 넣습니다. 꼭 넣어야 합니다. ID 는 비워 두면 자동으로 붙습니다.</li>
     <li><span class="btn">저장</span>을 누릅니다.</li>
+    <li>지우려면 줄을 누르고 <span class="btn">삭제</span>를 누릅니다.</li>
   </ol>
+
+  <h2>화면 보는 법</h2>
+  <table>
+    <tr><th style="width:170px">칸</th><th>뜻</th></tr>
+    <tr><td>사용</td><td>체크를 끄면 더 쓰지 않는 분류</td></tr>
+    <tr><td>순서</td><td>목록에 나오는 순서(작은 수가 위)</td></tr>
+  </table>
 
   <h2>알아 두세요</h2>
   <div class="box tip">
   <ul>
-    <li>자세한 내용은 <a href="m_expense_cret.html">입출금 계정 등록</a>을 보세요.</li>
+    <li><b>전체조회</b>를 끄면 사용 중인 분류만 보입니다. <b>세부내역</b>을 켜면 연동 ID · Memo · Info · 등록/수정 칸이 보입니다.</li>
+    <li>계정이 들어 있는 분류는 지울 수 없습니다. 계정의 분류를 먼저 바꾸거나 <b>사용</b> 체크를 끄세요.</li>
   </ul>
   </div>
 

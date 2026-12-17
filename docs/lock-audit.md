@@ -1,6 +1,6 @@
 # 잠금(LOCK)·쿼리 규칙 정적 점검 결과 (자동 생성 — docs/tools/lockaudit.py)
 
-> Python SQL 문자열 1505개 · PB 양식 SQL 345개 · 기본 키는 시스템 카탈로그
+> Python SQL 문자열 1520개 · PB 양식 SQL 348개 · 기본 키는 시스템 카탈로그
 
 ## N6 cp949 로 보낼 수 없는 글자가 든 SQL (그 조회 전체 실패) — 0건
 
@@ -25,17 +25,19 @@
 | backend/master_data/promotion_cret_db.py | 262 | PROMOTION_SHOP | 0 | SHOP_ID | DELETE FROM promotion_shop WHERE h_id = ? AND s_id = ? AND pmt_id = ? |
 | backend/master_data/promotion_cret_db.py | 232 | PROMOTION_SHOP | 0 | SHOP_ID | DELETE FROM promotion_shop WHERE h_id = ? AND s_id = ? AND pmt_id = ? |
 
-## W3 UPDATE/DELETE — WHERE 를 코드에서 만듦 (손으로 확인) — 7건
+## W3 UPDATE/DELETE — WHERE 를 코드에서 만듦 (손으로 확인) — 9건
 
 | 파일 | 줄 | 테이블 | 행 수 | 빠진 키 | SQL |
 |---|---|---|---|---|---|
-| backend/suser_work/suser_salary_analysis_db.py | 206 | SUSER_SALARY | 74563 | H_ID,S_ID,SHOP_ID,SUS_DT,SUSER_ID,SUS_NO | UPDATE suser_salary SET sus_stt_amt = ?, sus_amt = ?, sus_sum_amt = 0, sus_bs_amt = 0, sus_add_amt = |
-| backend/suser_work/suser_salary_analysis_db.py | 211 | SUSER_SALARY | 74563 | H_ID,S_ID,SHOP_ID,SUS_DT,SUSER_ID,SUS_NO | UPDATE suser_salary SET sus_stt_amt = ?, info = ?, mod_usrid = ?, mod_dt = GETDATE() WHERE {X} |
+| backend/suser_work/suser_salary_analysis_db.py | 253 | INTERFACE_DATA | 466719 | H_ID,S_ID,SHOP_ID,IFD_DT,IFD_NO | DELETE interface_data WHERE {X} |
+| backend/suser_work/suser_salary_analysis_db.py | 264 | INTERFACE_DATA | 466719 | H_ID,S_ID,SHOP_ID,IFD_DT,IFD_NO | UPDATE interface_data SET ifd_amt1 = ?, ifd_amt2 = ?, ifd_amt3 = ?, ifd_amt4 = ?, mod_usrid = ?, mod |
+| backend/suser_work/suser_salary_analysis_db.py | 214 | SUSER_SALARY | 74563 | H_ID,S_ID,SHOP_ID,SUS_DT,SUSER_ID,SUS_NO | UPDATE suser_salary SET sus_stt_amt = ?, sus_amt = ?, sus_sum_amt = 0, sus_bs_amt = 0, sus_add_amt = |
+| backend/suser_work/suser_salary_analysis_db.py | 219 | SUSER_SALARY | 74563 | H_ID,S_ID,SHOP_ID,SUS_DT,SUSER_ID,SUS_NO | UPDATE suser_salary SET sus_stt_amt = ?, info = ?, mod_usrid = ?, mod_dt = GETDATE() WHERE {X} |
 | backend/crm/customer_coupon_db.py | 445 | DISCOUNT_COUPON | 4000 | SHOP_ID,CS_ID | UPDATE discount_coupon SET dstc_kakao_yn='Y', mod_dt=GETDATE() WHERE h_id=? AND s_id=? AND dst_id=?  |
 | backend/master_data/gift_coupon_cret_db.py | 702 | DISCOUNT_COUPON | 4000 | DST_ID | UPDATE discount_coupon SET live_yn = 'N', memo = ?, mod_usrid = ?, mod_dt = ? WHERE h_id = ? AND s_i |
 | backend/master_data/print_form_amt_db.py | 137 | PRINT_FORM | 618 | PRTF_NO | DELETE print_form WHERE h_id = ? AND s_id = ? AND shop_id = ? AND prtf_id = 'BF' AND prtf_no NOT IN  |
-| backend/suser_work/suser_salary_analysis_db.py | 117 | COMMON | 475 | H_ID,S_ID,SHOP_ID,CMNM_ID,CMN_ID,CMNP_ID | DELETE common WHERE {X} |
-| backend/suser_work/suser_salary_analysis_db.py | 141 | COMMON | 475 | H_ID,S_ID,SHOP_ID,CMNM_ID,CMN_ID,CMNP_ID | UPDATE common SET cmn_id = ?, cmn_nm = ?, memo = ?, live_yn = ?, mod_usrid = ?, mod_dt = GETDATE() W |
+| backend/suser_work/suser_salary_analysis_db.py | 125 | COMMON | 475 | H_ID,S_ID,SHOP_ID,CMNM_ID,CMN_ID,CMNP_ID | DELETE common WHERE {X} |
+| backend/suser_work/suser_salary_analysis_db.py | 149 | COMMON | 475 | H_ID,S_ID,SHOP_ID,CMNM_ID,CMN_ID,CMNP_ID | UPDATE common SET cmn_id = ?, cmn_nm = ?, memo = ?, live_yn = ?, mod_usrid = ?, mod_dt = GETDATE() W |
 
 ## W2 UPDATE/DELETE — 기본 키 뒤쪽만 빠짐 (한 묶음 여러 줄, 정상) — 23건
 

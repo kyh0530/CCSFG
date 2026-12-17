@@ -180,7 +180,7 @@ const CustomerShopTickRtv = ({ user, onClose }) => {
         {tab === 5 ? (
           <DataGrid key={`m${(res[5]?.days || []).length}`} menuId={MENU_ID} gridId="dw_5" columns={monthCols} data={res[5]?.rows || []}
             showFooter cancelField="" excelName="매장선미수_월별내역"
-            emptyMessage={res[5] ? '조회 결과가 없습니다.' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
+            emptyMessage={res[5] ? '이 달에는 미수·입금 내역이 없습니다. (선수금 거래는 월별 내역에 나오지 않습니다 — 미수 세부 내역에서 보세요)' : '조회 버튼을 눌러 데이터를 조회하세요.'} />
         ) : spec && res[tab] ? (
           <PbGrid excelMask={TICK_MASK} spec={spec} data={res[tab]} rowAction={tab === 3 ? { label: '내역보기', onClick: openPop } : undefined} />
         ) : (

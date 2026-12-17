@@ -82,13 +82,13 @@
 
 | 상태 | No | 메뉴 | PB 화면 | PBL | 구분 | 난이도 | 참고 webCC / 비고 |
 |---|---|---|---|---|---|---|---|
-| ◐ | 110 | 전체 근태현황 | `w_suw_rtv_term_all` | ccsuser_work | B→A | 중 | **webCC 화면 연결·사용자 확인 대기** (사용자 결정 2026-10-21, ccsfgMenuMap → m_suser_work_sum(직원별 출퇴근 조회), 범위 확인 추가) |
-| ◐ | 111 | 직원별 근태조회 | `w_suw_rtv_term` | ccsuser_work | B→A | 중 | **webCC 화면 연결·사용자 확인 대기** (사용자 결정 2026-10-21, ccsfgMenuMap → m_suser_work_rtv(근무일지 조회/수정), 범위 확인 추가) |
-| ◐ | 112 | 기간별 근태조회 | `w_suw_rtv_day` | ccsuser_work | B→A | 중 | **webCC 화면 연결·사용자 확인 대기** (사용자 결정 2026-10-21, ccsfgMenuMap → m_suser_work_rtv(근무일지 조회/수정), 범위 확인 추가) |
+| ◐ | 110 | 전체 근태현황 | `w_suw_rtv_term_all` | ccsuser_work | C | 중 | **PB 화면으로 다시 만듦·확인 대기** (2026-12-17 신화푸드 회신, SuwRtvTermAll.jsx, `/api/suw-rtv`) |
+| ◐ | 111 | 직원별 근태조회 | `w_suw_rtv_term` | ccsuser_work | C | 중 | **PB 화면으로 다시 만듦·확인 대기** (2026-12-17 신화푸드 회신, SuwRtvTerm.jsx, 저장 S-122, `/api/suw-rtv`) |
+| ◐ | 112 | 기간별 근태조회 | `w_suw_rtv_day` | ccsuser_work | C | 중 | **PB 화면으로 다시 만듦·확인 대기** (2026-12-17 신화푸드 회신, SuwRtvDay.jsx, 저장 S-123, `/api/suw-rtv`) |
 | ◐ | 113 | 일용직 근태조회 | `w_suw_expense_cret` | ccsuser_work | C | 중 | **개발 완료·확인 대기** (SuwExpenseRtv.jsx, `/api/expense-entry-rtv/suw-day`, 조회 전용, 2026-10-26) |
 | ◐ | 114 | 일용직 관리 | `w_sua_cret` | ccsuser_work | C | **상** | **완료·확인 대기** (SuaCret.jsx, `/api/sua-cret` — 1단계 조회 7탭 + 일용직 등록 저장 S-41~43, 2단계 명단 추가·출금·이체 저장·입금 정산·엑셀 다운로드·업로드·근태 자료 수신 S-44~, 2026-10-26). 근태 자료 수신은 SP 실행 권한 확인 필요 |
 | ◐ | 116 | 근태 일정 등록 | `w_suw_cret` | ccsuser_work | B | **상** | **완료·확인 대기** (SuwCret.jsx, `/api/suw-cret` — 1단계 조회 4탭 + 일자별 저장 S-51~54, 2단계 월별 코드·메모·근무표 생성·삭제·근태 자료 수신·ERP 전송 S-55~, 2026-10-27). webCC SuserWorkSchedule(근무표)와는 표·규칙이 달라 새 화면. ERP 연결 서버(SH_DUZON) 응답·SP 권한 확인 필요 |
-| ◐ | 115 | 인건비 관리 | `w_suser_salary_analysis` | ccsuser_work | B | 상 | **완료·확인 대기** (SuserSalaryAnalysis.jsx, `/api/suser-salary-analysis` — 1단계 조회 3탭 + 인건비 제외 직원 S-58~59 (2026-10-27), 2단계 인건비 등록 고치기·엑셀 S-60~61 (2026-10-28)). PB '추가 비용 내역' 탭은 PB 에서 꺼져 있어 제외 |
+| ◐ | 115 | 인건비 관리 | `w_suser_salary_analysis` | ccsuser_work | B | 상 | **완료·확인 대기** (SuserSalaryAnalysis.jsx, `/api/suser-salary-analysis` — 1단계 조회 3탭 + 인건비 제외 직원 S-58~59 (2026-10-27), 2단계 인건비 등록 고치기·엑셀 S-60~61 (2026-10-28)). '추가 비용 내역' 탭은 2026-12-17 추가(S-124) |
 
 ### 재고관리HQ (2)
 

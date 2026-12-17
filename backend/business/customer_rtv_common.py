@@ -11,7 +11,7 @@ customer_rtv_common.py  –  고객관리 조회 화면 공통 (PB ccCustomer.pb
    사용: 구매 내역 분석(customer_bsn_goods_rtv) · 고객 선/미수 현황(customer_tick_rtv) · 고객 포인트 현황(customer_pnt_rtv)
    API: customer_pick_router.py (/api/customer-pick/customers·goods), 화면 frontend/src/CustomerPickRtv.jsx
    - 고객 목록: PB 는 브랜드 고객 전부(개인정보 67칸)를 불러와 화면에서 거름
-     → webCC 고객관리 검색 함수(master_data/customer_cret_db.fetch_customer_list: 서버 검색·상한 1만 건·주민/계좌 제외)를 쓰고
+     → webCC 고객관리 검색 함수(master_data/customer_cret_db.fetch_customer_list: 서버 검색·상한 MAX_PICK_ROWS·주민/계좌 제외)를 쓰고
        목록에 필요한 칸만 가려서 보낸다.
    - 고객 한 줄(d_customer_1row_rtv / d_customer_1row_pnt_rtv): 보이는 칸만 + 가림 (주민·계좌·주소 제외)
    - 구매 상품 합계 d_customer_entry_goods_rtv (h, s, shop, fm, to, cs_id): 매장 CASE → 매장 목록 IN(BSN_MST (SHOP_ID, BSN_DT) Seek 후 cs_id 로 거름)
@@ -84,16 +84,17 @@ def check_customer(conn: pyodbc.Connection, session: dict, h_id: str, cs_id: str
 def search_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, csmr_id: str, status: str,
                      kw_nm: str, kw_tel: str, kw_id: str, unmask: bool) -> dict:
     """PB dw_cs ue_setfilter: 분류 = / 고객명·전화번호·(고객 포인트 현황) 고객ID 포함 / (고객 포인트 현황) 전체·가입·탈퇴"""
-    rows, truncated = fetch_customer_list(conn, h_id, s_id, shop_id, csmr_id, status, kw_nm, kw_tel, kw_id, "", "")
+    rows, truncated = fetch_customer_list(conn, h_id, s_id, shop_id, csmr_id, status, kw_nm, kw_tel, kw_id, "", "", pick=True)
     out = [mask_customer_cols({k: r.get(k) for k in _LIST_KEYS}, unmask=unmask) for r in rows]
     out.sort(key=lambda r: ((r.get("cs_nm") or ""), r.get("shop_id") or ""))   # PB sort: cs_nm A shop_id A
     return {"rows": out, "truncated": truncated}
 
 
-def fetch_dw(conn: pyodbc.Connection, dw: str, args: dict, unmask: bool) -> dict:
-    """DataWindow 1개 — 보이는 칸(계산식이 쓰는 칸 포함)만 + 고객 칸 가림"""
+def fetch_dw(conn: pyodbc.Connection, dw: str, args: dict, unmask: bool, open_cols: tuple = ()) -> dict:
+    """DataWindow 1개 — 보이는 칸(계산식이 쓰는 칸 포함)만 + 고객 칸 가림
+    open_cols: 고객 정보가 아니라서 가리지 않는 칸 (예: 포인트 내역의 memo = 적립·소멸 사유)"""
     keep = pbdw_db.visible_columns(dw, band=None)
-    rows = [mask_customer_cols({k: v for k, v in r.items() if k in keep}, unmask=unmask)
+    rows = [{**mask_customer_cols({k: v for k, v in r.items() if k in keep}, unmask=unmask), **{k: r.get(k) for k in open_cols}}
             for r in pbdw_db.retrieve(conn, dw, args)]
     return {"dw": dw, "args": args, "rows": rows, "nested": {}}
 

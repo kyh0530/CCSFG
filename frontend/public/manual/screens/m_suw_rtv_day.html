@@ -6,50 +6,61 @@
 <title>기간별 근태조회 · CCSFG 매뉴얼</title>
 <link rel="icon" href="../../favicon.ico?v=3">
 <link rel="stylesheet" href="../manual.css">
-<!-- 화면 코드: frontend/src/SuserWorkRtv.jsx (직원별 근태조회와 같은 화면) · 2026-11-13 작성 -->
+<!-- 화면 코드: frontend/src/SuwRtvDay.jsx · 예전 화면 w_suw_rtv_day · 2026-12-17 다시 작성 -->
 </head>
 <body>
 <main style="margin:0 auto">
   <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
   <h1 class="title">기간별 근태조회</h1>
-  <p class="title-sub">메뉴 위치: 근태관리 › 기간별 근태조회 · 최종 수정 2026-11-13</p>
+  <p class="title-sub">메뉴 위치: 근태관리 › 기간별 근태조회 · 최종 수정 2026-12-17</p>
   <div class="rule"><span>근태관리</span><i></i></div>
 
   <div class="box note"><b>이럴 때 씁니다</b>
   <ul>
-    <li>고른 기간의 출퇴근 기록을 날짜별로 보고 고칠 때</li>
+    <li>고른 기간의 출퇴근을 직원 모두 한 번에 볼 때</li>
+    <li>출근 · 퇴근 시각이 잘못된 것을 고칠 때</li>
   </ul>
   </div>
 
   <div class="box warn"><b>알고 시작하세요</b>
   <ul>
-    <li>브랜드와 기간을 꼭 골라야 합니다.</li>
-    <li>이 메뉴는 <b>직원별 근태조회</b>와 같은 화면입니다.</li>
+    <li>브랜드를 꼭 골라야 합니다. 매장은 전체로 두어도 됩니다.</li>
   </ul>
   </div>
 
   <h2>따라 하기</h2>
   <ol>
-    <li>브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, <b>매장명</b> 칸으로 구분됩니다.</li>
-    <li><b>기간</b>을 고르고, 필요하면 <b>직원분류 · 직원</b>을 고릅니다.</li>
+    <li>브랜드 · 매장을 고릅니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 오늘입니다.</li>
     <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li><b>전체 · 근무자 · 비근무</b>를 누르면 출근한 사람 또는 안 한 사람만 봅니다.</li>
+    <li>이름을 정확히 넣으면 그 사람만 봅니다.</li>
   </ol>
 
-  <h2>따라 하기 — 고치기</h2>
+  <h2>따라 하기 — 시각 고치기</h2>
   <ol>
-    <li>지각 · 조퇴 · 결근 · 메모 칸을 고치고 <span class="btn">저장</span>을 누릅니다.</li>
-    <li>출퇴근 기록을 손으로 넣으려면 매장을 고른 뒤 <span class="btn">신규</span>를 누릅니다.</li>
-    <li>지울 줄을 고르고 <span class="btn">삭제</span>를 누릅니다.</li>
+    <li>근태 관리자 계정만 고칠 수 있습니다.</li>
+    <li><b>근태 코드 · 출근 시간 · 퇴근 시간</b>을 고칩니다. 밤 12시를 넘겨 퇴근했으면 날짜도 다음 날로 바꿉니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다. 근무시간(분)은 저절로 다시 계산됩니다.</li>
   </ol>
 
   <h2>화면 보는 법</h2>
   <table>
     <tr><th style="width:170px">칸</th><th>뜻</th></tr>
-    <tr><td>근무일 · 출근 · 퇴근</td><td>그날 출근 · 퇴근한 시각</td></tr>
-    <tr><td>총시간(분) · 잔업(분) · 야간(분)</td><td>일한 시간을 분으로</td></tr>
-    <tr><td>지각 · 조퇴 · 결근</td><td>Y 면 해당</td></tr>
-    <tr><td>출근거리(m) · GPS오차(m) · 기기번호</td><td>휴대폰으로 출근할 때 매장과의 거리와 쓴 휴대폰</td></tr>
+    <tr><td>근무시간(분)</td><td>저장된 근무시간</td></tr>
+    <tr><td>실 근무시간</td><td>출근부터 퇴근까지의 시간</td></tr>
+    <tr><td>휴식시간 · 휴식횟수</td><td>쉰 시간(분)과 횟수</td></tr>
+    <tr><td>실출근시간 · 실퇴근시간</td><td>기기에 처음 찍힌 시각. 고쳐도 바뀌지 않습니다</td></tr>
+    <tr><td>이동 매장</td><td>다른 매장에 가서 일한 경우 그 매장</td></tr>
   </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>퇴근 시각은 출근 시각보다 빠를 수 없습니다.</li>
+    <li>시각을 고치면 메모에 고친 사람과 시간이 남습니다.</li>
+  </ul>
+  </div>
 
   <footer>© 신화푸드그룹 · Cube-Center Web</footer>
 </main>

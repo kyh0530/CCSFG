@@ -293,6 +293,9 @@ d_suw_day_cret
 d_suw_day_cret_new
 d_suw_expense_entry_day
 d_suw_move_rtv
+d_suw_rtv_day
+d_suw_rtv_shop_sum
+d_suw_rtv_suser_term
 d_suw_style_rtv
 d_suws_cnt_rtv_cross
 d_suws_cret

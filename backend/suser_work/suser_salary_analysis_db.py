@@ -5,7 +5,7 @@ PB 원본: w_suser_salary_analysis (ccsuser_work.pbl) / 메뉴 m_인건비관리
   1 인건비 분석      d_suser_salary_main   (h, s, b, shop, 시작, 끝) — 매장별 매출·인건비(급여·일용직·추가 비용·파견)·비율
   2 일별 급여 내역   d_suser_salary_day_rtv (h, s, shop, 월 1일, 월 말일) — 직원별 1~말일 일급(책정 급여 ÷ 일수 × 근무일 환산)
   3 파견 내역        d_suw_move_rtv        (h, s, b, shop, 월 1일, 월 말일) + 이동 매장 이름 거르기(PB sle_3, 같은 이름)
-  4 추가 비용 내역   d_ifd_extra_salary_cret — 엑셀 등록·저장 (2단계)
+  4 추가 비용 내역   d_ifd_extra_salary_cret (h, s, shop, 월 1일) — 매장별 추가 비용 4칸 고치기·엑셀 등록·전체 삭제 (2026-12-17 신화푸드 회신)
   5 인건비 등록      d_suser_salary_cret     (h, 월 1일) — 책정 급여(SUSER_SALARY s/shop 'ALL' · sus_no 100) 고치기·엑셀 등록 (2단계 2026-10-27)
   6 인건비 제외 직원 d_common_suser_except_cret (h) — COMMON(cmnm_id 'SALARY_EXCEPT_SUSER') 등록·수정·삭제 (1단계 저장)
 PB ue_retrieve 는 본사만 필수(f_msg 403). PB open 의 계정 권한 검사는 주석 처리됨(메뉴 권한만) → 웹도 계정 범위(check_session_scope)만.
@@ -24,6 +24,10 @@ PB ue_retrieve 는 본사만 필수(f_msg 403). PB open 의 계정 권한 검사
   - PB 는 신규·삭제 없음(f_msg 603). 웹 보강: 고친 줄에도 mod_usrid·mod_dt (PB 는 화면 입력 줄엔 안 남김),
     새 줄인데 이미 그 달 줄이 있으면(재직 조건으로 표에 안 보이던 사람) 고침(PB 는 키 중복 오류), 칸 한도·금액 형식 검사
 
+추가 비용 내역 저장 (PB tabpage_4 dw_4 · dw_4_excel.ue_excel · ue_save(4) · ue_delete):
+  - INTERFACE_DATA ifd_no 'SALARY_ETC', ifd_dt = 그 달 1일, 매장별 ifd_amt1~4 (칸 이름 = COMMON 'EXTRA_SALARY' cmn_nm 순서대로)
+  - 엑셀(A 매장ID · B~E 금액, 2행부터) = 본사 매장에서 매장 ID 확인 → 있으면 고치고 없으면 새 줄(live_yn 'Y'). 새 줄 cret, 고친 줄 mod
+  - 삭제 = 화면에 보이는 줄 전부 (PB '화면에 표시된 자료를 전부 삭제하시겠습니까?')
 부하 (CLAUDE.md §22): d_suser_salary_main 의 하위 쿼리(매출·전일 매출·급여·추가 비용·파견·일용직)는 본사 조건 없이 날짜만으로
 STT_BSN_MST·SUSER_WORK·INTERFACE_DATA 를 읽는다(전 본사 훑음) → OVERRIDE_SQL 로 같은 본사·브랜드·매장 조건을 하위 쿼리에도 넣는다.
 바깥 SHOP 이 같은 범위로 거르고 하위 쿼리는 (본사, 브랜드, 매장) 으로 조인되므로 결과는 같다(파견은 받은 매장 = SHOP 이라 본사만).
@@ -40,7 +44,8 @@ from pbdw import pbdw_db
 from pbdw.srd_parser import load_spec
 
 DW = {"main": "d_suser_salary_main", "day": "d_suser_salary_day_rtv", "move": "d_suw_move_rtv",
-      "except": "d_common_suser_except_cret", "salary": "d_suser_salary_cret"}
+      "except": "d_common_suser_except_cret", "salary": "d_suser_salary_cret", "extra": "d_ifd_extra_salary_cret"}
+EXTRA_NO = "SALARY_ETC"
 EXCEPT_ID = "SALARY_EXCEPT_SUSER"
 
 _S = "{t}.S_ID = CASE WHEN ISNULL(:S_ID, '') = '' THEN {t}.S_ID ELSE :S_ID END"
@@ -95,7 +100,10 @@ def fetch_tab(conn: pyodbc.Connection, tab: str, h_id: str, s_id: str, b_id: str
         a = dict(args, s_id=sid)
         seek = pbdw_db.seek_shops_for(conn, dw, h_id, sid, shop_id)
         rows += [_iso(dict(r)) for r in pbdw_db.retrieve(conn, dw, a, seek_shops=seek)]
-    return {"dw": dw, "args": args, "rows": rows, "nested": {}}
+    out = {"dw": dw, "args": args, "rows": rows, "nested": {}}
+    if tab == "extra":
+        out["labels"] = extra_labels(conn, h_id)
+    return out
 
 
 def _txt(label: str, v, n: int):
@@ -164,13 +172,13 @@ def excel_names(conn: pyodbc.Connection, h_id: str, ids: list) -> dict:
 _AMT_MAX = 9999999999.99   # SUSER_SALARY 금액 decimal(12,2) (sys.columns)
 
 
-def _amt(ln, v):
+def _amt(ln, v, label: str = "책정급여"):
     try:
         x = float(str(v if v is not None else 0).replace(",", "").strip() or 0)
     except ValueError:
-        raise ValueError(f"{ln}Line 책정급여는 숫자로 입력하세요.") from None
+        raise ValueError(f"{ln}Line {label}은(는) 숫자로 입력하세요.") from None
     if abs(x) > _AMT_MAX:
-        raise ValueError(f"{ln}Line 책정급여가 너무 큽니다.")
+        raise ValueError(f"{ln}Line {label}이(가) 너무 큽니다.")
     return round(x, 2)
 
 
@@ -216,3 +224,55 @@ def save_salary(conn: pyodbc.Connection, h_id: str, ym: str, user_id: str, rows:
         conn.rollback()
         raise
     return {"inserted": ins, "updated": upd}
+
+
+# ═════════ 추가 비용 내역 ═════════
+def extra_labels(conn: pyodbc.Connection, h_id: str) -> list:
+    """금액 칸 이름 (PB dw_4.ue_retrieve — COMMON 'EXTRA_SALARY' 를 앞에서부터 ifd_amt1, 2 …)"""
+    cur = conn.cursor()
+    cur.execute("""SELECT TOP 4 cmn_nm FROM common WITH(NOLOCK)
+                    WHERE h_id = ? AND s_id = 'ALL' AND shop_id = 'ALL' AND cmnm_id = 'EXTRA_SALARY' ORDER BY cmn_id, cmnp_id""", h_id)
+    return [str(r[0] or "").strip() for r in cur.fetchall()]
+
+
+def extra_shops(conn: pyodbc.Connection, h_id: str) -> list:
+    """엑셀 매장 ID 확인·[매장 ID 다운로드] 용 본사 매장 목록"""
+    cur = conn.cursor()
+    cur.execute("SELECT shop_id, shop_nm, s_id FROM shop WITH(NOLOCK) WHERE h_id = ? ORDER BY s_id, shop_id", h_id)
+    return [{"shop_id": str(a).strip(), "shop_nm": b, "s_id": str(c).strip()} for a, b, c in cur.fetchall()]
+
+
+def save_extra(conn: pyodbc.Connection, h_id: str, ym: str, user_id: str, rows: list, deletes: list) -> dict:
+    """rows: [{_line, s_id, shop_id, ifd_amt1~4}] 고친 줄·엑셀 줄(있으면 UPDATE, 없으면 INSERT) / deletes: [{s_id, shop_id}]"""
+    ifd_dt = _month(ym)[0]
+    key = "h_id = ? AND s_id = ? AND shop_id = ? AND ifd_dt = ? AND ifd_no = ?"
+    cur = conn.cursor()
+    ins = upd = dele = 0
+    try:
+        for r in deletes or []:
+            cur.execute(f"DELETE interface_data WHERE {key}", h_id, str(r.get("s_id")).strip(), str(r.get("shop_id")).strip(), ifd_dt, EXTRA_NO)
+            dele += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+        for i, r in enumerate(rows or [], 1):
+            ln = r.get("_line") or i
+            sid, shop = str(r.get("s_id") or "").strip(), str(r.get("shop_id") or "").strip()
+            if not shop or not sid:
+                raise ValueError(f"{ln}라인의 매장 ID를 입력하시기 바랍니다. 매장 ID는 필수값 입니다.")   # PB 문구
+            amts = [_amt(ln, r.get(f"ifd_amt{n}"), "금액") for n in range(1, 5)]
+            k = (h_id, sid, shop, ifd_dt, EXTRA_NO)
+            cur.execute(f"SELECT COUNT(*) FROM interface_data WITH(NOLOCK) WHERE {key}", *k)
+            if cur.fetchone()[0]:
+                cur.execute("UPDATE interface_data SET ifd_amt1 = ?, ifd_amt2 = ?, ifd_amt3 = ?, ifd_amt4 = ?, mod_usrid = ?, mod_dt = GETDATE() "
+                            f"WHERE {key}", *amts, user_id, *k)
+                upd += 1
+            else:
+                cur.execute("SELECT COUNT(*) FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ?", h_id, sid, shop)
+                if not cur.fetchone()[0]:
+                    raise ValueError(f"{ln}라인의 매장 ID가 잘못 되었습니다. 확인 하시기 바랍니다.({shop})")   # PB 문구
+                cur.execute("INSERT INTO interface_data (h_id, s_id, shop_id, ifd_dt, ifd_no, ifd_amt1, ifd_amt2, ifd_amt3, ifd_amt4, live_yn, "
+                            "cret_usrid, cret_dt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Y', ?, GETDATE())", *k, *amts, user_id)
+                ins += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"inserted": ins, "updated": upd, "deleted": dele}

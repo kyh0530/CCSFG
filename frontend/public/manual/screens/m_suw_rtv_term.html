@@ -6,54 +6,61 @@
 <title>직원별 근태조회 · CCSFG 매뉴얼</title>
 <link rel="icon" href="../../favicon.ico?v=3">
 <link rel="stylesheet" href="../manual.css">
-<!-- 화면 코드: frontend/src/SuserWorkRtv.jsx (기간별 근태조회와 같은 화면) · 2026-11-13 작성 -->
+<!-- 화면 코드: frontend/src/SuwRtvTerm.jsx · 예전 화면 w_suw_rtv_term · 2026-12-17 다시 작성 -->
 </head>
 <body>
 <main style="margin:0 auto">
   <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
   <h1 class="title">직원별 근태조회</h1>
-  <p class="title-sub">메뉴 위치: 근태관리 › 직원별 근태조회 · 최종 수정 2026-11-13</p>
+  <p class="title-sub">메뉴 위치: 근태관리 › 직원별 근태조회 · 최종 수정 2026-12-17</p>
   <div class="rule"><span>근태관리</span><i></i></div>
 
   <div class="box note"><b>이럴 때 씁니다</b>
   <ul>
-    <li>직원의 날짜별 출퇴근 기록을 보고 지각 · 조퇴 · 결근을 고칠 때</li>
+    <li>직원 한 명의 하루하루 출퇴근을 볼 때 (<b>직원별 내역</b>)</li>
+    <li>매장별로 일한 인원과 시간 합계를 볼 때 (<b>매장별 합산 내역</b>)</li>
   </ul>
   </div>
 
   <div class="box warn"><b>알고 시작하세요</b>
   <ul>
-    <li>브랜드와 기간을 꼭 골라야 합니다.</li>
+    <li>브랜드를 꼭 골라야 합니다. 직원별 내역은 매장도 골라야 합니다.</li>
+    <li>기간은 같은 해 안에서만 고를 수 있습니다.</li>
   </ul>
   </div>
 
   <h2>따라 하기</h2>
   <ol>
-    <li>브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, <b>매장명</b> 칸으로 구분됩니다.</li>
-    <li><b>기간</b>을 고르고, 필요하면 <b>직원분류 · 직원</b>을 고릅니다.</li>
-    <li><span class="btn go">조회</span>를 누릅니다.</li>
+    <li>브랜드 · 매장 · <b>기간</b>을 고릅니다.</li>
+    <li><span class="btn go">조회</span>를 누르면 왼쪽에 직원이 나옵니다.</li>
+    <li>왼쪽에서 직원을 누르면 오른쪽에 날짜별 출퇴근이 나옵니다.</li>
+    <li>매장 합계는 <b>매장별 합산 내역</b> 탭을 누르고 <span class="btn go">조회</span>를 누릅니다.</li>
   </ol>
 
   <h2>따라 하기 — 고치기</h2>
   <ol>
-    <li>지각 · 조퇴 · 결근 · 메모 칸을 고치고 <span class="btn">저장</span>을 누릅니다.</li>
-    <li>출퇴근 기록을 손으로 넣으려면 매장을 고른 뒤 <span class="btn">신규</span>를 누릅니다.</li>
-    <li>지울 줄을 고르고 <span class="btn">삭제</span>를 누릅니다.</li>
+    <li>근태 관리자 계정만 고칠 수 있습니다.</li>
+    <li><b>근태코드 · 이동 매장 · 메모 · 상태</b>를 고칩니다.</li>
+    <li><span class="btn">저장</span>을 누릅니다.</li>
   </ol>
 
   <h2>화면 보는 법</h2>
   <table>
     <tr><th style="width:170px">칸</th><th>뜻</th></tr>
-    <tr><td>근무일 · 출근 · 퇴근</td><td>그날 출근 · 퇴근한 시각</td></tr>
-    <tr><td>총시간(분) · 잔업(분) · 야간(분)</td><td>일한 시간을 분으로</td></tr>
-    <tr><td>지각 · 조퇴 · 결근</td><td>Y 면 해당</td></tr>
-    <tr><td>출근거리(m) · GPS오차(m) · 기기번호</td><td>휴대폰으로 출근할 때 매장과의 거리와 쓴 휴대폰</td></tr>
+    <tr><td>노란 줄</td><td>출퇴근 기록이 없는 날. <b>미등록</b>으로 저절로 더해 보여 줍니다</td></tr>
+    <tr><td>총 근무(분) · (시간)</td><td>그날 일한 시간</td></tr>
+    <tr><td>실 근무 시간</td><td>출근부터 퇴근까지의 시간</td></tr>
+    <tr><td>상태</td><td>출근 · 퇴근 · 휴무 · 결근 · 미등</td></tr>
+    <tr><td>총 근무 인원</td><td>인원 × 근무일수 (예: 3명이 10일 → 30)</td></tr>
+    <tr><td>1일 평균 근로시간</td><td>= 총 근무시간 ÷ 총 근무 인원</td></tr>
   </table>
 
   <h2>알아 두세요</h2>
   <div class="box tip">
   <ul>
-    <li>칸을 두 번 누르면 그 줄부터 끝까지 같은 값으로 바꿀지 묻습니다.</li>
+    <li>고치고 저장하면 노란 줄(기록이 없는 날)도 <b>미등록</b>으로 함께 저장됩니다. 저장 전에 몇 건인지 알려 줍니다.</li>
+    <li>노란 줄은 그저께까지만 만들어집니다.</li>
+    <li>그만둔 직원은 이름에 줄이 그어져 있습니다.</li>
   </ul>
   </div>
 

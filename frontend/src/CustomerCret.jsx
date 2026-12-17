@@ -33,48 +33,59 @@ const dateFmt = (v) => (v ? String(v).slice(0, 10) : '');
 
 const selectStyle = { height: 26, fontSize: 12, border: '1px solid #ccc', borderRadius: 3, padding: '0 4px', maxWidth: 150 };
 
-/* ── 컬럼 정의 (d_customer_cret visible=1 기준, 민감 컬럼 제외) ──
+/* ── 컬럼 정의 (PB d_customer_cret 보이는 칸의 이름·순서 그대로, 민감 컬럼 제외 — 2026-12-17 신화푸드 회신) ──
  * edit:true = 편집 모드에서 편집 가능. 마스킹 대상은 보기 모드에서 서버가 *** 처리.
  */
+/* PB d_customer_cret cs_join_st 값 목록 */
+const JOIN_ST = { P: '포스', T: '태블릿', M: '모바일', C: 'PC', K: '키오스크' };
+
 const BASE_COLUMNS = [
-  { key: 'cs_id',          label: 'ID',        width: 80 },
-  { key: 'cs_nm',          label: '고객명',     width: 90,  edit: true },
-  { key: 'csmr_id',        label: '분류',       width: 110, type: 'select', edit: true, _dddw: true },
-  { key: 'cs_card_nb',     label: '카드번호',    width: 120, edit: true },   // 멤버십 → 노출
-  { key: 'cs_mst_tel',     label: '전화번호',    width: 120, edit: true },   // 마스킹
-  { key: 'live_yn',        label: '사용',       width: 48,  align: 'center', type: 'checkbox', edit: true },
-  { key: 'cs_sex',         label: '성별',       width: 52,  type: 'select', edit: true,
+  { key: 'cs_id',          label: 'ID',           width: 80 },
+  { key: 'cs_nm',          label: '고객명',        width: 90,  edit: true },
+  { key: 'csmr_id',        label: '분류명',        width: 110, type: 'select', edit: true, _dddw: true },
+  { key: 'cs_bsn_fm_dt',   label: '가입일자',      width: 95,  align: 'center', format: dateFmt },
+  { key: 'live_yn',        label: '탈퇴',         width: 48,  align: 'center', type: 'checkbox', checkedValue: 'N', uncheckedValue: 'Y', edit: true },   // PB checkbox.on="N"
+  { key: 'cs_card_nb',     label: '카드번호',      width: 120, edit: true },   // 멤버십 → 노출
+  { key: 'cs_mst_tel',     label: '전화번호',      width: 120, edit: true },   // 마스킹
+  { key: 'cs_shop_tick_amt', label: '미/선수 금액', width: 95, type: 'num' },
+  { key: 'cs_bsn_amt',     label: '총 매출 금액',   width: 100, type: 'num' },
+  { key: 'cs_vst_dt',      label: '마지막 방문일',  width: 100, align: 'center', format: dateFmt },
+  { key: 'cs_vst_cnt',     label: '방문 횟수',     width: 70,  type: 'num' },
+  { key: 'cs_add_pnt',     label: '총 적립 P',     width: 85,  type: 'num' },
+  { key: 'cs_use_pnt',     label: '총 사용 P',     width: 85,  type: 'num' },
+  { key: 'cs_avb_pnt',     label: '사용 가능 P',   width: 85,  type: 'num' },
+  { key: 'cs_noadd_pnt_yn', label: '적립없음',     width: 60,  align: 'center', type: 'checkbox', edit: true },
+  { key: 'cs_1st_ads_info', label: '주소',        width: 200, edit: true, maxBytes: 200 },   // 마스킹
+  { key: 'cs_mail_id',     label: '메일주소',      width: 150, edit: true },   // 마스킹
+  { key: 'cs_sex',         label: '성별',         width: 52,  type: 'select', edit: true,
     options: [{ value: 'M', label: '남' }, { value: 'F', label: '여' }] },
-  { key: 'cs_mail_id',     label: 'e메일',      width: 160, edit: true },   // 마스킹
-  { key: 'cs_mail_rcv_yn', label: '메일',       width: 44,  align: 'center', type: 'checkbox', edit: true },
-  { key: 'cs_sms_rcv_yn',  label: '문자',       width: 44,  align: 'center', type: 'checkbox', edit: true },
-  { key: 'cs_info_rcv_yn', label: '개인정보',    width: 56,  align: 'center', type: 'checkbox', edit: true },
-  { key: 'cs_bir_yr',      label: '생년',       width: 52,  edit: true },   // 노출
-  { key: 'cs_bir_md',      label: '월일',       width: 50,  edit: true },   // 노출
-  { key: 'cs_bir_sl',      label: '양/음',      width: 56,  type: 'select', edit: true,
+  { key: 'cs_mail_rcv_yn', label: '메일',         width: 44,  align: 'center', type: 'checkbox', edit: true },
+  { key: 'cs_sms_rcv_yn',  label: '문자동의',      width: 60,  align: 'center', type: 'checkbox', edit: true },
+  { key: 'cs_info_rcv_yn', label: '개인정보',      width: 60,  align: 'center', type: 'checkbox', edit: true },
+  { key: 'cs_bir_yr',      label: '생년',         width: 52,  edit: true },   // 노출
+  { key: 'cs_bir_md',      label: '월일',         width: 50,  edit: true },   // 노출
+  { key: 'cs_bir_sl',      label: '양/음',        width: 56,  type: 'select', edit: true,
     options: [{ value: 'S', label: '양력' }, { value: 'L', label: '음력' }] },
-  { key: 'cs_mry_yn',      label: '결혼',       width: 44,  align: 'center', type: 'checkbox', edit: true },
-  { key: 'cs_1st_anr_yr',  label: '기념연도',    width: 70,  edit: true },
-  { key: 'cs_1st_tel',     label: '전화1',      width: 110, edit: true },   // 마스킹
-  { key: 'cs_2nd_tel',     label: '전화2',      width: 110, edit: true },   // 마스킹
-  { key: 'cs_postcode',    label: '우편번호',    width: 70,  edit: true },   // 마스킹
-  { key: 'cs_1st_ads_info', label: '주소',      width: 180, edit: true },   // 마스킹
-  { key: 'cs_etc_ads_info', label: '세부주소',   width: 160, edit: true },   // 마스킹
-  { key: 'cs_note',        label: '특기사항',    width: 140, edit: true },   // 마스킹
-  { key: 'memo',           label: 'Memo',      width: 140, edit: true },   // 마스킹
-  { key: 'cs_noadd_pnt_yn', label: '적립없음',   width: 56,  align: 'center', type: 'checkbox', edit: true },
-  { key: 'cs_shop_tick_amt', label: '미/선수금', width: 90,  type: 'num', noSum: true },
-  { key: 'cs_bsn_amt',     label: '총매출',     width: 100, type: 'num' },
-  { key: 'cs_vst_cnt',     label: '방문수',     width: 60,  type: 'num', noSum: true },
-  { key: 'cs_vst_dt',      label: '마지막방문',  width: 110, align: 'center', format: dateFmt },
-  { key: 'cs_add_pnt',     label: '적립P',      width: 70,  type: 'num' },
-  { key: 'cs_use_pnt',     label: '사용P',      width: 70,  type: 'num' },
-  { key: 'cs_avb_pnt',     label: '가용P',      width: 70,  type: 'num' },
-  { key: 'cs_bsn_fm_dt',   label: '가입일자',    width: 110, align: 'center', format: dateFmt },
-  { key: 'cret_usrid',     label: '등록ID',     width: 80 },
-  { key: 'cret_dt',        label: '등록일',     width: 130, align: 'center', format: dtFmt },
-  { key: 'mod_usrid',      label: '수정ID',     width: 80 },
-  { key: 'mod_dt',         label: '수정일',     width: 130, align: 'center', format: dtFmt },
+  { key: 'cs_mry_yn',      label: '결혼',         width: 44,  align: 'center', type: 'checkbox', edit: true },
+  { key: 'cs_1st_anr_yr',  label: '기념연도',      width: 66,  edit: true, maxBytes: 4 },
+  { key: 'cs_1st_anr_md',  label: '기념월일',      width: 66,  edit: true, maxBytes: 4 },
+  { key: 'cs_join_st',     label: '가입유형',      width: 70,  align: 'center', format: (v) => JOIN_ST[String(v || '').trim()] ?? v },
+  { key: 'cs_2nd_ads_info', label: '주소2',       width: 160, edit: true, maxBytes: 200 },   // 마스킹
+  { key: 'cs_3rd_ads_info', label: '주소3',       width: 160, edit: true, maxBytes: 200 },   // 마스킹
+  { key: 'cs_4th_ads_info', label: '주소4',       width: 160, edit: true, maxBytes: 200 },   // 마스킹
+  { key: 'cs_etc_ads_info', label: '주소 기타',    width: 160, edit: true, maxBytes: 200 },   // 마스킹
+  { key: 'cs_1st_tel',     label: '전화번호1',     width: 110, edit: true },   // 마스킹
+  { key: 'cs_2nd_tel',     label: '전화번호2',     width: 110, edit: true },   // 마스킹
+  { key: 'cs_note',        label: '특기사항',      width: 150, edit: true },   // 마스킹
+  { key: 'memo',           label: 'Memo',        width: 160, edit: true },   // 마스킹
+  { key: 'cret_usrid',     label: '등록ID',       width: 80 },
+  { key: 'cret_dt',        label: '등록일자',      width: 130, align: 'center', format: dtFmt },
+  { key: 'mod_usrid',      label: '수정ID',       width: 80 },
+  { key: 'mod_dt',         label: '수정일자',      width: 130, align: 'center', format: dtFmt },
+  { key: 'h_id',           label: 'H Id',        width: 80 },
+  { key: 's_id',           label: 'S Id',        width: 70 },
+  { key: 'shop_id',        label: 'Shop Id',     width: 75 },
+  { key: 'shop_nm',        label: '매장명',       width: 130 },
 ];
 
 /* ── 클라이언트 마스킹 (권한자: 원본 로드 → 표시만 마스킹, 셀 포커스 시 원본 노출) ──
@@ -114,7 +125,7 @@ const CLIENT_MASK = {
   cs_mst_tel: maskTel, cs_1st_tel: maskTel, cs_2nd_tel: maskTel,
   cs_mail_id: maskEmail,
   cs_postcode: maskPostcode,
-  cs_1st_ads_info: maskAddr, cs_etc_ads_info: maskAddr,
+  cs_1st_ads_info: maskAddr, cs_2nd_ads_info: maskAddr, cs_3rd_ads_info: maskAddr, cs_4th_ads_info: maskAddr, cs_etc_ads_info: maskAddr,
   cs_note: maskText, memo: maskText,
 };
 
@@ -279,6 +290,7 @@ const CustomerCret = ({ user, onClose }) => {
   const [kwTel, setKwTel] = useState('');
   const [kwId, setKwId] = useState('');
   const [useDate, setUseDate] = useState(false);
+  const [rawView, setRawView] = useState(false);   // [원본 보기] — 권한자만. 끄면 이름·전화 등을 가려서 표시 (2026-12-17 신화푸드 회신)
   const [dates, setDates] = useState(getDefaultDates());
 
   const [data, setData] = useState([]);
@@ -392,7 +404,7 @@ const CustomerCret = ({ user, onClose }) => {
       setSelectedIdx(-1);
       setSearched(true);
       if (d.truncated) {
-        showMsg(`결과가 많아 ${d.max_rows}건만 표시합니다. 검색 조건을 좁혀주세요.`, 'warning');
+        showMsg(`결과가 많아 ${numFmt(d.max_rows)}건만 표시합니다. 검색 조건을 좁혀주세요.`, 'warning');
       }
     } catch (e) {
       if (e.name === 'AbortError') return;
@@ -416,7 +428,7 @@ const CustomerCret = ({ user, onClose }) => {
       cs_mail_id: '', cs_mail_rcv_yn: 'N', cs_sms_rcv_yn: 'N', cs_info_rcv_yn: 'N',
       cs_sex: 'F', cs_bir_yr: '', cs_bir_md: '', cs_bir_sl: 'S', cs_mry_yn: 'N',
       cs_1st_anr_yr: '', cs_1st_anr_md: '',
-      cs_postcode: '', cs_1st_ads_info: '', cs_etc_ads_info: '',
+      cs_postcode: '', cs_1st_ads_info: '', cs_2nd_ads_info: '', cs_3rd_ads_info: '', cs_4th_ads_info: '', cs_etc_ads_info: '',
       cs_note: '', memo: '', live_yn: 'Y', cs_noadd_pnt_yn: 'N',
       cs_shop_tick_amt: 0, cs_bsn_amt: 0, cs_vst_cnt: 0,
       cs_add_pnt: 0, cs_use_pnt: 0, cs_avb_pnt: 0,
@@ -436,7 +448,7 @@ const CustomerCret = ({ user, onClose }) => {
       setSelectedIdx(-1);
       return;
     }
-    showMsg("기존 고객은 삭제할 수 없습니다. 탈퇴 처리하려면 '사용' 체크를 해제하고 저장하세요.", 'warning');
+    showMsg("기존 고객은 삭제할 수 없습니다. 탈퇴 처리하려면 '탈퇴' 칸을 체크하고 저장하세요.", 'warning');
   };
 
   /* ── 저장: _isNew/_dirty 행 → 현재 매장에 저장 ── */
@@ -998,10 +1010,10 @@ const CustomerCret = ({ user, onClose }) => {
       const c = { ...col, editable: canUnmask && !!col.edit };
       if (col._dddw && col.key === 'csmr_id') c.options = opts;
       // 권한자: 원본을 받았으므로 표시값만 마스킹(포커스 시 원본). 비권한자: 서버 마스킹값 그대로.
-      if (canUnmask && CLIENT_MASK[col.key]) c.format = CLIENT_MASK[col.key];
+      if (canUnmask && !rawView && CLIENT_MASK[col.key]) c.format = CLIENT_MASK[col.key];
       return c;
     });
-  }, [canUnmask, minorOptions]);
+  }, [canUnmask, rawView, minorOptions]);
 
   /* ── 일괄등록 컬럼: 기본 + 추가 컬럼, 가입매장/분류 옵션 주입 ── */
   const bulkColumns = useMemo(() => {
@@ -1139,6 +1151,13 @@ const CustomerCret = ({ user, onClose }) => {
               </label>
               {useDate && (
                 <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="" />
+              )}
+
+              {/* 원본 보기 (권한자만) */}
+              {canUnmask && (
+                <label className="filter-label" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <input type="checkbox" checked={rawView} onChange={e => setRawView(e.target.checked)} />원본 보기
+                </label>
               )}
             </>
           )}

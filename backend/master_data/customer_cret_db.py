@@ -7,14 +7,15 @@
   - 서버 검색 + 건수 상한(TOP) — PB의 전체 retrieve 후 클라이언트 Filter() 방식 금지(대량 노출 방지)
 """
 import pyodbc
-from common_db import apply_shop_seek_sql  # [CCSFG 2026-10-21] PB 식 매장 CASE → 매장 목록 (원장 Seek)
 from decimal import Decimal
 
 from master_data.customer_minor_cret_db import get_or_create_default_minor
 
 # 목록 최대 반환 건수 (초과 시 truncated=True → 검색 조건 좁히도록 유도)
-# 조건 없이 전체 조회 허용에 맞춰 1만 건까지. DataGrid 가상스크롤로 렌더 부담 적음.
-MAX_LIST_ROWS = 10000
+# [2026-12-17 신화푸드 회신] '최대 조회치로' — 1만 건에서 올림. 한 매장 고객은 모두 들어가고(서현궁 1만 7천 명), 브랜드 전체(한식사업부 30만 명 넘음)는
+#   한 줄이 약 0.9KB 라 다 보내면 응답이 수백 MB → 서버(DB 와 같은 기계) 메모리를 지키려고 상한을 둔다. 고객 찾기는 칸이 적어 더 크게.
+MAX_LIST_ROWS = 50000
+MAX_PICK_ROWS = 100000
 
 # 저장 배치 커밋 단위. 이 건수마다 commit 하여 단일 거대 트랜잭션을 방지한다.
 # (대량 등록 시 ① 504 후에도 부분 저장 보존 ② 막판 실패로 전체 롤백되는 사고 방지
@@ -64,12 +65,13 @@ def fetch_minor_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     FROM customer_minor WITH(NOLOCK)
     WHERE h_id = ?
         AND s_id = ?
-        AND shop_id = CASE ISNULL(?, 'ALL') WHEN 'ALL' THEN shop_id ELSE ? END
+        AND (? = 'ALL' OR shop_id IN ('ALL', ?))
         AND ISNULL(live_yn, 'Y') = 'Y'
     ORDER BY ISNULL(sort_no, 888), csmr_id
     """
     cur = conn.cursor()
-    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, (h_id, s_id, shop_id, shop_id)))
+    # [2026-12-17] 분류는 브랜드 공통(shop_id='ALL')으로 저장된다 — 매장을 고르면 그 매장 줄만 찾아 분류명이 비던 것
+    cur.execute(sql, (h_id, s_id, shop_id or 'ALL', shop_id or 'ALL'))
     rows = _rows_to_dicts(cur)
     # ALL 조회 시 매장별 동일 csmr_id 중복 제거
     seen = {}
@@ -83,44 +85,49 @@ def fetch_minor_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
 def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                         csmr_id: str = '', status: str = 'A',
                         kw_nm: str = '', kw_tel: str = '', kw_id: str = '',
-                        fm_dt: str = '', to_dt: str = ''):
+                        fm_dt: str = '', to_dt: str = '', pick: bool = False):
     """
     고객 목록 조회. (cs_rgst_nb·cs_bank_nb 제외)
+    pick=True: 고객 찾기용 — 목록에 쓰는 칸만 읽는다 (business/customer_rtv_common.search_customers)
     status: 'A'=전체 / 'Y'=가입 / 'N'=탈퇴
     반환: (rows, truncated)
     """
+    limit = MAX_PICK_ROWS if pick else MAX_LIST_ROWS
     kw_tel_digits = ''.join(c for c in (kw_tel or '') if c.isdigit())
 
     # TOP 건수는 서버 상수(사용자 입력 아님) → 인라인 (레거시 드라이버 TOP 파라미터 회피)
-    sql = f"""
-    SELECT TOP ({MAX_LIST_ROWS + 1})
-        c.h_id, c.s_id, c.cs_id, c.shop_id,
-        (SELECT shop_nm FROM shop WITH(NOLOCK)
-          WHERE shop.h_id = c.h_id AND shop.s_id = c.s_id AND shop.shop_id = c.shop_id) AS shop_nm,
-        c.cs_nm, c.csmr_id,
+    # 매장명은 줄마다 찾지 않고 브랜드 매장 목록을 한 번 읽어 붙인다
+    all_shops = not shop_id or shop_id == 'ALL'
+    shop_cond = '' if all_shops else 'AND c.shop_id = ?'     # (H_ID, S_ID, SHOP_ID) 인덱스를 매장까지 쓰게 — CASE 식이면 브랜드까지만 찾음
+    detail_cols = '' if pick else """,
         c.cs_card_nb,
-        c.cs_mst_tel, c.cs_1st_tel, c.cs_2nd_tel,
+        c.cs_1st_tel, c.cs_2nd_tel,
         ISNULL(c.cs_mail_id, '')
             + CASE WHEN ISNULL(c.cs_mail_com, '') <> '' THEN '@' + c.cs_mail_com ELSE '' END AS cs_mail_id,
         c.cs_mail_rcv_yn, c.cs_sms_rcv_yn, c.cs_info_rcv_yn,
         c.cs_sex, c.cs_bir_yr, c.cs_bir_md, c.cs_bir_sl, c.cs_mry_yn,
         c.cs_1st_anr_yr, c.cs_1st_anr_md,
-        c.cs_postcode, c.cs_1st_ads_info, c.cs_etc_ads_info,
+        c.cs_postcode, c.cs_1st_ads_info, c.cs_2nd_ads_info, c.cs_3rd_ads_info, c.cs_4th_ads_info, c.cs_etc_ads_info,
+        CASE WHEN LTRIM(RTRIM(ISNULL(c.cs_join_st, 'P'))) = '' THEN 'C' ELSE ISNULL(c.cs_join_st, 'C') END AS cs_join_st,
         c.cs_note, c.memo,
-        c.live_yn, c.cs_noadd_pnt_yn,
+        c.cs_noadd_pnt_yn,
         ISNULL(c.cs_bsn_amt, 0)        AS cs_bsn_amt,
         ISNULL(c.cs_vst_cnt, 0)        AS cs_vst_cnt,
         c.cs_vst_dt,
         ISNULL(c.cs_add_pnt, 0)        AS cs_add_pnt,
         ISNULL(c.cs_use_pnt, 0)        AS cs_use_pnt,
-        ISNULL(c.cs_avb_pnt, 0)        AS cs_avb_pnt,
         ISNULL(c.cs_shop_tick_amt, 0)  AS cs_shop_tick_amt,
         c.cs_bsn_fm_dt,
-        c.cret_usrid, c.cret_dt, c.mod_usrid, c.mod_dt
+        c.cret_usrid, c.cret_dt, c.mod_usrid, c.mod_dt"""
+    sql = f"""
+    SELECT TOP ({limit + 1})
+        c.h_id, c.s_id, c.cs_id, c.shop_id,
+        c.cs_nm, c.csmr_id, c.cs_mst_tel, c.live_yn,
+        ISNULL(c.cs_avb_pnt, 0)        AS cs_avb_pnt{detail_cols}
     FROM customer c WITH(NOLOCK)
     WHERE c.h_id = ?
         AND c.s_id = ?
-        AND c.shop_id = CASE ? WHEN 'ALL' THEN c.shop_id ELSE ? END
+        {shop_cond}
         AND ISNULL(c.csmr_id, '') = CASE ISNULL(?, '') WHEN '' THEN ISNULL(c.csmr_id, '') ELSE ? END
         AND (? = 'A' OR ISNULL(c.live_yn, 'Y') = ?)
         AND (? = '' OR c.cs_nm LIKE '%' + ? + '%')
@@ -133,7 +140,7 @@ def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
     params = (
         h_id,
         s_id,
-        shop_id, shop_id,
+        *(() if all_shops else (shop_id,)),
         csmr_id, csmr_id,
         status, status,
         kw_nm, kw_nm,
@@ -143,12 +150,16 @@ def fetch_customer_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: 
         to_dt, to_dt,
     )
     cur = conn.cursor()
-    cur.execute(*apply_shop_seek_sql(conn, h_id, s_id, shop_id, sql, params))
+    cur.execute(sql, params)
     rows = _rows_to_dicts(cur)
+    cur.execute("SELECT shop_id, shop_nm FROM shop WITH(NOLOCK) WHERE h_id = ? AND s_id = ?", (h_id, s_id))
+    shop_nms = {(r[0] or '').strip(): r[1] for r in cur.fetchall()}
+    for r in rows:
+        r['shop_nm'] = shop_nms.get((r['shop_id'] or '').strip())
 
-    truncated = len(rows) > MAX_LIST_ROWS
+    truncated = len(rows) > limit
     if truncated:
-        rows = rows[:MAX_LIST_ROWS]
+        rows = rows[:limit]
     return rows, truncated
 
 
@@ -413,6 +424,14 @@ def save_customers(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
                 WHERE h_id = ? AND cs_id = ?
                   AND (? = 'ALL' OR ISNULL(shop_id, '') = ?)
             """, common + (username, h_id, cs_id, shop_id, shop_id))
+        # 주소2~4 (PB d_customer_cret 편집 칸) — 화면이 이 칸을 보냈을 때만 (안 보내는 화면이 값을 지우지 않게)
+        if all(k in r for k in ('cs_2nd_ads_info', 'cs_3rd_ads_info', 'cs_4th_ads_info')):
+            cur.execute("""
+                UPDATE customer SET cs_2nd_ads_info = ?, cs_3rd_ads_info = ?, cs_4th_ads_info = ?
+                WHERE h_id = ? AND cs_id = ?
+                  AND (? = 'ALL' OR ISNULL(shop_id, '') = ?)
+            """, (r.get('cs_2nd_ads_info') or '', r.get('cs_3rd_ads_info') or '', r.get('cs_4th_ads_info') or '',
+                  h_id, cs_id, shop_id, shop_id))
         saved += 1
         in_batch += 1
         if in_batch >= SAVE_BATCH:   # 배치 단위 커밋 → 단일 거대 트랜잭션 방지

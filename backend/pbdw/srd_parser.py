@@ -175,6 +175,7 @@ def load_spec(dw_name: str) -> dict:
 
 
 def _parse(text: str, dw_name: str) -> dict:
+    seen_cols = {}   # [2026-12-17] 같은 이름 칸 번호 (아래 column 설명)
     spec = {"name": dw_name, "bands": {}, "groups": [], "columns": [], "objects": [], "args": [],
             "retrieve": "", "sort": "", "units": 0, "processing": 0, "sparse": [], "update": ""}
     for name, items in _Reader(text).statements():
@@ -189,7 +190,14 @@ def _parse(text: str, dw_name: str) -> dict:
             for k, v in items:
                 if k == "column" and isinstance(v, list):
                     c = _kv(v)
-                    spec["columns"].append({"name": c.get("name", "").lower(), "type": c.get("type", ""),
+                    # [2026-12-17 신화푸드 회신] 같은 이름 칸이 둘이면(예: shop_id = 매장명, 뒤의 shop_id = 매장 코드) 뒤의 칸 값이
+                    #   앞 칸을 덮어써 '가입 매장'에 코드가 나왔다 → 둘째부터 PB 처럼 이름_1, 이름_2
+                    nm = c.get("name", "").lower()
+                    n = seen_cols.get(nm, 0)
+                    seen_cols[nm] = n + 1
+                    if n:
+                        nm = f"{nm}_{n}"
+                    spec["columns"].append({"name": nm, "type": c.get("type", ""),
                                             "dbname": c.get("dbname", ""), "values": c.get("values"),
                                             "update": c.get("update") == "yes", "key": c.get("key") == "yes",
                                             "initial": c.get("initial")})

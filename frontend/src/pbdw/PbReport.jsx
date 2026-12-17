@@ -559,7 +559,7 @@ export const PbDw = ({ spec, data, specs, onObjectClick, clickable }) => {
  *  - 그룹 머리줄(header.N 밴드)은 그룹이 바뀌는 줄 앞에, 꼬리줄(trailer.N, 소계)은 그룹 마지막 줄 뒤에 한 줄로 (detail 의 흰 글자 칸은 빈칸 — PB 가 그룹 줄에만 보이게 한 값)
  *  - filter: 줄 거르기 함수(PB SetFilter) / noSum: 자동 합계에서 뺄 detail 객체 이름 (§26, 단위가 섞인 수량·반복 값 등)
  *  - rowAction: { label, onClick(row) } — PB detail 밴드의 버튼(예: [내역보기])을 맨 오른쪽 칸 버튼으로 (사용: CustomerShopTickRtv)
- *  - edit: { cols: { 칸이름: { num?, maxBytes?, options?[{value,label}], check?(true 또는 {on, off}), date?, time?, when?(row), password?(가려 입력 — PB edit.password, 2026-11-13 직원 권한설정) } }, onChange(row, 칸이름, 값) } — PB 에서 입력 가능한(tabsequence) 칸을 입력 칸으로.
+ *  - edit: { cols: { 칸이름: { num?, maxBytes?, options?[{value,label}], check?(true 또는 {on, off}), date?, time?, datetime?(일시 — 2026-12-17 SuwRtvDay), when?(row), password?(가려 입력 — PB edit.password, 2026-11-13 직원 권한설정) } }, onChange(row, 칸이름, 값) } — PB 에서 입력 가능한(tabsequence) 칸을 입력 칸으로.
  *          화면이 data.rows 를 새 값으로 바꾸면 PB 계산식(이익·이익률 등)이 다시 계산된다 (2026-10-23, 사용: BsnGdPcostCret)
  *          onDblClick(row, 칸이름): 목록·체크·날짜·시각 칸 더블클릭 (글자 칸은 cols 에 dbl: true 인 칸만 — 2026-11-06 DepartmentEntryCret) — PB doubleclicked '이 줄부터 끝까지 같은 값' (2026-10-27, 사용: SuserSalaryAnalysis)
  *  - onRowClick(row) · selected(row) → 줄 고르기·강조 (PB GetRow) — 엑셀로 내보낼 때는 edit·선택 모두 빠짐
@@ -754,6 +754,11 @@ const PbGridTable = ({ spec, data, hide = [], filter, noSum = [], rowAction: row
                   const val = ec.date ? sv.slice(0, 10) : (/(\d{2}:\d{2})/.exec(sv.length > 8 ? sv.slice(11) : sv)?.[1] || '');
                   return wrap(<input type={ec.date ? 'date' : 'time'} key={`${k}:${val}`} defaultValue={val} onFocus={() => onRowClick?.(row)}
                     onBlur={(e) => { if (e.target.value !== val) edit.onChange(row, ek, e.target.value); }} style={box} />);
+                }
+                if (ec.datetime) {
+                  const val = String(v ?? '').slice(0, 16);
+                  return wrap(<input type="datetime-local" key={`${k}:${val}`} defaultValue={val} onFocus={() => onRowClick?.(row)}
+                    onBlur={(e) => { if (e.target.value !== val) edit.onChange(row, ek, e.target.value ? `${e.target.value}:00` : null); }} style={{ ...box, minWidth: 168 }} />);
                 }
                 // 글자 칸 더블클릭은 dbl: true 인 칸만 (2026-11-06, 기안 관리 결제방식·기안문서번호 — 다른 화면 글자 칸은 그대로)
                 return (

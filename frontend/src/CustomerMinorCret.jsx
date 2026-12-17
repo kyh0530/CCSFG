@@ -6,7 +6,7 @@
  *   - PK = (h_id, s_id, csmr_id), 신규행 shop_id='ALL'
  *   - csmr_id 자동채번(C00001~C99999), 빈값이면 저장 시 백엔드가 부여
  *   - 조회는 브랜드 전체 (shop_id 필터 없음)
- *   - csmr_bs_id(기본회원분류) 드롭다운: customer_minor 자기참조
+ *   - [2026-12-17 신화푸드 회신] webCC 전용 칸(유료회원·유료회원금액·유효기간·기본회원분류)은 화면에서 뺌 — 저장된 값은 그대로 되돌려 보내 지워지지 않음. H Id·S Id 추가(PB)
  */
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import PageToolbar from './PageToolbar';
@@ -40,7 +40,6 @@ const CustomerMinorCret = ({ user, onClose }) => {
   const showMsg = (msg, type = 'info') => { setAlertMsg(msg); setAlertType(type); };
 
   const [data, setData] = useState([]);
-  const [bsOptions, setBsOptions] = useState([]);   // 기본회원분류 드롭다운
   const [selectedIdx, setSelectedIdx] = useState(-1);
 
   const filteredRef = useRef([]);
@@ -76,13 +75,8 @@ const CustomerMinorCret = ({ user, onClose }) => {
     setLoading(true);
     try {
       const opts = { signal: ctrl.signal };
-      const [rows, opt] = await Promise.all([
-        apiFetchRaw('/api/customer-minor-cret/list',
-          { ...params, live_yn: showAll ? 'Y' : 'N' }, opts),
-        apiFetchRaw('/api/customer-minor-cret/bs-options', params, opts),
-      ]);
+      const rows = await apiFetchRaw('/api/customer-minor-cret/list', { ...params, live_yn: showAll ? 'Y' : 'N' }, opts);
       setData(withUid(rows));
-      setBsOptions((opt || []).map(o => ({ value: o.csmr_id, label: o.csmr_nm })));
       setSelectedIdx(-1);
       setSearched(true);
     } catch (e) {
@@ -231,16 +225,14 @@ const CustomerMinorCret = ({ user, onClose }) => {
     { key: 'csmr_join_bs_add_pnt', label: '가입 포인트', width: 80, type: 'num', editable: true, noSum: true },
     { key: 'csmr_auto_dst_id', label: '자동 할인 코드', width: 100, editable: true },
     { key: 'csmr_dp_yn',  label: '화면 보임', width: 60,  align: 'center', type: 'checkbox' },
-    { key: 'csmr_pay_yn', label: '유료회원',  width: 60,  align: 'center', type: 'checkbox' },
-    { key: 'csmr_pay_amt', label: '유료회원금액', width: 90, type: 'num', editable: true, noSum: true },
-    { key: 'csmr_exp_yy', label: '유효기간(년)', width: 75, type: 'num', editable: true, noSum: true },
-    { key: 'csmr_bs_id',  label: '기본회원분류', width: 110, type: 'select', options: bsOptions, editable: true },
+    { key: 'h_id',  label: 'H Id', width: 85 },
+    { key: 's_id',  label: 'S Id', width: 75 },
     { key: 'memo',     label: 'Memo',        width: 180, editable: true },
     { key: 'cret_usrid', label: '등록ID',    width: 80 },
     { key: 'cret_dt',  label: '등록일',      width: 130, align: 'center', format: dtFmt },
     { key: 'mod_usrid', label: '수정ID',     width: 80 },
     { key: 'mod_dt',   label: '수정일',      width: 130, align: 'center', format: dtFmt },
-  ], detail), [bsOptions, detail]);
+  ], detail), [detail]);
 
   /* ── filteredRef 동기화 (필터 없음, 전체 data) ── */
   useMemo(() => { filteredRef.current = data; }, [data]);

@@ -6,42 +6,51 @@
 <title>전체 근태현황 · CCSFG 매뉴얼</title>
 <link rel="icon" href="../../favicon.ico?v=3">
 <link rel="stylesheet" href="../manual.css">
-<!-- 화면 코드: frontend/src/SuserWorkSum.jsx · 2026-11-13 작성 -->
+<!-- 화면 코드: frontend/src/SuwRtvTermAll.jsx · 예전 화면 w_suw_rtv_term_all · 2026-12-17 다시 작성 -->
 </head>
 <body>
 <main style="margin:0 auto">
   <p class="meta"><a href="../index.html#menus">← 매뉴얼 목차</a> · 근태관리</p>
   <h1 class="title">전체 근태현황</h1>
-  <p class="title-sub">메뉴 위치: 근태관리 › 전체 근태현황 · 최종 수정 2026-11-13</p>
+  <p class="title-sub">메뉴 위치: 근태관리 › 전체 근태현황 · 최종 수정 2026-12-17</p>
   <div class="rule"><span>근태관리</span><i></i></div>
 
   <div class="box note"><b>이럴 때 씁니다</b>
   <ul>
-    <li>고른 기간 동안 직원마다 며칠 · 몇 시간 일했는지 한 줄로 볼 때</li>
+    <li>한 매장 직원 모두의 날짜별 출퇴근 시각을 한 표로 볼 때</li>
   </ul>
   </div>
 
   <div class="box warn"><b>알고 시작하세요</b>
   <ul>
-    <li>브랜드와 기간을 꼭 골라야 합니다.</li>
+    <li>브랜드와 매장을 꼭 골라야 합니다.</li>
   </ul>
   </div>
 
   <h2>따라 하기</h2>
   <ol>
-    <li>브랜드를 고릅니다. 매장을 비워 두면 브랜드의 모든 매장이 나오고, <b>매장명</b> 칸으로 구분됩니다.</li>
-    <li><b>기간</b>을 고르고, 필요하면 <b>직원분류 · 직원</b>을 고릅니다.</li>
+    <li>브랜드와 매장을 고릅니다.</li>
+    <li><b>기간</b>을 고릅니다. 처음에는 이번 달 1일부터 오늘까지입니다.</li>
     <li><span class="btn go">조회</span>를 누릅니다.</li>
   </ol>
 
   <h2>화면 보는 법</h2>
   <table>
     <tr><th style="width:170px">칸</th><th>뜻</th></tr>
-    <tr><td>총근무일수 · 총근무시간</td><td>그 기간에 출근한 날 수와 일한 시간</td></tr>
-    <tr><td>퇴근 누락수</td><td>출근만 찍고 퇴근을 안 찍은 날 수</td></tr>
-    <tr><td>등록 핸드폰수</td><td>출퇴근에 쓴 휴대폰 수</td></tr>
-    <tr><td>최초 출근일 · 마지막 출근일</td><td>그 기간의 첫 출근일과 마지막 출근일</td></tr>
+    <tr><td>근무일자</td><td>한 줄이 하루입니다</td></tr>
+    <tr><td>직원 이름</td><td>이름 아래에 그 직원의 출근 · 퇴근 · 상태가 나옵니다</td></tr>
+    <tr><td>상태</td><td>연차 · 주휴처럼 근태 코드의 이름. 비어 있으면 보통 근무입니다</td></tr>
+    <tr><td>휴식</td><td>쉰 시간. 휴식시간을 쓰는 회사만 나옵니다</td></tr>
   </table>
+
+  <h2>알아 두세요</h2>
+  <div class="box tip">
+  <ul>
+    <li>직원이 많으면 오른쪽으로 넘겨 봅니다.</li>
+    <li>이름 대신 ID 가 나오는 칸은 직원 명부에 이름이 없는 사람(일용직 등)입니다. 맨 오른쪽에 모입니다.</li>
+    <li>이름이 같은 사람은 이름 뒤에 ID 가 붙습니다.</li>
+  </ul>
+  </div>
 
   <footer>© 신화푸드그룹 · Cube-Center Web</footer>
 </main>

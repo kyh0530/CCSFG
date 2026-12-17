@@ -12,7 +12,8 @@
  *  - 인건비 등록(2단계 2026-10-27): 월(dp_5) — 책정급여·비고 고치기(상태 'M'), 비고 더블클릭 = 그 줄부터 끝까지 같은 비고,
  *    [엑셀등록] = A 사번 · B 책정급여(2행부터) → 사번 확인(/salary/excel-check) → 다시 조회한 표에 채움(있으면 고침 'M', 없으면 새 줄 'N',
  *    비고 'excel 입력') → PB 처럼 바뀐 줄만 보임 → [저장]. 사번·이름 거르기(PB sle_1·sle_2, 같은 값만). 신규·삭제 없음(PB 603)
- *  - PB 의 '추가 비용 내역' 탭은 PB 에서 꺼져 있어(enabled=false) 넣지 않음
+ *  - 추가 비용 내역(2026-12-17 신화푸드 회신): 월(dp_4) — 매장별 금액 4칸(이름 = COMMON 'EXTRA_SALARY') 고치기,
+ *    [엑셀등록] A 매장ID · B~E 금액(2행부터) → 매장 ID 확인 → 다시 조회한 표에 채움 → [저장]. [삭제] = 화면에 보이는 자료 전부(PB)
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageToolbar from './PageToolbar';
@@ -32,12 +33,15 @@ const TABS = [
   { k: 'main', label: '인건비 분석', dw: 'd_suser_salary_main' },
   { k: 'day', label: '일별 급여 내역', dw: 'd_suser_salary_day_rtv' },
   { k: 'move', label: '파견 내역', dw: 'd_suw_move_rtv' },
+  { k: 'extra', label: '추가 비용 내역', dw: 'd_ifd_extra_salary_cret' },
   { k: 'salary', label: '인건비 등록', dw: 'd_suser_salary_cret' },
   { k: 'except', label: '인건비 제외 직원', dw: 'd_common_suser_except_cret' },
 ];
 // 칸 한도 = COMMON 컬럼 varchar 바이트 (sys.columns: CMN_ID 20 · CMN_NM 50 · MEMO 200)
 const EXCEPT_EDIT_COLS = { cmn_id: { maxBytes: 20 }, cmn_nm: { maxBytes: 50 }, live_yn: { check: true }, memo: { maxBytes: 200 } };
 const SALARY_EDIT_COLS = { sus_stt_amt: { num: true }, info: { maxBytes: 200 } };   // SUSER_SALARY.INFO varchar(200)
+const EXTRA_AMT = ['ifd_amt1', 'ifd_amt2', 'ifd_amt3', 'ifd_amt4'];
+const EXTRA_EDIT_COLS = Object.fromEntries(EXTRA_AMT.map((k) => [k, { num: true }]));
 const BTN = { width: 'auto', flex: 'none', padding: '0 12px', height: 26 };
 const toNum = (v) => { const n = Number(String(v ?? '').replace(/,/g, '').trim()); return String(v ?? '').trim() === '' ? 0 : (Number.isFinite(n) ? n : v); };
 const post = (url, body) => apiFetchRaw(url, null, { method: 'POST', body: JSON.stringify(body) });
@@ -78,7 +82,7 @@ const SuserSalaryAnalysis = ({ user, onClose }) => {
   const loadTab = async (t) => {
     const p = { tab: t, h_id: filters.h_id, s_id: filters.s_id || '', b_id: filters.b_id || 'ALL', shop_id: filters.shop_id || 'ALL' };
     if (t === 'main') Object.assign(p, { fm_dt: dates.fromDate, to_dt: dates.toDate });
-    if (t === 'day' || t === 'move' || t === 'salary') p.ym = ym;
+    if (t === 'day' || t === 'move' || t === 'extra' || t === 'salary') p.ym = ym;
     const d = await apiFetch('/api/suser-salary-analysis/tab', p);
     if (!d) return null;
     return { ...d, rows: (d.rows || []).map((r) => ({ ...r, _orig_id: r.cmn_id, _uid: ++uidRef.current })) };
@@ -104,7 +108,7 @@ const SuserSalaryAnalysis = ({ user, onClose }) => {
   const doSearch = () => {
     if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }      // PB f_msg(403)
     if (tab === 'main' && dates.fromDate > dates.toDate) { showMsg('시작일이 종료일보다 늦습니다.', 'warning'); return; }
-    if ((tab === 'except' || tab === 'salary') && dirty(tab).length) {
+    if (['except', 'salary', 'extra'].includes(tab) && dirty(tab).length) {
       setConfirmDlg({ show: true, type: 'warning', message: '저장하지 않은 줄이 있습니다. 다시 조회하면 사라집니다. 조회하시겠습니까?',
         onOk: () => { closeConfirm(); runSearch(); } });
       return;
@@ -264,6 +268,111 @@ const SuserSalaryAnalysis = ({ user, onClose }) => {
     } });
   };
 
+  /* ── 추가 비용 내역 (PB tabpage_4) ── */
+  const extraFileRef = useRef(null);
+  const setExtraRows = (fn) => setRes((p) => (p.extra ? { ...p, extra: { ...p.extra, rows: fn(p.extra.rows) } } : p));
+  const onExtraEdit = useCallback((row, key, v) => {
+    setExtraRows((rows) => rows.map((r) => (r._uid === row._uid ? { ...r, [key]: toNum(v), _dirty: true } : r)));
+  }, []);
+  const extraEdit = useMemo(() => ({ onChange: onExtraEdit, cols: EXTRA_EDIT_COLS }), [onExtraEdit]);
+  const extraLabels = res.extra?.labels;
+  const extraSpec = useMemo(() => {   // PB modify("ifd_amtN_t.text='…'")
+    const s = specs.d_ifd_extra_salary_cret;
+    if (!s || !extraLabels) return s;
+    return { ...s, objects: s.objects.map((o) => { const m = /^ifd_amt([1-4])_t$/.exec(o.name || ''); const nm = m && extraLabels[m[1] - 1]; return nm ? { ...o, text: nm } : o; }) };
+  }, [specs, extraLabels]);
+  const saveSheet = (aoa, name) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+    XLSX.writeFile(wb, name);
+  };
+  const extraForm = async () => {   // PB pb_3 엑셀형식 다운로드
+    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }
+    let lb = extraLabels;
+    try { if (!lb) lb = (await apiFetchRaw('/api/suser-salary-analysis/tab', { tab: 'extra', h_id: filters.h_id, s_id: filters.s_id || '', shop_id: filters.shop_id || 'ALL', ym }))?.labels; }
+    catch (e) { showMsg('양식 오류: ' + (e?.message || e), 'error'); return; }
+    saveSheet([['매장ID', ...EXTRA_AMT.map((k, i) => lb?.[i] || k)]], '추가비용내역_양식.xlsx');
+  };
+  const loadExtraShops = () => apiFetchRaw('/api/suser-salary-analysis/extra/shops', { h_id: filters.h_id });
+  const extraShopList = async () => {   // PB pb_1 매장 ID 다운로드
+    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }
+    try { const d = await loadExtraShops(); saveSheet([['ID', 'name'], ...(d || []).map((x) => [x.shop_id, x.shop_nm])], '매장ID.xlsx'); }
+    catch (e) { showMsg('매장 목록 오류: ' + (e?.message || e), 'error'); }
+  };
+  const pickExtraExcel = () => {   // PB pb_4 엑셀등록
+    if (!filters.h_id) { showMsg('본사를 선택하세요.', 'warning'); return; }
+    setConfirmDlg({ show: true, message: `${ym} 월의 자료를 등록을 하시겠습니까?\n(엑셀 A열 매장ID · B~E열 금액, 2행부터)`,
+      onOk: () => { closeConfirm(); extraFileRef.current?.click(); } });
+  };
+  const onExtraFile = (e) => {   // PB dw_4_excel.ue_excel
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = async (ev) => {
+      let lines;
+      try {
+        const wb = XLSX.read(ev.target.result, { type: 'array' });
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true });
+        lines = aoa.slice(1).map((a, i) => ({ line: i + 2, id: String(a[0] ?? '').trim(), amts: [1, 2, 3, 4].map((n) => toNum(a[n])) }))
+          .filter((x) => x.id || x.amts.some((v) => v !== 0));
+      } catch (er) { showMsg('엑셀 파일을 읽지 못했습니다: ' + (er?.message || er), 'error'); return; }
+      if (!lines.length) { showMsg('엑셀 자료가 없습니다.', 'warning'); return; }
+      const blank = lines.find((x) => !x.id);
+      if (blank) { showMsg(`${blank.line}라인의 매장 ID를 입력하시기 바랍니다. 매장 ID는 필수값 입니다.`, 'warning'); return; }   // PB 문구
+      const bad = lines.find((x) => x.amts.some((v) => typeof v !== 'number'));
+      if (bad) { showMsg(`${bad.line}라인의 금액이 숫자가 아닙니다.`, 'warning'); return; }
+      setLoading(true);
+      try {
+        const shops = new Map(((await loadExtraShops()) || []).map((x) => [x.shop_id, x]));
+        const wrong = lines.find((x) => !shops.has(x.id));
+        if (wrong) { showMsg(`${wrong.line} 라인의 매장 ID가 잘못 되었습니다.\n확인 하시기 바랍니다.(${wrong.id})`, 'warning'); return; }   // PB 문구
+        const base = await loadTab('extra');   // PB: 다시 조회한 뒤 채움
+        if (!base) return;
+        const rows = [...base.rows];
+        lines.forEach((x) => {
+          const amt = Object.fromEntries(EXTRA_AMT.map((k, n) => [k, x.amts[n]]));
+          const i = rows.findIndex((r) => String(r.shop_id || '').trim() === x.id);
+          if (i >= 0) rows[i] = { ...rows[i], ...amt, _dirty: true };
+          else rows.push({ h_id: filters.h_id, s_id: shops.get(x.id).s_id, shop_id: x.id, shop_shop_nm: shops.get(x.id).shop_nm, ifd_dt: `${ym}-01T00:00:00`, ...amt, _new: true, _uid: ++uidRef.current });
+        });
+        setRes((p) => ({ ...p, extra: { ...base, rows } }));
+        showMsg(`엑셀 ${lines.length}줄을 표에 채웠습니다. 확인하고 [저장]을 누르세요.`, 'info');
+      } catch (er) { showMsg('엑셀 확인 오류: ' + (er?.message || er), 'error'); } finally { setLoading(false); }
+    };
+    rd.readAsArrayBuffer(f);
+  };
+  const postExtra = async (rows, deletes, okMsg) => {
+    setLoading(true);
+    try {
+      const d = await post('/api/suser-salary-analysis/extra/save', { h_id: res.extra.args?.h_id || filters.h_id, ym: String(res.extra.args?.fm_dt || ym).slice(0, 7), rows, deletes });
+      showMsg(okMsg(d), 'success');
+      const again = await loadTab('extra');
+      if (again) setRes((p) => ({ ...p, extra: again }));
+    } catch (e) { showMsg('저장 오류: ' + (e?.message || e), 'error'); } finally { setLoading(false); }
+  };
+  const saveExtra = () => {
+    if (!res.extra) { showMsg('먼저 조회하세요.', 'warning'); return; }
+    const all = res.extra.rows;
+    const ch = dirty('extra');
+    if (!ch.length) { showMsg('저장할 자료가 없습니다.', 'warning'); return; }   // PB f_msg(207)
+    setConfirmDlg({ show: true, message: `${ch.length}건을 저장하시겠습니까?`, onOk: () => {
+      closeConfirm();
+      postExtra(ch.map((r) => ({ _line: all.indexOf(r) + 1, s_id: r.s_id, shop_id: r.shop_id, ...Object.fromEntries(EXTRA_AMT.map((k) => [k, r[k] ?? 0])) })), [],
+        (d) => `저장했습니다. (추가 ${d?.inserted ?? 0}건 · 수정 ${d?.updated ?? 0}건)`);
+    } });
+  };
+  const deleteExtra = () => {   // PB ue_delete — 화면 자료 전부
+    const rows = res.extra?.rows || [];
+    if (!rows.length) { showMsg('삭제할 자료가 없습니다.', 'warning'); return; }   // PB 문구
+    setConfirmDlg({ show: true, type: 'error', message: `화면에 표시된 자료 ${rows.length}건을 전부 삭제하시겠습니까?`, onOk: () => {
+      closeConfirm();
+      const saved = rows.filter((r) => !r._new);
+      if (!saved.length) { setExtraRows(() => []); return; }
+      postExtra([], saved.map((r) => ({ s_id: r.s_id, shop_id: r.shop_id })), (d) => `삭제했습니다. (${d?.deleted ?? 0}건)`);
+    } });
+  };
+
   const moveFilter = useMemo(() => {   // PB dw_3.ue_filter — 이동 매장 이름이 같은 것만
     const k = moveShop.trim().toUpperCase();
     return k ? (r) => String(r.move_shop_nm || '').trim().toUpperCase() === k : undefined;
@@ -272,6 +381,7 @@ const SuserSalaryAnalysis = ({ user, onClose }) => {
   const cur = TABS.find((t) => t.k === tab);
   const isEx = tab === 'except';
   const isSal = tab === 'salary';
+  const isExtra = tab === 'extra';
   const box = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '5px 10px', borderBottom: '1px solid #e5e7eb' };
   const hint = { fontSize: 12, color: '#6b7280' };
 
@@ -279,11 +389,11 @@ const SuserSalaryAnalysis = ({ user, onClose }) => {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', position: 'relative' }}>
       <div className="toolbar-dates-below">
         <PageToolbar user={user} filters={filters} onFilterChange={setFilters}
-          buttons={{ new: isEx, search: true, delete: isEx, save: isEx || isSal, close: true }}
-          onButton={(b) => (b === 'search' ? doSearch() : b === 'save' ? (isSal ? saveSalary() : doSave()) : b === 'new' ? doNew()
-            : b === 'delete' ? doDelete() : b === 'close' ? onClose?.() : null)}>
+          buttons={{ new: isEx, search: true, delete: isEx || isExtra, save: isEx || isSal || isExtra, close: true }}
+          onButton={(b) => (b === 'search' ? doSearch() : b === 'save' ? (isSal ? saveSalary() : isExtra ? saveExtra() : doSave()) : b === 'new' ? doNew()
+            : b === 'delete' ? (isExtra ? deleteExtra() : doDelete()) : b === 'close' ? onClose?.() : null)}>
           {tab === 'main' && <DateRangePicker fromDate={dates.fromDate} toDate={dates.toDate} onChange={setDates} label="기간" presets={PRESETS} />}
-          {(tab === 'day' || tab === 'move' || isSal) && <MonthPicker value={ym} onChange={setYm} label="월" />}
+          {(tab === 'day' || tab === 'move' || isSal || isExtra) && <MonthPicker value={ym} onChange={setYm} label="월" />}
         </PageToolbar>
       </div>
 
@@ -321,13 +431,22 @@ const SuserSalaryAnalysis = ({ user, onClose }) => {
             <span style={hint}>엑셀 순서: A열 사번 · B열 책정급여 (2행부터). 책정급여·비고를 고치고 [저장]합니다.</span>
           </>
         )}
+        {isExtra && (
+          <>
+            <button type="button" className="shop-toggle-btn distribute" style={BTN} onClick={pickExtraExcel}>엑셀등록</button>
+            <button type="button" className="shop-toggle-btn" style={BTN} onClick={extraForm}>엑셀형식 다운로드</button>
+            <button type="button" className="shop-toggle-btn" style={BTN} onClick={extraShopList}>매장 ID 다운로드</button>
+            <input ref={extraFileRef} type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={onExtraFile} />
+            <span style={hint}>매장마다 그 달에 더 든 비용입니다. 금액을 고치거나 엑셀로 넣고 [저장]합니다. [삭제]는 화면에 보이는 자료를 모두 지웁니다.</span>
+          </>
+        )}
         {isEx && <span style={hint}>인건비 분석에서 뺄 직원입니다(본사 공통). [신규]로 줄을 더하고 사번·이름을 넣은 뒤 [저장]합니다. 사용 칸을 두 번 누르면 그 줄부터 끝까지 같은 값이 됩니다.</span>}
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {specs[cur.dw] && res[tab]
-          ? <PbGrid spec={specs[cur.dw]} data={res[tab]} filter={tab === 'move' ? moveFilter : isSal ? salFilter : undefined}
-              edit={isEx ? exEdit : isSal ? salEdit : undefined}
+          ? <PbGrid spec={isExtra ? extraSpec : specs[cur.dw]} data={res[tab]} filter={tab === 'move' ? moveFilter : isSal ? salFilter : undefined}
+              edit={isEx ? exEdit : isSal ? salEdit : isExtra ? extraEdit : undefined}
               onRowClick={isEx || isSal ? (r) => setSelRow(r._uid) : undefined} selected={isEx || isSal ? (r) => r._uid === selRow : undefined} />
           : <div style={{ padding: 24, color: '#9ca3af', fontSize: 13 }}>조회 버튼을 눌러 데이터를 조회하세요.</div>}
       </div>

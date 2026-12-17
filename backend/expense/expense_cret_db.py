@@ -1,37 +1,30 @@
 """
-경상비 계정 등록 - DB 함수
-테이블: EXPENSE_MINOR (분류, PK h_id,s_id,shop_id,epsmr_id)
-        EXPENSE       (계정, PK h_id,s_id,shop_id,eps_id)
+입출금 계정 등록 · 입출금 분류 등록 - DB 함수   [2026-12-17 신화푸드 회신: PB 화면 그대로 다시 만듦]
+PB 원본: w_expense_cret (d_expense_cret) · w_expense_minor_cret (d_expense_minor_cret) (ccexpense.pbl)
+테이블: EXPENSE (계정, PK h_id,s_id,shop_id,eps_id) / EXPENSE_MINOR (분류, PK h_id,s_id,shop_id,epsmr_id)
 
-범위 규칙 (매장근무 스케줄 SUSER_WORK_SKD 와 동일)
-  - shop_id='ALL'  : 브랜드 공통 → 매장 전용이 없는 모든 매장이 사용
-  - shop_id=매장   : 매장 전용 → 사용중(LIVE_YN='Y') 행이 1건이라도 있으면 그 매장은 자기 것만 사용
-  - H_ID/S_ID/SHOP_ID 모두 'ALL' : 기본마스터 ([기본마스터 불러오기] 원본, db_scripts/expense_master_init.sql)
-  분류·계정 모두 같은 규칙. PB POS 도 두 테이블을 같은 SHOP_ID 범위로 받아 간다.
+PB 규칙
+  - 조회: 고른 매장(shop_id) 그대로 — 매장 '전체' = SHOP_ID 'ALL'(브랜드 공통). 전체조회를 끄면 사용(LIVE_YN='Y')만
+  - 채번: 비우면 'A' + 5자리, 같은 본사·브랜드·매장 안에서 가장 큰 번호 + 1 (ue_dw_validation)
+  - 계정 삭제: 입출금 내역(EXPENSE_ENTRY)에서 쓴 계정은 삭제할 수 없음
+  - 새 분류의 EPSMR_TTL_ST = '1' (PB ue_new). 기존 분류의 EPSMR_TTL_ST 는 화면에 없으므로 건드리지 않음
+PB 와 다른 점
+  - 분류 삭제: 그 분류를 쓰는 계정이 있으면 막음 (PB 는 확인 없이 지움)
+  - 시스템 계정(EPS_SYS_YN='Y' — POS 자동 생성)은 수정·삭제하지 않음
+  - 새 줄에도 MOD_USRID·MOD_DT 를 넣음 (PB POS 가 수정일 기준으로 바뀐 것만 받아 감)
 
-ID 채번
-  - 기본마스터: 분류 STD01~, 계정 STD001~ (불러오기 시 그대로 복사)
-  - 신규: 분류 M0001~, 계정 E0001~ (브랜드 전체에서 MAX+1)
-  자리수가 달라 기본마스터 ID 와 신규 ID 가 겹치지 않는다. 겹치면 매장이 브랜드 계정을 쓰다가
-  자기 계정으로 바꿨을 때 옛 내역의 계정명이 다른 이름으로 보이게 된다.
-
-삭제
-  - 계정: 내역에서 쓴 적이 있으면 DELETE 대신 LIVE_YN='N' (PB POS 는 변경일 기준 증분으로 받아 가서
-          물리 삭제가 매장에 전달되지 않는다)
-  - 분류: 이 분류를 쓰는 계정이 있으면 삭제 거부
-
-손익 구분 (손익계산서 연동)
-  EXPENSE_MINOR.EPSMR_TTL_ST char(1) 을 사용 (PB 에 코드표만 있고 실제로 쓰는 곳 없음 — 사용자 확인).
-  분류 단위로 지정하며 그 분류의 계정은 모두 같은 손익 구분으로 집계된다.
-    C=매출원가  S=판매비와관리비  I=영업외수익  E=영업외비용  X=손익 제외(준비금·이체 등)
-  비어 있으면 계정의 입출금으로 판단: 지출 → S(판관비), 입금 → X(손익 제외)
+입출금 내역 입력용 계정 목록(fetch_eps_options)의 범위 규칙
+  - 매장 전용 계정이 사용중 1건이라도 있으면 그 매장은 자기 것만, 없으면 브랜드 공통('ALL')
+손익 구분 (손익계산서 연동) EXPENSE_MINOR.EPSMR_TTL_ST: C 매출원가 · S 판관비 · I 영업외수익 · E 영업외비용 · X 손익 제외,
+  그 밖의 값이면 계정의 입출금으로 판단: 지출 → S, 입금 → X
 """
 from decimal import Decimal
 
 import pyodbc
 
+from common_db import check_varchar_bytes
+
 SCOPE_ALL = 'ALL'
-DPS_OPTIONS = ('Y', 'N')   # Y=입금 / N=지출 (PB d_expense_list_4 코드표)
 PNL_OPTIONS = ('C', 'S', 'I', 'E', 'X')
 
 
@@ -112,56 +105,6 @@ def _fetch_eps_both(cur, h_id, s_id, shop_id):
     return _rows_to_dicts(cur)
 
 
-def fetch_scope_list(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
-    """계정 등록 화면 조회.
-    minor/eps          : 현재 범위(shop_id 그대로)의 행 — 편집 대상
-    minor_options      : 계정의 분류 드롭다운 (매장 전용 분류가 있으면 그것, 없으면 브랜드 공통)
-    using_brand        : 매장을 골랐는데 사용중 매장 전용 계정이 없어 브랜드 공통을 쓰는 상태
-    brand_eps_cnt      : 브랜드 공통 사용중 계정 수 (안내 문구용)
-    """
-    shop_id = shop_id or SCOPE_ALL
-    cur = conn.cursor()
-    minors = _fetch_minor_both(cur, h_id, s_id, shop_id)
-    eps = _fetch_eps_both(cur, h_id, s_id, shop_id)
-
-    own_minor = [r for r in minors if r['shop_id'] == shop_id]
-    own_eps = [r for r in eps if r['shop_id'] == shop_id]
-    brand_live_eps = [r for r in eps if r['shop_id'] == SCOPE_ALL and r['live_yn'] == 'Y']
-    using_brand = (shop_id != SCOPE_ALL
-                   and not any(r['live_yn'] == 'Y' for r in own_eps))
-
-    # 분류 드롭다운: 사용중 여부와 관계없이 현재 범위 분류 우선 (미사용 분류를 쓰는 계정도 이름이 보이도록)
-    minor_options = own_minor if own_minor else [r for r in minors if r['shop_id'] == SCOPE_ALL]
-
-    return {
-        "minor": own_minor,
-        "eps": own_eps,
-        "minor_options": [
-            {"value": r['epsmr_id'], "label": r['epsmr_nm'], "live_yn": r['live_yn'],
-             "epsmr_ttl_st": r.get('epsmr_ttl_st') or ''}
-            for r in minor_options
-        ],
-        "using_brand": using_brand,
-        "brand_eps_cnt": len(brand_live_eps),
-    }
-
-
-def fetch_master(conn: pyodbc.Connection):
-    """기본마스터 (H_ID/S_ID/SHOP_ID = 'ALL') 분류·계정"""
-    cur = conn.cursor()
-    cur.execute(_MINOR_SELECT + """
-     WHERE h_id = 'ALL' AND s_id = 'ALL' AND shop_id = 'ALL' AND live_yn = 'Y'
-     ORDER BY sort_no, epsmr_id
-    """)
-    minors = _rows_to_dicts(cur)
-    cur.execute(_EPS_SELECT + """
-     WHERE h_id = 'ALL' AND s_id = 'ALL' AND shop_id = 'ALL' AND live_yn = 'Y'
-     ORDER BY sort_no, eps_id
-    """)
-    eps = _rows_to_dicts(cur)
-    return {"minor": minors, "eps": eps}
-
-
 def fetch_eps_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str):
     """경상비 내역 입력용 계정 목록 (PC·모바일 공용).
     범위 결정은 사용중 계정 전체 기준, 목록에서는 시스템 계정(자동 생성)과
@@ -199,234 +142,167 @@ def fetch_eps_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: st
     return {"scope": scope, "list": out}
 
 
-# ────────────────── 채번 ──────────────────
+# ────────────────── 입출금 계정 등록 · 분류 등록 (PB d_expense_cret · d_expense_minor_cret) ──────────────────
 
-def _next_seq(cur, table: str, id_col: str, prefix: str, h_id: str, s_id: str) -> int:
-    """브랜드 전체(모든 매장)에서 prefix+4자리 형식의 MAX 번호 + 1"""
+# 화면 편집 칸 → (칸, 화면 이름, varchar 길이) — 길이는 PB 양식 칸 정의와 같음
+_KINDS = {
+    "eps": {
+        "table": "expense", "id": "eps_id", "nm": "eps_nm",
+        "text": (("eps_id", "ID", 10), ("eps_nm", "지출/수입 명칭", 50), ("epsmr_id", "입출금분류", 10),
+                 ("if_id", "연동 ID", 20), ("eps_main_st", "수도광열비", 1), ("memo", "Memo", 200), ("info", "Info", 200)),
+        "yn": (("eps_dps_yn", "N"), ("eps_cs_yn", "N"), ("eps_suser_yn", "N"), ("eps_repair_if_yn", "N"),
+               ("eps_rpt_yn", "N"), ("live_yn", "Y")),
+    },
+    "minor": {
+        "table": "expense_minor", "id": "epsmr_id", "nm": "epsmr_nm",
+        "text": (("epsmr_id", "ID", 10), ("epsmr_nm", "지출/수입 명칭", 50), ("if_id", "연동 ID", 20),
+                 ("memo", "Memo", 200), ("info", "Info", 200)),
+        "yn": (("live_yn", "Y"),),
+    },
+}
+
+
+def fetch_accounts(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, live_yn: str, epsmr_id: str) -> list:
+    """입출금 계정 목록 (PB d_expense_cret). live_yn 'Y' = 전체, 'N' = 사용중만 (PB 인자 그대로)"""
+    where, params = "", [h_id, s_id, shop_id]
+    if epsmr_id:
+        where += " AND epsmr_id = ?"
+        params.append(epsmr_id)
+    if live_yn != "Y":
+        where += " AND live_yn = 'Y'"
+    cur = conn.cursor()
     cur.execute(f"""
-        SELECT MAX({id_col})
-          FROM {table} WITH(NOLOCK)
-         WHERE h_id = ? AND s_id = ?
-           AND {id_col} LIKE '{prefix}[0-9][0-9][0-9][0-9]'
-    """, (h_id, s_id))
+        SELECT h_id, s_id, shop_id, eps_id, eps_nm, epsmr_id, eps_dps_yn, eps_cs_yn, live_yn, if_id, memo, info, sort_no,
+               cret_usrid, cret_dt, mod_usrid, mod_dt, eps_suser_yn, eps_main_st,
+               ISNULL(eps_rpt_yn, 'N') AS eps_rpt_yn, ISNULL(eps_repair_if_yn, 'N') AS eps_repair_if_yn,
+               ISNULL(eps_sys_yn, 'N') AS eps_sys_yn
+          FROM expense WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ?{where}
+         ORDER BY sort_no, epsmr_id, eps_id
+    """, params)
+    return _rows_to_dicts(cur)
+
+
+def fetch_minors(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, live_yn: str) -> list:
+    """입출금 분류 목록 (PB d_expense_minor_cret)"""
+    live = "" if live_yn == "Y" else " AND live_yn = 'Y'"
+    cur = conn.cursor()
+    cur.execute(f"""
+        SELECT h_id, s_id, shop_id, epsmr_id, epsmr_nm, live_yn, if_id, memo, info, sort_no,
+               cret_usrid, cret_dt, mod_usrid, mod_dt
+          FROM expense_minor WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ?{live}
+         ORDER BY sort_no, epsmr_id
+    """, (h_id, s_id, shop_id))
+    return _rows_to_dicts(cur)
+
+
+def fetch_minor_options(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str) -> list:
+    """계정의 분류 목록 (PB d_expense_minor_dddw_list — 브랜드 공통 + 그 매장). 사용 안 하는 분류도 이름이 보이게 같이 보내고 live_yn 으로 구분"""
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT epsmr_id, epsmr_nm, ISNULL(live_yn, 'Y') AS live_yn
+          FROM expense_minor WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id IN ('ALL', ?)
+         ORDER BY epsmr_id
+    """, (h_id, s_id, shop_id))
+    seen = {}
+    for r in _rows_to_dicts(cur):
+        if r["epsmr_id"] not in seen or r["live_yn"] == "Y":
+            seen[r["epsmr_id"]] = r
+    return list(seen.values())
+
+
+def _next_num(cur, k: dict, h_id: str, s_id: str, shop_id: str) -> int:
+    """PB 채번: 같은 본사·브랜드·매장의 'A' + 5자리 중 가장 큰 번호 + 1"""
+    cur.execute(f"""
+        SELECT MAX({k['id']}) FROM {k['table']} WITH(NOLOCK)
+         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND {k['id']} LIKE 'A[0-9][0-9][0-9][0-9][0-9]'
+    """, (h_id, s_id, shop_id))
     row = cur.fetchone()
-    max_id = row[0] if row and row[0] else None
-    return (int(max_id[1:]) if max_id else 0) + 1
+    return int(str(row[0]).strip()[1:]) + 1 if row and row[0] else 1
 
 
-class _IdGen:
-    """한 번의 저장 안에서 여러 신규 행에 연속 번호를 준다."""
-
-    def __init__(self, cur, table, id_col, prefix, h_id, s_id):
-        self.cur, self.table, self.id_col, self.prefix = cur, table, id_col, prefix
-        self.h_id, self.s_id = h_id, s_id
-        self.next = None
-
-    def take(self) -> str:
-        if self.next is None:
-            self.next = _next_seq(self.cur, self.table, self.id_col, self.prefix, self.h_id, self.s_id)
-        if self.next > 9999:
-            raise ValueError(f"코드 채번 한도({self.prefix}9999)를 초과했습니다.")
-        val = f"{self.prefix}{self.next:04d}"
-        self.next += 1
-        return val
-
-
-# ────────────────── 저장 ──────────────────
-
-def _validate_text(label: str, val: str, max_bytes: int, required: bool = False):
-    if required and not val:
-        raise ValueError(f"{label}을(를) 입력하세요.")
-    if byte_len(val) > max_bytes:
-        raise ValueError(f"{label}이(가) 너무 깁니다. (한글 {max_bytes // 2}자 이내)")
-
-
-def _exists(cur, table, id_col, h_id, s_id, shop_id, id_val) -> bool:
-    cur.execute(f"""
-        SELECT COUNT(*) FROM {table} WITH(NOLOCK)
-         WHERE h_id = ? AND s_id = ? AND shop_id = ? AND {id_col} = ?
-    """, (h_id, s_id, shop_id, id_val))
-    return (cur.fetchone()[0] or 0) > 0
-
-
-def save_master(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str,
-                minor_rows: list, eps_rows: list, username: str):
-    """분류·계정 저장 (단일 트랜잭션).
-    _isNew 행: ID 가 비어 있으면 자동 채번, 기본마스터에서 불러온 행은 그 ID 그대로 INSERT.
-    신규 분류를 같은 저장에서 계정에 지정한 경우 계정의 epsmr_id 에 분류의 _tmp_id 가 들어온다
-    → 채번된 실제 ID 로 바꿔 저장.
-    """
-    shop_id = shop_id or SCOPE_ALL
+def save_rows(conn: pyodbc.Connection, kind: str, h_id: str, s_id: str, shop_id: str, rows: list, username: str) -> dict:
+    """고친 줄만 저장 (PB ue_dw_validation + ue_save). kind: eps 계정 / minor 분류. 하나라도 틀리면 전부 저장하지 않음"""
+    k = _KINDS[kind]
+    table, idc = k["table"], k["id"]
     cur = conn.cursor()
     try:
-        minor_gen = _IdGen(cur, 'expense_minor', 'epsmr_id', 'M', h_id, s_id)
-        eps_gen = _IdGen(cur, 'expense', 'eps_id', 'E', h_id, s_id)
-        tmp_map = {}
-        saved_minor = saved_eps = 0
-
-        # ── 분류 ──
-        for r in minor_rows or []:
-            nm = (r.get('epsmr_nm') or '').strip()
-            _validate_text('분류명', nm, 50, required=True)
-            memo = (r.get('memo') or '').strip()
-            _validate_text('분류 메모', memo, 200)
-            live_yn = 'N' if r.get('live_yn') == 'N' else 'Y'
-            sort_no = int(r.get('sort_no') or 0)
-            ttl_st = r.get('epsmr_ttl_st') if r.get('epsmr_ttl_st') in PNL_OPTIONS else None
-            rid = (r.get('epsmr_id') or '').strip()
-
-            if r.get('_isNew'):
-                if not rid:
-                    rid = minor_gen.take()
-                elif _exists(cur, 'expense_minor', 'epsmr_id', h_id, s_id, shop_id, rid):
-                    raise ValueError(f"분류 코드 [{rid}]가 이미 등록되어 있습니다. 다시 조회하세요.")
-                cur.execute("""
-                    INSERT INTO expense_minor
-                        (h_id, s_id, shop_id, epsmr_id, epsmr_nm, live_yn, sort_no, memo,
-                         cret_usrid, cret_dt, mod_usrid, mod_dt, epsmr_ttl_st)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE(), ?, GETDATE(), ?)
-                """, (h_id, s_id, shop_id, rid, nm, live_yn, sort_no, memo, username, username, ttl_st))
-                if r.get('_tmp_id'):
-                    tmp_map[r['_tmp_id']] = rid
+        next_num = None
+        for r in rows:
+            txt = {c: str(r.get(c) if r.get(c) is not None else "").strip() for c, _l, _n in k["text"]}
+            nm = txt[k["nm"]]
+            if not nm:
+                raise ValueError("지출/수입 명칭을 입력하세요.")
+            if kind == "eps" and not txt["epsmr_id"]:
+                raise ValueError(f"[{nm}] 입출금분류를 고르세요.")
+            check_varchar_bytes([(label, txt[c], n) for c, label, n in k["text"]])
+            try:
+                sort_no = int(float(r["sort_no"])) if r.get("sort_no") not in (None, "") else None
+            except (TypeError, ValueError):
+                raise ValueError(f"[{nm}] 순서는 숫자로 입력하세요.") from None
+            if sort_no is not None and not -32768 <= sort_no <= 32767:      # SORT_NO smallint
+                raise ValueError(f"[{nm}] 순서는 32,767 까지 입력할 수 있습니다.")
+            vals = {c: txt[c] for c, _l, _n in k["text"] if c != idc}
+            vals.update({c: (r.get(c) if r.get(c) in ("Y", "N") else d) for c, d in k["yn"]})
+            vals["sort_no"] = sort_no
+            if r.get("_isNew"):
+                rid = txt[idc]
+                if rid:
+                    cur.execute(f"SELECT 1 FROM {table} WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ? AND {idc} = ?",
+                                (h_id, s_id, shop_id, rid))
+                    if cur.fetchone():
+                        raise ValueError(f"ID [{rid}]는 이미 등록되어 있습니다. 다른 ID 를 넣거나 비워 두세요(자동 번호).")
+                else:
+                    if next_num is None:
+                        next_num = _next_num(cur, k, h_id, s_id, shop_id)
+                    if next_num > 99999:
+                        raise ValueError("아이디 등록 오류입니다. 업체에 문의바랍니다.")   # PB 문구
+                    rid = f"A{next_num:05d}"
+                    next_num += 1
+                if kind == "minor":
+                    vals["epsmr_ttl_st"] = "1"      # PB ue_new
+                cols = ["h_id", "s_id", "shop_id", idc, *vals, "cret_usrid", "mod_usrid"]
+                cur.execute(f"INSERT INTO {table} ({', '.join(cols)}, cret_dt, mod_dt) "
+                            f"VALUES ({', '.join('?' * len(cols))}, GETDATE(), GETDATE())",
+                            (h_id, s_id, shop_id, rid, *vals.values(), username, username))
             else:
-                cur.execute("""
-                    UPDATE expense_minor
-                       SET epsmr_nm = ?, live_yn = ?, sort_no = ?, memo = ?, epsmr_ttl_st = ?,
-                           mod_usrid = ?, mod_dt = GETDATE()
-                     WHERE h_id = ? AND s_id = ? AND shop_id = ? AND epsmr_id = ?
-                """, (nm, live_yn, sort_no, memo, ttl_st, username, h_id, s_id, shop_id, rid))
-            saved_minor += 1
-
-        # 계정에 지정 가능한 분류 = 현재 범위 + 브랜드 공통 + 이번에 만든 분류
-        cur.execute("""
-            SELECT epsmr_id FROM expense_minor WITH(NOLOCK)
-             WHERE h_id = ? AND s_id = ? AND shop_id IN (?, 'ALL')
-        """, (h_id, s_id, shop_id))
-        valid_minor = {row[0].strip() for row in cur.fetchall()} | set(tmp_map.values())
-
-        # ── 계정 ──
-        for r in eps_rows or []:
-            nm = (r.get('eps_nm') or '').strip()
-            _validate_text('계정명', nm, 50, required=True)
-            memo = (r.get('memo') or '').strip()
-            _validate_text('계정 메모', memo, 200)
-            epsmr_id = (r.get('epsmr_id') or '').strip()
-            epsmr_id = tmp_map.get(epsmr_id, epsmr_id)
-            if not epsmr_id:
-                raise ValueError(f"[{nm}] 계정의 분류를 선택하세요.")
-            if epsmr_id not in valid_minor:
-                raise ValueError(f"[{nm}] 계정의 분류가 올바르지 않습니다. 분류를 다시 선택하세요.")
-            dps_yn = r.get('eps_dps_yn') if r.get('eps_dps_yn') in DPS_OPTIONS else 'N'
-            live_yn = 'N' if r.get('live_yn') == 'N' else 'Y'
-            sort_no = int(r.get('sort_no') or 0)
-            rid = (r.get('eps_id') or '').strip()
-
-            if r.get('_isNew'):
-                if not rid:
-                    rid = eps_gen.take()
-                elif _exists(cur, 'expense', 'eps_id', h_id, s_id, shop_id, rid):
-                    raise ValueError(f"계정 코드 [{rid}]가 이미 등록되어 있습니다. 다시 조회하세요.")
-                cur.execute("""
-                    INSERT INTO expense
-                        (h_id, s_id, shop_id, eps_id, eps_nm, epsmr_id, eps_dps_yn,
-                         eps_cs_yn, eps_sys_yn, live_yn, sort_no, memo,
-                         cret_usrid, cret_dt, mod_usrid, mod_dt,
-                         eps_suser_yn, eps_rpt_yn, eps_repair_if_yn)
-                    VALUES (?, ?, ?, ?, ?, ?, ?,
-                            'N', 'N', ?, ?, ?,
-                            ?, GETDATE(), ?, GETDATE(),
-                            'N', 'Y', 'N')
-                """, (h_id, s_id, shop_id, rid, nm, epsmr_id, dps_yn,
-                      live_yn, sort_no, memo, username, username))
-            else:
-                # 시스템 계정(자동 생성)은 수정하지 않는다
-                cur.execute("""
-                    UPDATE expense
-                       SET eps_nm = ?, epsmr_id = ?, eps_dps_yn = ?, live_yn = ?,
-                           sort_no = ?, memo = ?, mod_usrid = ?, mod_dt = GETDATE()
-                     WHERE h_id = ? AND s_id = ? AND shop_id = ? AND eps_id = ?
-                       AND ISNULL(eps_sys_yn, 'N') <> 'Y'
-                """, (nm, epsmr_id, dps_yn, live_yn, sort_no, memo, username,
-                      h_id, s_id, shop_id, rid))
-            saved_eps += 1
-
+                sets = ", ".join(f"{c} = ?" for c in vals)
+                sys_cond = " AND ISNULL(eps_sys_yn, 'N') <> 'Y'" if kind == "eps" else ""
+                cur.execute(f"UPDATE {table} SET {sets}, mod_usrid = ?, mod_dt = GETDATE() "
+                            f"WHERE h_id = ? AND s_id = ? AND shop_id = ? AND {idc} = ?{sys_cond}",
+                            (*vals.values(), username, h_id, s_id, shop_id, txt[idc]))
         conn.commit()
-        return {"saved_minor": saved_minor, "saved_eps": saved_eps}
+        return {"saved": len(rows)}
     except Exception:
         conn.rollback()
         raise
 
 
-# ────────────────── 삭제 ──────────────────
-
-def delete_minor(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, epsmr_id: str):
-    """분류 삭제. 같은 범위에 이 분류를 쓰는 계정이 있으면 거부."""
-    shop_id = shop_id or SCOPE_ALL
+def delete_row(conn: pyodbc.Connection, kind: str, h_id: str, s_id: str, shop_id: str, rid: str) -> dict:
+    """한 줄 삭제. 계정은 입출금 내역에서 쓴 적이 있으면, 분류는 쓰는 계정이 있으면 막음"""
+    k = _KINDS[kind]
     cur = conn.cursor()
     try:
-        cur.execute("""
-            SELECT COUNT(*) FROM expense WITH(NOLOCK)
-             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND epsmr_id = ?
-        """, (h_id, s_id, shop_id, epsmr_id))
-        if (cur.fetchone()[0] or 0) > 0:
-            raise ValueError("이 분류를 쓰는 계정이 있어 삭제할 수 없습니다.\n계정의 분류를 먼저 바꾸거나, 분류를 '사용' 해제하세요.")
-        cur.execute("""
-            DELETE FROM expense_minor
-             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND epsmr_id = ?
-        """, (h_id, s_id, shop_id, epsmr_id))
-        cnt = cur.rowcount
-        conn.commit()
-        return {"deleted": cnt, "disabled": 0}
-    except Exception:
-        conn.rollback()
-        raise
-
-
-def delete_eps(conn: pyodbc.Connection, h_id: str, s_id: str, shop_id: str, eps_id: str,
-               username: str):
-    """계정 삭제. 내역에서 쓴 적이 있으면 미사용(LIVE_YN='N') 처리."""
-    shop_id = shop_id or SCOPE_ALL
-    cur = conn.cursor()
-    try:
-        cur.execute("""
-            SELECT ISNULL(eps_sys_yn, 'N') FROM expense WITH(NOLOCK)
-             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND eps_id = ?
-        """, (h_id, s_id, shop_id, eps_id))
-        row = cur.fetchone()
-        if not row:
-            raise ValueError("삭제할 계정이 없습니다. 다시 조회하세요.")
-        if row[0] == 'Y':
-            raise ValueError("시스템 계정은 삭제할 수 없습니다.")
-
-        # 브랜드 공통 계정은 매장 전용이 없는 모든 매장이 쓰므로 브랜드 전체 내역을 확인
-        if shop_id == SCOPE_ALL:
-            cur.execute("""
-                SELECT TOP 1 1 FROM expense_entry WITH(NOLOCK)
-                 WHERE h_id = ? AND s_id = ? AND eps_id = ?
-            """, (h_id, s_id, eps_id))
+        if kind == "eps":
+            cur.execute("SELECT TOP 1 1 FROM expense_entry WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND eps_id = ?", (h_id, s_id, rid))
+            if cur.fetchone():
+                raise ValueError("입출금 사용내역이 있어 삭제할 수 없습니다.\n더 쓰지 않으려면 '사용' 체크를 끄고 저장하세요.")
+            extra = " AND ISNULL(eps_sys_yn, 'N') <> 'Y'"
         else:
-            cur.execute("""
-                SELECT TOP 1 1 FROM expense_entry WITH(NOLOCK)
-                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND eps_id = ?
-            """, (h_id, s_id, shop_id, eps_id))
-        used = cur.fetchone() is not None
-
-        if used:
-            cur.execute("""
-                UPDATE expense
-                   SET live_yn = 'N', mod_usrid = ?, mod_dt = GETDATE()
-                 WHERE h_id = ? AND s_id = ? AND shop_id = ? AND eps_id = ?
-            """, (username, h_id, s_id, shop_id, eps_id))
-            conn.commit()
-            return {"deleted": 0, "disabled": 1}
-
-        cur.execute("""
-            DELETE FROM expense
-             WHERE h_id = ? AND s_id = ? AND shop_id = ? AND eps_id = ?
-        """, (h_id, s_id, shop_id, eps_id))
-        cnt = cur.rowcount
+            # 브랜드 공통 분류는 매장 계정도 쓸 수 있으므로 브랜드 전체에서 확인
+            shop_cond, sp = ("", []) if shop_id == SCOPE_ALL else (" AND shop_id = ?", [shop_id])
+            cur.execute(f"SELECT TOP 1 1 FROM expense WITH(NOLOCK) WHERE h_id = ? AND s_id = ?{shop_cond} AND epsmr_id = ?", (h_id, s_id, *sp, rid))
+            if cur.fetchone():
+                raise ValueError("이 분류를 쓰는 계정이 있어 삭제할 수 없습니다.\n계정의 분류를 먼저 바꾸거나 '사용' 체크를 끄세요.")
+            extra = ""
+        cur.execute(f"DELETE FROM {k['table']} WHERE h_id = ? AND s_id = ? AND shop_id = ? AND {k['id']} = ?{extra}", (h_id, s_id, shop_id, rid))
+        n = cur.rowcount
         conn.commit()
-        return {"deleted": cnt, "disabled": 0}
+        if not n:
+            raise ValueError("삭제할 줄이 없습니다. 다시 조회하세요.")
+        return {"deleted": n}
     except Exception:
         conn.rollback()
         raise

@@ -14,16 +14,11 @@ export const CCSFG_MENU_ALIAS = {
   'm_stt_bsn_crg_card': 'm_stt_bsn_crg_acq',        // 카드사별 분석
   'm_bsn_mst_shop_term': 'm_bsn_mst_shop_term_rtv', // 매장별 분석_본사용
   'm_sms': 'm_customer_sms',                        // SMS
-  'm_expense_minor_cret': 'm_expense_cret',         // 입출금 분류 등록
   'm_suws_cret': 'm_suser_work_skd_cret',           // 근태 기초정보 등록
-  // [2026-10-21 사용자 결정] 근태 조회는 PB 대신 webCC 화면 연결 (같은 SUSER_WORK 테이블, 화면 구성은 webCC)
-  'm_suw_rtv_term_all': 'm_suser_work_sum',      // 전체 근태현황 → 직원별 출퇴근 조회(기간 합산, 조회 전용)
   'm_직원현황': 'm_suser_dtl_rtv',             // [2026-10-23] 직원 현황 (PB 메뉴 ID 가 한글) → SuserDtlRtv
   'm_인건비관리': 'm_suser_salary_analysis',  // [2026-10-27] 인건비 관리 (PB 메뉴 ID 가 한글) → SuserSalaryAnalysis
   'm_posplu구성': 'm_goods_easy_cret',          // [2026-10-29] POS PLU 구성 (PB w_goods_easy_cret_plu) → webCC 상품 PLU 관리(GoodsEasyCret, _plu 기능 포함) + 공백상품 자동 생성
   'm_매장정보조회': 'm_shop_info_rtv',            // [2026-11-04] 매장 정보 조회 (PB w_shop_info_cret, 메뉴 ID 가 한글) → ShopInfoRtv (FTP 첨부 문서)
-  'm_suw_rtv_term': 'm_suser_work_rtv',          // 직원별 근태조회 → 근무일지 조회/수정(하루 한 줄)
-  'm_suw_rtv_day': 'm_suser_work_rtv',           // 기간별 근태조회 → 〃
   'm_15': 'm_goods_add_fct_cret',                   // 상품 추가기능 등록
   // null = 연결 안 함(준비중). PB 메뉴 객체명이 webCC 의 다른 화면 키와 이름이 같아 잘못 열리는 경우
   'm_goods_add_fct_cret': 'm_goods_rst_cret',      // 상품 예약 등록(PB w_goods_rst_cret) ≠ webCC 상품 추가기능 화면 → GoodsRstCret (2026-10-28)

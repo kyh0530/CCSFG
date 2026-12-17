@@ -180,12 +180,16 @@ const SuserWorkCret = lazy(() => import('./SuserWorkCret'));
 /*경상비관리*/
 const ExpenseEntryCret = lazy(() => import('./ExpenseEntryCret'));
 const ExpenseCret = lazy(() => import('./ExpenseCret'));
+const ExpenseMinorCret = lazy(() => import('./ExpenseMinorCret'));  // [CCSFG] 입출금 분류 등록 (PB w_expense_minor_cret)
 const ExpensePnlRtv = lazy(() => import('./ExpensePnlRtv'));
 const ExpensePnlTrend = lazy(() => import('./ExpensePnlTrend'));
 const ExpenseEntryDayRtv = lazy(() => import('./ExpenseEntryDayRtv'));  // [CCSFG] 일자별 분석 (PB w_expense_entry_day)
 const ExpenseEntryShopRtv = lazy(() => import('./ExpenseEntryShopRtv'));  // [CCSFG] 매장별 입출금 분석 (PB w_expense_entry_shop_rtv)
 const SuwExpenseRtv = lazy(() => import('./SuwExpenseRtv'));  // [CCSFG] 일용직 근태조회 (PB w_suw_expense_cret)
 const SuaCret = lazy(() => import('./SuaCret'));  // [CCSFG] 일용직 관리 (PB w_sua_cret)
+const SuwRtvTermAll = lazy(() => import('./SuwRtvTermAll'));  // [CCSFG] 전체 근태현황 (PB w_suw_rtv_term_all)
+const SuwRtvTerm = lazy(() => import('./SuwRtvTerm'));  // [CCSFG] 직원별 근태조회 (PB w_suw_rtv_term)
+const SuwRtvDay = lazy(() => import('./SuwRtvDay'));  // [CCSFG] 기간별 근태조회 (PB w_suw_rtv_day)
 const SuwCret = lazy(() => import('./SuwCret'));  // [CCSFG] 근태 일정 등록 (PB w_suw_cret)
 const SuserSalaryAnalysis = lazy(() => import('./SuserSalaryAnalysis'));  // [CCSFG] 인건비 관리 (PB w_suser_salary_analysis)
 const GiftsetStockRtv = lazy(() => import('./GiftsetStockRtv'));  // [CCSFG] 선물세트 재고분석 (PB w_hq_goods_bom_giftset_rtv)
@@ -389,6 +393,7 @@ const PAGE_MAP = {
   m_suser_work_cret: SuserWorkCret,
   m_expense_entry_cret: ExpenseEntryCret,
   m_expense_cret: ExpenseCret,
+  m_expense_minor_cret: ExpenseMinorCret, // [CCSFG]
   m_expense_pnl_rtv: ExpensePnlRtv,
   m_expense_pnl_trend: ExpensePnlTrend,
   m_expense_entry_day: ExpenseEntryDayRtv, // [CCSFG]
@@ -396,6 +401,9 @@ const PAGE_MAP = {
   m_suw_expense_cret: SuwExpenseRtv, // [CCSFG]
   m_sua_cret: SuaCret, // [CCSFG]
   m_suw_cret: SuwCret, // [CCSFG]
+  m_suw_rtv_term_all: SuwRtvTermAll, // [CCSFG]
+  m_suw_rtv_term: SuwRtvTerm, // [CCSFG]
+  m_suw_rtv_day: SuwRtvDay, // [CCSFG]
   m_suser_salary_analysis: SuserSalaryAnalysis, // [CCSFG] 인건비 관리 (PB 메뉴 m_인건비관리 — ccsfgMenuMap 별칭) 1단계
   m_hq_goods_bom_giftset_cret: GiftsetStockRtv, // [CCSFG] 선물세트 재고분석 (PB 메뉴 이름은 cret, 여는 창은 조회 w_hq_goods_bom_giftset_rtv)
   m_68: GiftsetStockCret, // [CCSFG] 선물세트 재고관리 (PB 메뉴 m_68 → w_hq_goods_bom_giftset_cret)

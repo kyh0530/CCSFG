@@ -23,4 +23,5 @@ DW_ENTRY = "d_customer_cse_term_list_rtv"
 def fetch_entries(conn: pyodbc.Connection, h_id: str, cs_id: str, unmask: bool) -> dict:
     _s, shop = customer_shop(conn, h_id, cs_id)
     return {"one": fetch_dw(conn, DW_ONE, {"h_id": h_id, "cs_id": cs_id}, unmask),
-            "entry": fetch_dw(conn, DW_ENTRY, {"h_id": h_id, "s_id": "", "shop_id": shop, "cs_id": cs_id}, unmask)}
+            "entry": fetch_dw(conn, DW_ENTRY, {"h_id": h_id, "s_id": "", "shop_id": shop, "cs_id": cs_id}, unmask,
+                              open_cols=("memo",))}   # [2026-12-17 신화푸드 회신] 포인트 내역의 Memo 는 적립·사용 사유(customer_entry.memo)라 가리지 않음

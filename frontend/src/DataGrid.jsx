@@ -732,7 +732,7 @@ const DataGrid = ({
     if (excelMask) {
       try { src = await maskRowsForExport(sortedData, excelMask); } catch (e) { showAlert(e.message || '개인정보 가리기에 실패했습니다.'); return; }
     }
-    const header = cols.map(c => c.label);
+    const header = cols.map(c => (c.group ? `${c.group} ${c.label}` : c.label));
     const rows   = src.map(row =>
       cols.map(c => {
         const v = row[c.key];
@@ -823,7 +823,23 @@ const DataGrid = ({
           onScroll={onScroll}
         >
           <table className="data-grid" style={fitWidth ? undefined : { width: 'auto' }}>
+            {/* 묶음 제목 줄이 있으면 첫 줄이 합친 칸이라 너비를 따로 정해 준다 */}
+            {cols.some(c => c.group) && <colgroup>{cols.map(c => <col key={c.key} style={{ width: grid.colWidths[c.key] || c.width }} />)}</colgroup>}
             <thead>
+              {/* [2026-12-17] col.group: 옆 칸과 묶는 윗줄 제목 (같은 group 이 이어지면 한 칸으로 합침) — 사용: SuwRtvTermAll(직원 이름) */}
+              {cols.some(c => c.group) && (
+                <tr>
+                  {cols.reduce((a, c, i) => {
+                    const last = a[a.length - 1];
+                    if (c.group && last && last.group === c.group) last.span += 1;
+                    else a.push({ group: c.group || '', span: 1, i });
+                    return a;
+                  }, []).map(g => (
+                    <th key={g.i} colSpan={g.span} className="center" title={g.group || undefined}
+                      style={{ cursor: 'default', borderBottomWidth: 1, ...(g.span === 1 ? getFreezeHeadStyle(g.i) || {} : {}) }}>{g.group}</th>
+                  ))}
+                </tr>
+              )}
               <tr>
                 {cols.map((col, colIdx) => {
                   const hp = grid.getHeaderProps(col);
