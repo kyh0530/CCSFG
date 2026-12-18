@@ -4,7 +4,7 @@ del_pps / del_pps_minor 테이블 CRUD + 매장 선택 + 다매장 분배
 """
 import pyodbc
 from decimal import Decimal
-from common_db import build_bid_filter
+from common_db import build_bid_filter, check_varchar_bytes
 
 
 def _convert_value(val):
@@ -174,10 +174,19 @@ def save_pps(conn: pyodbc.Connection,
         # del_prt_nm이 비어있으면 del_nm으로 자동채움 (PB ue_dw_validation)
         if not del_prt_nm:
             del_prt_nm = del_nm
+        check_varchar_bytes([('ID', del_id, 10), ('원인 명칭', del_nm, 50), ('출력 명칭', del_prt_nm, 50), ('Memo', r.get('memo') or '', 200)])
 
-        if not del_id and not orig_id:
-            # 신규: 자동 채번 → INSERT
-            del_id = _gen_del_id(conn, h_id, s_id, shop_id)
+        # [2026-12-18] 새 줄은 화면 표시(_new)로 판단 — 전에는 'ID 가 비면 새 줄'이라 새 줄에 ID 를 직접 넣으면
+        #   UPDATE 로 가서 0건 바뀌고도 '저장 완료'가 떴다(신규 저장 안 됨)
+        if r.get('_new') or (not del_id and not orig_id):
+            if not del_id:
+                del_id = _gen_del_id(conn, h_id, s_id, shop_id)
+            else:
+                cur.execute("SELECT 1 FROM del_pps WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ? AND del_id = ?",
+                            (h_id, s_id, shop_id, del_id))
+                if cur.fetchone():
+                    conn.rollback()
+                    raise ValueError(f"취소원인 ID [{del_id}]는 이미 있습니다. 다른 ID 를 넣거나 비워 두세요(자동 번호).")
             cur.execute("""
                 INSERT INTO del_pps
                     (h_id, s_id, shop_id, del_id, del_st, del_nm, del_prt_nm,
@@ -203,6 +212,9 @@ def save_pps(conn: pyodbc.Connection,
                   r.get('sort_no') or 0, r.get('memo') or '',
                   username,
                   h_id, s_id, shop_id, where_id))
+            if cur.rowcount == 0:   # 고칠 줄이 없으면 저장된 것처럼 알리지 않는다
+                conn.rollback()
+                raise ValueError(f"[{where_id}] 줄을 찾지 못했습니다. 다시 조회한 뒤 저장하세요.")
         saved += 1
 
     conn.commit()
@@ -220,10 +232,19 @@ def save_minor(conn: pyodbc.Connection,
     for r in rows:
         delmr_id = (r.get('delmr_id') or '').strip()
         orig_id = (r.get('_orig_delmr_id') or '').strip()
+        check_varchar_bytes([('ID', delmr_id, 10), ('취소 분류명', r.get('delmr_nm') or '', 50), ('Memo', r.get('memo') or '', 200)])
 
-        if not delmr_id and not orig_id:
-            # 신규: 자동 채번 → INSERT
-            delmr_id = _gen_delmr_id(conn, h_id, s_id, shop_id)
+        # [2026-12-18] 새 줄은 화면 표시(_new)로 판단 — 전에는 'ID 가 비면 새 줄'이라 새 줄에 ID 를 직접 넣으면
+        #   UPDATE 로 가서 0건 바뀌고도 '저장 완료'가 떴다(신규 저장 안 됨)
+        if r.get('_new') or (not delmr_id and not orig_id):
+            if not delmr_id:
+                delmr_id = _gen_delmr_id(conn, h_id, s_id, shop_id)
+            else:
+                cur.execute("SELECT 1 FROM del_pps_minor WITH(NOLOCK) WHERE h_id = ? AND s_id = ? AND shop_id = ? AND delmr_id = ?",
+                            (h_id, s_id, shop_id, delmr_id))
+                if cur.fetchone():
+                    conn.rollback()
+                    raise ValueError(f"세부분류 ID [{delmr_id}]는 이미 있습니다. 다른 ID 를 넣거나 비워 두세요(자동 번호).")
             cur.execute("""
                 INSERT INTO del_pps_minor
                     (h_id, s_id, shop_id, delmr_id, delmr_nm,
@@ -246,6 +267,9 @@ def save_minor(conn: pyodbc.Connection,
                   r.get('sort_no') or 0, r.get('memo') or '',
                   username,
                   h_id, s_id, shop_id, where_id))
+            if cur.rowcount == 0:   # 고칠 줄이 없으면 저장된 것처럼 알리지 않는다
+                conn.rollback()
+                raise ValueError(f"[{where_id}] 줄을 찾지 못했습니다. 다시 조회한 뒤 저장하세요.")
         saved += 1
 
     conn.commit()

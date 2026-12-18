@@ -22,7 +22,7 @@ const dtFmt = (v) => v ? String(v).slice(0, 10) + ' ' + String(v).slice(11, 19) 
 /* ── 취소원인(del_pps) 컬럼 (visible=1 기준) ── */
 const PPS_BASE_COLUMNS = [
   { key: 'flag',       label: '분배',    width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'del_id',    label: 'ID',      width: 80,  editable: true },
+  { key: 'del_id',    label: 'ID',      width: 80,  editable: (r) => !!r._new, maxBytes: 10, format: (v, r) => v || (r?._new ? '(자동)' : '') },   // 새 줄만, 비우면 자동 번호
   { key: 'del_st',    label: '사용처',   width: 80,  type: 'select',
     options: [
       { value: '',  label: '' },
@@ -30,12 +30,12 @@ const PPS_BASE_COLUMNS = [
       { value: 'O', label: '전체취소' },
       { value: 'R', label: '반품' },
     ], editable: true },
-  { key: 'del_nm',    label: '원인 명칭', width: 160, editable: true },
+  { key: 'del_nm',    label: '원인 명칭', width: 160, editable: true, maxBytes: 50 },   // 칸 한도 = DEL_PPS varchar 길이
   { key: 'delmr_id',  label: '원인 분류', width: 120, type: 'select', options: [], editable: true },
-  { key: 'del_prt_nm', label: '출력 명칭', width: 160, editable: true },
+  { key: 'del_prt_nm', label: '출력 명칭', width: 160, editable: true, maxBytes: 50 },
   { key: 'live_yn',   label: '사용',    width: 50,  align: 'center', type: 'checkbox' },
   { key: 'sort_no',   label: '순서',    width: 60,  type: 'num', editable: true, noSum: true },
-  { key: 'memo',      label: 'Memo',    width: 200, editable: true },
+  { key: 'memo',      label: 'Memo',    width: 200, editable: true, maxBytes: 200 },
   { key: 'cret_usrid', label: '등록ID', width: 80 },
   { key: 'cret_dt',   label: '등록일시',  width: 130, align: 'center', format: dtFmt },
   { key: 'mod_usrid', label: '수정ID',  width: 80 },
@@ -45,11 +45,11 @@ const PPS_BASE_COLUMNS = [
 /* ── 세부분류(del_pps_minor) 컬럼 ── */
 const MINOR_BASE_COLUMNS = [
   { key: 'flag',      label: '분배',    width: 50,  align: 'center', type: 'checkbox' },
-  { key: 'delmr_id', label: 'ID',      width: 80,  editable: true },
-  { key: 'delmr_nm', label: '취소 분류명', width: 180, editable: true },
+  { key: 'delmr_id', label: 'ID',      width: 80,  editable: (r) => !!r._new, maxBytes: 10, format: (v, r) => v || (r?._new ? '(자동)' : '') },
+  { key: 'delmr_nm', label: '취소 분류명', width: 180, editable: true, maxBytes: 50 },
   { key: 'live_yn',  label: '사용',    width: 50,  align: 'center', type: 'checkbox' },
   { key: 'sort_no',  label: '순서',    width: 60,  type: 'num', editable: true, noSum: true },
-  { key: 'memo',     label: 'Memo',    width: 200, editable: true },
+  { key: 'memo',     label: 'Memo',    width: 200, editable: true, maxBytes: 200 },
   { key: 'cret_usrid', label: '등록ID', width: 80 },
   { key: 'cret_dt',  label: '등록일시', width: 130, align: 'center', format: dtFmt },
   { key: 'mod_usrid', label: '수정ID', width: 80 },
@@ -190,14 +190,14 @@ const DelPpsCret = ({ user, onClose }) => {
     if (!filters.s_id) { showMsg('브랜드를 선택하세요.'); return; }
     if (tab === 'pps') {
       setPpsData(prev => [...prev, {
-        _uid: ++ppsUidRef.current, _dirty: true, flag: 'N',
+        _uid: ++ppsUidRef.current, _dirty: true, _new: true, flag: 'N',
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
         del_id: '', del_st: 'M', del_nm: '', del_prt_nm: '', live_yn: 'Y',
         delmr_id: '', sort_no: 0, memo: '',
       }]);
     } else {
       setMinorData(prev => [...prev, {
-        _uid: ++minorUidRef.current, _dirty: true, flag: 'N',
+        _uid: ++minorUidRef.current, _dirty: true, _new: true, flag: 'N',
         h_id: filters.h_id, s_id: filters.s_id, shop_id: filters.shop_id || 'ALL',
         delmr_id: '', delmr_nm: '', live_yn: 'Y',
         sort_no: 0, memo: '',
